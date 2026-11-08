@@ -62,6 +62,13 @@ if(PURE_NAV_WARNINGS_AS_ERRORS)
     endif()
 endif()
 
+# 可独立验证工厂控制器，不依赖尚在重构的导航主程序和仿真。
+option(PURE_NAV_CONTROLLER_ONLY "仅构建导航 PID 控制器及测试" OFF)
+if(PURE_NAV_CONTROLLER_ONLY)
+    add_subdirectory(src/navigation/controller)
+    return()
+endif()
+
 # Standalone migration build: no ROS, OpenCV, hardware SDK or GUI required.
 option(PURE_NAV_STANDALONE "仅构建无 ROS 导航与仿真" OFF)
 if(PURE_NAV_STANDALONE)

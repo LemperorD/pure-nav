@@ -24,6 +24,8 @@ namespace pb_omni_pid_pursuit_controller {
     // Returns the manipulated variable given a set_point and current process
     // value
     [[nodiscard]] double calculate(double set_point, double pv);
+    [[nodiscard]] double calculate(double set_point, double pv, double dt);
+    void reset();
     void setSumError(double sum_error);
     ~PID() = default;
 
