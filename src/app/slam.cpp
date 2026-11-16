@@ -32,20 +32,34 @@ pure::core::LocalizationInput readScan(const std::string& path) {
 }
 int main(int argc, char** argv) {
   try {
-    if (argc<2 || std::string_view(argv[1])=="--help") {
-      std::cout<<"Usage: pure_nav_slam_cli superlio|pointlio|fasterlio [scan.txt ...]\n"
-                  "Without scan files, creates and initializes the product through INavigationFactory.\n"; return 0;
+    auto config=pure::slam::defaultConfigPath();
+    std::vector<std::string> scans;
+    for (int i=1;i<argc;++i) {
+      const std::string_view argument(argv[i]);
+      if (argument=="--help") {
+        std::cout<<"Usage: pure_nav_slam_cli [--config config/slam.yaml] [scan.txt ...]\n"
+                    "Algorithm and tuning parameters come exclusively from the config files.\n";
+        return 0;
+      }
+      if (argument=="--config") {
+        if (++i==argc) throw std::invalid_argument("--config requires a file path");
+        config=argv[i];
+      } else if (argument.size()>0 && argument[0]=='-') {
+        throw std::invalid_argument("unknown option: "+std::string(argument));
+      } else scans.emplace_back(argv[i]);
     }
-    auto factory=pure::slam::makeFactory(argv[1]);
+    auto factory=pure::slam::makeFactory(config);
     auto product=factory->createTypedProduct();
     auto* slam=dynamic_cast<pure::core::ISlam*>(product.get());
     if (!slam) throw std::runtime_error("factory did not create an ISlam product");
     slam->init();
-    std::cout<<"initialized "<<argv[1]<<" frequency="<<slam->getFreq()<<" Hz (event driven)\n";
-    for (int i=2;i<argc;++i) {
-      auto input=readScan(argv[i]); auto state=slam->localize(input); auto map=slam->map(input);
+    std::cout<<"initialized SLAM config="<<config<<" frequency="<<slam->getFreq()<<" Hz (event driven)\n";
+    for (const auto& path:scans) {
+      auto input=readScan(path); auto state=slam->localize(input);
+      const auto map_points=slam->getMode()==pure::core::ISlam::SlamMode::kMapping
+          ? slam->map(input).points.size() : 0;
       std::cout<<state.header.stamp_ns<<" state="<<static_cast<int>(state.state)
-               <<" position="<<state.pose.position.transpose()<<" map_points="<<map.points.size()<<'\n';
+               <<" position="<<state.pose.position.transpose()<<" map_points="<<map_points<<'\n';
     }
   } catch (const std::exception& e) { std::cerr<<e.what()<<'\n'; return 1; }
 }

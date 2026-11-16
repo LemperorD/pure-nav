@@ -51,16 +51,11 @@ struct LioSlam::Impl {
 
   Impl(detail::FilterCreator creator, detail::UpdatePolicy p, Config c)
       : filter_creator(std::move(creator)), policy(p), config(std::move(c)) {
-    if ((config.mode!=SlamMode::kMapping && config.mode!=SlamMode::kLocalization)
-        || !validPose(config.initial_pose) || !validPose(config.lidar_in_base)
-        || !std::isfinite(config.gravity_mps2) || config.gravity_mps2<=0
-        || !std::isfinite(config.voxel_size_m) || config.voxel_size_m<0.001
-        || !std::isfinite(config.max_match_distance_m) || config.max_match_distance_m<=0
-        || !std::isfinite(config.plane_tolerance_m) || config.plane_tolerance_m<=0
-        || !std::isfinite(config.measurement_variance) || config.measurement_variance<=0
-        || !std::isfinite(config.max_imu_gap_s) || config.max_imu_gap_s<=0
-        || config.min_matches<6 || config.iterations<1 || config.max_map_points<config.min_matches)
-      throw std::invalid_argument("invalid SLAM configuration");
+    detail::validateParameters(config);
+    if (!config.prior_map_path.empty()) {
+      prior=detail::loadPriorMap(config.prior_map_path);
+      if (prior.points.size()>config.max_map_points) throw std::invalid_argument("prior map exceeds map.max_points");
+    }
   }
   void rebuild() {
     cloud.points.clear(); index_cloud->clear();
@@ -81,7 +76,7 @@ struct LioSlam::Impl {
     const auto& s=input.scan;
     if (!s.complete || s.points.empty() || s.header.frame!=Frame::kLidar
         || s.end_ns<s.header.stamp_ns || s.header.stamp_ns<0
-        || s.end_ns>std::numeric_limits<Timestamp>::max()-100000000
+        || s.end_ns>std::numeric_limits<Timestamp>::max()-config.validity_ns
         || input.imu.size()<2)
       throw std::invalid_argument("SLAM requires a complete lidar scan and covering IMU history");
     for (const auto& p:s.points)
@@ -141,7 +136,7 @@ struct LioSlam::Impl {
       for (int i:ids) { Vec3d d=(*index_cloud)[i].getVector3fMap().cast<double>()-center; covariance+=d*d.transpose(); }
       Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> eig(covariance);
       if (eig.info()!=Eigen::Success || eig.eigenvalues()[1]<1e-8
-          || eig.eigenvalues()[0]>0.1*eig.eigenvalues()[1]) continue;
+          || eig.eigenvalues()[0]>config.plane_eigenvalue_ratio*eig.eigenvalues()[1]) continue;
       Vec3d normal=eig.eigenvectors().col(0); bool plane=true;
       for (int i:ids) if (std::abs(normal.dot((*index_cloud)[i].getVector3fMap().cast<double>()-center))>config.plane_tolerance_m) plane=false;
       const double error=normal.dot(world-center);
@@ -219,7 +214,7 @@ struct LioSlam::Impl {
     state.pose=filter->pose(); state.pose.orientation.normalize(); state.linear_velocity=filter->velocity();
     state.angular_velocity=last_imu.angular_velocity;
     state.state=bootstrap?LocalizationState::kInitializing:matched?LocalizationState::kTracking:LocalizationState::kDegraded;
-    state.valid_until_ns=matched?input.scan.end_ns+100000000:input.scan.end_ns;
+    state.valid_until_ns=matched?input.scan.end_ns+config.validity_ns:input.scan.end_ns;
     if (!validPose(state.pose) || !state.linear_velocity.allFinite()) {
       state.state=LocalizationState::kLost; state.valid_until_ns=input.scan.end_ns;
       initialized=false; // reset is required after a numerical failure.

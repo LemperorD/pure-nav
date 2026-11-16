@@ -23,9 +23,15 @@ public:
     s.grav.length=c.gravity_mps2;
     s.grav.vec=core::Vec3d(0,0,-c.gravity_mps2);
     filter_.change_x(s);
-    noise_=faster_lio::process_noise_cov();
+    decltype(filter_)::cov initial=decltype(filter_)::cov::Identity()*c.initial_covariance;
+    filter_.change_P(initial);
+    noise_.setZero();
+    noise_.block<3,3>(0,0).diagonal().setConstant(c.gyro_variance);
+    noise_.block<3,3>(3,3).diagonal().setConstant(c.acceleration_variance);
+    noise_.block<3,3>(6,6).diagonal().setConstant(c.gyro_bias_variance);
+    noise_.block<3,3>(9,9).diagonal().setConstant(c.acceleration_bias_variance);
     variance_=c.measurement_variance;
-    double eps[23]; std::fill_n(eps,23,1e-3);
+    double eps[23]; std::fill_n(eps,23,c.convergence_epsilon);
     filter_.init_dyn_share(faster_lio::get_f,faster_lio::df_dx,faster_lio::df_dw,
       [this](faster_lio::state_ikfom& x, esekfom::dyn_share_datastruct<double>& d) {
         auto o=observe_(toPose(x)); d.valid=o.h.rows()>0;

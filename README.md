@@ -29,3 +29,6 @@ git submodule update --init --recursive
 
 SLAM 产品接入：Super-LIO、Point-LIO、Faster-LIO 已提供 `ISlam` 实现及现有工厂调用入口。
 编译、输入格式及与上游的差异见 [SLAM 接入说明](src/navigation/slam/README.md)。
+
+修改 `config/slam.yaml` 的 `algorithm` 切换算法，修改 `config/slam/*.yaml` 调参；
+`./bin/pure_nav_slam_cli` 默认读取该配置，配置更改后重启生效，无需重新编译。

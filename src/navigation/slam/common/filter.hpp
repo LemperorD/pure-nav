@@ -1,5 +1,5 @@
 #pragma once
-#include "pure_nav/slam.hpp"
+#include "common/parameters.hpp"
 #include <Eigen/Dense>
 #include <functional>
 namespace pure::slam::detail {

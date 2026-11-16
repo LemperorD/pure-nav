@@ -10,10 +10,13 @@ class SuperFilter final : public Filter {
   double time_{};
 public:
   void reset(const Config& c, const core::ImuSample& first) override {
-    LI2Sup::ESKF::Options o; o.num_iterations_=c.iterations;
+    LI2Sup::ESKF::Options o; o.num_iterations_=c.iterations; o.quit_eps_=c.convergence_epsilon;
+    o.gyro_var_=c.gyro_variance; o.acce_var_=c.acceleration_variance;
+    o.bias_gyro_var_=c.gyro_bias_variance; o.bias_acce_var_=c.acceleration_bias_variance;
     filter_=std::make_unique<LI2Sup::ESKF>(o);
     filter_->SetInitialConditions(o,BASIC::V3::Zero(),BASIC::V3::Zero(),1,
                                 BASIC::V3(0,0,-c.gravity_mps2));
+    filter_->SetCov(LI2Sup::ESKF::COV::Identity()*c.initial_covariance);
     time_=first.header.stamp_ns*1e-9;
     filter_->SetX(LI2Sup::SysState(time_,BASIC::SO3(c.initial_pose.orientation.toRotationMatrix().cast<float>()),
                                  c.initial_pose.position.cast<float>()));

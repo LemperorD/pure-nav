@@ -51,10 +51,13 @@ public:
     s.rot = SO3(c.initial_pose.orientation.toRotationMatrix());
     s.gravity = core::Vec3d(0,0,-c.gravity_mps2);
     filter_.change_x(s);
+    auto covariance=decltype(filter_)::cov::Identity().eval()*c.initial_covariance;
+    decltype(filter_)::cov initial=covariance; filter_.change_P(initial);
     noise_.setZero();
-    noise_.block<3,3>(3,3).diagonal().setConstant(1e-4);
-    noise_.block<3,3>(12,12).diagonal().setConstant(1e-2);
-    noise_.block<6,6>(15,15).diagonal().setConstant(1e-6);
+    noise_.block<3,3>(3,3).diagonal().setConstant(c.gyro_variance);
+    noise_.block<3,3>(12,12).diagonal().setConstant(c.acceleration_variance);
+    noise_.block<3,3>(15,15).diagonal().setConstant(c.gyro_bias_variance);
+    noise_.block<3,3>(18,18).diagonal().setConstant(c.acceleration_bias_variance);
     variance_ = c.measurement_variance;
     filter_.init_dyn_share_modified_2h(get_f_input, df_dx_input,
       [this](state_input& x, Eigen::Matrix3d, Eigen::Matrix3d, esekfom::dyn_share_modified<double>& d) {

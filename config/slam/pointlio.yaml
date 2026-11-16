@@ -1,0 +1,9 @@
+algorithm: pointlio
+solver:                              # 24 维 input-state；每个逐点时间分组更新一次
+  measurement_variance: 0.01
+  initial_covariance: 1.0
+noise:                               # 方差，非标准差；均必须非负
+  gyro_variance: 0.0001
+  acceleration_variance: 0.01
+  gyro_bias_variance: 0.000001
+  acceleration_bias_variance: 0.000001
