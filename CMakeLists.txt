@@ -64,10 +64,18 @@ if(PURE_NAV_WARNINGS_AS_ERRORS)
     endif()
 endif()
 
+# App runtime and supervisor without hardware, PCL or the legacy simulation.
+option(PURE_NAV_APP_ONLY "仅构建应用运行时、总入口和测试" OFF)
+if(PURE_NAV_APP_ONLY)
+    add_subdirectory(src/app)
+    return()
+endif()
+
 # Build native SLAM products independently of legacy simulation/hardware modules.
 option(PURE_NAV_SLAM_ONLY "仅构建 SLAM 产品、工厂入口和测试" OFF)
 if(PURE_NAV_SLAM_ONLY)
     add_subdirectory(src/navigation/slam)
+    add_subdirectory(src/app)
     return()
 endif()
 

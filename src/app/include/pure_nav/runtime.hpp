@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <mutex>
 
 namespace pure::app {
 struct NavigationConfig {
@@ -39,6 +40,7 @@ public:
   std::size_t workerCount() const noexcept;
   void saveMap() const;
 private:
+  mutable std::mutex snapshot_mutex_;
   NavigationConfig config_;
   std::unique_ptr<core::ISlam> slam_;
   AutonomousModules modules_;

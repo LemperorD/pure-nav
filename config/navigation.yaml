@@ -1,0 +1,11 @@
+version: 1
+# mapping + remote: 遥控建图，只运行 SLAM，不发布自主底盘命令
+# mapping + autonomous: 先验地图导航并同时建图
+# navigation + autonomous: 仅使用先验地图定位，不保存新图
+mode: mapping
+motion: remote
+slam_config: slam.yaml
+prior_map: ""                 # 两种自主模式必填，XYZ/XYZI；相对本文件
+output_map: ../maps/site.xyz   # 建图模式必填，不可覆盖先验地图
+# 离线调试填 SLAM CLI 格式扫描文件；空列表表示使用 --backend 提供实时输入
+scans: []

@@ -41,7 +41,9 @@ void validateParameters(const Config& c) {
   for (double v:{c.gyro_variance,c.acceleration_variance,c.gyro_bias_variance,c.acceleration_bias_variance})
     if (!std::isfinite(v) || v<0) throw std::invalid_argument("noise variances must be finite and nonnegative");
 }
-FileParameters loadParameters(const std::filesystem::path& path) {
+FileParameters loadParameters(const std::filesystem::path& path,
+    std::optional<core::ISlam::SlamMode> mode_override,
+    std::optional<std::filesystem::path> prior_override) {
   try {
     const auto root=YAML::LoadFile(path.string());
     keys(root,{"version","algorithm","mode","prior_map","profiles","frames","imu","map","matching","state"},"SLAM config");
@@ -54,8 +56,9 @@ FileParameters loadParameters(const std::filesystem::path& path) {
     if (mode=="mapping") c.mode=core::ISlam::SlamMode::kMapping;
     else if (mode=="localization") c.mode=core::ISlam::SlamMode::kLocalization;
     else throw std::invalid_argument("mode must be mapping or localization");
+    if (mode_override) c.mode=*mode_override;
     const auto base=std::filesystem::absolute(path).parent_path();
-    const auto prior=value<std::string>(root,"prior_map");
+    const auto prior=prior_override ? prior_override->string() : value<std::string>(root,"prior_map");
     if (!prior.empty()) {
       c.prior_map_path=resolve(base,prior);
       if (!std::filesystem::is_regular_file(c.prior_map_path))

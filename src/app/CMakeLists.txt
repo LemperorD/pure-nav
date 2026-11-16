@@ -1,2 +1,35 @@
+find_package(yaml-cpp REQUIRED)
+find_package(Threads REQUIRED)
+if(NOT TARGET pure_nav_runtime)
+    add_subdirectory(runtime)
+endif()
 add_executable(pure_nav pure_nav.cpp)
-target_link_libraries(pure_nav PRIVATE pure_nav_simulation)
+target_link_libraries(pure_nav PRIVATE yaml-cpp Threads::Threads)
+target_compile_features(pure_nav PRIVATE cxx_std_17)
+target_compile_definitions(pure_nav PRIVATE
+    PURE_NAV_PROCESS_CONFIG="${PROJECT_SOURCE_DIR}/config/pure_nav.yaml")
+if(TARGET pure_nav_slam)
+    add_executable(pure_nav_navigation_process navigation.cpp)
+    target_link_libraries(pure_nav_navigation_process PRIVATE pure_nav_runtime pure_nav_slam ${CMAKE_DL_LIBS})
+    target_compile_definitions(pure_nav_navigation_process PRIVATE
+        PURE_NAV_NAVIGATION_CONFIG="${PROJECT_SOURCE_DIR}/config/navigation.yaml")
+endif()
+
+if(TARGET pure_nav_simulation)
+    add_executable(pure_nav_simulation_cli sim.cpp)
+    target_link_libraries(pure_nav_simulation_cli PRIVATE pure_nav_simulation)
+endif()
+
+
+if(PURE_NAV_BUILD_TESTS)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME app_supervisor COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/test/test_supervisor.py $<TARGET_FILE:pure_nav>)
+    set_tests_properties(app_supervisor PROPERTIES TIMEOUT 20)
+    if(TARGET pure_nav_navigation_process)
+        add_test(NAME app_slam_replay COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/test/test_replay.py
+            $<TARGET_FILE:pure_nav_navigation_process> ${PROJECT_SOURCE_DIR}/config/slam.yaml)
+        set_tests_properties(app_slam_replay PROPERTIES TIMEOUT 30)
+    endif()
+endif()

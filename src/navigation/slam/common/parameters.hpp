@@ -2,6 +2,7 @@
 #include "navigation_factory.hpp"
 #include <filesystem>
 #include <string>
+#include <optional>
 #include <yaml-cpp/yaml.h>
 namespace pure::slam {
 struct Config {
@@ -34,7 +35,9 @@ struct FileParameters {
   Config common;
   YAML::Node profile;
 };
-FileParameters loadParameters(const std::filesystem::path& path);
+FileParameters loadParameters(const std::filesystem::path& path,
+    std::optional<core::ISlam::SlamMode> mode = std::nullopt,
+    std::optional<std::filesystem::path> prior = std::nullopt);
 void validateParameters(const Config& config);
 core::PointCloudMap loadPriorMap(const std::filesystem::path& path);
 }

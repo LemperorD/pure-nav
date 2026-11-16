@@ -29,43 +29,67 @@ NavigationRuntime::NavigationRuntime(NavigationConfig config,
   }
 }
 void NavigationRuntime::process(const core::LocalizationInput& input) {
-  // Invalidate the previous plan before any call which may fail.
-  trajectory_ = {};
-  state_ = slam_->localize(input);
+  // Algorithms run on the sensor worker without holding the snapshot lock.
+  // Independent control can therefore stop while planning is slow or failing.
+  {
+    std::lock_guard<std::mutex> lock(snapshot_mutex_);
+    trajectory_ = {};
+  }
+  auto state = slam_->localize(input);
   if (config_.mapping) map_ = slam_->map(input);
-  if (!config_.autonomous || state_.state != core::LocalizationState::kTracking) return;
-  auto terrain_input = modules_.register_scan(input, state_);
-  if (terrain_input.registered_scan.header.frame != state_.header.frame
-      || terrain_input.registered_scan.header.sequence != state_.scan_sequence
-      || terrain_input.registered_scan.header.session != state_.scan_session)
-    throw std::invalid_argument("registered scan identity/frame mismatch");
-  terrain_input.state = state_;
-  terrain_input.robot = modules_.robot;
-  terrain_ = modules_.terrain->analyze(terrain_input);
-  goal_ = modules_.decide(state_);
-  const auto now = state_.header.stamp_ns;
-  if (goal_.task == core::NavigationTask::kHold || goal_.header.frame != state_.header.frame
-      || goal_.header.stamp_ns > now || goal_.valid_until_ns < now
-      || terrain_.status != core::DataStatus::kValid) return;
-  core::PlanningInput planning{state_, goal_, terrain_, modules_.robot};
-  auto global = modules_.planner->globalPlan(planning);
-  if (global.status == core::PlanStatus::kReady && global.task_id == goal_.task_id)
-    trajectory_ = modules_.planner->localPlan(planning, global);
+  core::TerrainMap terrain;
+  core::NavigationGoal goal;
+  core::Trajectory trajectory;
+  if (config_.autonomous && state.state == core::LocalizationState::kTracking) {
+    auto terrain_input = modules_.register_scan(input, state);
+    if (terrain_input.registered_scan.header.frame != state.header.frame
+        || terrain_input.registered_scan.header.sequence != state.scan_sequence
+        || terrain_input.registered_scan.header.session != state.scan_session)
+      throw std::invalid_argument("registered scan identity/frame mismatch");
+    terrain_input.state = state;
+    terrain_input.robot = modules_.robot;
+    terrain = modules_.terrain->analyze(terrain_input);
+    goal = modules_.decide(state);
+    const auto now = state.header.stamp_ns;
+    if (goal.task != core::NavigationTask::kHold && goal.header.frame == state.header.frame
+        && goal.header.stamp_ns <= now && goal.valid_until_ns >= now
+        && terrain.status == core::DataStatus::kValid) {
+      core::PlanningInput planning{state, goal, terrain, modules_.robot};
+      auto global = modules_.planner->globalPlan(planning);
+      if (global.status == core::PlanStatus::kReady && global.task_id == goal.task_id)
+        trajectory = modules_.planner->localPlan(planning, global);
+    }
+  }
+  std::lock_guard<std::mutex> lock(snapshot_mutex_);
+  state_ = std::move(state);
+  terrain_ = std::move(terrain);
+  goal_ = std::move(goal);
+  trajectory_ = std::move(trajectory);
 }
 core::ChassisCommand NavigationRuntime::control(core::Timestamp now, double dt) {
+  core::ControlInput input;
+  core::NavigationGoal goal;
+  {
+    std::lock_guard<std::mutex> lock(snapshot_mutex_);
+    input = {now, dt, state_, trajectory_, terrain_, modules_.robot};
+    goal = goal_;
+  }
+  const auto& state = input.state;
+  const auto& trajectory = input.trajectory;
+  const auto& terrain = input.terrain;
   core::ChassisCommand stop;
   stop.header.stamp_ns = now;
   stop.header.frame = core::Frame::kBase;
   if (!config_.autonomous || !std::isfinite(dt) || dt <= 0
-      || state_.state != core::LocalizationState::kTracking || state_.header.stamp_ns > now
-      || state_.valid_until_ns < now || goal_.valid_until_ns < now
-      || trajectory_.status != core::PlanStatus::kReady || trajectory_.waypoints.empty()
-      || trajectory_.header.stamp_ns > now || trajectory_.valid_until_ns < now
-      || trajectory_.task_id != goal_.task_id || trajectory_.header.frame != state_.header.frame
-      || trajectory_.terrain_session != terrain_.surface.header.session
-      || trajectory_.terrain_sequence != terrain_.surface.header.sequence
-      || terrain_.status != core::DataStatus::kValid || terrain_.surface.valid_until_ns < now) return stop;
-  auto command = modules_.controller->control({now, dt, state_, trajectory_, terrain_, modules_.robot});
+      || state.state != core::LocalizationState::kTracking || state.header.stamp_ns > now
+      || state.valid_until_ns < now || goal.valid_until_ns < now
+      || trajectory.status != core::PlanStatus::kReady || trajectory.waypoints.empty()
+      || trajectory.header.stamp_ns > now || trajectory.valid_until_ns < now
+      || trajectory.task_id != goal.task_id || trajectory.header.frame != state.header.frame
+      || trajectory.terrain_session != terrain.surface.header.session
+      || trajectory.terrain_sequence != terrain.surface.header.sequence
+      || terrain.status != core::DataStatus::kValid || terrain.surface.valid_until_ns < now) return stop;
+  auto command = modules_.controller->control(input);
   if (command.status != core::DataStatus::kValid || command.header.frame != core::Frame::kBase
       || command.header.stamp_ns > now || command.valid_until_ns < now
       || !command.linear_velocity.allFinite() || !std::isfinite(command.yaw_rate_rps)) return stop;
