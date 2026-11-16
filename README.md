@@ -12,8 +12,8 @@ C++17 导航项目。已从 guganav 迁入 JPS、B-spline、PID、simple_decisio
 cmake --preset standalone
 cmake --build --preset standalone
 ctest --preset standalone
-./bin/pure_nav --scenario navigation
-./bin/pure_nav --help
+./bin/pure_nav_simulation_cli --scenario navigation
+./bin/pure_nav_simulation_cli --help
 ```
 
 依赖 CMake ≥ 3.22、C++17、Eigen3、yaml-cpp；测试需 GTest。
@@ -32,3 +32,6 @@ SLAM 产品接入：Super-LIO、Point-LIO、Faster-LIO 已提供 `ISlam` 实现�
 
 修改 `config/slam.yaml` 的 `algorithm` 切换算法，修改 `config/slam/*.yaml` 调参；
 `./bin/pure_nav_slam_cli` 默认读取该配置，配置更改后重启生效，无需重新编译。
+
+应用入口与 20261116 计划的构建、模式配置、进程管理和接入边界见
+[应用运行时说明](src/app/runtime/README.md)。

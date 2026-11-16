@@ -9,7 +9,7 @@ std::unique_ptr<core::INavigationFactory> makeConfiguredFactory(detail::FilePara
   if (settings.algorithm=="fasterlio") return detail::fasterFactory(std::move(settings.common),settings.profile);
   throw std::invalid_argument("unknown SLAM algorithm: "+settings.algorithm);
 }
- } // namespace
+} // namespace
 std::unique_ptr<core::INavigationFactory> makeFactory(const std::filesystem::path& path) {
   return makeConfiguredFactory(detail::loadParameters(path));
 }

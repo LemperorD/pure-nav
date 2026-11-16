@@ -1,6 +1,8 @@
 #include "pure_nav/runtime.hpp"
 #include <fstream>
 #include <iostream>
+#include <future>
+#include <chrono>
 #include <unistd.h>
 using namespace pure;
 void check(bool value) { if (!value) throw std::runtime_error("check failed"); }
@@ -44,9 +46,11 @@ struct Terrain final : core::ITerrain {
   }
 };
 struct Planner final : core::IPlan {
+  std::function<void()> before_plan;
   void init() override {}
   double getFreq() const noexcept override { return 0; }
   core::Trajectory globalPlan(const core::PlanningInput& i) override {
+    if (before_plan) before_plan();
     core::Trajectory t; t.header.frame = core::Frame::kMap; t.task_id = i.goal.task_id;
     t.status = core::PlanStatus::kReady; t.valid_until_ns = 100; t.waypoints.resize(1); return t;
   }
@@ -93,7 +97,9 @@ int main() {
       // Use another output so the prior remains immutable.
       c.output_map = mapping ? dir / "next.xyz" : std::filesystem::path{};
       app::AutonomousModules m;
-      m.terrain = std::make_unique<Terrain>(); m.planner = std::make_unique<Planner>();
+      m.terrain = std::make_unique<Terrain>();
+      auto planner = std::make_unique<Planner>(); auto* observed_planner = planner.get();
+      m.planner = std::move(planner);
       auto controller = std::make_unique<Controller>(); auto* observed = controller.get();
       m.controller = std::move(controller); m.robot.configured = true;
       m.decide = [](const auto&) { core::NavigationGoal g; g.header.frame = core::Frame::kMap;
@@ -108,6 +114,18 @@ int main() {
       check(runtime.control(2, .02).status == core::DataStatus::kValid && observed->calls == 2);
       check(runtime.control(101, .02).status != core::DataStatus::kValid && observed->calls == 2);
       check(runtime.control(3, NAN).status != core::DataStatus::kValid);
+      // A blocked planning worker must not block independent control/stop.
+      std::promise<void> planning_started, release_planning;
+      auto release = release_planning.get_future().share();
+      observed_planner->before_plan = [&] { planning_started.set_value(); release.wait(); };
+      auto processing = std::async(std::launch::async, [&] { runtime.process({}); });
+      planning_started.get_future().wait();
+      auto controlling = std::async(std::launch::async, [&] { return runtime.control(4, .02); });
+      const auto ready = controlling.wait_for(std::chrono::milliseconds(500));
+      release_planning.set_value();
+      processing.get();
+      check(ready == std::future_status::ready);
+      check(controlling.get().status != core::DataStatus::kValid);
       if (mapping) { runtime.saveMap(); check(std::filesystem::exists(c.output_map)); }
     }
     std::filesystem::remove_all(dir);

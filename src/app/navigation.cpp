@@ -69,17 +69,23 @@ int main(int argc, char** argv) {
     std::exception_ptr control_error;
     std::thread controller;
     if (config.autonomous) {
-      controller = std::thread([&] {
+      const auto frequency = runtime.controllerFrequency();
+      controller = std::thread([&, frequency] {
         try {
           using Clock = std::chrono::steady_clock;
-          const auto period = std::chrono::duration<double>(1 / runtime.controllerFrequency());
+          const auto period = std::chrono::duration<double>(1 / frequency);
           auto previous = Clock::now();
           while (!done && !stopping) {
             const auto now = Clock::now();
             const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(now.time_since_epoch()).count();
             library.backend->publish(runtime.control(ns, std::chrono::duration<double>(now - previous).count()));
             previous = now;
-            std::this_thread::sleep_until(now + period);
+            const auto deadline = now + period;
+            while (!done && !stopping) {
+              const auto remaining = std::chrono::duration<double>(deadline - Clock::now());
+              if (remaining.count() <= 0) break;
+              std::this_thread::sleep_for(std::min(remaining, std::chrono::duration<double>(.02)));
+            }
           }
         } catch (...) { control_error = std::current_exception(); done = true; }
       });
@@ -105,7 +111,15 @@ int main(int argc, char** argv) {
     done = true;
     if (controller.joinable()) controller.join();
     // Publish a final invalid zero command even after a sensor/planner exception.
-    if (config.autonomous) library.backend->publish(pure::core::ChassisCommand{});
+    if (config.autonomous) {
+      try {
+        pure::core::ChassisCommand stop;
+        stop.header.frame = pure::core::Frame::kBase;
+        library.backend->publish(stop);
+      } catch (...) {
+        if (!input_error) input_error = std::current_exception();
+      }
+    }
     if (config.mapping) runtime.saveMap();
     if (input_error) std::rethrow_exception(input_error);
     if (control_error) std::rethrow_exception(control_error);

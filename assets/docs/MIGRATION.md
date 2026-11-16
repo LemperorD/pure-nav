@@ -29,11 +29,11 @@
 cmake --preset standalone
 cmake --build --preset standalone
 ctest --preset standalone
-./bin/pure_nav --scenario navigation --output build/navigation.csv
-./bin/pure_nav_sim --scenario supply --output build/supply.csv
-./bin/pure_nav --scenario blocked --output build/blocked.csv
-./bin/pure_nav --scenario sensor-loss --output build/sensor-loss.csv
-./bin/pure_nav --map assets/maps/rmul_2025.yaml \
+./bin/pure_nav_simulation_cli --scenario navigation --output build/navigation.csv
+./bin/pure_nav_simulation_cli --scenario supply --output build/supply.csv
+./bin/pure_nav_simulation_cli --scenario blocked --output build/blocked.csv
+./bin/pure_nav_simulation_cli --scenario sensor-loss --output build/sensor-loss.csv
+./bin/pure_nav_simulation_cli --map assets/maps/rmul_2025.yaml \
   --start 0.775,-5.525,0 --goal 10.525,0.225,0 \
   --plan-only --output build/rmul_2025_route.csv
 ```

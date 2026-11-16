@@ -34,7 +34,8 @@ public:
                     AutonomousModules modules = {});
   void process(const core::LocalizationInput& input);
   // Call on an independent periodic worker at controllerFrequency(), even when
-  // sensor/decision/planning produce no new snapshots. Calls must be serialized.
+  // sensor/decision/planning produce no new snapshots. One process worker and
+  // one control worker may run concurrently; each method has a single caller.
   core::ChassisCommand control(core::Timestamp now, double dt);
   double controllerFrequency() const noexcept;
   std::size_t workerCount() const noexcept;
