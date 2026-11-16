@@ -1,0 +1,116 @@
+#include "pure_nav/runtime.hpp"
+#include <fstream>
+#include <iostream>
+#include <unistd.h>
+using namespace pure;
+void check(bool value) { if (!value) throw std::runtime_error("check failed"); }
+template<class F> void rejects(F f) {
+  bool rejected = false;
+  try { f(); } catch (const std::exception&) { rejected = true; }
+  check(rejected);
+}
+struct Slam final : core::ISlam {
+  SlamMode mode{SlamMode::kMapping};
+  bool prior{false};
+  int maps{0};
+  void init() override {}
+  double getFreq() const noexcept override { return 0; }
+  SlamMode getMode() const noexcept override { return mode; }
+  void setMode(SlamMode m) override { mode = m; }
+  void setPriorMap(const core::PointCloudMap&) override { prior = true; }
+  core::NavigationState localize(const core::LocalizationInput& i) override {
+    core::NavigationState s;
+    s.header = i.scan.header;
+    s.header.frame = core::Frame::kMap;
+    s.state = core::LocalizationState::kTracking;
+    s.valid_until_ns = 100;
+    s.scan_sequence = i.scan.header.sequence;
+    s.scan_session = i.scan.header.session;
+    return s;
+  }
+  core::PointCloudMap map(const core::LocalizationInput&) override {
+    ++maps;
+    core::PointCloudMap m;
+    m.header.frame = core::Frame::kMap; m.complete = true; m.points.resize(6);
+    return m;
+  }
+};
+struct Terrain final : core::ITerrain {
+  void init() override {}
+  double getFreq() const noexcept override { return 0; }
+  core::TerrainMap analyze(const core::TerrainInput&) override {
+    core::TerrainMap t; t.status = core::DataStatus::kValid;
+    t.surface.valid_until_ns = 100; return t;
+  }
+};
+struct Planner final : core::IPlan {
+  void init() override {}
+  double getFreq() const noexcept override { return 0; }
+  core::Trajectory globalPlan(const core::PlanningInput& i) override {
+    core::Trajectory t; t.header.frame = core::Frame::kMap; t.task_id = i.goal.task_id;
+    t.status = core::PlanStatus::kReady; t.valid_until_ns = 100; t.waypoints.resize(1); return t;
+  }
+  core::Trajectory localPlan(const core::PlanningInput&, const core::Trajectory& t) override { return t; }
+};
+struct Controller final : core::IControl {
+  int calls{0};
+  void init() override {}
+  double getFreq() const noexcept override { return 50; }
+  core::ControlAlgorithm getCtrlAlg() const noexcept override { return core::ControlAlgorithm::kPid; }
+  core::ChassisCommand control(const core::ControlInput& i) override {
+    ++calls; core::ChassisCommand c; c.header.frame = core::Frame::kBase;
+    c.header.stamp_ns = i.now_ns; c.valid_until_ns = 100; c.status = core::DataStatus::kValid; return c;
+  }
+};
+int main() {
+  const auto dir = std::filesystem::temp_directory_path() / ("pure-nav-runtime-" + std::to_string(getpid()));
+  try {
+    std::filesystem::create_directories(dir);
+    const auto yaml = dir / "nav.yaml";
+    auto config = [&](const std::string& mode, const std::string& motion, const std::string& prior) {
+      std::ofstream(yaml) << "version: 1\nmode: " << mode << "\nmotion: " << motion
+          << "\nslam_config: slam.yaml\nprior_map: '" << prior << "'\noutput_map: '"
+          << (mode == "mapping" ? (prior.empty() ? "new.xyz" : "next.xyz") : "") << "'\nscans: []\n";
+      return app::loadNavigationConfig(yaml);
+    };
+    auto c = config("mapping", "remote", "");
+    check(c.slam_config == dir / "slam.yaml");
+    rejects([&] { config("navigation", "remote", "prior.xyz"); });
+    rejects([&] { config("mapping", "autonomous", ""); });
+    Slam* slam = nullptr;
+    core::NavigationFactory<Slam> factory([&] { auto s = std::make_unique<Slam>(); slam = s.get(); return s; });
+    app::NavigationRuntime remote(c, factory);
+    check(remote.workerCount() == 1);
+    rejects([&] { remote.saveMap(); });
+    remote.process({}); remote.saveMap();
+    check(slam->maps == 1 && app::readMap(c.output_map).points.size() == 6);
+    const auto original = std::filesystem::file_size(c.output_map);
+    auto invalid = app::readMap(c.output_map); invalid.points[0].intensity = NAN;
+    rejects([&] { app::writeMap(c.output_map, invalid); });
+    check(std::filesystem::file_size(c.output_map) == original);
+    for (const bool mapping : {true, false}) {
+      c = config(mapping ? "mapping" : "navigation", "autonomous", "new.xyz");
+      // Use another output so the prior remains immutable.
+      c.output_map = mapping ? dir / "next.xyz" : std::filesystem::path{};
+      app::AutonomousModules m;
+      m.terrain = std::make_unique<Terrain>(); m.planner = std::make_unique<Planner>();
+      auto controller = std::make_unique<Controller>(); auto* observed = controller.get();
+      m.controller = std::move(controller); m.robot.configured = true;
+      m.decide = [](const auto&) { core::NavigationGoal g; g.header.frame = core::Frame::kMap;
+        g.task = core::NavigationTask::kGoTo; g.task_id = 12; g.valid_until_ns = 100; return g; };
+      m.register_scan = [](const auto& input, const auto& s) { core::TerrainInput i;
+        i.registered_scan = input.scan; i.registered_scan.header.frame = s.header.frame; return i; };
+      app::NavigationRuntime runtime(c, factory, std::move(m));
+      check(slam->prior && runtime.workerCount() == 2);
+      runtime.process({});
+      check(slam->maps == (mapping ? 1 : 0));
+      check(runtime.control(1, .02).status == core::DataStatus::kValid);
+      check(runtime.control(2, .02).status == core::DataStatus::kValid && observed->calls == 2);
+      check(runtime.control(101, .02).status != core::DataStatus::kValid && observed->calls == 2);
+      check(runtime.control(3, NAN).status != core::DataStatus::kValid);
+      if (mapping) { runtime.saveMap(); check(std::filesystem::exists(c.output_map)); }
+    }
+    std::filesystem::remove_all(dir);
+    std::cout << "runtime tests passed\n";
+  } catch (const std::exception& e) { std::cerr << e.what() << '\n'; std::filesystem::remove_all(dir); return 1; }
+}
