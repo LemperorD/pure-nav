@@ -47,6 +47,7 @@ public:
     bg_ = init_bg;
     ba_ = init_ba;
     g_ = gravity;
+    gravity_norm_ = gravity.norm();
   }
 
   void SetInitialConditions(Options options, const BASIC::V3& init_bg, const BASIC::V3& init_ba, const float imu_scale = 1.0,
@@ -103,7 +104,8 @@ private:
   BASIC::V3 v_ = BASIC::V3::Zero();
   BASIC::V3 bg_ = BASIC::V3::Zero();
   BASIC::V3 ba_ = BASIC::V3::Zero();
-  BASIC::V3 g_{0, 0, - (BASIC::scalar)g_gravity_norm};
+  BASIC::scalar gravity_norm_{static_cast<BASIC::scalar>(g_gravity_norm)};
+  BASIC::V3 g_{0, 0, -gravity_norm_};
   BASIC::V3 global_acc_  = BASIC::V3::Zero();
   BASIC::V3 body_omega_  = BASIC::V3::Zero();
 

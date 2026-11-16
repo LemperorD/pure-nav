@@ -26,3 +26,6 @@ ctest --preset standalone
 git submodule update --init --recursive
 ./scripts/autoBuild.sh
 ```
+
+SLAM 产品接入：Super-LIO、Point-LIO、Faster-LIO 已提供 `ISlam` 实现及现有工厂调用入口。
+编译、输入格式及与上游的差异见 [SLAM 接入说明](src/navigation/slam/README.md)。

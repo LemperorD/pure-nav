@@ -75,6 +75,7 @@ void ESKF::SetInitialConditions(Options options, const V3& init_bg,
   bg_ = init_bg;
   ba_ = init_ba;
   g_ = gravity;
+  gravity_norm_ = gravity.norm();
   imu_scale_ = imu_scale;
 
   P_ = 1e-4 * M18::Identity();
@@ -124,7 +125,7 @@ void ESKF::Update() {
   ba_ += dx_.template block<3, 1>(12, 0);
 
   g_ += dx_.template block<3, 1>(15, 0);
-  g_ = g_gravity_norm * (g_.normalized());
+  g_ = gravity_norm_ * (g_.normalized());
 
   fw_R_ = R_;
   fw_p_ = p_;

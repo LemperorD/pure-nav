@@ -119,8 +119,8 @@ parse_args() {
             --tests)   BUILD_TESTS="ON"; shift ;;
             --werror)  WERROR="ON"; shift ;;
             --rebuild) REBUILD="ON"; shift ;;
-            -D)   [ $# -ge 2 ] || die "-D 需要一个参数"; CMAKE_EXTRA+=("$2"); shift 2 ;;
-            -D*)  CMAKE_EXTRA+=("${1#-D}"); shift ;;
+            -D)   [ $# -ge 2 ] || die "-D 需要一个参数"; CMAKE_EXTRA+=("-D$2"); shift 2 ;;
+            -D*)  CMAKE_EXTRA+=("$1"); shift ;;
             -h|--help) COMMAND="help"; shift ;;
             *) die "未知参数：$1（-h 查看用法）" ;;
         esac

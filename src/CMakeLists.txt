@@ -4,6 +4,7 @@ add_subdirectory(thirdparty)     # 第三方库
 add_subdirectory(common)         # 基础设施：type_alias / common_libs / shm
 add_subdirectory(driver)         # 硬件与通信
 add_subdirectory(perception)     # 感知
+add_subdirectory(navigation/slam) # ISlam products
 add_subdirectory(odometry)       # 状态估计（定位）
 add_subdirectory(planner)        # 规划
 add_subdirectory(controller)     # 控制

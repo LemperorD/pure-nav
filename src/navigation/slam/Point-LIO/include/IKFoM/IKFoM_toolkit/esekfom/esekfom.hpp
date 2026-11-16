@@ -37,6 +37,7 @@
 
 
 #include <vector>
+#include <functional>
 #include <cstdlib>
 
 #include <boost/bind.hpp>
@@ -92,7 +93,7 @@ public:
 	typedef Eigen::Matrix<scalar_type, m, process_noise_dof> processMatrix2(state &, const input &);
 	typedef Eigen::Matrix<scalar_type, process_noise_dof, process_noise_dof> processnoisecovariance;
 
-	typedef void measurementModel_dyn_share_modified_cov(state &, Eigen::Matrix3d, Eigen::Matrix3d, dyn_share_modified<scalar_type> &);
+	using measurementModel_dyn_share_modified_cov = std::function<void(state &, Eigen::Matrix3d, Eigen::Matrix3d, dyn_share_modified<scalar_type> &)>;
 	typedef void measurementModel_dyn_share_modified(state &, dyn_share_modified<scalar_type> &);
 	typedef Eigen::Matrix<scalar_type ,l, n> measurementMatrix1(state &);
 	typedef Eigen::Matrix<scalar_type , Eigen::Dynamic, n> measurementMatrix1_dyn(state &);
@@ -326,7 +327,7 @@ private:
 	measurementMatrix1_dyn *h_x_dyn;
 	measurementMatrix2_dyn *h_v_dyn;
 
-	measurementModel_dyn_share_modified_cov *h_dyn_share_modified_1;
+	measurementModel_dyn_share_modified_cov h_dyn_share_modified_1;
 
 	measurementModel_dyn_share_modified *h_dyn_share_modified_2;
 

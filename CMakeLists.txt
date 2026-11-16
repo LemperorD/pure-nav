@@ -64,6 +64,13 @@ if(PURE_NAV_WARNINGS_AS_ERRORS)
     endif()
 endif()
 
+# Build native SLAM products independently of legacy simulation/hardware modules.
+option(PURE_NAV_SLAM_ONLY "仅构建 SLAM 产品、工厂入口和测试" OFF)
+if(PURE_NAV_SLAM_ONLY)
+    add_subdirectory(src/navigation/slam)
+    return()
+endif()
+
 # Standalone migration build: no ROS, OpenCV, hardware SDK or GUI required.
 option(PURE_NAV_STANDALONE "仅构建无 ROS 导航与仿真" OFF)
 if(PURE_NAV_STANDALONE)
