@@ -5,6 +5,17 @@
 每个算法单独编译，依赖头文件和 IKFoM 命名空间互相隔离。
 `common/` 只保留同步、地图处理、内部产品基类及抽象滤波接口。
 
+目录结构：
+
+```text
+include/pure_nav/slam.hpp      对外统一工厂入口，返回核心抽象接口
+common/                       私有运行管线、配置读取及工厂路由
+Super-LIO/native/             Super-LIO 产品、工厂、参数解析、滤波器及构建规则
+Point-LIO/native/             Point-LIO 产品、工厂、参数解析、滤波器及构建规则
+faster-lio/native/            Faster-LIO 产品、工厂、参数解析、滤波器及构建规则
+test/                         产品合同及配置行为测试
+```
+
 ```cpp
 #include "pure_nav/slam.hpp"
 
@@ -60,7 +71,7 @@ point 1 0 0 20 5000000
 - IMU 已经标定并变换到 `Frame::kBase`，加速度为包含重力的比力。
   IMU 时间严格递增，覆盖扫描以及上次积分边界，相邻间隔不超过 `imu.max_gap_s`。
 - `config/slam.yaml` 中的 `frames.lidar_in_base` 为雷达在 base/IMU 坐标系的标定外参。
-  `frames.initial_pose`、`imu.gravity_mps2`由调用方配置；这里不执行上游 ROS 节点的自动启动标定流程。
+  `frames.initial_pose`、`imu.gravity_mps2` 由调用方配置；这里不执行上游 ROS 节点的自动启动标定流程。
 - 扫描按时间、序号递增；切换传感器会话前调用 `init()`。
   同一扫描可依次调用 `localize` 和 `map`，但不能用相同身份提交不同内容。
 - 建图首帧建立地图，状态为 `kInitializing`；有有效点面匹配后为 `kTracking`。
@@ -110,3 +121,7 @@ Point-LIO 每个逐点时间分组更新一次，不接受不生效的 `iteratio
 路径相对于主配置文件所在目录解析。定位模式设置 `mode: localization`，并填写
 `prior_map`；地图使用 XYZ 或 XYZI 文本，每行三个坐标（m）和可选强度，支持空行及 `#` 注释行。
 坐标必须位于地图坐标系；定位仍需提供合理初始位姿。
+
+完整参数含义和使用示例见 [配置说明](../../../config/slam/README.md)。
+配置行为测试还会验证参数改变后的实际位姿修正、地图分辨率、重力响应、状态有效期，
+以及工厂参数快照、配置相对路径和文件先验地图加载。
