@@ -1,0 +1,21 @@
+version: 1
+# 顺序启动，逆序退出；任一常驻进程退出则结束整组。
+# executable 相对 bin/；参数原样传递，不经 shell。
+# --config 等参数中的路径由各子进程解释，默认导航配置不依赖 cwd。
+processes:
+  - name: driver
+    enabled: false  # 启用前填写实际硬件；并构建 pure_nav_driver_process
+    executable: pure_nav_driver_process
+    args: [--livox, config/livox_mid360.json]
+  - name: navigation
+    enabled: true
+    executable: pure_nav_navigation_process
+    args: []        # 实车或自主模式增加 [--backend, /absolute/path/backend.so]
+  - name: auto_aim
+    enabled: false  # 当前尚无进程实现，接入后启用
+    executable: pure_nav_auto_aim_process
+    args: []
+  - name: ui
+    enabled: false
+    executable: pure_nav_ui_process
+    args: []
