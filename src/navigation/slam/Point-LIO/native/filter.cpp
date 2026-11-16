@@ -1,7 +1,9 @@
 // Input-state equations from Point-LIO/src/Estimator.cpp; see Point-LIO/LICENSE.
 #include "filter.hpp"
 #include "state_types.h"
-namespace pure::slam::detail {
+namespace pure::slam::pointlio {
+using detail::Filter;
+using detail::Observe;
 namespace {
 Eigen::Matrix<double, 24, 1> get_f_input(state_input &s, const input_ikfom &in)
 {
@@ -81,5 +83,5 @@ public:
   core::Vec3d velocity() const override { return filter_.get_x().vel; }
 };
 }
-std::unique_ptr<Filter> pointFilter() { return std::make_unique<PointFilter>(); }
+std::unique_ptr<Filter> makeFilter() { return std::make_unique<PointFilter>(); }
 }

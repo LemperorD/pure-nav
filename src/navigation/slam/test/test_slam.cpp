@@ -85,6 +85,6 @@ int main() {
       std::cout<<name<<" passed\n";
     }
     rejects([]{slam::makeFactory("invalid");});
-    slam::Config bad; bad.voxel_size_m=0; rejects([&]{slam::SuperLio p(bad);});
+    slam::Config bad; bad.voxel_size_m=0; rejects([&]{slam::makeFactory("superlio",bad)->createTypedProduct();});
   } catch (const std::exception& e) { std::cerr<<e.what()<<'\n'; return 1; }
 }

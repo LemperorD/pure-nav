@@ -1,6 +1,8 @@
 #include "filter.hpp"
 #include "lio/ESKF.h"
-namespace pure::slam::detail {
+namespace pure::slam::superlio {
+using detail::Filter;
+using detail::Observe;
 namespace {
 class SuperFilter final : public Filter {
   std::unique_ptr<LI2Sup::ESKF> filter_;
@@ -45,5 +47,5 @@ public:
   core::Vec3d velocity() const override { return filter_->GetNavState().v.cast<double>(); }
 };
 }
-std::unique_ptr<Filter> superFilter() { return std::make_unique<SuperFilter>(); }
+std::unique_ptr<Filter> makeFilter() { return std::make_unique<SuperFilter>(); }
 }

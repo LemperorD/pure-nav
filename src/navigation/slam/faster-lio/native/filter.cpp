@@ -1,6 +1,8 @@
 #include "filter.hpp"
 #include "use-ikfom.hpp"
-namespace pure::slam::detail {
+namespace pure::slam::fasterlio {
+using detail::Filter;
+using detail::Observe;
 namespace {
 class FasterFilter final : public Filter {
   esekfom::esekf<faster_lio::state_ikfom,12,faster_lio::input_ikfom> filter_;
@@ -45,5 +47,5 @@ public:
   core::Vec3d velocity() const override { return filter_.get_x().vel; }
 };
 }
-std::unique_ptr<Filter> fasterFilter() { return std::make_unique<FasterFilter>(); }
+std::unique_ptr<Filter> makeFilter() { return std::make_unique<FasterFilter>(); }
 }

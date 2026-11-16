@@ -1,4 +1,4 @@
-#include "filter.hpp"
+#include "common/lio_product.hpp"
 #include <pcl/kdtree/kdtree_flann.h>
 #include <pcl/point_types.h>
 #include <Eigen/Eigenvalues>
@@ -32,7 +32,8 @@ Eigen::Matrix3d skew(const Vec3d& v) {
 }
 }
 struct LioSlam::Impl {
-  Algorithm algorithm;
+  detail::FilterCreator filter_creator;
+  detail::UpdatePolicy policy;
   Config config;
   std::unique_ptr<detail::Filter> filter;
   bool initialized{false}, started{false}, cached{false};
@@ -48,7 +49,8 @@ struct LioSlam::Impl {
   std::map<Key,LidarPoint> voxels;
   std::vector<std::pair<Timestamp,Pose3D>> history;
 
-  Impl(Algorithm a, Config c) : algorithm(a), config(std::move(c)) {
+  Impl(detail::FilterCreator creator, detail::UpdatePolicy p, Config c)
+      : filter_creator(std::move(creator)), policy(p), config(std::move(c)) {
     if ((config.mode!=SlamMode::kMapping && config.mode!=SlamMode::kLocalization)
         || !validPose(config.initial_pose) || !validPose(config.lidar_in_base)
         || !std::isfinite(config.gravity_mps2) || config.gravity_mps2<=0
@@ -69,8 +71,7 @@ struct LioSlam::Impl {
     if (!index_cloud->empty()) tree.setInputCloud(index_cloud);
   }
   void reset() {
-    filter=algorithm==Algorithm::kSuperLio ? detail::superFilter()
-          :algorithm==Algorithm::kPointLio ? detail::pointFilter():detail::fasterFilter();
+    filter=filter_creator();
     started=false; cached=false; state={}; previous={}; history.clear(); voxels.clear(); cloud={};
     cloud.header.frame=Frame::kMap; cloud.complete=true;
     for (const auto& p:prior.points) voxels.emplace(key(p.position,config.voxel_size_m),p);
@@ -186,7 +187,7 @@ struct LioSlam::Impl {
     std::stable_sort(ordered.begin(),ordered.end(),[](const auto& a,const auto& b){return a.offset_ns<b.offset_ns;});
     const bool bootstrap=voxels.empty(); bool matched=false; std::size_t point_matches=0;
     std::vector<Vec3d> body_points;
-    if (algorithm==Algorithm::kPointLio) {
+    if (policy==detail::UpdatePolicy::kPoint) {
       // Point-LIO input-state filter: propagate and correct at each distinct point time.
       for (std::size_t i=0;i<ordered.size();) {
         auto stamp=input.scan.header.stamp_ns+ordered[i].offset_ns; advance(input,stamp);
@@ -199,7 +200,7 @@ struct LioSlam::Impl {
         history.emplace_back(time,filter->pose());
       }
     }
-    if (algorithm==Algorithm::kPointLio) matched=point_matches>=config.min_matches;
+    if (policy==detail::UpdatePolicy::kPoint) matched=point_matches>=config.min_matches;
     advance(input,input.scan.end_ns);
     const Pose3D predicted_end=filter->pose();
     // Transform each acquisition pose into scan-end body coordinates (motion compensation).
@@ -211,7 +212,7 @@ struct LioSlam::Impl {
       Vec3d world=transform(at,transform(config.lidar_in_base,p.position.cast<double>()));
       body_points.push_back(predicted_end.orientation.conjugate()*(world-predicted_end.position));
     }
-    if (algorithm!=Algorithm::kPointLio && !bootstrap)
+    if (policy!=detail::UpdatePolicy::kPoint && !bootstrap)
       matched=filter->update([&](const auto& p){return observe(p,body_points,config.min_matches);});
     state={}; state.header=input.scan.header; state.header.frame=Frame::kMap; state.header.stamp_ns=input.scan.end_ns;
     state.scan_sequence=input.scan.header.sequence; state.scan_session=input.scan.header.session;
@@ -235,7 +236,8 @@ struct LioSlam::Impl {
   }
   using SlamMode=core::ISlam::SlamMode;
 };
-LioSlam::LioSlam(Algorithm a, Config c):impl_(std::make_unique<Impl>(a,std::move(c))) {}
+LioSlam::LioSlam(detail::FilterCreator creator, detail::UpdatePolicy policy, Config c)
+    : impl_(std::make_unique<Impl>(std::move(creator),policy,std::move(c))) {}
 LioSlam::~LioSlam()=default;
 LioSlam::LioSlam(LioSlam&&) noexcept=default;
 LioSlam& LioSlam::operator=(LioSlam&&) noexcept=default;
@@ -256,11 +258,5 @@ core::NavigationState LioSlam::localize(const core::LocalizationInput& input) { 
 core::PointCloudMap LioSlam::map(const core::LocalizationInput& input) {
   if (getMode()!=SlamMode::kMapping) throw std::logic_error("map requires mapping mode");
   impl_->process(input); return impl_->cloud;
-}
-std::unique_ptr<core::INavigationFactory> makeFactory(std::string_view name, Config config) {
-  if (name=="superlio") return std::make_unique<core::NavigationFactory<SuperLio>>([config]{return std::make_unique<SuperLio>(config);});
-  if (name=="pointlio") return std::make_unique<core::NavigationFactory<PointLio>>([config]{return std::make_unique<PointLio>(config);});
-  if (name=="fasterlio") return std::make_unique<core::NavigationFactory<FasterLio>>([config]{return std::make_unique<FasterLio>(config);});
-  throw std::invalid_argument("unknown SLAM algorithm: "+std::string(name));
 }
 } // namespace pure::slam

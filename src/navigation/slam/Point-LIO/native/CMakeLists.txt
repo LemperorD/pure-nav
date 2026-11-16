@@ -1,0 +1,7 @@
+add_library(pure_nav_pointlio OBJECT product.cpp filter.cpp)
+target_link_libraries(pure_nav_pointlio PRIVATE pure_nav_core)
+target_include_directories(pure_nav_pointlio PRIVATE ${PURE_NAV_SLAM_ROOT} ${PURE_NAV_SLAM_ROOT}/include)
+target_include_directories(pure_nav_pointlio SYSTEM PRIVATE ../include)
+target_compile_options(pure_nav_pointlio PRIVATE -Wno-unused-parameter -Wno-sign-compare)
+# These IKFoM classes are incompatible with Faster-LIO's copies; isolate symbols.
+target_compile_definitions(pure_nav_pointlio PRIVATE MTK=pure_point_mtk esekfom=pure_point_esekfom)

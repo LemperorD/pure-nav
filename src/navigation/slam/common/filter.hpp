@@ -17,7 +17,6 @@ public:
   virtual core::Pose3D pose() const = 0;
   virtual core::Vec3d velocity() const = 0;
 };
-std::unique_ptr<Filter> superFilter();
-std::unique_ptr<Filter> pointFilter();
-std::unique_ptr<Filter> fasterFilter();
+using FilterCreator = std::function<std::unique_ptr<Filter>()>;
+enum class UpdatePolicy { kScan, kPoint };
 } // namespace pure::slam::detail

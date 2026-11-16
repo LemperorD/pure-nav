@@ -1,26 +1,20 @@
 # 原生 SLAM 产品与工厂调用
 
-`pure::slam::SuperLio`、`PointLio`、`FasterLio` 均实现 `pure::core::ISlam`。
-公共头文件为 `pure_nav/slam.hpp`，链接目标为 `pure_nav_slam`。
-算法不自行启动业务线程；由调度方按同步扫描调用。
+对外仅暴露统一工厂入口 `pure_nav/slam.hpp`，调用方使用 `ISlam` 接口。
+具体产品、具体工厂和滤波器实现均保存在对应算法的 `native/` 目录，
+每个算法单独编译，依赖头文件和 IKFoM 命名空间互相隔离。
+`common/` 只保留同步、地图处理、内部产品基类及抽象滤波接口。
 
 ```cpp
 #include "pure_nav/slam.hpp"
 
-pure::slam::Config config;
-config.lidar_in_base.position = pure::core::Vec3d(0.0, 0.0, 0.0); // 替换为标定结果
-pure::core::NavigationFactory<pure::slam::SuperLio> factory(
-    [config] { return std::make_unique<pure::slam::SuperLio>(config); });
-auto slam = factory.create();
+auto factory = pure::slam::makeFactory("superlio");
+auto product = factory->createTypedProduct();
+auto* slam = dynamic_cast<pure::core::ISlam*>(product.get());
 slam->init();
-// input 为驱动/同步层准备的 LocalizationInput。
 auto state = slam->localize(input);
-auto snapshot = slam->map(input); // 同一输入只融合一次。
+auto snapshot = slam->map(input);
 ```
-
-运行时选择算法可使用 `makeFactory("superlio" | "pointlio" | "fasterlio", config)`，
-其返回值为现有 `INavigationFactory`，通过 `createTypedProduct()` 创建导航产品，
-或通过 `createProduct()` 接入通用装配层。完整主函数见 `src/app/slam.cpp`。
 
 ## 编译与验证
 
