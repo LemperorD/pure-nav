@@ -20,12 +20,24 @@ if(TARGET pure_nav_simulation)
     target_link_libraries(pure_nav_simulation_cli PRIVATE pure_nav_simulation)
 endif()
 
+if(TARGET pure_nav_driver)
+    add_executable(pure_nav_driver_process driver_main.cpp)
+    target_link_libraries(pure_nav_driver_process PRIVATE pure_nav_driver yaml-cpp)
+    target_include_directories(pure_nav_driver_process PRIVATE include)
+    target_compile_definitions(pure_nav_driver_process PRIVATE
+        PURE_NAV_DRIVER_CONFIG="${PROJECT_SOURCE_DIR}/config/driver.yaml")
+endif()
 
 if(PURE_NAV_BUILD_TESTS)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     add_test(NAME app_supervisor COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/test/test_supervisor.py $<TARGET_FILE:pure_nav>)
     set_tests_properties(app_supervisor PROPERTIES TIMEOUT 20)
+    if(TARGET pure_nav_driver_process)
+        add_test(NAME app_driver_config COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/test/test_driver_config.py $<TARGET_FILE:pure_nav_driver_process>)
+        set_tests_properties(app_driver_config PROPERTIES TIMEOUT 20)
+    endif()
     if(TARGET pure_nav_navigation_process)
         add_test(NAME app_slam_replay COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/test/test_replay.py

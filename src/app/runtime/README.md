@@ -3,6 +3,25 @@
 `pure_nav` 现在是进程管理入口，仿真入口改为 `pure_nav_simulation_cli`。
 `pure_nav_navigation_process` 负责导航；SLAM CLI 保留用于单算法调试。
 
+## 日常启动
+
+修改 `config/pure_nav.yaml` 中各进程的 `enabled` 和 `config`，并填写对应进程 YAML。
+之后直接运行：
+
+```bash
+bin/pure_nav
+```
+
+总入口默认读取 `config/pure_nav.yaml`，自动把各进程的配置文件传给它们。
+`config` 路径相对总配置文件；导航的 `backend`、地图与扫描路径相对导航 YAML，
+驱动的 `sdk_config` 相对驱动 YAML，均无需依赖当前工作目录。
+导航、驱动单独启动也会自动读取各自的默认 YAML，不必逐项传参数。
+`--config` 仅用于临时选择另一套配置，原有导航 `--backend` 保留作调试覆盖。
+
+`config/driver.yaml` 配置 Livox/串口启用、SDK JSON、设备、波特率、共享内存名称与容量；
+`config/navigation.yaml` 配置模式、地图、扫描和 `backend` 库路径。
+驱动采用 `driver_main.cpp` 作为 YAML 入口，原有 `driver.cpp` 工作区内容保留。
+
 ## 构建与运行
 
 ```bash
@@ -62,7 +81,8 @@ point X Y Z INTENSITY OFFSET_NS
 因此默认 `scans: []` 需要显式提供真实适配后端；当前仓库不自带实车后端。
 自主运行不会用空实现或直线规划代替缺失算法。
 
-`--backend /absolute/path/backend.so` 加载使用同一编译器/C++ ABI 构建的接入库。
+在 `navigation.yaml` 中填写 `backend: ../lib/backend.so`，启动时自动加载
+使用同一编译器/C++ ABI 构建的接入库。
 接口见 `../include/pure_nav/navigation_backend.hpp`，导出：
 
 ```cpp
@@ -98,10 +118,11 @@ extern "C" void pure_nav_destroy_backend(pure::app::NavigationBackend* backend);
 
 ## 进程生命周期
 
-`config/pure_nav.yaml` 配置所有常驻进程的 executable、args 和 enabled。
+`config/pure_nav.yaml` 配置所有常驻进程的 executable、config 和 enabled。
 驱动、自瞄、UI 默认禁用，启用前必须提供真实可执行文件与参数。
-可执行文件相对 `pure_nav` 所在 bin 目录；args 原样传递，各子进程自行解释路径。
-例如驱动 JSON 参数应改为部署机器上的绝对路径，避免依赖启动目录。
+可执行文件相对 `pure_nav` 所在 bin 目录；config 相对总 YAML 的目录，
+总入口在启动前校验并自动转换为绝对路径传给子进程。
+`args` 仅保留给自定义进程和调试兼容，日常配置无需填写命令行参数列表。
 
 总入口预先验证所有启用的可执行文件，再按顺序使用 posix_spawn 启动，不经过 shell。
 每个子进程有独立进程组。任一常驻进程退出（包括退出码 0）会导致整组退出并返回 1。

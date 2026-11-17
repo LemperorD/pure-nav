@@ -43,4 +43,10 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-replay-') as tmp:
     # Products/adapters are required; no fallback that falsely claims autonomy.
     assert subprocess.run([str(binary), '--config', str(nav)], timeout=10).returncode == 1
     assert (root / 'out.xyz').read_bytes() == original
+    config['backend'] = 'plugins/missing.so'
+    nav.write_text(json.dumps(config))
+    result = subprocess.run([str(binary), '--config', str(nav)], cwd='/',
+                            capture_output=True, text=True, timeout=10)
+    assert result.returncode == 1
+    assert str(root / 'plugins/missing.so') in result.stderr
 print('real SLAM mapping replay and mode override tests passed')
