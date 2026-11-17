@@ -38,7 +38,7 @@ std::vector<Process> load(const std::filesystem::path& path) {
     if (!node.IsMap()) throw std::invalid_argument("process must be a mapping");
     for (const auto& field : node) {
       const auto key = field.first.as<std::string>();
-      if (key != "name" && key != "enabled" && key != "executable" && key != "args")
+      if (key != "name" && key != "enabled" && key != "executable" && key != "args" && key != "config")
         throw std::invalid_argument("unknown process key: " + key);
     }
     if (!node["enabled"].as<bool>(true)) continue;
@@ -53,6 +53,15 @@ std::vector<Process> load(const std::filesystem::path& path) {
     if (!std::filesystem::is_regular_file(resolved) || access(resolved.c_str(), X_OK) != 0)
       throw std::invalid_argument("executable unavailable: " + resolved.string());
     p.args.push_back(resolved.string());
+    if (node["config"]) {
+      const auto value = node["config"].as<std::string>();
+      if (value.empty() || value.find('\0') != std::string::npos)
+        throw std::invalid_argument("invalid process config path");
+      const auto child_config = (std::filesystem::absolute(path).parent_path() / value).lexically_normal();
+      if (!std::filesystem::is_regular_file(child_config))
+        throw std::invalid_argument("process config unavailable: " + child_config.string());
+      p.args.insert(p.args.end(), {"--config", child_config.string()});
+    }
     if (node["args"] && !node["args"].IsSequence()) throw std::invalid_argument("args must be a sequence");
     if (node["args"]) for (const auto& arg : node["args"]) {
       auto value = arg.as<std::string>();

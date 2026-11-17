@@ -7,5 +7,7 @@ motion: remote
 slam_config: slam.yaml
 prior_map: ""                 # 两种自主模式必填，XYZ/XYZI；相对本文件
 output_map: ../maps/site.xyz   # 建图模式必填，不可覆盖先验地图
-# 离线调试填 SLAM CLI 格式扫描文件；空列表表示使用 --backend 提供实时输入
+# 实时后端库路径，相对本 YAML；配置后无需命令行 --backend
+backend: ""
+# 离线调试填 SLAM CLI 格式扫描文件；空列表表示使用 backend 提供实时输入
 scans: []

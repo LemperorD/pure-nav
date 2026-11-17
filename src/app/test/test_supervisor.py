@@ -58,6 +58,31 @@ while True: time.sleep(.05)
         f.write('  - name: missing\n    executable: /nonexistent/pure-nav\n')
     assert subprocess.run([str(binary), '--config', str(path)], timeout=6).returncode == 1
     assert not (root / 'never-started').exists()
+    # Structured config paths resolve beside the parent YAML, independent of cwd.
+    import json
+    receiver = root / 'receiver.py'
+    received = root / 'received.json'
+    receiver.write_text(f'#!{sys.executable}\n' +
+        'import json, pathlib, sys, time\n' +
+        f'pathlib.Path({str(received)!r}).write_text(json.dumps(sys.argv[1:]))\n' +
+        'while True: time.sleep(.05)\n')
+    receiver.chmod(0o700)
+    child_config = root / 'child config.yaml'
+    child_config.write_text('version: 1\n')
+    path.write_text(json.dumps(dict(version=1, processes=[dict(
+        name='receiver', executable=str(receiver), config=child_config.name)])))
+    child = subprocess.Popen([str(binary), '--config', str(path)], cwd='/')
+    try:
+        wait_file('received.json', child)
+        assert json.loads(received.read_text()) == ['--config', str(child_config)]
+        child.send_signal(signal.SIGTERM)
+        assert child.wait(timeout=6) == 0
+    finally:
+        if child.poll() is None: child.kill(); child.wait()
+    received.unlink()
+    child_config.unlink()
+    assert subprocess.run([str(binary), '--config', str(path)], cwd='/', timeout=6).returncode == 1
+    assert not received.exists()
     path.write_text('version: 1\nprocesses: []\n')
     assert subprocess.run([str(binary), '--config', str(path)], timeout=6).returncode == 1
 print('supervisor lifecycle tests passed')

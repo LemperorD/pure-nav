@@ -12,7 +12,7 @@ NavigationConfig loadNavigationConfig(const std::filesystem::path& path) {
   for (const auto& entry : root) {
     const auto key = entry.first.as<std::string>();
     if (key != "version" && key != "mode" && key != "motion" && key != "slam_config"
-        && key != "prior_map" && key != "output_map" && key != "scans")
+        && key != "prior_map" && key != "output_map" && key != "scans" && key != "backend")
       throw std::invalid_argument("unknown navigation option: " + key);
   }
   if (root["version"].as<int>() != 1) throw std::invalid_argument("unsupported navigation version");
@@ -29,6 +29,7 @@ NavigationConfig loadNavigationConfig(const std::filesystem::path& path) {
     if (name.empty()) return {};
     return (base / name).lexically_normal();
   };
+  c.backend = resolve(root["backend"].as<std::string>(""));
   c.slam_config = resolve(root["slam_config"].as<std::string>());
   c.prior_map = resolve(root["prior_map"].as<std::string>(""));
   c.output_map = resolve(root["output_map"].as<std::string>(""));

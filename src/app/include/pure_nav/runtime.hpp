@@ -9,7 +9,7 @@ namespace pure::app {
 struct NavigationConfig {
   bool mapping{true};
   bool autonomous{false};
-  std::filesystem::path slam_config, prior_map, output_map;
+  std::filesystem::path slam_config, prior_map, output_map, backend;
   std::vector<std::filesystem::path> scans;
 };
 NavigationConfig loadNavigationConfig(const std::filesystem::path& path);

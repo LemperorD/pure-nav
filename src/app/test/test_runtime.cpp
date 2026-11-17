@@ -79,6 +79,8 @@ int main() {
     };
     auto c = config("mapping", "remote", "");
     check(c.slam_config == dir / "slam.yaml");
+    std::ofstream(yaml, std::ios::app) << "backend: plugins/vehicle.so\n";
+    check(app::loadNavigationConfig(yaml).backend == dir / "plugins/vehicle.so");
     rejects([&] { config("navigation", "remote", "prior.xyz"); });
     rejects([&] { config("mapping", "autonomous", ""); });
     Slam* slam = nullptr;

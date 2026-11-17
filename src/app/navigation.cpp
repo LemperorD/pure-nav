@@ -46,6 +46,7 @@ int main(int argc, char** argv) {
       (arg == "--config" ? path : backend_path) = argv[i];
     }
     auto config = pure::app::loadNavigationConfig(path);
+    if (backend_path.empty()) backend_path = config.backend.string();
     auto factory = pure::slam::makeFactory(config.slam_config,
         config.mapping ? pure::core::ISlam::SlamMode::kMapping : pure::core::ISlam::SlamMode::kLocalization,
         config.prior_map);
@@ -58,7 +59,7 @@ int main(int argc, char** argv) {
     BackendLibrary library;
     if (!backend_path.empty()) library.load(backend_path, path);
     if ((config.autonomous || config.scans.empty()) && !library.backend)
-      throw std::invalid_argument("live input/autonomous operation requires --backend with calibrated sensor adapter and navigation products; use scans for remote mapping replay");
+      throw std::invalid_argument("live input/autonomous operation requires backend in navigation YAML with calibrated sensor adapter and navigation products; use scans for remote mapping replay");
     if (library.backend && !config.scans.empty())
       throw std::invalid_argument("choose backend live input or configured scan replay");
     pure::app::NavigationRuntime runtime(config, *factory,
