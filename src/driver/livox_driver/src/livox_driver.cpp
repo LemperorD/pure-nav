@@ -1,26 +1,3 @@
-// ============================================================================
-// livox_driver.cpp —— Livox 雷达驱动实现
-//
-// 线程模型（为什么这样切分，详见 livox_driver.hpp 顶部注释）：
-//
-//   [SDK data_io_thread_]  ← Livox-SDK2 内部唯一的数据收包线程
-//        |  DataHandler::Handle() 同时分发点云与 IMU（同一个线程！）
-//        v
-//   pointCloudTrampoline / imuTrampoline   ← 本文件
-//        |  只做：查表找驱动 → memcpy 进栈上 RawPacket → 入队 → 返回
-//        v
-//   point_queue_ (RawPacket, 2KB)         imu_queue_ (ImuSample, 56B)
-//        |                                      |
-//        v                                      v
-//   pointThreadMain()                      imuThreadMain()
-//        |  组帧 + 坐标解码（ms 级批处理）        |  单位换算 + 分发（us 级）
-//        v                                      v
-//   用户点云回调 / latestFrame_             用户 IMU 回调 / latest_imu_
-//
-// 关键点：两个回调都不做重活，两个消费者线程互相独立，因此点云组帧的
-// 周期性耗时不会变成 IMU 的头阻塞延迟。
-// ============================================================================
-
 #include "livox_driver/livox_driver.hpp"
 
 #include <algorithm>
@@ -402,87 +379,152 @@ LivoxDriver::LivoxDriver()
       st_imu_samples_published_(0),
       st_imu_dropped_(0) {}
 
+LivoxDriver::LivoxDriver(LivoxConfig config) : LivoxDriver() {
+  config_ = std::move(config);
+}
 LivoxDriver::~LivoxDriver() { stop(); }
+void LivoxDriver::init() {
+  std::lock_guard<std::mutex> lock(lifecycle_mutex_);
+  if (running()) {
+    throw std::logic_error("stop Livox before init");
+  }
+  std::string error;
+  if (!config_.valid(&error)) {
+    throw std::invalid_argument(error);
+  }
+  shm_.reset();
+  shm_ = std::make_unique<common::SharedRingBuffer<LivoxMessage>>(
+      config_.shm_name, config_.shm_capacity, true);
+  frequency_.reset();
+}
+void LivoxDriver::start() {
+  if (running()) {
+    return;
+  }
+  if (!shm_) {
+    throw std::logic_error("initialize Livox before start");
+  }
+  const auto config = config_;
+  if (!start(config)) {
+    throw std::runtime_error("Livox startup failed");
+  }
+}
+core::DriverModule LivoxDriver::module() const noexcept {
+  return core::DriverModule::kLivox;
+}
+double LivoxDriver::getFreq() const noexcept {
+  return running() ? frequency_.get() : 0;
+}
+const std::string& LivoxDriver::sharedMemoryName() const noexcept {
+  return config_.shm_name;
+}
 
 bool LivoxDriver::start(const LivoxConfig& config) {
-    std::lock_guard<std::mutex> lock(lifecycle_mutex_);
-    if (running_.load()) {
-        logWarn("start() 重复调用，已忽略");
-        return false;
+  std::lock_guard<std::mutex> lock(lifecycle_mutex_);
+  if (running_.load()) {
+    logWarn("start() 重复调用，已忽略");
+    return false;
+  }
+
+  std::string error;
+  if (!config.valid(&error)) {
+    logError("配置非法: " + error);
+    return false;
+  }
+
+  if (shm_
+      && (config.shm_name != config_.shm_name
+          || config.shm_capacity != config_.shm_capacity)) {
+    logError("共享内存配置改变，需要重新 init");
+    return false;
+  }
+  try {
+    if (!shm_) {
+      shm_ = std::make_unique<common::SharedRingBuffer<LivoxMessage>>(
+          config.shm_name, config.shm_capacity, true);
     }
+  } catch (const std::exception& exception) {
+    logError(exception.what());
+    return false;
+  }
+  frequency_.reset();
 
-    std::string error;
-    if (!config.valid(&error)) {
-        logError("配置非法: " + error);
-        return false;
+  // ---- 保存配置（此后只读；回调线程可见性由 registerDriver 的互斥量保证）----
+  config_ = config;
+  g_verbose.store(config_.verbose);
+  point_enabled_ = config_.enable_point_cloud;
+  imu_enabled_ = config_.enable_imu;
+  imu_acc_is_g_ = config_.imu_acc_is_g;
+  imu_gyro_is_rad_s_ = config_.imu_gyro_is_rad_s;
+  frame_timeout_ms_ = config_.frame_timeout_ms;
+
+  connected_.store(false);
+  handle_.store(0);
+  model_.store(LidarModel::kUnknown);
+  {
+    std::lock_guard<std::mutex> lidar_lock(lidar_mutex_);
+    sn_.clear();
+    ip_.clear();
+  }
+  {
+    std::lock_guard<std::mutex> latest_lock(latest_mutex_);
+    latest_frame_.clear();
+    latest_imu_ = ImuSample();
+    has_frame_ = false;
+    has_imu_ = false;
+  }
+
+  // ---- 预分配队列（运行期不再分配）----
+  try {
+    if (point_enabled_) {
+      point_queue_.reset(config_.point_queue_capacity,
+                         OverflowPolicy::kDropOldest);
     }
-
-    // ---- 保存配置（此后只读；回调线程可见性由 registerDriver 的互斥量保证）----
-    config_ = config;
-    g_verbose.store(config_.verbose);
-    point_enabled_ = config_.enable_point_cloud;
-    imu_enabled_ = config_.enable_imu;
-    imu_acc_is_g_ = config_.imu_acc_is_g;
-    imu_gyro_is_rad_s_ = config_.imu_gyro_is_rad_s;
-    frame_timeout_ms_ = config_.frame_timeout_ms;
-
-    connected_.store(false);
-    handle_.store(0);
-    model_.store(LidarModel::kUnknown);
-    {
-        std::lock_guard<std::mutex> lidar_lock(lidar_mutex_);
-        sn_.clear();
-        ip_.clear();
+    if (imu_enabled_) {
+      imu_queue_.reset(config_.imu_queue_capacity, OverflowPolicy::kDropOldest);
     }
-    {
-        std::lock_guard<std::mutex> latest_lock(latest_mutex_);
-        latest_frame_.clear();
-        latest_imu_ = ImuSample();
-        has_frame_ = false;
-        has_imu_ = false;
+  } catch (const std::exception& exception) {
+    logError(std::string("队列容量非法: ") + exception.what());
+    return false;
+  }
+  assembler_.reset();
+  assembler_.setUseSecondEcho(config_.use_second_echo);
+
+  LivoxSdkRuntime& runtime = LivoxSdkRuntime::instance();
+  if (!runtime.acquire(config_)) {
+    return false;
+  }
+
+  running_.store(true);
+  try {
+    if (point_enabled_) {
+      point_thread_ = std::thread(&LivoxDriver::pointThreadMain, this);
     }
-
-    // ---- 预分配队列（运行期不再分配）----
-    try {
-        if (point_enabled_) {
-            point_queue_.reset(config_.point_queue_capacity, OverflowPolicy::kDropOldest);
-        }
-        if (imu_enabled_) {
-            imu_queue_.reset(config_.imu_queue_capacity, OverflowPolicy::kDropOldest);
-        }
-    } catch (const std::exception& exception) {
-        logError(std::string("队列容量非法: ") + exception.what());
-        return false;
+    if (imu_enabled_) {
+      imu_thread_ = std::thread(&LivoxDriver::imuThreadMain, this);
     }
-    assembler_.reset();
-    assembler_.setUseSecondEcho(config_.use_second_echo);
-
-    LivoxSdkRuntime& runtime = LivoxSdkRuntime::instance();
-    if (!runtime.acquire(config_)) {
-        return false;
+  } catch (const std::exception& exception) {
+    logError(std::string("创建工作线程失败: ") + exception.what());
+    running_.store(false);
+    point_queue_.close();
+    imu_queue_.close();
+    if (point_thread_.joinable()) {
+      point_thread_.join();
     }
-
-    running_.store(true);
-    try {
-        if (point_enabled_) {
-            point_thread_ = std::thread(&LivoxDriver::pointThreadMain, this);
-        }
-        if (imu_enabled_) {
-            imu_thread_ = std::thread(&LivoxDriver::imuThreadMain, this);
-        }
-    } catch (const std::exception& exception) {
-        logError(std::string("创建工作线程失败: ") + exception.what());
-        running_.store(false);
-        runtime.release();
-        return false;
+    if (imu_thread_.joinable()) {
+      imu_thread_.join();
     }
+    runtime.release();
+    return false;
+  }
 
-    // 线程就绪后再对外可见：保证"回调进入本对象时，消费线程一定在运行"
-    runtime.registerDriver(this);
+  // 线程就绪后再对外可见：保证"回调进入本对象时，消费线程一定在运行"
+  runtime.registerDriver(this);
 
-    logInfo("LivoxDriver 已启动（点云线程=" + std::string(point_enabled_ ? "on" : "off") +
-            "，IMU 线程=" + std::string(imu_enabled_ ? "on" : "off") + "）");
-    return true;
+  logInfo("LivoxDriver 已启动（点云线程="
+          + std::string(point_enabled_ ? "on" : "off")
+          + "，IMU 线程=" + std::string(imu_enabled_ ? "on" : "off") + "）");
+  return true;
 }
 
 void LivoxDriver::stop() {
@@ -691,29 +733,37 @@ void LivoxDriver::configureLidar(uint32_t handle) {
 // ----------------------------------------------------------------------------
 
 void LivoxDriver::pointThreadMain() {
-    PointCloudFrame frame;
-    RawPacket packet;
+  PointCloudFrame frame;
+  RawPacket packet;
 
-    while (running_.load()) {
-        if (!point_queue_.pop(packet, frame_timeout_ms_)) {
-            if (point_queue_.closed() || !running_.load()) {
-                break;
-            }
-            // 超时说明流中断（雷达停转/拔线），冲刷尚未闭合的半帧
-            if (assembler_.flush(frame)) {
-                publishFrame(frame);
-            }
-            continue;
-        }
-        if (assembler_.push(packet, frame)) {
-            publishFrame(frame);
-        }
-    }
-
-    // 退出前把最后一帧交出去，避免丢掉关机瞬间的数据
-    if (assembler_.flush(frame)) {
+  while (running_.load()) {
+    if (!point_queue_.pop(packet, frame_timeout_ms_)) {
+      if (point_queue_.closed() || !running_.load()) {
+        break;
+      }
+      // 超时说明流中断（雷达停转/拔线），冲刷尚未闭合的半帧
+      if (assembler_.flush(frame)) {
         publishFrame(frame);
+      }
+      continue;
     }
+    LivoxMessage message{};
+    message.kind = LivoxMessageKind::kPointPacket;
+    message.packet = packet;
+    try {
+      shm_->write(message);
+    } catch (const std::exception& error) {
+      logError(error.what());
+    }
+    if (assembler_.push(packet, frame)) {
+      publishFrame(frame);
+    }
+  }
+
+  // 退出前把最后一帧交出去，避免丢掉关机瞬间的数据
+  if (assembler_.flush(frame)) {
+    publishFrame(frame);
+  }
 }
 
 void LivoxDriver::imuThreadMain() {
@@ -754,46 +804,58 @@ void copyFrameMetadata(const PointCloudFrame& source, PointCloudFrame& target) {
 } // namespace
 
 void LivoxDriver::publishFrame(PointCloudFrame& frame) {
-    st_frames_published_.fetch_add(1);
-    if (!frame.complete) {
-        st_frames_incomplete_.fetch_add(1);
-    }
-    st_points_published_.fetch_add(frame.points.size());
+  frequency_.tick();
+  st_frames_published_.fetch_add(1);
+  if (!frame.complete) {
+    st_frames_incomplete_.fetch_add(1);
+  }
+  st_points_published_.fetch_add(frame.points.size());
 
-    PointCloudCallback callback;
-    {
-        std::lock_guard<std::mutex> lock(callback_mutex_);
-        callback = point_callback_;
-    }
-    if (callback) {
-        callback(frame);
-    }
+  PointCloudCallback callback;
+  {
+    std::lock_guard<std::mutex> lock(callback_mutex_);
+    callback = point_callback_;
+  }
+  if (callback) {
+    callback(frame);
+  }
 
-    // 回调之后用 swap 把点云零拷贝挪进 latest_frame_（frame 由本线程复用）
-    {
-        std::lock_guard<std::mutex> lock(latest_mutex_);
-        latest_frame_.points.swap(frame.points);
-        copyFrameMetadata(frame, latest_frame_);
-        has_frame_ = true;
-    }
+  // 回调之后用 swap 把点云零拷贝挪进 latest_frame_（frame 由本线程复用）
+  {
+    std::lock_guard<std::mutex> lock(latest_mutex_);
+    latest_frame_.points.swap(frame.points);
+    copyFrameMetadata(frame, latest_frame_);
+    has_frame_ = true;
+  }
 }
 
 void LivoxDriver::publishImu(const ImuSample& sample) {
-    st_imu_samples_published_.fetch_add(1);
-    {
-        std::lock_guard<std::mutex> lock(latest_mutex_);
-        latest_imu_ = sample;
-        has_imu_ = true;
-    }
+  LivoxMessage message{};
+  message.kind = LivoxMessageKind::kImuSample;
+  message.imu = sample;
+  try {
+    shm_->write(message);
+  } catch (const std::exception& error) {
+    logError(error.what());
+  }
+  if (!point_enabled_) {
+    frequency_.tick();
+  }
+  st_imu_samples_published_.fetch_add(1);
+  {
+    std::lock_guard<std::mutex> lock(latest_mutex_);
+    latest_imu_ = sample;
+    has_imu_ = true;
+  }
 
-    ImuCallback callback;
-    {
-        std::lock_guard<std::mutex> lock(callback_mutex_);
-        callback = imu_callback_;
-    }
-    if (callback) {
-        callback(sample);
-    }
+  ImuCallback callback;
+  {
+    std::lock_guard<std::mutex> lock(callback_mutex_);
+    callback = imu_callback_;
+  }
+  if (callback) {
+    callback(sample);
+  }
 }
 
 } // namespace driver

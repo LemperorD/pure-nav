@@ -175,3 +175,16 @@ ctest --test-dir build --output-on-failure -R test_livox_driver
 `livox_types.cpp` 在 SDK 可用时会用 `static_assert` 校验复刻的线格式结构体与
 `livox_lidar_def.h` 逐字节一致；SDK 不可用时驱动退化为占位实现（`start()` 直接
 失败并提示），但上述纯逻辑测试仍可运行。
+
+## 抽象产品与共享内存
+
+`LivoxDriver` 现实现 `pure::core::IDriver`，具体工厂为 `LivoxDriverFactory`。
+推荐用构造配置注入，然后显式调用 `init()`、无参 `start()`、`stop()`。
+原有 `bool start(const LivoxConfig&)` 保留为直接启动兼容入口，也会创建共享内存。
+每实例默认拥有 `/pure_nav_livox`，多实例须指定不同 `shm_name`。
+`init()` 只校验配置并创建共享内存；SDK 与工作线程在 start 时启动。
+
+点云工作线程将 `RawPacket` 写为 `LivoxMessage::kPointPacket`，惯性工作线程写入
+已经换算单位的 `kImuSample`。跨进程消费者自行用 `FrameAssembler` 重建点云，
+进程内回调和 latest 接口继续可用；SDK 收包回调不获取共享内存文件锁。
+共享内存协议、频率含义、覆盖及会话重连约定见 [driver README](../README.md)。

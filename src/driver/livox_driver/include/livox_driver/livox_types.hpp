@@ -1,17 +1,3 @@
-// ============================================================================
-// livox_types.hpp —— Livox 雷达数据的公共类型
-//
-// 设计原则：
-//   1. **不依赖 Livox-SDK2 头文件**。SDK 的 LivoxLidarCartesianHighRawPoint 等
-//      结构体本质是 UDP 线格式(wire format)，本文件在 .cpp 里用等价布局复刻，
-//      并在 SDK 可用时用 static_assert 校验布局一致；因此下游模块 include 本
-//      文件不会把第三方 SDK 传染进整个编译单元。
-//   2. 对外单位统一：坐标 m、强度 0~255、IMU 为 rad/s 与 m/s^2（SI）。
-//      SDK 原始值另外保留在 ImuSample::raw_* 中，便于排查与二次标定。
-//   3. 本文件只放"数据 + 无状态工具函数"，与线程/SDK 生命周期无关，
-//      因此可以脱离硬件单独做单元测试（见 src/test/test_driver）。
-// ============================================================================
-
 #pragma once
 
 #include <cstddef>
@@ -150,29 +136,30 @@ struct ImuSample {
 // 环形缓冲，回调路径上不再发生堆分配。
 // ----------------------------------------------------------------------------
 struct RawPacket {
-    uint32_t handle;
-    uint64_t timestamp_ns;
-    uint16_t time_interval; // SDK 单位 0.1us
-    uint16_t dot_num;       // 本包点数（IMU 包为采样数）
-    uint16_t udp_cnt;       // 帧内包序号
-    uint16_t data_len;      // payload 有效字节数
-    uint8_t dev_type;
-    uint8_t data_type;
-    uint8_t frame_cnt;
-    uint8_t time_type;
-    uint8_t payload[kLivoxMaxUdpPayload];
+  uint32_t handle;
+  uint64_t timestamp_ns;
+  uint16_t time_interval;  // SDK 单位 0.1us
+  uint16_t dot_num;        // 本包点数（IMU 包为采样数）
+  uint16_t udp_cnt;        // 帧内包序号
+  uint16_t data_len;       // payload 有效字节数
+  uint8_t dev_type;
+  uint8_t data_type;
+  uint8_t frame_cnt;
+  uint8_t time_type;
+  uint8_t payload[kLivoxMaxUdpPayload]{};
 
-    RawPacket()
-        : handle(0),
-          timestamp_ns(0),
-          time_interval(0),
-          dot_num(0),
-          udp_cnt(0),
-          data_len(0),
-          dev_type(0),
-          data_type(0),
-          frame_cnt(0),
-          time_type(0) {}
+  RawPacket()
+      : handle(0),
+        timestamp_ns(0),
+        time_interval(0),
+        dot_num(0),
+        udp_cnt(0),
+        data_len(0),
+        dev_type(0),
+        data_type(0),
+        frame_cnt(0),
+        time_type(0) {
+  }
 };
 
 // ----------------------------------------------------------------------------
@@ -251,42 +238,56 @@ private:
 // 配置 / 统计
 // ----------------------------------------------------------------------------
 
+/// @brief 跨进程雷达消息类别。
+enum class LivoxMessageKind : uint32_t { kPointPacket = 1, kImuSample = 2 };
+
+/// @brief 固定布局共享内存消息；点云保留原包供各消费者独立解码组帧。
+struct LivoxMessage {
+  LivoxMessageKind kind{LivoxMessageKind::kPointPacket};  ///< 有效载荷类别。
+  RawPacket packet{};  ///< 原始点云包，使用 FrameAssembler 重建点云。
+  ImuSample imu{};     ///< 已换算为国际单位制的惯性样本。
+};
+
 struct LivoxConfig {
-    // --- 必填 ---
-    std::string config_path; // Livox SDK 的 json 配置文件路径（见 config/livox_mid360.json）
+  std::string shm_name = "/pure_nav_livox";  ///< 共享内存环名称。
+  std::size_t shm_capacity = 1024;  ///< 环容量，单位为消息槽。
 
-    // --- 目标雷达选择：都为空/0 时绑定第一个发现的雷达 ---
-    std::string sn;    // 目标 SN，例如 "47MDL3C0020913"
-    uint32_t handle = 0; // 目标 handle（雷达 IP 的整型值）
-    LidarModel model = LidarModel::kUnknown; // 仅日志/校验
+  // --- 必填 ---
+  std::string config_path;  // Livox SDK 的 json 配置文件路径（见
+                            // config/livox_mid360.json）
 
-    // --- 数据格式 ---
-    PointDataType point_data_type = PointDataType::kCartesianHigh;
-    bool use_second_echo = false; // kDoubleEcho 时取第二回波
+  // --- 目标雷达选择：都为空/0 时绑定第一个发现的雷达 ---
+  std::string sn;       // 目标 SN，例如 "47MDL3C0020913"
+  uint32_t handle = 0;  // 目标 handle（雷达 IP 的整型值）
+  LidarModel model = LidarModel::kUnknown;  // 仅日志/校验
 
-    // --- 流开关 ---
-    bool enable_point_cloud = true;
-    bool enable_imu = true;
+  // --- 数据格式 ---
+  PointDataType point_data_type = PointDataType::kCartesianHigh;
+  bool use_second_echo = false;  // kDoubleEcho 时取第二回波
 
-    // --- 发现雷达后是否自动下发工作模式/数据格式/IMU 使能 ---
-    bool configure_on_connect = true;
+  // --- 流开关 ---
+  bool enable_point_cloud = true;
+  bool enable_imu = true;
 
-    // --- IMU 原始单位（决定如何换算到 SI）---
-    bool imu_acc_is_g = true;        // Mid360/HAP 为 true
-    bool imu_gyro_is_rad_s = true;   // Mid360/HAP 为 true
+  // --- 发现雷达后是否自动下发工作模式/数据格式/IMU 使能 ---
+  bool configure_on_connect = true;
 
-    // --- 取流缓冲 ---
-    std::size_t point_queue_capacity = 512; // 约 0.5s（1000 包/s 量级）
-    std::size_t imu_queue_capacity = 1024;  // 约 5s（200Hz）
+  // --- IMU 原始单位（决定如何换算到 SI）---
+  bool imu_acc_is_g = true;       // Mid360/HAP 为 true
+  bool imu_gyro_is_rad_s = true;  // Mid360/HAP 为 true
 
-    // --- 点云线程在多久没有新包时冲刷半帧（ms）---
-    int frame_timeout_ms = 200;
+  // --- 取流缓冲 ---
+  std::size_t point_queue_capacity = 512;  // 约 0.5s（1000 包/s 量级）
+  std::size_t imu_queue_capacity = 1024;   // 约 5s（200Hz）
 
-    // --- 是否打印 info 级日志 ---
-    bool verbose = false;
+  // --- 点云线程在多久没有新包时冲刷半帧（ms）---
+  int frame_timeout_ms = 200;
 
-    // 检查配置自洽性；不合法时返回 false 并写入 error
-    bool valid(std::string* error = nullptr) const;
+  // --- 是否打印 info 级日志 ---
+  bool verbose = false;
+
+  // 检查配置自洽性；不合法时返回 false 并写入 error
+  bool valid(std::string* error = nullptr) const;
 };
 
 struct LivoxStats {

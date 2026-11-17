@@ -1,11 +1,3 @@
-// ============================================================================
-// livox_types.cpp —— 数据解码 / 组帧 / 配置校验
-//
-// 本文件**只**依赖 "线格式"（UDP 包布局），不依赖 Livox-SDK2 的符号，
-// 因此可以脱离 SDK 编译与单元测试。当 SDK 头可用时，用 static_assert 校验
-// 复刻的结构体与 SDK 定义逐字节一致，避免 SDK 升级后悄悄错位。
-// ============================================================================
-
 #include "livox_driver/livox_types.hpp"
 
 #include <algorithm>
@@ -394,6 +386,10 @@ bool configError(std::string* error, const char* message) {
 } // namespace
 
 bool LivoxConfig::valid(std::string* error) const {
+  if (shm_capacity == 0 || shm_name.size() < 2 || shm_name[0] != '/'
+      || shm_name.find('/', 1) != std::string::npos || shm_name.size() > 240) {
+    return configError(error, "共享内存名称或容量非法");
+  }
     if (config_path.empty()) {
         return configError(error, "config_path 为空：需要 Livox SDK 的 json 配置文件路径");
     }
