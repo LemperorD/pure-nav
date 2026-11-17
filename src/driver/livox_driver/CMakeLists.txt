@@ -22,8 +22,7 @@ target_include_directories(pure_nav_livox_driver PUBLIC
 
 target_link_libraries(pure_nav_livox_driver
     PUBLIC
-        pure_nav_common_libs
-        pure_nav_shm)
+        pure_nav_driver_support)
 
 if(TARGET livox_sdk2)
     # 第三方头文件不受本项目代码风格约束，标记为 SYSTEM 以免其告警污染编译输出

@@ -71,6 +71,21 @@ if(PURE_NAV_APP_ONLY)
     return()
 endif()
 
+# 独立构建真实驱动进程，避免导航与图形依赖。
+option(PURE_NAV_DRIVER_ONLY "仅构建驱动、共享内存和进程入口" OFF)
+if(PURE_NAV_DRIVER_ONLY)
+    add_subdirectory(src/thirdparty)
+    add_subdirectory(src/driver)
+    add_subdirectory(src/app)
+    if(PURE_NAV_BUILD_TESTS)
+        add_executable(test_livox_driver src/test/test_driver/test_livox_driver.cpp)
+        target_include_directories(test_livox_driver PRIVATE src/test/test_common)
+        target_link_libraries(test_livox_driver PRIVATE pure_nav_livox_driver)
+        add_test(NAME test_livox_driver COMMAND test_livox_driver)
+    endif()
+    return()
+endif()
+
 # Build native SLAM products independently of legacy simulation/hardware modules.
 option(PURE_NAV_SLAM_ONLY "仅构建 SLAM 产品、工厂入口和测试" OFF)
 if(PURE_NAV_SLAM_ONLY)
