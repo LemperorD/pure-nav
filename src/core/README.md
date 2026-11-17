@@ -17,6 +17,7 @@ PCL、Sophus、OpenCV 或硬件 SDK。
 | `nav_ds.hpp` | 同步传感器输入、定位、地形、车体能力、任务、轨迹、底盘命令 |
 | `navigation_factory.hpp` | `ISlam / ITerrain / IPlan / IControl` 与导航工厂 |
 | `autoaim_ds.hpp` | 图像、检测、相机标定、同步观察者状态、三维目标、云台跟随结果 |
+| `driver_factory.hpp` | `IDriver`、`IDriverFactory` 与 `DriverFactory<Product>` |
 | `autoaim_factory.hpp` | `IDetector / ITracker / IAimSolver` 与自瞄工厂 |
 
 旧文件没有被其他项目源码引用，因此直接整理为命名空间内的接口，未保留全局
@@ -135,3 +136,13 @@ ctest --test-dir build/core --output-on-failure
 `test_core_contracts` 验证工厂依赖注入、独立实例、显式初始化、类型擦除、
 空创建拒绝、观测身份保留、默认未知地形以及网格越界/尺寸溢出。
 这些验证是接口合同测试，不是实车地形识别或导航性能验收。
+
+## 驱动产品
+
+`IDriver : IProduct` 统一 `init()`、`start()`、`stop()`、`running()`、
+`getFreq()`、`module()` 与 `sharedMemoryName()`。`init()` 准备硬件和共享内存，
+`start()` 才启动采集线程；初始化及生命周期操作由装配线程串行调用。
+驱动的 `getFreq()` 是本次启动以来的实测平均输出频率，停止或不足两条数据时为 0；
+算法产品仍返回建议调度频率。设备断流后平均频率不会自动衰减，健康检测不能只看此值。
+`DriverFactory<Product>` 沿用相同的类型检查、所有权及显式初始化约定。
+具体实现、共享内存消息和启动命令见 `../driver/README.md`。

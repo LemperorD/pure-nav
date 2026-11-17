@@ -28,6 +28,8 @@ target_link_libraries(pure_nav_common_libs
         pure_nav_type_alias
         Threads::Threads)
 
+add_subdirectory(ring_buffer)
+
 # --- ring_buffer：进程内固定容量 FIFO ---------------------------------------
 add_library(pure_nav_ring_buffer STATIC
     ring_buffer/ring_buffer.cpp)

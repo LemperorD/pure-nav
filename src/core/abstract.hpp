@@ -8,14 +8,15 @@
 
 namespace pure::core {
 
-/// @brief 算法生命周期；同一实例由一个调度线程调用。
+/// @brief 产品生命周期；初始化由装配线程串行调用。
 class IProduct {
 public:
-  /// @brief 释放算法资源。
+  /// @brief 释放产品资源。
   virtual ~IProduct() = default;
-  /// @brief 初始化或重置算法；失败抛异常，不启动业务线程。
+  /// @brief 初始化或重置产品；失败抛异常，不启动业务线程。
   virtual void init() = 0;
-  /// @brief 建议调用频率，单位 Hz；0 表示输入事件触发。
+  /// @brief 频率，单位 Hz；算法返回建议调度频率，驱动返回实测输出频率。
+  /// @note 算法返回 0 表示事件触发，驱动返回 0 表示尚无频率数据。
   virtual double getFreq() const noexcept = 0;
 };
 
@@ -29,7 +30,7 @@ public:
 };
 
 /// @brief 保留产品类别的工厂接口。
-/// @tparam Product 导航或自瞄产品基类。
+/// @tparam Product 导航、自瞄或驱动产品基类。
 template <typename Product>
 class ITypedFactory : public IFactory {
 public:

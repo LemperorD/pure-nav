@@ -1,0 +1,7 @@
+add_library(pure_nav_shared_ring INTERFACE)
+target_compile_features(pure_nav_shared_ring INTERFACE cxx_std_17)
+target_include_directories(pure_nav_shared_ring INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(pure_nav_shared_ring INTERFACE Threads::Threads ${CMAKE_DL_LIBS})
+if(UNIX AND NOT APPLE)
+    target_link_libraries(pure_nav_shared_ring INTERFACE rt)
+endif()
