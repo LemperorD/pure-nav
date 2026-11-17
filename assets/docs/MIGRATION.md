@@ -59,7 +59,7 @@ ctest --preset standalone
 | 串口、Livox、相机、UI | 原 pure-nav 代码保留 | 本次不把仿真命令接入实车输出；原驱动与基础库另做兼容构建测试。 |
 
 源文件及原始 SHA-256 见 `migration_sources.json`；`adapted` 表示有明确适配改动。
-授权文件见 `assets/licenses/guganav-LICENSE` 及 `src/controller/omni_pid/LICENSE`，原作者版权注释保留。
+PID 控制器授权文件见 `src/navigation/controller/omni_pid/LICENSE`，原作者版权注释保留。
 
 ## 数据流和接口约定
 
