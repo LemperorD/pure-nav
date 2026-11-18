@@ -1,14 +1,11 @@
 #include "pure_nav/slam.hpp"
-#include "common/factory_registry.hpp"
+#include "slam/factory_registry.hpp"
 #include "config/yaml.hpp"
 namespace pure::slam {
 std::filesystem::path defaultConfigPath(const std::string& algorithm) {
-  std::string folder;
-  if (algorithm == "superlio") folder = "Super-LIO";
-  else if (algorithm == "pointlio") folder = "Point-LIO";
-  else if (algorithm == "fasterlio") folder = "faster-lio";
-  else throw std::invalid_argument("unknown SLAM algorithm: " + algorithm);
-  return common::config::moduleFile(std::filesystem::path(PURE_NAV_SLAM_ROOT) / folder / "native");
+  if (algorithm != "superlio" && algorithm != "pointlio" && algorithm != "fasterlio")
+    throw std::invalid_argument("unknown SLAM algorithm: " + algorithm);
+  return common::config::moduleFile(std::filesystem::path(PURE_NAV_SLAM_ADAPTER_ROOT) / algorithm);
 }
 namespace {
 std::unique_ptr<core::INavigationFactory> makeConfiguredFactory(detail::FileParameters settings) {

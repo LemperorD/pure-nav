@@ -1,5 +1,5 @@
 #pragma once
-#include "common/parameters.hpp"
+#include "slam/parameters.hpp"
 namespace pure::slam::fasterlio {
 Config loadParameters(Config common, const YAML::Node& profile);
 }

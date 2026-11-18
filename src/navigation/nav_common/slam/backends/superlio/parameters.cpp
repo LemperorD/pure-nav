@@ -1,5 +1,5 @@
 #include "parameters.hpp"
-#include "common/yaml_reader.hpp"
+#include "slam/yaml_reader.hpp"
 namespace pure::slam::superlio {
 Config loadParameters(Config common, const YAML::Node& profile) {
   detail::keys(profile,{"algorithm","solver","noise"},"superlio profile");

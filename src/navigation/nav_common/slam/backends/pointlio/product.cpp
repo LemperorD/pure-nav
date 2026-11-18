@@ -1,5 +1,5 @@
-#include "common/lio_product.hpp"
-#include "common/factory_registry.hpp"
+#include "slam/lio_product.hpp"
+#include "slam/factory_registry.hpp"
 #include "filter.hpp"
 #include "parameters.hpp"
 

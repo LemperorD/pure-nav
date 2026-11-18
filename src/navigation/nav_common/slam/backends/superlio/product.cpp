@@ -1,5 +1,5 @@
-#include "common/lio_product.hpp"
-#include "common/factory_registry.hpp"
+#include "slam/lio_product.hpp"
+#include "slam/factory_registry.hpp"
 #include "filter.hpp"
 #include "parameters.hpp"
 
@@ -10,7 +10,7 @@ public:
   explicit SuperLio(Config config)
       : LioSlam(makeFilter, detail::UpdatePolicy::kScan, std::move(config)) {}
 };
-// Both the concrete product and concrete factory stay inside this algorithm.
+// Concrete product and factory adapt the upstream kernel to the core contract.
 using Factory = core::NavigationFactory<SuperLio>;
 }
 }

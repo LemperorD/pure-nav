@@ -1,5 +1,5 @@
-#include "common/parameters.hpp"
-#include "common/yaml_reader.hpp"
+#include "slam/parameters.hpp"
+#include "slam/yaml_reader.hpp"
 #include <fstream>
 #include <sstream>
 

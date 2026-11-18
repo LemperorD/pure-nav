@@ -1,4 +1,4 @@
-#include "common/lio_product.hpp"
+#include "slam/lio_product.hpp"
 #include <pcl/kdtree/kdtree_flann.h>
 #include <pcl/point_types.h>
 #include <Eigen/Eigenvalues>

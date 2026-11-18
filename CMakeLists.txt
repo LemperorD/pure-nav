@@ -90,7 +90,7 @@ endif()
 # Build native SLAM products independently of legacy simulation/hardware modules.
 option(PURE_NAV_SLAM_ONLY "仅构建 SLAM 产品、工厂入口和测试" OFF)
 if(PURE_NAV_SLAM_ONLY)
-    add_subdirectory(src/navigation/slam)
+    add_subdirectory(src/navigation/nav_common/slam)
     add_subdirectory(src/common/bspline)
     add_subdirectory(src/navigation/nav_common/planner)
     add_subdirectory(src/navigation/nav_common/controller)
