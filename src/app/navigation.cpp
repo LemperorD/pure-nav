@@ -1,13 +1,11 @@
-#include "pure_nav/navigation_backend.hpp"
+#include "pure_nav/navigation_execution.hpp"
 #include "pure_nav/slam.hpp"
 #include "pure_nav/planner.hpp"
 #include "pure_nav/controller.hpp"
-#include <atomic>
 #include <chrono>
 #include <csignal>
 #include <dlfcn.h>
 #include <iostream>
-#include <mutex>
 #include <thread>
 
 namespace {
@@ -67,7 +65,7 @@ int main(int argc, char** argv) {
     if (check) {
       if (!config.prior_map.empty()) pure::app::readMap(config.prior_map);
       for (const auto& scan : config.scans) pure::app::readScan(scan);
-      std::cout << "navigation config valid; workers=" << (config.autonomous ? 2 : 1) << '\n';
+      std::cout << "navigation config valid; workers=" << (config.autonomous ? 8 : 1) << '\n';
       return 0;
     }
     BackendLibrary library;
@@ -79,41 +77,19 @@ int main(int argc, char** argv) {
     auto modules = library.backend ? library.backend->modules() : pure::app::AutonomousModules{};
     if (config.autonomous) {
       modules.planner = createModule<pure::core::IPlan>(*planner);
+      modules.local_planner = createModule<pure::core::IPlan>(*planner);
       modules.controller = createModule<pure::core::IControl>(*controller_factory);
     }
     pure::app::NavigationRuntime runtime(config, *factory, std::move(modules));
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
-    std::atomic<bool> done{false};
-    std::exception_ptr control_error;
-    std::thread controller;
-    if (config.autonomous) {
-      const auto frequency = runtime.controllerFrequency();
-      controller = std::thread([&, frequency] {
-        try {
-          using Clock = std::chrono::steady_clock;
-          const auto period = std::chrono::duration<double>(1 / frequency);
-          auto previous = Clock::now();
-          while (!done && !stopping) {
-            const auto now = Clock::now();
-            const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(now.time_since_epoch()).count();
-            library.backend->publish(runtime.control(ns, std::chrono::duration<double>(now - previous).count()));
-            previous = now;
-            const auto deadline = now + period;
-            while (!done && !stopping) {
-              const auto remaining = std::chrono::duration<double>(deadline - Clock::now());
-              if (remaining.count() <= 0) break;
-              std::this_thread::sleep_for(std::min(remaining, std::chrono::duration<double>(.02)));
-            }
-          }
-        } catch (...) { control_error = std::current_exception(); done = true; }
-      });
-    }
     std::exception_ptr input_error;
     try {
       std::cout << "navigation workers=" << runtime.workerCount() << '\n';
-      if (library.backend) {
-        while (!done && !stopping) {
+      if (config.autonomous) {
+        pure::app::runNavigation(runtime, config, *library.backend, [] { return stopping != 0; });
+      } else if (library.backend) {
+        while (!stopping) {
           pure::core::LocalizationInput input;
           const auto status = library.backend->next(input);
           if (status == pure::app::NavigationBackend::InputStatus::kFinished) break;
@@ -127,21 +103,8 @@ int main(int argc, char** argv) {
         }
       }
     } catch (...) { input_error = std::current_exception(); }
-    done = true;
-    if (controller.joinable()) controller.join();
-    // Publish a final invalid zero command even after a sensor/planner exception.
-    if (config.autonomous) {
-      try {
-        pure::core::ChassisCommand stop;
-        stop.header.frame = pure::core::Frame::kBase;
-        library.backend->publish(stop);
-      } catch (...) {
-        if (!input_error) input_error = std::current_exception();
-      }
-    }
     if (config.mapping) runtime.saveMap();
     if (input_error) std::rethrow_exception(input_error);
-    if (control_error) std::rethrow_exception(control_error);
     return 0;
   } catch (const std::exception& error) {
     std::cerr << "navigation process: " << error.what() << '\n';

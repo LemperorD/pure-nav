@@ -61,6 +61,7 @@ private:
   core::Trajectory trajectory_;
   core::NavigationGoal goal_;
   core::Trajectory global_route_;
+  core::Timestamp perception_floor_{std::numeric_limits<core::Timestamp>::min()};
   std::uint64_t state_epoch_{0}, goal_epoch_{0}, terrain_epoch_{0};
   bool planningInput(core::PlanningInput& input) const;
   core::PointCloudMap map_;

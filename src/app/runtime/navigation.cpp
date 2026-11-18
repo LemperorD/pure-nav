@@ -43,6 +43,8 @@ core::NavigationState NavigationRuntime::localize(const core::LocalizationInput&
   std::lock_guard<std::mutex> lock(snapshot_mutex_);
   if (state.header.session != state_.header.session || state.state != core::LocalizationState::kTracking) {
     ++state_epoch_;
+    perception_floor_ = state.header.stamp_ns;
+    goal_ = {};
     terrain_ = {};
     global_route_ = {};
     trajectory_ = {};
@@ -63,7 +65,12 @@ core::LocalizationInput NavigationRuntime::preprocess(const core::LocalizationIn
 void NavigationRuntime::perceive(const core::LocalizationInput& input, const core::NavigationState& state) {
   if (!config_.autonomous || state.state != core::LocalizationState::kTracking) return;
   std::uint64_t epoch;
-  { std::lock_guard<std::mutex> lock(snapshot_mutex_); epoch = state_epoch_; }
+  {
+    std::lock_guard<std::mutex> lock(snapshot_mutex_);
+    if (state.header.session != state_.header.session || state.header.stamp_ns < perception_floor_
+        || state_.state != core::LocalizationState::kTracking) return;
+    epoch = state_epoch_;
+  }
   auto terrain_input = modules_.register_scan(input, state);
   if (terrain_input.registered_scan.header.frame != state.header.frame
       || terrain_input.registered_scan.header.sequence != state.scan_sequence
