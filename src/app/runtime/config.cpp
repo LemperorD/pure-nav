@@ -8,33 +8,29 @@
 
 namespace pure::app {
 NavigationConfig loadNavigationConfig(const std::filesystem::path& path) {
-  const auto root = pure::common::config::load(path);
-  if (!root.IsMap()) throw std::invalid_argument("navigation config must be a mapping");
-  for (const auto& entry : root) {
-    const auto key = entry.first.as<std::string>();
-    if (key != "version" && key != "mode" && key != "motion" && key != "slam_config"
-        && key != "prior_map" && key != "output_map" && key != "scans" && key != "backend")
-      throw std::invalid_argument("unknown navigation option: " + key);
-  }
-  if (root["version"].as<int>() != 1) throw std::invalid_argument("unsupported navigation version");
+  namespace cfg = common::config;
+  const auto root = cfg::load(path);
+  cfg::keys(root, {"version", "mode", "motion", "algorithms", "prior_map", "output_map", "backend", "scans"}, "navigation process");
+  cfg::version(root);
   NavigationConfig c;
-  const auto mode = root["mode"].as<std::string>();
-  const auto motion = root["motion"].as<std::string>();
+  const auto mode = cfg::value<std::string>(root, "mode");
+  const auto motion = cfg::value<std::string>(root, "motion");
   if (mode != "mapping" && mode != "navigation") throw std::invalid_argument("invalid navigation mode");
   if (motion != "remote" && motion != "autonomous") throw std::invalid_argument("invalid motion mode");
   c.mapping = mode == "mapping";
   c.autonomous = motion == "autonomous";
   if (!c.mapping && !c.autonomous) throw std::invalid_argument("navigation requires autonomous motion");
-  const auto base = std::filesystem::absolute(path).parent_path();
-  auto resolve = [&](const std::string& name) -> std::filesystem::path {
-    if (name.empty()) return {};
-    return (base / name).lexically_normal();
-  };
+  const auto algorithms = root["algorithms"];
+  cfg::keys(algorithms, {"slam", "planner", "controller"}, "navigation.algorithms");
+  c.slam_algorithm = cfg::value<std::string>(algorithms, "slam");
+  if (c.autonomous || algorithms["planner"]) c.planner_algorithm = cfg::value<std::string>(algorithms, "planner");
+  if (c.autonomous || algorithms["controller"]) c.controller_algorithm = cfg::value<std::string>(algorithms, "controller");
+  if (c.slam_algorithm.empty() || c.planner_algorithm.empty() || c.controller_algorithm.empty())
+    throw std::invalid_argument("algorithm names must not be empty");
+  auto resolve = [&](const std::string& name) { return cfg::resolve(path, name); };
   c.backend = resolve(root["backend"].as<std::string>(""));
-  c.slam_config = resolve(root["slam_config"].as<std::string>());
   c.prior_map = resolve(root["prior_map"].as<std::string>(""));
   c.output_map = resolve(root["output_map"].as<std::string>(""));
-  if (c.slam_config.empty()) throw std::invalid_argument("slam_config required");
   if (c.autonomous && c.prior_map.empty()) throw std::invalid_argument("autonomous operation requires prior_map");
   if (c.mapping && c.output_map.empty()) throw std::invalid_argument("mapping requires output_map");
   if (!c.mapping && !c.output_map.empty()) throw std::invalid_argument("navigation does not write output_map");

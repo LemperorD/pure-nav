@@ -3,7 +3,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
-#include <yaml-cpp/yaml.h>
+#include "config/yaml.hpp"
 namespace pure_nav {
 namespace {
 std::string token(std::istream &in) {
@@ -26,7 +26,7 @@ int integer(const std::string &text) {
 }
 } // namespace
 Grid loadMap(const std::string &path) {
-    const auto config = YAML::LoadFile(path);
+    const auto config = pure::common::config::load(path);
     if (config["mode"] && config["mode"].as<std::string>() != "trinary")
         throw std::runtime_error("only trinary maps supported");
     const auto origin = config["origin"].as<std::vector<double>>();

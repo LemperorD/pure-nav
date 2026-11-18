@@ -1,8 +1,6 @@
 # 本算法内部参数；进程只通过算法名称选择本文件。
 version: 1
 algorithm: pointlio
-mode: mapping
-prior_map: ''
 frames:
   initial_pose:
     position_m:

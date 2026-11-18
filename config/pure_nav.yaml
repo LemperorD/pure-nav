@@ -1,4 +1,4 @@
-use_sim: false  # 是否使用仿真模式，若为 true，则 driver.yaml 中的 driver_type 将被忽略
+use_sim: false  # true 时跳过 driver，改用启用的 simulation 进程
 
 processes:
   - name: driver
@@ -12,6 +12,11 @@ processes:
   - name: auto_aim
     enabled: false  # 当前尚无进程实现，接入后填写对应 config
     executable: pure_nav_auto_aim_process
+    config: autoaim.yaml
   - name: ui
     enabled: false
     executable: pure_nav_ui_process
+    config: ui.yaml
+  - name: simulation
+    enabled: false  # use_sim=true 时须启用并指定实际可用的常驻仿真程序
+    executable: pure_nav_simulation_cli

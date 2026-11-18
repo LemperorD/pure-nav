@@ -10,7 +10,7 @@ target_compile_definitions(pure_nav PRIVATE
     PURE_NAV_PROCESS_CONFIG="${PROJECT_SOURCE_DIR}/config/pure_nav.yaml")
 if(TARGET pure_nav_slam)
     add_executable(pure_nav_navigation_process navigation.cpp)
-    target_link_libraries(pure_nav_navigation_process PRIVATE pure_nav_runtime pure_nav_slam ${CMAKE_DL_LIBS})
+    target_link_libraries(pure_nav_navigation_process PRIVATE pure_nav_runtime pure_nav_slam pure_nav_planner pure_nav_controller ${CMAKE_DL_LIBS})
     target_compile_definitions(pure_nav_navigation_process PRIVATE
         PURE_NAV_NAVIGATION_CONFIG="${PROJECT_SOURCE_DIR}/config/navigation.yaml")
 endif()
@@ -41,7 +41,7 @@ if(PURE_NAV_BUILD_TESTS)
     if(TARGET pure_nav_navigation_process)
         add_test(NAME app_slam_replay COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/test/test_replay.py
-            $<TARGET_FILE:pure_nav_navigation_process> ${PROJECT_SOURCE_DIR}/config/slam.yaml)
+            $<TARGET_FILE:pure_nav_navigation_process>)
         set_tests_properties(app_slam_replay PROPERTIES TIMEOUT 30)
     endif()
 endif()

@@ -1,5 +1,7 @@
 #include "pure_nav/navigation_backend.hpp"
 #include "pure_nav/slam.hpp"
+#include "pure_nav/planner.hpp"
+#include "pure_nav/controller.hpp"
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -11,6 +13,13 @@
 namespace {
 volatile std::sig_atomic_t stopping = 0;
 void onSignal(int) { stopping = 1; }
+template<class T> std::unique_ptr<T> createModule(const pure::core::INavigationFactory& factory) {
+  auto product = factory.createTypedProduct();
+  auto* typed = dynamic_cast<T*>(product.get());
+  if (!typed) throw std::logic_error("factory returned wrong navigation product");
+  product.release();
+  return std::unique_ptr<T>(typed);
+}
 struct BackendLibrary {
   void* library{};
   pure::app::NavigationBackend* backend{};
@@ -47,9 +56,14 @@ int main(int argc, char** argv) {
     }
     auto config = pure::app::loadNavigationConfig(path);
     if (backend_path.empty()) backend_path = config.backend.string();
-    auto factory = pure::slam::makeFactory(config.slam_config,
+    auto factory = pure::slam::makeFactoryFor(config.slam_algorithm,
         config.mapping ? pure::core::ISlam::SlamMode::kMapping : pure::core::ISlam::SlamMode::kLocalization,
         config.prior_map);
+    std::unique_ptr<pure::core::INavigationFactory> planner, controller_factory;
+    if (config.autonomous) {
+      planner = pure::planner::makeFactoryFor(config.planner_algorithm);
+      controller_factory = pure::controller::makeFactoryFor(config.controller_algorithm);
+    }
     if (check) {
       if (!config.prior_map.empty()) pure::app::readMap(config.prior_map);
       for (const auto& scan : config.scans) pure::app::readScan(scan);
@@ -62,8 +76,12 @@ int main(int argc, char** argv) {
       throw std::invalid_argument("live input/autonomous operation requires backend in navigation YAML with calibrated sensor adapter and navigation products; use scans for remote mapping replay");
     if (library.backend && !config.scans.empty())
       throw std::invalid_argument("choose backend live input or configured scan replay");
-    pure::app::NavigationRuntime runtime(config, *factory,
-        library.backend ? library.backend->modules() : pure::app::AutonomousModules{});
+    auto modules = library.backend ? library.backend->modules() : pure::app::AutonomousModules{};
+    if (config.autonomous) {
+      modules.planner = createModule<pure::core::IPlan>(*planner);
+      modules.controller = createModule<pure::core::IControl>(*controller_factory);
+    }
+    pure::app::NavigationRuntime runtime(config, *factory, std::move(modules));
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
     std::atomic<bool> done{false};

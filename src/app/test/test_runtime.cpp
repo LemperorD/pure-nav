@@ -73,14 +73,16 @@ int main() {
     const auto yaml = dir / "nav.yaml";
     auto config = [&](const std::string& mode, const std::string& motion, const std::string& prior) {
       std::ofstream(yaml) << "version: 1\nmode: " << mode << "\nmotion: " << motion
-          << "\nslam_config: slam.yaml\nprior_map: '" << prior << "'\noutput_map: '"
+          << "\nalgorithms: {slam: superlio, planner: jps_bspline, controller: omni_pid}\nprior_map: '" << prior << "'\noutput_map: '"
           << (mode == "mapping" ? (prior.empty() ? "new.xyz" : "next.xyz") : "") << "'\nscans: []\n";
       return app::loadNavigationConfig(yaml);
     };
     auto c = config("mapping", "remote", "");
-    check(c.slam_config == dir / "slam.yaml");
+    check(c.slam_algorithm == "superlio" && c.planner_algorithm == "jps_bspline");
     std::ofstream(yaml, std::ios::app) << "backend: plugins/vehicle.so\n";
     check(app::loadNavigationConfig(yaml).backend == dir / "plugins/vehicle.so");
+    std::ofstream(yaml, std::ios::app) << "slam_config: not-allowed.yaml\n";
+    rejects([&] { app::loadNavigationConfig(yaml); });
     rejects([&] { config("navigation", "remote", "prior.xyz"); });
     rejects([&] { config("mapping", "autonomous", ""); });
     Slam* slam = nullptr;

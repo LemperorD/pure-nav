@@ -25,24 +25,20 @@ struct Process {
 };
 std::vector<Process> load(const std::filesystem::path& path) {
   const auto root = pure::common::config::load(path);
-  if (!root.IsMap()) throw std::invalid_argument("process config must be a mapping");
-  for (const auto& field : root) {
-    const auto key = field.first.as<std::string>();
-    if (key != "version" && key != "processes") throw std::invalid_argument("unknown process config key: " + key);
-  }
-  if (root["version"].as<int>() != 1 || !root["processes"].IsSequence())
-    throw std::invalid_argument("expected version 1 and processes sequence");
+  pure::common::config::keys(root, {"version", "use_sim", "processes"}, "process config");
+  pure::common::config::version(root);
+  if (!root["processes"].IsSequence()) throw std::invalid_argument("expected processes sequence");
+  const bool useSim = root["use_sim"].as<bool>(false);
+  bool hasSimulation = false;
   std::vector<Process> result;
   std::set<std::string> names;
   const auto bin = std::filesystem::canonical("/proc/self/exe").parent_path();
   for (const auto& node : root["processes"]) {
-    if (!node.IsMap()) throw std::invalid_argument("process must be a mapping");
-    for (const auto& field : node) {
-      const auto key = field.first.as<std::string>();
-      if (key != "name" && key != "enabled" && key != "executable" && key != "args" && key != "config")
-        throw std::invalid_argument("unknown process key: " + key);
-    }
+    pure::common::config::keys(node, {"name", "enabled", "executable", "args", "config"}, "process");
+    const auto name = pure::common::config::value<std::string>(node, "name");
+    if ((useSim && name == "driver") || (!useSim && name == "simulation")) continue;
     if (!node["enabled"].as<bool>(true)) continue;
+    if (name == "simulation") hasSimulation = true;
     Process p;
     p.name = node["name"].as<std::string>();
     if (p.name.empty() || !names.insert(p.name).second) throw std::invalid_argument("empty/duplicate process name");
@@ -71,6 +67,7 @@ std::vector<Process> load(const std::filesystem::path& path) {
     }
     result.push_back(std::move(p));
   }
+  if (useSim && !hasSimulation) throw std::invalid_argument("use_sim requires an enabled simulation process");
   if (result.empty()) throw std::invalid_argument("no enabled processes");
   return result;
 }

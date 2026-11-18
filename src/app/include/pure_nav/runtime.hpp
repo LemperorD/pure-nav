@@ -9,7 +9,8 @@ namespace pure::app {
 struct NavigationConfig {
   bool mapping{true};
   bool autonomous{false};
-  std::filesystem::path slam_config, prior_map, output_map, backend;
+  std::string slam_algorithm{"superlio"}, planner_algorithm{"jps_bspline"}, controller_algorithm{"omni_pid"};
+  std::filesystem::path prior_map, output_map, backend;
   std::vector<std::filesystem::path> scans;
 };
 NavigationConfig loadNavigationConfig(const std::filesystem::path& path);

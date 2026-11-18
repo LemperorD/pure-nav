@@ -32,22 +32,27 @@ pure::core::LocalizationInput readScan(const std::string& path) {
 }
 int main(int argc, char** argv) {
   try {
-    auto config=pure::slam::defaultConfigPath();
+    std::filesystem::path config;
+    std::string algorithm="superlio";
     std::vector<std::string> scans;
     for (int i=1;i<argc;++i) {
       const std::string_view argument(argv[i]);
       if (argument=="--help") {
-        std::cout<<"Usage: pure_nav_slam_cli [--config config/slam.yaml] [scan.txt ...]\n"
+        std::cout<<"Usage: pure_nav_slam_cli [--algorithm superlio|pointlio|fasterlio] [--config module.yaml] [scan.txt ...]\n"
                     "Algorithm and tuning parameters come exclusively from the config files.\n";
         return 0;
       }
-      if (argument=="--config") {
+      if (argument=="--algorithm") {
+        if (++i==argc) throw std::invalid_argument("--algorithm requires a name");
+        algorithm=argv[i];
+      } else if (argument=="--config") {
         if (++i==argc) throw std::invalid_argument("--config requires a file path");
         config=argv[i];
       } else if (argument.size()>0 && argument[0]=='-') {
         throw std::invalid_argument("unknown option: "+std::string(argument));
       } else scans.emplace_back(argv[i]);
     }
+    if (config.empty()) config=pure::slam::defaultConfigPath(algorithm);
     auto factory=pure::slam::makeFactory(config);
     auto product=factory->createTypedProduct();
     auto* slam=dynamic_cast<pure::core::ISlam*>(product.get());

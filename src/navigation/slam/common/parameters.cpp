@@ -5,10 +5,6 @@
 
 namespace pure::slam::detail {
 namespace {
-std::filesystem::path resolve(const std::filesystem::path& base,const std::string& name) {
-  std::filesystem::path path(name);
-  return (path.is_absolute()?path:base/path).lexically_normal();
-}
 core::Pose3D pose(const YAML::Node& node,const std::string& label) {
   keys(node,{"position_m","orientation_xyzw"},label);
   const auto p=node["position_m"],q=node["orientation_xyzw"];
@@ -52,15 +48,14 @@ FileParameters loadParameters(const std::filesystem::path& path,
     result.algorithm=value<std::string>(root,"algorithm");
     if (result.algorithm!="superlio" && result.algorithm!="pointlio" && result.algorithm!="fasterlio")
       throw std::invalid_argument("unknown SLAM algorithm: "+result.algorithm);
-    const auto mode=value<std::string>(root,"mode");
+    const auto mode=root["mode"].as<std::string>("mapping");
     if (mode=="mapping") c.mode=core::ISlam::SlamMode::kMapping;
     else if (mode=="localization") c.mode=core::ISlam::SlamMode::kLocalization;
     else throw std::invalid_argument("mode must be mapping or localization");
     if (mode_override) c.mode=*mode_override;
-    const auto base=std::filesystem::absolute(path).parent_path();
-    const auto prior=prior_override ? prior_override->string() : value<std::string>(root,"prior_map");
+    const auto prior=prior_override ? prior_override->string() : root["prior_map"].as<std::string>("");
     if (!prior.empty()) {
-      c.prior_map_path=resolve(base,prior);
+      c.prior_map_path=common::config::resolve(path,prior);
       if (!std::filesystem::is_regular_file(c.prior_map_path))
         throw std::invalid_argument("prior map does not exist: "+c.prior_map_path.string());
     } else if (c.mode==core::ISlam::SlamMode::kLocalization) {

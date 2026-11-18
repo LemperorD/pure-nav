@@ -1,6 +1,10 @@
 mode: mapping
 motion: remote
-slam_config: slam.yaml
+# 只选择算法；参数由模块从自身目录读取。
+algorithms:
+  slam: superlio            # superlio | pointlio | fasterlio
+  planner: jps_bspline      # jps | jps_bspline
+  controller: omni_pid
 prior_map: ""                 # 两种自主模式必填，XYZ/XYZI；相对本文件
 output_map: ../maps/site.xyz   # 建图模式必填，不可覆盖先验地图
 # 实时后端库路径，相对本 YAML；配置后无需命令行 --backend

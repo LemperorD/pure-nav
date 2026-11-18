@@ -83,6 +83,22 @@ while True: time.sleep(.05)
     child_config.unlink()
     assert subprocess.run([str(binary), '--config', str(path)], cwd='/', timeout=6).returncode == 1
     assert not received.exists()
+    # Versionless process files support an explicit driver/simulation switch.
+    path.write_text(json.dumps(dict(use_sim=True, processes=[
+        dict(name='driver', executable='/must-not-start'),
+        dict(name='simulation', executable=sys.executable, args=[str(helper), str(root / 'sim-child')])
+    ])))
+    child = subprocess.Popen([str(binary), '--config', str(path)], cwd='/')
+    try:
+        wait_file('sim-child', child)
+        child.send_signal(signal.SIGTERM)
+        assert child.wait(timeout=6) == 0
+        gone('sim-child')
+    finally:
+        if child.poll() is None: child.kill(); child.wait()
+    path.write_text(json.dumps(dict(use_sim=True, processes=[
+        dict(name='simulation', executable=sys.executable, enabled=False)])))
+    assert subprocess.run([str(binary), '--config', str(path)], timeout=6).returncode == 1
     path.write_text('version: 1\nprocesses: []\n')
     assert subprocess.run([str(binary), '--config', str(path)], timeout=6).returncode == 1
 print('supervisor lifecycle tests passed')
