@@ -21,7 +21,7 @@ NavigationConfig loadNavigationConfig(const std::filesystem::path& path) {
   if (const auto scheduling = root["scheduling"]) {
     cfg::keys(scheduling, {"decision_hz", "global_planning_hz", "local_planning_hz"}, "navigation.scheduling");
     c.decision_hz = scheduling["decision_hz"].as<double>(10);
-    c.global_planning_hz = scheduling["global_planning_hz"].as<double>(2);
+    c.global_planning_hz = scheduling["global_planning_hz"].as<double>(5);
     c.local_planning_hz = scheduling["local_planning_hz"].as<double>(50);
   }
   for (const auto hz : {c.decision_hz, c.global_planning_hz, c.local_planning_hz})

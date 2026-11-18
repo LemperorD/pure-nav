@@ -19,7 +19,7 @@ class Planner final : public IPlan {
   explicit Planner(Config config) : c_(config) {}
   void init() override { initialized_=true; }
   double getFreq() const noexcept override { return c_.frequency; }
-  Trajectory globalPlan(const PlanningInput& in) override { return plan(in,false); }
+  Trajectory globalPlan(const PlanningInput& in) override { return plan(in,false,true); }
   Trajectory localPlan(const PlanningInput& in,const Trajectory& route) override {
     requireInit();
     const auto now=in.state.header.stamp_ns;
@@ -28,13 +28,13 @@ class Planner final : public IPlan {
         || route.terrain_session!=in.terrain.surface.header.session
         || !fresh(route.header,route.valid_until_ns,now) || route.waypoints.empty()) return {};
     // Replan against the latest surface; never smooth an obsolete collision map.
-    return plan(in,c_.smooth);
+    return plan(in,c_.smooth,false);
   }
  private:
   void requireInit() const {
     if (!initialized_) throw std::logic_error("planner must be initialized");
   }
-  Trajectory plan(const PlanningInput& in,bool smooth) {
+  Trajectory plan(const PlanningInput& in,bool smooth,bool global) {
     requireInit();
     Trajectory out;
     const auto now=in.state.header.stamp_ns;
@@ -48,8 +48,10 @@ class Planner final : public IPlan {
     const auto& g=in.terrain.surface;
     out.terrain_sequence=g.header.sequence;
     out.terrain_session=g.header.session;
-    out.valid_until_ns=std::min({in.state.valid_until_ns,g.valid_until_ns,
-        in.goal.valid_until_ns,now+c_.validity});
+    // A global route is cached geometry, never a command authorization. Local
+    // planning rechecks current state/terrain and issues a shorter control lease.
+    out.valid_until_ns=global ? std::min(in.goal.valid_until_ns,now+c_.validity)
+        : std::min({in.state.valid_until_ns,g.valid_until_ns,in.goal.valid_until_ns,now+c_.validity});
     out.status=PlanStatus::kUnsafe;
     // Patrol sequencing and multi-level passage traversal belong to a backend
     // with explicit support for those tasks. Do not silently treat them as GoTo.

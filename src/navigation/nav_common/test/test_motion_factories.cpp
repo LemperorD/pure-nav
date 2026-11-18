@@ -62,6 +62,25 @@ int main() {
   auto local=planner.localPlan(in,route);
   CHECK(local.status==PlanStatus::kReady);
   CHECK((local.waypoints.back().pose.position-in.goal.target.position).norm()<1e-8);
+  // Cached global geometry survives the original pose/terrain lease, while a
+  // refreshed local trajectory remains bounded by the latest observations.
+  auto short_lived=in;
+  short_lived.state.valid_until_ns=1050000000;
+  short_lived.terrain.surface.valid_until_ns=1050000000;
+  auto cached_route=planner.globalPlan(short_lived);
+  CHECK(cached_route.valid_until_ns>short_lived.state.valid_until_ns);
+  auto refreshed=in;
+  refreshed.state.header.stamp_ns=1200000000;
+  refreshed.state.valid_until_ns=1250000000;
+  refreshed.terrain.surface.header.stamp_ns=1200000000;
+  refreshed.terrain.surface.header.sequence++;
+  refreshed.terrain.surface.valid_until_ns=1250000000;
+  auto refreshed_local=planner.localPlan(refreshed,cached_route);
+  CHECK(refreshed_local.status==PlanStatus::kReady);
+  CHECK(refreshed_local.valid_until_ns<=refreshed.state.valid_until_ns);
+  CHECK(refreshed_local.valid_until_ns<=refreshed.terrain.surface.valid_until_ns);
+  refreshed.state.header.stamp_ns=cached_route.valid_until_ns+1;
+  CHECK(planner.localPlan(refreshed,cached_route).status!=PlanStatus::kReady);
   ControlInput control{1000000000,.02,in.state,local,in.terrain,in.robot};
   auto cmd=controller.control(control);
   CHECK(cmd.status==DataStatus::kValid); CHECK(cmd.header.frame==Frame::kBase);

@@ -12,7 +12,7 @@ struct NavigationConfig {
   std::string slam_algorithm{"superlio"}, planner_algorithm{"jps_bspline"}, controller_algorithm{"omni_pid"};
   std::filesystem::path prior_map, output_map, backend;
   std::vector<std::filesystem::path> scans;
-  double decision_hz{10}, global_planning_hz{2}, local_planning_hz{50};
+  double decision_hz{10}, global_planning_hz{5}, local_planning_hz{50};
 };
 NavigationConfig loadNavigationConfig(const std::filesystem::path& path);
 core::PointCloudMap readMap(const std::filesystem::path& path);

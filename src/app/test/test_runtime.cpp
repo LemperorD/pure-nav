@@ -14,6 +14,7 @@ template<class F> void rejects(F f) {
 struct Slam final : core::ISlam {
   SlamMode mode{SlamMode::kMapping};
   bool prior{false};
+  core::LocalizationState tracking{core::LocalizationState::kTracking};
   int maps{0};
   void init() override {}
   double getFreq() const noexcept override { return 0; }
@@ -24,7 +25,7 @@ struct Slam final : core::ISlam {
     core::NavigationState s;
     s.header = i.scan.header;
     s.header.frame = core::Frame::kMap;
-    s.state = core::LocalizationState::kTracking;
+    s.state = tracking;
     s.valid_until_ns = 100;
     s.scan_sequence = i.scan.header.sequence;
     s.scan_session = i.scan.header.session;
@@ -83,6 +84,9 @@ int main() {
     check(app::loadNavigationConfig(yaml).backend == dir / "plugins/vehicle.so");
     std::ofstream(yaml, std::ios::app) << "slam_config: not-allowed.yaml\n";
     rejects([&] { app::loadNavigationConfig(yaml); });
+    config("mapping", "remote", "");
+    std::ofstream(yaml, std::ios::app) << "scheduling: {local_planning_hz: 0}\n";
+    rejects([&] { app::loadNavigationConfig(yaml); });
     rejects([&] { config("navigation", "remote", "prior.xyz"); });
     rejects([&] { config("mapping", "autonomous", ""); });
     Slam* slam = nullptr;
@@ -131,6 +135,22 @@ int main() {
       processing.get();
       check(ready == std::future_status::ready);
       check(controlling.get().status == core::DataStatus::kValid);
+      // A delayed pre-loss perception result must not restore terrain after recovery.
+      core::LocalizationInput scan;
+      scan.scan.header.stamp_ns = 10;
+      const auto old_state = runtime.localize(scan);
+      slam->tracking = core::LocalizationState::kLost;
+      scan.scan.header.stamp_ns = 20;
+      runtime.localize(scan);
+      check(runtime.control(21, .02).status != core::DataStatus::kValid);
+      slam->tracking = core::LocalizationState::kTracking;
+      scan.scan.header.stamp_ns = 30;
+      runtime.localize(scan);
+      scan.scan.header.stamp_ns = 10;
+      runtime.perceive(scan, old_state);
+      runtime.decide();
+      runtime.planLocal();
+      check(runtime.control(31, .02).status != core::DataStatus::kValid);
       if (mapping) { runtime.saveMap(); check(std::filesystem::exists(c.output_map)); }
     }
     std::filesystem::remove_all(dir);
