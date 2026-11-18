@@ -49,6 +49,7 @@ endif()
 
 add_subdirectory(src/core)
 add_subdirectory(src/common/config)
+add_subdirectory(src/common/geometry)
 
 # 编译警告
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
