@@ -41,5 +41,5 @@ cmake --build build-motion -j4
 ctest --test-dir build-motion --output-on-failure
 ```
 
-JPS 参数位于 `jps/config.yaml`，JPS+B 样条参数位于 `jps_bspline/config.yaml`。
+JPS 参数位于 `backends/jps/config.yaml`，JPS+B 样条参数位于 `backends/jps_bspline/config.yaml`。
 进程只填写算法名；`makeFactory(path)` 保留供模块单独调试与测试使用。

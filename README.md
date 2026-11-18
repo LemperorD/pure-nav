@@ -31,6 +31,9 @@ ctest --test-dir build --output-on-failure
 完整历史仿真构建仍有缺失目录，不属于上述独立构建的验证范围。
 实车传感器同步、地形适配、决策和底盘输出仍需接入实时后端；自瞄/UI 进程尚未实现。
 
-模块说明：[驱动](src/driver/README.md)、[SLAM](src/navigation/slam/README.md)、
-[规划](src/navigation/planner/README.md)、[控制](src/navigation/controller/README.md)、
+模块说明：[驱动](src/driver/README.md)、[SLAM](src/navigation/nav_common/slam/README.md)、
+[规划](src/navigation/nav_common/planner/README.md)、[控制](src/navigation/nav_common/controller/README.md)、
 [common YAML](src/common/config/README.md)。
+
+Navigation 的算法区与接入层布局见 [导航目录说明](src/navigation/README.md)。
+地图公共工具放在 nav_common；跨模块坐标变换放在整体 common/geometry。

@@ -9,7 +9,7 @@
 | `pure_nav.cpp` | `pure_nav` | `config/pure_nav.yaml`；启动、监测与停止进程组 |
 | `navigation.cpp` | `pure_nav_navigation_process` | `config/navigation.yaml`；建图/导航模式、地图、实时后端 |
 | `driver_main.cpp` | `pure_nav_driver_process` | `config/driver.yaml`；装配 Livox/串口驱动并管理生命周期 |
-| `slam.cpp` | `pure_nav_slam_cli` | 通过算法名选择内部 `native/config.yaml`；单算法扫描调试 |
+| `slam.cpp` | `pure_nav_slam_cli` | 通过算法名选择nav_common 内部后端配置；单算法扫描调试 |
 | `sim.cpp` | `pure_nav_simulation_cli` | 仿真库可用时构建的仿真入口 |
 
 `driver.cpp` 保留旧命令行驱动入口实现，当前 CMake 不编译此文件；

@@ -69,3 +69,9 @@ ctest --test-dir build --output-on-failure
 
 `config/yaml.hpp` 提供所有模块共用的读取、重复键检查、字段/数值校验及路径解析。
 链接 `pure_nav_config` 即可使用，详见 [配置工具](config/README.md)。
+
+## 坐标系管理
+
+`geometry/frame_transforms.hpp` 提供独立于导航消息的三维刚体变换树，
+链接 `pure_nav_geometry`，可供导航、自瞄等模块共用。详见 [坐标变换](geometry/README.md)。
+导航地图读写则位于 `src/navigation/nav_common/maps`。

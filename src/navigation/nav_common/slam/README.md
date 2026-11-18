@@ -1,25 +1,14 @@
 # 原生 SLAM 产品与工厂调用
 
 对外仅暴露统一工厂入口 `pure_nav/slam.hpp`，调用方使用 `ISlam` 接口。
-具体产品、具体工厂和滤波器实现均保存在对应算法的 `native/` 目录，
-每个算法单独编译，依赖头文件和 IKFoM 命名空间互相隔离。
-`common/` 只保留同步、地图处理、内部产品基类及抽象滤波接口。
-
-目录结构：
-
-```text
-include/pure_nav/slam.hpp      对外统一工厂入口，返回核心抽象接口
-common/                       私有运行管线、配置读取及工厂路由
-Super-LIO/native/             Super-LIO 产品、工厂、参数解析、滤波器及构建规则
-Point-LIO/native/             Point-LIO 产品、工厂、参数解析、滤波器及构建规则
-faster-lio/native/            Faster-LIO 产品、工厂、参数解析、滤波器及构建规则
-test/                         产品合同及配置行为测试
-```
+上游算法仓库保留在 `navigation/slam/`，本工程的具体产品、工厂、参数解析与
+滤波桥接集中在此处 `backends/{superlio,pointlio,fasterlio}`。公共运行管线在本目录，
+测试在 `../test/slam`；公共 include 路径由 `../include/pure_nav/slam.hpp` 提供。
 
 ```cpp
 #include "pure_nav/slam.hpp"
 
-auto factory = pure::slam::makeFactoryFor("superlio"); // 模块自行读取 native/config.yaml
+auto factory = pure::slam::makeFactoryFor("superlio"); // 模块自行读取 backends/<算法名>/config.yaml
 auto product = factory->createTypedProduct();
 auto* slam = dynamic_cast<pure::core::ISlam*>(product.get());
 slam->init();
@@ -70,7 +59,7 @@ point 1 0 0 20 5000000
 - 完整扫描使用 `Frame::kLidar`；每点 `offset_ns` 必须落在扫描区间。
 - IMU 已经标定并变换到 `Frame::kBase`，加速度为包含重力的比力。
   IMU 时间严格递增，覆盖扫描以及上次积分边界，相邻间隔不超过 `imu.max_gap_s`。
-- 所选算法 `native/config.yaml` 中的 `frames.lidar_in_base` 为雷达在 base/IMU 坐标系的标定外参。
+- 所选算法 `backends/<算法名>/config.yaml` 中的 `frames.lidar_in_base` 为雷达在 base/IMU 坐标系的标定外参。
   `frames.initial_pose`、`imu.gravity_mps2` 由调用方配置；这里不执行上游 ROS 节点的自动启动标定流程。
 - 扫描按时间、序号递增；切换传感器会话前调用 `init()`。
   同一扫描可依次调用 `localize` 和 `map`，但不能用相同身份提交不同内容。
@@ -109,9 +98,9 @@ Super-LIO 的重力归一化大小改为滤波器实例成员，防止不同配�
 ## 配置入口
 
 在 `config/navigation.yaml` 的 algorithms.slam 中选择 superlio、pointlio 或 fasterlio。
-各算法自动读取其 `native/config.yaml`，文件包含公共几何/IMU/匹配参数以及 solver/noise，
+各算法自动读取其 `backends/<算法名>/config.yaml`，文件包含公共几何/IMU/匹配参数以及 solver/noise，
 不再使用外部 profiles 路径列表。模式和先验地图由进程传给 makeFactoryFor。
-参数目录与通用读取器见 [参数体系](../../../assets/docs/CONFIGURATION.md)。
+参数目录与通用读取器见 [参数体系](../../../../assets/docs/CONFIGURATION.md)。
 
 makeFactory(path) 仍支持单独调试内部参数文件；工厂读取后保存快照，
 后续产品创建不再读取磁盘，修改 YAML 后重启进程。

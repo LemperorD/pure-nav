@@ -1,7 +1,8 @@
 # 参数目录与读取规则
 
 进程参数统一放在仓库外层 `config/`，供调试时直接编辑；算法与模块参数保存在
-各自源码目录中。进程只选择算法/模块，不传递调参文件的位置。
+各自接入模块中。导航接入统一放在 `src/navigation/nav_common`，原算法目录保留仓库结构。
+进程只选择算法/模块，不传递调参文件的位置。
 
 ## 进程配置
 
@@ -47,12 +48,12 @@ modules: [livox, serial]
 
 | 算法/模块 | 内部参数文件 |
 |---|---|
-| Super-LIO | `src/navigation/slam/Super-LIO/native/config.yaml` |
-| Point-LIO | `src/navigation/slam/Point-LIO/native/config.yaml` |
-| Faster-LIO | `src/navigation/slam/faster-lio/native/config.yaml` |
-| JPS | `src/navigation/planner/jps/config.yaml` |
-| JPS + B 样条 | `src/navigation/planner/jps_bspline/config.yaml` |
-| 全向 PID | `src/navigation/controller/omni_pid/config.yaml` |
+| Super-LIO | `src/navigation/nav_common/slam/backends/superlio/config.yaml` |
+| Point-LIO | `src/navigation/nav_common/slam/backends/pointlio/config.yaml` |
+| Faster-LIO | `src/navigation/nav_common/slam/backends/fasterlio/config.yaml` |
+| JPS | `src/navigation/nav_common/planner/backends/jps/config.yaml` |
+| JPS + B 样条 | `src/navigation/nav_common/planner/backends/jps_bspline/config.yaml` |
+| 全向 PID | `src/navigation/nav_common/controller/backends/omni_pid/config.yaml` |
 | Livox | `src/driver/livox_driver/config/config.yaml` |
 | Livox SDK JSON | `src/driver/livox_driver/config/livox_mid360.json` |
 | 串口 | `src/driver/serial_driver/config.yaml` |
