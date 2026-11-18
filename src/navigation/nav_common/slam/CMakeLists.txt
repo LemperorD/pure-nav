@@ -12,7 +12,7 @@ add_subdirectory(backends/pointlio)
 add_subdirectory(backends/fasterlio)
 target_link_libraries(pure_nav_slam PRIVATE pure_nav_superlio pure_nav_pointlio pure_nav_fasterlio)
 
-add_executable(pure_nav_slam_cli ${PROJECT_SOURCE_DIR}/src/app/slam.cpp)
+add_executable(pure_nav_slam_cli slam_cli.cpp)
 target_link_libraries(pure_nav_slam_cli PRIVATE pure_nav_slam)
 if(PURE_NAV_BUILD_TESTS)
     foreach(test_name IN ITEMS slam configuration)

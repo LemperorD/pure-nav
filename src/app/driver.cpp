@@ -1,64 +1,79 @@
 #include <chrono>
 #include <csignal>
 #include <iostream>
-#include <memory>
-#include <stdexcept>
-#include <string>
 #include <thread>
-#include <vector>
 
+#include "appcommon/driver_config.hpp"
 #include "livox_driver/livox_driver.hpp"
-#include "serial_driver.hpp"
-
 namespace {
   volatile std::sig_atomic_t stopping = 0;
   void onSignal(int) {
     stopping = 1;
   }
 }  // namespace
-
 int main(int argc, char** argv) {
   try {
-    pure::driver::LivoxConfig livox;
-    pure::driver::SerialConfig serial;
-    bool useLivox = false, useSerial = false;
+    std::filesystem::path path = PURE_NAV_DRIVER_CONFIG;
+    bool check = false;
+    std::vector<std::pair<std::string, std::string>> overrides;
     for (int i = 1; i < argc; ++i) {
-      const std::string argument = argv[i];
-      if (argument == "--help") {
-        std::cout
-            << "Usage: pure_nav_driver_process [--livox SDK.json] [--serial "
-               "DEVICE]\n"
-               "  [--baud RATE] [--livox-shm /NAME] [--serial-shm /NAME]\n";
+      const std::string arg(argv[i]);
+      if (arg == "--help") {
+        std::cout << "Usage: pure_nav_driver_process [--config driver.yaml] "
+                     "[--check-config]\n";
         return 0;
       }
-      if (i + 1 >= argc) {
-        throw std::invalid_argument("missing value: " + argument);
+      if (arg == "--check-config") {
+        check = true;
+      } else if (arg == "--config" && i + 1 < argc) {
+        path = argv[++i];
+      } else if ((arg == "--livox" || arg == "--serial" || arg == "--baud"
+                  || arg == "--livox-shm" || arg == "--serial-shm")
+                 && i + 1 < argc) {
+        overrides.emplace_back(arg, argv[++i]);
+      } else {
+        throw std::invalid_argument("unknown option or missing value: " + arg);
       }
-      const std::string value = argv[++i];
-      if (argument == "--livox") {
-        useLivox = true;
-        livox.config_path = value;
-      } else if (argument == "--serial") {
-        useSerial = true;
-        serial.device = value;
-      } else if (argument == "--livox-shm") {
-        livox.shm_name = value;
-      } else if (argument == "--serial-shm") {
-        serial.shmName = value;
-      } else if (argument == "--baud") {
+    }
+    auto config = pure::app::loadDriverConfig(path);
+    // 命令行覆盖用于调试和部署，日常启动只读取配置文件。
+    for (const auto& entry : overrides) {
+      if (entry.first == "--livox" || entry.first == "--serial") {
+        config.use_livox = config.use_serial = false;
+        break;
+      }
+    }
+    for (const auto& [option, value] : overrides) {
+      if (option == "--livox") {
+        config.use_livox = true;
+        config.livox.config_path = value;
+      } else if (option == "--serial") {
+        config.use_serial = true;
+        config.serial.device = value;
+      } else if (option == "--livox-shm") {
+        config.livox.shm_name = value;
+      } else if (option == "--serial-shm") {
+        config.serial.shmName = value;
+      } else if (option == "--baud") {
         std::size_t used = 0;
         const auto rate = std::stoul(value, &used);
-        if (used != value.size() || rate > 230400) {
-          throw std::invalid_argument("invalid baud");
+        if (used != value.size()
+            || (rate != 9600 && rate != 19200 && rate != 38400 && rate != 57600
+                && rate != 115200 && rate != 230400)) {
+          throw std::invalid_argument("unsupported serial baud");
         }
-        serial.baud = static_cast<unsigned>(rate);
-      } else {
-        throw std::invalid_argument("unknown option: " + argument);
+        config.serial.baud = static_cast<unsigned>(rate);
       }
     }
-    if (!useLivox && !useSerial) {
-      throw std::invalid_argument("select --livox and/or --serial; see --help");
+    if (check) {
+      std::cout << "driver config valid; livox=" << config.use_livox
+                << " serial=" << config.use_serial << '\n';
+      return 0;
     }
+    const auto& livox = config.livox;
+    const auto& serial = config.serial;
+    const bool useLivox = config.use_livox;
+    const bool useSerial = config.use_serial;
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
     std::vector<std::unique_ptr<pure::core::IDriver>> drivers;
