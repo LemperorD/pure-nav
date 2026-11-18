@@ -13,22 +13,21 @@ bin/pure_nav
 目录与读取规则见 [参数体系](assets/docs/CONFIGURATION.md)，
 模式、进程生命周期及实时后端接入见 [应用运行时](src/navigation/nav_common/runtime/README.md)。
 
-独立构建与测试：
+使用项目自定义脚本构建与测试：
 
 ```bash
-# 驱动与进程入口；真实 Livox 取流需要 Livox-SDK2
-cmake -S . -B build/driver -DPURE_NAV_DRIVER_ONLY=ON
-cmake --build build/driver -j2
-ctest --test-dir build/driver --output-on-failure
-
-# SLAM、规划/控制、导航入口及回放测试
-cmake -S . -B build -DPURE_NAV_SLAM_ONLY=ON
-cmake --build build -j2
+scripts/autoBuild.sh all --tests
 ctest --test-dir build --output-on-failure
 ```
 
+`thirdparty` 仅构建第三方库，`project` 仅构建本项目。默认完整构建包含已有驱动、
+三种 SLAM、地形、规划、控制和应用入口；共享内存使用 POSIX 环，不构建 iceoryx。
+独立模式可用 `scripts/autoBuild.sh project -D PURE_NAV_DRIVER_ONLY=ON` 等命令选择。
+每次脚本运行会清除上次缓存的独立模式，再应用本次显式 `-D` 参数。
+完整依赖、产物和验证边界见 [构建说明](assets/docs/BUILD.md)。
+
 基础依赖为 CMake ≥ 3.22、C++17、Eigen3、yaml-cpp；原生 SLAM 另需 PCL 与 Boost。
-完整历史仿真构建仍有缺失目录，不属于上述独立构建的验证范围。
+已删除的旧定位、决策和仿真源码不再接入默认构建。
 实车传感器同步、地形适配、决策和底盘输出仍需接入实时后端；自瞄/UI 进程尚未实现。
 
 模块说明：[驱动](src/driver/README.md)、[SLAM](src/navigation/nav_common/slam/README.md)、

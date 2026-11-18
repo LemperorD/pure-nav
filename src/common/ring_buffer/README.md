@@ -72,4 +72,4 @@ if (consumer.read(value, &missed)) { /* 使用本地副本 value */ }
 - 这是有锁复制实现，吞吐和延迟需在目标硬件实测；不能把实例本身复制进共享内存或跨 fork 共用连接。
 
 `driver_contracts` 验证真实进程间收发、独立读游标、并发写入、回绕覆盖及长度不匹配拒绝。
-完整驱动用法见 `../../driver/README.md`。原有 iceoryx 发布订阅封装仍由 `common/shm` 提供。
+完整驱动用法见 `../../driver/README.md`。未被驱动使用的旧 iceoryx 封装已移除。
