@@ -1,6 +1,6 @@
 #pragma once
 
-#include "pure_nav/point_cloud.hpp"
+#include "nav_common/point_cloud.hpp"
 
 
 inline auto MakeCloud(float x, float y, float z) {

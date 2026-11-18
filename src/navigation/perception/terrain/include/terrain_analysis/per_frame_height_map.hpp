@@ -4,7 +4,7 @@
 #include "terrain_analysis/grid.hpp"
 #include "guga_common/geometry.hpp"
 
-#include "pure_nav/point_cloud.hpp"
+#include "nav_common/point_cloud.hpp"
 
 
 #include <array>

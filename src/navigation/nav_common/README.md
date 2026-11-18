@@ -1,19 +1,21 @@
 # 导航公共接入层
 
 算法原目录负责算法本身；本目录负责把它们接入 core 与导航运行时。
-所有公共工厂命名空间、`pure_nav/*.hpp` include 路径和库名保持不变。
+公共头文件直接位于本目录，通过 `nav_common/模块名.hpp` 引用；工厂命名空间和库名保持不变。
+不再保留 `include/pure_nav` 或只转发另一个头文件的包装层。
 
 | 文件/目录 | 职责 |
 |---|---|
-| `slam_common.hpp` | `pure::slam` 工厂公共声明 |
-| `planner_common.hpp` | `pure::planner` 工厂公共声明 |
-| `controller_common.hpp` | `pure::controller` 工厂公共声明 |
+| `slam.hpp` | `pure::slam` 工厂公共声明 |
+| `planner.hpp` | `pure::planner` 工厂公共声明 |
+| `controller.hpp` | `pure::controller` 工厂公共声明 |
 | `slam/backends/` | 三种 SLAM 的滤波桥接、具体产品、参数解析和配置 |
 | `planner/`、`controller/` | core 产品实现、工厂和后端配置 |
 | `perception/`、`decision/` | 引入原算法的 CMake 装配 |
 | `terrain_guard.hpp` | 地形、车体能力、时间和足迹复核 |
-| `include/pure_nav/point_cloud.hpp` | 原地形实现需要的进程内点云容器 |
+| `point_cloud.hpp` | 原地形实现需要的进程内点云容器 |
 | `map_io.hpp`、`maps/` | 共用地图读取及原子保存 |
+| `runtime/` | 导航配置、运行状态和回调式设备后端，线程编排在应用入口 |
 | `test/` | 接口合同测试和原算法测试的集成注册 |
 
 地图工具支持包含可选强度的 XYZ/XYZI 文本，允许空行与整行 # 注释。

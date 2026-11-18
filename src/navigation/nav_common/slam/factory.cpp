@@ -1,4 +1,4 @@
-#include "pure_nav/slam.hpp"
+#include "nav_common/slam.hpp"
 #include "slam/factory_registry.hpp"
 #include "config/yaml.hpp"
 namespace pure::slam {

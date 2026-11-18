@@ -2,7 +2,7 @@
 #include <iostream>
 #include <sstream>
 
-#include "pure_nav/slam.hpp"
+#include "nav_common/slam.hpp"
 
 pure::core::LocalizationInput readScan(const std::string& path) {
   using namespace pure::core;

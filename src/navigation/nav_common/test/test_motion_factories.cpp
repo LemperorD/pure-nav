@@ -1,5 +1,5 @@
-#include "pure_nav/planner.hpp"
-#include "pure_nav/controller.hpp"
+#include "nav_common/planner.hpp"
+#include "nav_common/controller.hpp"
 #include <filesystem>
 #include <fstream>
 #include <iostream>

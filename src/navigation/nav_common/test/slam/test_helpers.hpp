@@ -1,5 +1,5 @@
 #pragma once
-#include "pure_nav/slam.hpp"
+#include "nav_common/slam.hpp"
 #include <iostream>
 #include <stdexcept>
 #include <yaml-cpp/yaml.h>

@@ -1,6 +1,6 @@
 # 控制产品
 
-公共入口为 `pure_nav/controller.hpp` 中的
+公共入口为 `nav_common/controller.hpp` 中的
 `pure::controller::makeFactoryFor("omni_pid")`，自动读取 `backends/omni_pid/config.yaml`。
 与 SLAM 相同，工厂保存已校验的配置快照，每次创建独立、未初始化的产品。
 链接 `pure_nav_controller`，通过 `createTypedProduct()` 获取产品，调用 `init()`，

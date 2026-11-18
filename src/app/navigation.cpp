@@ -7,10 +7,10 @@
 #include "appcommon/bounded_queue.hpp"
 #include "appcommon/periodic_worker.hpp"
 #include "appcommon/worker_group.hpp"
+#include "nav_common/controller.hpp"
+#include "nav_common/planner.hpp"
 #include "nav_common/runtime/navigation_runtime.hpp"
-#include "pure_nav/controller.hpp"
-#include "pure_nav/planner.hpp"
-#include "pure_nav/slam.hpp"
+#include "nav_common/slam.hpp"
 
 namespace {
   volatile std::sig_atomic_t stopping = 0;

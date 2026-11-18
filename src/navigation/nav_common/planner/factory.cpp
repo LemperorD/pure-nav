@@ -1,4 +1,4 @@
-#include "pure_nav/planner.hpp"
+#include "nav_common/planner.hpp"
 #include "terrain_guard.hpp"
 #include "config/yaml.hpp"
 #include "jps_planner/jps_algorithm.hpp"

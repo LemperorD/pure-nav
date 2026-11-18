@@ -1,12 +1,12 @@
 # 规划产品
 
-与 SLAM 一致，公共入口为 `pure_nav/planner.hpp` 中的
+与 SLAM 一致，公共入口为 `nav_common/planner.hpp` 中的
 `pure::planner::makeFactoryFor(algorithm)`；自动读取对应算法目录中的 `config.yaml`，
 不依赖进程工作目录。工厂加载、校验并保存配置快照，每次创建独立、未初始化的
 `core::IPlan` 产品。装配层负责调用 `init()`，之后按 `getFreq()` 调度。
 
 ```cpp
-#include "pure_nav/planner.hpp"
+#include "nav_common/planner.hpp"
 auto factory = pure::planner::makeFactoryFor("jps_bspline");
 auto product = factory->createTypedProduct();
 product->init();
