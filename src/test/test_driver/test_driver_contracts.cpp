@@ -6,6 +6,8 @@
 
 #include <chrono>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <string>
@@ -236,13 +238,19 @@ namespace {
   void testProcess(const std::string& executable) {
     Pty pty;
     const auto name = uniqueName("_process");
+    const auto config_path = std::filesystem::temp_directory_path()
+                           / ("pure-nav-driver-" + std::to_string(::getpid())
+                              + ".yaml");
+    std::ofstream(config_path) << "modules: [serial]\n";
+
     Child child;
     child.pid = ::fork();
     if (child.pid == 0) {
       ::close(pty.master);
       ::close(pty.slave);
-      ::execl(executable.c_str(), executable.c_str(), "--serial", pty.name,
-              "--serial-shm", name.c_str(), nullptr);
+      ::execl(executable.c_str(), executable.c_str(), "--config",
+              config_path.c_str(), "--serial", pty.name, "--serial-shm",
+              name.c_str(), nullptr);
       ::_exit(127);
     }
     CHECK(child.pid > 0);
@@ -265,6 +273,7 @@ namespace {
     }
     CHECK(::kill(child.pid, SIGTERM) == 0);
     CHECK(child.finish() == 0);
+    std::filesystem::remove(config_path);
     const int fd = ::shm_open(name.c_str(), O_RDWR, 0600);
     CHECK(fd == -1 && errno == ENOENT);
     if (fd >= 0) {

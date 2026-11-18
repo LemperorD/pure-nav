@@ -4,9 +4,9 @@ import subprocess
 import sys
 import tempfile
 binary = pathlib.Path(sys.argv[1]).resolve()
-subprocess.run([str(binary), '--check-config'], cwd='/', check=True, timeout=5)
 with tempfile.TemporaryDirectory(prefix='pure-nav-driver-config-') as tmp:
     path = pathlib.Path(tmp) / 'driver.yaml'
+    # 测试显式提供模块配置，不依赖用户当前实车配置。
     def run(config, expected):
         path.write_text(json.dumps(config))
         result = subprocess.run([str(binary), '--config', str(path), '--check-config'], cwd='/', timeout=5)

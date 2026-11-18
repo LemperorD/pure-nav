@@ -47,6 +47,8 @@ if(PURE_NAV_BUILD_TESTS)
     enable_testing()
 endif()
 
+find_package(Threads REQUIRED)
+
 add_subdirectory(src/core)
 add_subdirectory(src/common/config)
 add_subdirectory(src/common/geometry)
@@ -69,15 +71,31 @@ endif()
 
 add_subdirectory(src/common/log)
 
-# App runtime and supervisor without hardware, PCL or the legacy simulation.
-option(PURE_NAV_APP_ONLY "仅构建应用运行时、总入口和测试" OFF)
+# 各独立验证模式互斥；默认构建当前已有实现的全部模块。
+option(PURE_NAV_APP_ONLY "仅构建应用运行状态、总入口和测试" OFF)
+option(PURE_NAV_DRIVER_ONLY "仅构建驱动、共享内存和进程入口" OFF)
+option(PURE_NAV_SLAM_ONLY "构建导航算法与入口，不接入硬件 SDK" OFF)
+option(PURE_NAV_MOTION_ONLY "仅构建规划、控制工厂及测试" OFF)
+option(PURE_NAV_STANDALONE "构建不依赖硬件 SDK 的导航与基础模块" OFF)
+
+set(_mode_count 0)
+foreach(_mode IN ITEMS PURE_NAV_APP_ONLY PURE_NAV_DRIVER_ONLY PURE_NAV_SLAM_ONLY
+                       PURE_NAV_MOTION_ONLY PURE_NAV_STANDALONE)
+    if(${_mode})
+        math(EXPR _mode_count "${_mode_count} + 1")
+    endif()
+endforeach()
+if(_mode_count GREATER 1)
+    message(FATAL_ERROR "构建模式只能启用一个；请关闭缓存中其他 *_ONLY/STANDALONE 选项")
+endif()
+unset(_mode)
+unset(_mode_count)
+
 if(PURE_NAV_APP_ONLY)
     add_subdirectory(src/app)
     return()
 endif()
 
-# 独立构建真实驱动进程，避免导航与图形依赖。
-option(PURE_NAV_DRIVER_ONLY "仅构建驱动、共享内存和进程入口" OFF)
 if(PURE_NAV_DRIVER_ONLY)
     add_subdirectory(src/thirdparty)
     add_subdirectory(src/driver)
@@ -91,25 +109,6 @@ if(PURE_NAV_DRIVER_ONLY)
     return()
 endif()
 
-# Build native SLAM products independently of legacy simulation/hardware modules.
-option(PURE_NAV_SLAM_ONLY "仅构建 SLAM 产品、工厂入口和测试" OFF)
-if(PURE_NAV_SLAM_ONLY)
-    add_subdirectory(src/navigation/nav_common/slam)
-    add_subdirectory(src/common/bspline)
-    add_subdirectory(src/navigation/nav_common/planner)
-    add_subdirectory(src/navigation/nav_common/controller)
-    add_subdirectory(src/navigation/nav_common/perception)
-    add_subdirectory(src/navigation/nav_common/decision)
-    add_subdirectory(src/navigation)
-    if(PURE_NAV_BUILD_TESTS)
-        add_subdirectory(src/navigation/nav_common/test)
-    endif()
-    add_subdirectory(src/app)
-    return()
-endif()
-
-# Factory products can be validated without hardware or SLAM dependencies.
-option(PURE_NAV_MOTION_ONLY "仅构建规划、控制工厂及测试" OFF)
 if(PURE_NAV_MOTION_ONLY)
     add_subdirectory(src/common/bspline)
     add_subdirectory(src/navigation/nav_common/planner)
@@ -120,42 +119,7 @@ if(PURE_NAV_MOTION_ONLY)
     return()
 endif()
 
-# Standalone migration build: no ROS, OpenCV, hardware SDK or GUI required.
-option(PURE_NAV_STANDALONE "仅构建无 ROS 导航与仿真" OFF)
-if(PURE_NAV_STANDALONE)
-    add_subdirectory(src/common/bspline)
-    find_package(Threads REQUIRED)
-    add_subdirectory(src/navigation/nav_common/perception)
-    add_subdirectory(src/odometry)
-    add_subdirectory(src/navigation/nav_common/planner)
-    add_subdirectory(src/navigation/nav_common/controller)
-    add_subdirectory(src/navigation/nav_common/decision)
-    add_subdirectory(src/navigation)
-    add_subdirectory(src/sim)
-    add_subdirectory(src/app)
-    if(PURE_NAV_BUILD_TESTS)
-        add_subdirectory(src/test/navigation)
-    endif()
-    return()
-endif()
-
-# 外部依赖
-find_package(OpenCV REQUIRED)
-find_package(Threads REQUIRED)
-
-# 源码
 add_subdirectory(src)
 
-# 配置摘要
-message(STATUS "")
-message(STATUS "=================== pure-nav 配置摘要 ===================")
-message(STATUS "  版本           : ${PROJECT_VERSION}")
-message(STATUS "  C++ 标准       : C++${CMAKE_CXX_STANDARD}")
-message(STATUS "  构建类型       : ${CMAKE_BUILD_TYPE}${CMAKE_CONFIGURATION_TYPES}")
-message(STATUS "  编译器         : ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
-message(STATUS "  可执行输出     : ${PURE_NAV_BIN_DIR}")
-message(STATUS "  OpenCV         : ${OpenCV_VERSION}")
-message(STATUS "  静态/共享库输出: ${CMAKE_BINARY_DIR}/lib")
-message(STATUS "  构建测试       : ${PURE_NAV_BUILD_TESTS}")
-message(STATUS "=========================================================")
-message(STATUS "")
+message(STATUS "pure-nav ${PROJECT_VERSION}: C++${CMAKE_CXX_STANDARD}, ${CMAKE_BUILD_TYPE}")
+message(STATUS "可执行文件：${PURE_NAV_BIN_DIR}；静态库：${CMAKE_BINARY_DIR}/lib")
