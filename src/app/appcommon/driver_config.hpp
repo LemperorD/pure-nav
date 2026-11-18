@@ -15,6 +15,7 @@ namespace pure::app {
     driver::LivoxConfig livox;    ///< 激光雷达模块配置。
     driver::SerialConfig serial;  ///< 串口模块配置。
   };
+
   /// @brief 校验模块列表并加载各模块自己的内部参数。
   /// @param path 驱动进程配置文件。
   inline DriverConfig loadDriverConfig(const std::filesystem::path& path) {

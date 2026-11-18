@@ -14,6 +14,7 @@ namespace pure::app {
                "output_map", "backend", "scans", "scheduling"},
               "navigation process");
     cfg::version(root);
+
     NavigationConfig c;
     const auto mode = cfg::value<std::string>(root, "mode");
     const auto motion = cfg::value<std::string>(root, "motion");
@@ -28,6 +29,7 @@ namespace pure::app {
     if (!c.mapping && !c.autonomous) {
       throw std::invalid_argument("navigation requires autonomous motion");
     }
+
     if (const auto scheduling = root["scheduling"]) {
       cfg::keys(scheduling,
                 {"decision_hz", "global_planning_hz", "local_planning_hz"},
@@ -43,6 +45,7 @@ namespace pure::app {
             "scheduling frequencies must be in (0,10000] Hz");
       }
     }
+
     const auto algorithms = root["algorithms"];
     cfg::keys(algorithms, {"slam", "planner", "controller"},
               "navigation.algorithms");
@@ -58,6 +61,8 @@ namespace pure::app {
         || c.controller_algorithm.empty()) {
       throw std::invalid_argument("algorithm names must not be empty");
     }
+
+    // 以配置文件为路径基准，避免启动目录影响地图与后端的查找。
     auto resolve = [&](const std::string& name) {
       return cfg::resolve(path, name);
     };
@@ -73,12 +78,15 @@ namespace pure::app {
     if (!c.mapping && !c.output_map.empty()) {
       throw std::invalid_argument("navigation does not write output_map");
     }
+
+    // 连符号链接指向同一文件也视为覆盖先验地图。
     if (!c.prior_map.empty() && !c.output_map.empty()
         && (c.prior_map == c.output_map
             || (std::filesystem::exists(c.output_map)
                 && std::filesystem::equivalent(c.prior_map, c.output_map)))) {
       throw std::invalid_argument("output_map must differ from prior_map");
     }
+
     if (root["scans"] && !root["scans"].IsSequence()) {
       throw std::invalid_argument("scans must be a sequence");
     }
@@ -93,6 +101,7 @@ namespace pure::app {
     }
     return c;
   }
+
   core::PointCloudMap readMap(const std::filesystem::path& path) {
     return navigation::readPointMap(path);
   }
@@ -100,11 +109,13 @@ namespace pure::app {
                 const core::PointCloudMap& map) {
     navigation::writePointMap(path, map);
   }
+
   core::LocalizationInput readScan(const std::filesystem::path& path) {
     std::ifstream file(path);
     if (!file) {
       throw std::runtime_error("cannot open scan: " + path.string());
     }
+
     core::LocalizationInput input;
     std::string line;
     bool header = false;

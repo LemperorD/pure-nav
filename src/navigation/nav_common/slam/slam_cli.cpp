@@ -4,9 +4,6 @@
 
 #include "pure_nav/slam.hpp"
 
-// One scan per file: scan start_ns end_ns sequence session; imu t ax ay az gx
-// gy gz; point x y z intensity offset_ns. IMU history must cover the scan and
-// previous end.
 pure::core::LocalizationInput readScan(const std::string& path) {
   using namespace pure::core;
   std::ifstream file(path);
@@ -57,6 +54,7 @@ pure::core::LocalizationInput readScan(const std::string& path) {
   }
   return input;
 }
+
 int main(int argc, char** argv) {
   try {
     std::filesystem::path config;

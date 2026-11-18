@@ -1,9 +1,9 @@
 # 导航线程与数据流
 
 导航进程采用“数据依赖处串行、独立模块并行、不同周期读取快照”的调度。
-入口 `src/app/navigation.cpp` 负责参数、工厂装配、信号和退出保存；
-`src/navigation/nav_common/runtime/execution.cpp` 负责线程生命周期、输入分发和周期调度；
-`src/navigation/nav_common/runtime/navigation.cpp` 负责算法阶段与快照一致性。
+入口 `src/app/navigation.cpp` 负责参数、工厂装配、线程编排、输入分发、信号和退出保存；
+通用线程资源管理在 `src/app/appcommon`；
+`src/navigation/nav_common/runtime/navigation_runtime.cpp` 负责算法阶段与快照一致性。
 外层 `pure_nav.cpp` 继续管理进程，不承担导航算法调度。
 
 ## 线程拓扑
@@ -120,7 +120,8 @@ scheduling:
 预处理、register_scan、next、publish、decide 可并发调用，backend 需要隔离可变资源。
 原始点云不能直接当作地图坐标系点云输入 ITerrain。
 
-`AutonomousModules` 布局已有扩展，动态后端必须与应用一起重新编译，使用同一编译器/C++ ABI。
+`NavigationBackend` 是回调结构，不再要求继承基类；输入输出是 `next`、`publish` 函数字段。
+`AutonomousModules` 在装配时移动给运行状态，动态后端必须与应用一起重新编译，使用同一编译器/C++ ABI。
 仓库仍未提供完整实车 backend。本次完成的是调度框架，实车去畸变、配准、原始预处理算法与 IPC 接入
 由后端实现；算法内部点级并行仍由算法自身管理，不能直接对同一个有状态对象随意开多个线程。
 
@@ -135,7 +136,7 @@ cmake --build build/thread-motion -j4
 ctest --test-dir build/thread-motion --output-on-failure
 ```
 
-并发测试用同步屏障验证定位/预处理重叠，并阻塞第二次全局规划，检查局部规划和有效控制命令
-继续产生；还覆盖线程异常后的停止命令。运行时测试覆盖迟到地形不能恢复失定位前的数据。
+运行状态测试用同步屏障验证定位/预处理重叠，并阻塞全局规划，检查局部规划和控制仍可独立调用；
+通用辅助测试覆盖队列背压、取消等待、线程异常传播与作用域退出回收。运行时测试覆盖迟到地形不能恢复失定位前的数据。
 规划测试覆盖全局几何缓存跨越旧观测期限、局部轨迹受最新观测期限限制。
 这些是功能和并发隔离验证，不是 CPU 负载下的最坏延迟评估或实车闭环验收。

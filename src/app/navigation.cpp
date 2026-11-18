@@ -17,6 +17,7 @@ namespace {
   void onSignal(int) {
     stopping = 1;
   }
+
   template <class T>
   std::unique_ptr<T> createModule(
       const pure::core::INavigationFactory& factory) {
@@ -28,6 +29,7 @@ namespace {
     product.release();
     return std::unique_ptr<T>(typed);
   }
+
   struct PendingFrame {
     explicit PendingFrame(pure::core::LocalizationInput scan)
         : input(std::move(scan)) {
@@ -192,6 +194,7 @@ int main(int argc, char** argv) {
         backend_path = argv[i];
       }
     }
+
     auto config = pure::app::loadNavigationConfig(path);
     if (backend_path.empty()) {
       backend_path = config.backend.string();
@@ -219,6 +222,7 @@ int main(int argc, char** argv) {
                 << (config.autonomous ? 8 : 1) << '\n';
       return 0;
     }
+
     pure::app::NavigationBackendHandle backend;
     if (!backend_path.empty()) {
       backend = pure::app::loadNavigationBackend(backend_path, path);
@@ -247,6 +251,7 @@ int main(int argc, char** argv) {
       modules.controller = createModule<pure::core::IControl>(
           *controller_factory);
     }
+
     // 实例和快照归运行状态所有，线程归当前进程入口管理。
     pure::app::NavigationRuntime runtime(config, *factory, std::move(modules));
     std::signal(SIGINT, onSignal);

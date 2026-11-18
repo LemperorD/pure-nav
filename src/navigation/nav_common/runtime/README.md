@@ -1,7 +1,21 @@
-# 应用运行时
+# 导航运行状态与设备接入
 
-`pure_nav` 默认读取外层 `config/pure_nav.yaml`，顺序启动所配置的进程。
-日常启动仅需 `bin/pure_nav`，各进程的 config 相对总 YAML，启动前转为绝对路径。
+导航进程入口位于 `src/app/navigation.cpp`，线程编排直接写在入口文件中。
+本目录只保存导航配置、算法状态、设备适配与测试，不再单独实现一个导航执行进程。
+
+| 文件 | 职责 |
+|---|---|
+| `navigation_config.cpp` | 配置校验、地图读写、离线扫描输入 |
+| `navigation_runtime.hpp/.cpp` | 算法所有权、共享快照、阶段调用与过期结果校验 |
+| `navigation_backend.hpp/.cpp` | 设备回调表、动态库载入与生命周期绑定 |
+| `test/` | 快照一致性、算法并发、动态库生命周期、回放测试 |
+
+保留 `NavigationRuntime` 类，是因为算法实例、快照锁和版本号必须共同维护。
+它不创建线程，不是额外的进程管理对象。`NavigationBackend` 改为包含
+`modules`、`next`、`publish` 的回调结构，后端不再继承纯虚基类。
+动态库句柄通过智能指针和销毁回调绑定，不再额外定义动态库管理类。
+通用队列、周期等待和线程回收位于 [appcommon](../../../app/appcommon/README.md)。
+
 参数目录和完整示例见 [参数体系](../../../../assets/docs/CONFIGURATION.md)。
 
 ## 导航模式
@@ -36,13 +50,23 @@ IMU/point 可多行，IMU 历史须覆盖扫描及前次积分边界。遥控回
 
 `backend` 配置同一 C++ ABI 编译的共享库，接口见
 `navigation_backend.hpp`。导出 create/destroy 两个 C 接口。
-后端提供输入同步、设备时钟转换、标定、扫描去畸变与配准、地形产品、决策、
+后端在 `modules` 中提供算法实例和标定回调，在 `next`/`publish` 中提供设备输入输出。
+后端负责输入同步、设备时钟转换、标定、扫描去畸变与配准、地形产品、决策、
 车体能力和底盘输出。后端返回的全局/局部 planner 和 controller 会由进程选定的工厂产品替换。
 仓库不自带完整实车后端，不能把 Livox 原始包直接当作同步、配准后的输入。
 
-`next()` 须在 50ms 内返回，`publish()` 可与之并发；后端自行同步资源。
+`next` 回调须在 50ms 内返回，`publish` 回调可与之并发；后端自行同步资源。
 不能同时指定实时后端和 scans 回放。地形、决策或车体适配缺失时自主模式会报错。
 底盘输出必须处理命令期限与看门狗。
+
+共享库仍导出 `pure_nav_create_backend(const char*)` 与
+`pure_nav_destroy_backend(NavigationBackend*)`，后者不能抛异常。
+创建时填充回调结构，入口将 `modules` 的算法所有权移动到运行状态。
+加载器检查输入回调，自主模式另外检查输出回调和算法是否齐全。
+销毁后端后才卸载动态库，确保回调捕获对象的析构代码仍然存在。
+
+这是 C++ ABI 边界，不是稳定的 C 插件协议；结构由基类改成回调表后，现有后端必须重新编译。
+如果后续直接在进程内接入共享内存，也可填充同一回调表，不需要再为设备编写子类。
 
 ## 线程与退出
 
@@ -71,7 +95,8 @@ SIGTERM，等待最多 3 秒后 SIGKILL 并回收。消费端需处理生产端 
 
 `PURE_NAV_APP_ONLY` 验证进程框架，`PURE_NAV_DRIVER_ONLY` 验证驱动，
 `PURE_NAV_MOTION_ONLY` 验证规划/控制，`PURE_NAV_SLAM_ONLY` 验证真实 SLAM 和导航回放。
-测试覆盖 common YAML、模块选择、跨 cwd 查找、工厂快照、地图保存、控制独立性和进程回收。
+测试覆盖配置、地图保存、定位与预处理重叠、全局规划阻塞时局部规划和控制独立运行、
+迟到数据拒绝，以及动态库空产品、缺失输入回调和正确销毁。通用线程测试在 appcommon。
 这不代表实车导航闭环验收。构建命令见仓库 README。
 
 导航目录与工具划分见 [导航说明](../../README.md)。

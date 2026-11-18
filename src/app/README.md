@@ -1,24 +1,50 @@
 # 应用入口
 
-`pure_nav.cpp` 构建为 `pure_nav`，默认读取 `config/pure_nav.yaml`，
-按配置启动和管理各子进程。日常只需运行 `bin/pure_nav`。
-各进程的 `config` 路径相对总 YAML，启动时自动转换为绝对路径。
+日常运行 `bin/pure_nav`，默认读取 `config/pure_nav.yaml`。
+本目录顶层只保留进程入口；共享辅助代码与导航运行状态按职责归属。
 
-| 文件 | 可执行文件 | 配置与职责 |
+```text
+app/
+  pure_nav.cpp       总进程：读取配置、启动、监测和停止进程组
+  navigation.cpp     导航进程：装配算法，直接安排各工作线程
+  driver.cpp         驱动进程：选择设备、初始化、运行与退出
+  auto_aim.cpp       自瞄进程入口，待实现
+  ui.cpp             界面进程入口，待实现
+  sim.cpp            可选仿真进程入口
+  appcommon/        通用进程辅助、驱动配置、线程辅助及其测试
+
+navigation/nav_common/
+  runtime/          导航配置、算法状态、设备后端适配及其测试
+  slam/slam_cli.cpp 单算法离线调试入口
+```
+
+应用与导航公共目录不设置 `include/`、`src/` 和包名转发层。
+声明与实现放在同一职责目录；算法模块自身的内部组织不受这次整理影响。
+原 `driver_main.cpp` 已合并到 `driver.cpp`，不再保留未编译的旧驱动入口。
+
+| 入口 | 可执行文件 | 配置 |
 |---|---|---|
-| `pure_nav.cpp` | `pure_nav` | `config/pure_nav.yaml`；启动、监测与停止进程组 |
-| `navigation.cpp` | `pure_nav_navigation_process` | `config/navigation.yaml`；建图/导航模式、地图、实时后端 |
-| `driver_main.cpp` | `pure_nav_driver_process` | `config/driver.yaml`；装配 Livox/串口驱动并管理生命周期 |
-| `slam.cpp` | `pure_nav_slam_cli` | 通过算法名选择nav_common 内部后端配置；单算法扫描调试 |
-| `sim.cpp` | `pure_nav_simulation_cli` | 仿真库可用时构建的仿真入口 |
+| `pure_nav.cpp` | `pure_nav` | `config/pure_nav.yaml` |
+| `navigation.cpp` | `pure_nav_navigation_process` | `config/navigation.yaml` |
+| `driver.cpp` | `pure_nav_driver_process` | `config/driver.yaml` |
+| `sim.cpp` | `pure_nav_simulation_cli` | 仿真模块提供时构建 |
 
-`driver.cpp` 保留旧命令行驱动入口实现，当前 CMake 不编译此文件；
-实际驱动进程使用 `driver_main.cpp`，默认从外层 YAML 选择模块，各驱动自行读取内部设备参数。
-驱动消息协议与共享内存使用见 [driver README](../driver/README.md)。
+总入口使用普通函数管理子进程，没有额外的进程管理类。
+导航线程编排直接写在 `navigation.cpp` 的 `runAutonomous()` 中，
+全局规划、局部规划和控制各自的循环在同一处可见。
+队列、线程回收和周期等待的通用实现见 [appcommon](appcommon/README.md)。
 
-链接 `pure_nav_driver` 可获得驱动依赖，`PURE_NAV_DRIVER_ONLY=ON` 可独立构建和测试。
-`PURE_NAV_APP_ONLY=ON` 构建应用框架；`PURE_NAV_SLAM_ONLY=ON` 构建 SLAM 与导航进程。
-完整构建方法、模式约束、后端接入与验证边界见 [运行时说明](../navigation/nav_common/runtime/README.md)。
-导航实时数据与自主算法仍需后端适配，自瞄和 UI 进程尚未实现。
+导航保留一个 `NavigationRuntime` 类集中持有算法和快照锁；设备后端是回调结构，
+无需继承基类。抽象取舍、模式、动态库接入和测试说明见
+[导航运行状态](../navigation/nav_common/runtime/README.md)。
+驱动协议见 [driver README](../driver/README.md)，参数体系见
+[配置说明](../../assets/docs/CONFIGURATION.md)。
 
-进程配置只选择算法/模块，内部调参路径见 [参数体系](../../assets/docs/CONFIGURATION.md)。
+```bash
+cmake -S . -B build/app-cleanup -DPURE_NAV_APP_ONLY=ON
+cmake --build build/app-cleanup -j4
+ctest --test-dir build/app-cleanup --output-on-failure
+```
+
+`PURE_NAV_DRIVER_ONLY=ON` 可单独构建驱动，`PURE_NAV_SLAM_ONLY=ON` 构建定位与导航入口。
+尚未提供完整实车导航后端；仿真、自瞄和界面的可用程度以对应模块实现为准。

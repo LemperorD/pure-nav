@@ -20,6 +20,7 @@ namespace pure::app {
           "autonomous mode requires terrain, planner, controller, decision, "
           "registered scan adapter and robot capability");
     }
+
     auto product = factory.createTypedProduct();
     auto* slam = dynamic_cast<core::ISlam*>(product.get());
     if (!slam) {
@@ -27,12 +28,14 @@ namespace pure::app {
     }
     product.release();
     slam_.reset(slam);
+
     slam_->init();
     if (!config_.prior_map.empty()) {
       slam_->setPriorMap(readMap(config_.prior_map));
     }
     slam_->setMode(config_.mapping ? core::ISlam::SlamMode::kMapping
                                    : core::ISlam::SlamMode::kLocalization);
+
     if (config_.autonomous) {
       modules_.terrain->init();
       modules_.planner->init();
@@ -64,6 +67,7 @@ namespace pure::app {
     if (config_.mapping) {
       map_ = slam_->map(input);
     }
+
     std::lock_guard<std::mutex> lock(snapshot_mutex_);
     if (state.header.session != state_.header.session
         || state.state != core::LocalizationState::kTracking) {
@@ -110,6 +114,7 @@ namespace pure::app {
       }
       epoch = state_epoch_;
     }
+
     auto terrain_input = modules_.register_scan(input, state);
     if (terrain_input.registered_scan.header.frame != state.header.frame
         || terrain_input.registered_scan.header.sequence != state.scan_sequence
@@ -141,6 +146,7 @@ namespace pure::app {
     if (state.state != core::LocalizationState::kTracking) {
       return;
     }
+
     auto goal = modules_.decide(state);
     std::lock_guard<std::mutex> lock(snapshot_mutex_);
     if (epoch != state_epoch_) {
@@ -179,13 +185,14 @@ namespace pure::app {
       state_epoch = state_epoch_;
       goal_epoch = goal_epoch_;
     }
+
     auto route = modules_.planner->globalPlan(input);
     std::lock_guard<std::mutex> lock(snapshot_mutex_);
     if (state_epoch != state_epoch_ || goal_epoch != goal_epoch_) {
       return;
     }
-    global_route_ = std::move(route);
     // 全局路线更新期间保留仍有效的局部轨迹，避免控制周期出现人为断流。
+    global_route_ = std::move(route);
   }
 
   void NavigationRuntime::planLocal() {
@@ -211,6 +218,7 @@ namespace pure::app {
       goal_epoch = goal_epoch_;
       terrain_epoch = terrain_epoch_;
     }
+
     auto trajectory = modules_.local_planner->localPlan(input, route);
     std::lock_guard<std::mutex> lock(snapshot_mutex_);
     // 新任务、新定位会话或新地形都使本次局部计算的上下文失效。
@@ -230,9 +238,11 @@ namespace pure::app {
       input = {now, dt, state_, trajectory_, terrain_, modules_.robot};
       goal = goal_;
     }
+
     const auto& state = input.state;
     const auto& trajectory = input.trajectory;
     const auto& terrain = input.terrain;
+
     core::ChassisCommand stop;
     stop.header.stamp_ns = now;
     stop.header.frame = core::Frame::kBase;

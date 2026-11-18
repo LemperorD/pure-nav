@@ -5,12 +5,15 @@
 
 #include "appcommon/driver_config.hpp"
 #include "livox_driver/livox_driver.hpp"
+
 namespace {
   volatile std::sig_atomic_t stopping = 0;
+
   void onSignal(int) {
     stopping = 1;
   }
 }  // namespace
+
 int main(int argc, char** argv) {
   try {
     std::filesystem::path path = PURE_NAV_DRIVER_CONFIG;
@@ -35,6 +38,7 @@ int main(int argc, char** argv) {
         throw std::invalid_argument("unknown option or missing value: " + arg);
       }
     }
+
     auto config = pure::app::loadDriverConfig(path);
     // 命令行覆盖用于调试和部署，日常启动只读取配置文件。
     for (const auto& entry : overrides) {
@@ -65,17 +69,20 @@ int main(int argc, char** argv) {
         config.serial.baud = static_cast<unsigned>(rate);
       }
     }
+
     if (check) {
       std::cout << "driver config valid; livox=" << config.use_livox
                 << " serial=" << config.use_serial << '\n';
       return 0;
     }
+
     const auto& livox = config.livox;
     const auto& serial = config.serial;
     const bool useLivox = config.use_livox;
     const bool useSerial = config.use_serial;
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
+
     std::vector<std::unique_ptr<pure::core::IDriver>> drivers;
     if (useLivox) {
       pure::driver::LivoxDriverFactory factory([livox] {
@@ -89,12 +96,15 @@ int main(int argc, char** argv) {
       });
       drivers.push_back(factory.createTypedProduct());
     }
+
     for (auto& driver : drivers) {
       driver->init();
     }
+
     for (auto& driver : drivers) {
       driver->start();
     }
+
     while (!stopping) {
       for (const auto& driver : drivers) {
         if (!driver->running()) {
@@ -103,6 +113,7 @@ int main(int argc, char** argv) {
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
+
     for (auto iterator = drivers.rbegin(); iterator != drivers.rend();
          ++iterator) {
       (*iterator)->stop();

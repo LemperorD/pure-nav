@@ -3,7 +3,7 @@
 对外仅暴露统一工厂入口 `pure_nav/slam.hpp`，调用方使用 `ISlam` 接口。
 上游算法仓库保留在 `navigation/slam/`，本工程的具体产品、工厂、参数解析与
 滤波桥接集中在此处 `backends/{superlio,pointlio,fasterlio}`。公共运行管线在本目录，
-测试在 `../test/slam`；公共 include 路径由 `../include/pure_nav/slam.hpp` 提供。
+单算法调试入口为本目录的 `slam_cli.cpp`，测试在 `../test/slam`；公共 include 路径由 `../include/pure_nav/slam.hpp` 提供。
 
 ```cpp
 #include "pure_nav/slam.hpp"
