@@ -1,7 +1,5 @@
-version: 1
-# 顺序启动，逆序退出；任一常驻进程退出则结束整组。
-# executable 相对 bin/；config 相对本 YAML，自动传给子进程。
-# 各模块参数分别放进进程 YAML，日常只需运行 bin/pure_nav。
+use_sim: false  # 是否使用仿真模式，若为 true，则 driver.yaml 中的 driver_type 将被忽略
+
 processes:
   - name: driver
     enabled: false  # 按实际硬件启用，并构建 pure_nav_driver_process

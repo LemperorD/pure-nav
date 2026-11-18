@@ -1,7 +1,3 @@
-version: 1
-# mapping + remote: 遥控建图，只运行 SLAM，不发布自主底盘命令
-# mapping + autonomous: 先验地图导航并同时建图
-# navigation + autonomous: 仅使用先验地图定位，不保存新图
 mode: mapping
 motion: remote
 slam_config: slam.yaml
