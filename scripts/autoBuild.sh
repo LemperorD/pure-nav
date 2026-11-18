@@ -14,12 +14,10 @@
 #   build/                         本项目构建树（CMakeFiles/ lib/ compile_commands.json ...）
 #   bin/                           本项目可执行文件
 #
-# 四个第三方库（git submodule，源码在 src/thirdparty/）：
+# 三个第三方库（git submodule，源码在 src/thirdparty/）：
 #   Livox-SDK2      -> liblivox_lidar_sdk_{static,shared}.a/.so
 #   Pangolin        -> libpango_*.so（可视化）
 #   matplotlib-cpp  -> header-only，安装 matplotlibcpp.h + CMake 包配置
-#   iceoryx         -> libiceoryx_{posh,hoofs,platform}.a + iox-roudi（共享内存 IPC）
-#                      注意：构建入口是 iceoryx/iceoryx_meta（源码根目录没有 CMakeLists.txt）
 #
 # 用法：scripts/autoBuild.sh [命令] [选项]      （-h 查看完整帮助）
 # ============================================================================
@@ -42,12 +40,16 @@ TP_LOG_DIR="${TP_ROOT}/logs"              #   构建日志
 TP_ENV_FILE="${TP_ROOT}/env.sh"           #   生成的环境脚本
 
 SRC_TP_DIR="${ROOT_DIR}/src/thirdparty"   # 第三方库源码（submodule）
-TP_LIBS=(Livox-SDK2 Pangolin matplotlib-cpp iceoryx)
+TP_LIBS=(Livox-SDK2 Pangolin matplotlib-cpp)
 
 # ----------------------------------------------------------------------------
 # 默认参数
 # ----------------------------------------------------------------------------
+# 三种定位后端的模板编译占用较高，默认限制并行度，仍允许 -j 显式覆盖。
 JOBS="$(nproc 2>/dev/null || echo 4)"
+if [ "$JOBS" -gt 4 ]; then
+    JOBS=4
+fi
 BUILD_TYPE="Release"
 BUILD_TESTS="OFF"
 WERROR="OFF"
@@ -84,7 +86,7 @@ pure-nav 自动构建脚本
   help         显示本帮助
 
 选项:
-  -j N             并行任务数（默认 nproc）
+  -j N             并行任务数（默认 min(nproc, 4)）
   -t TYPE          构建类型 Release|Debug|RelWithDebInfo|MinSizeRel（默认 Release）
   --tests          同时构建 src/test 单元测试（-DPURE_NAV_BUILD_TESTS=ON）
   --werror         警告视为错误（-DPURE_NAV_WARNINGS_AS_ERRORS=ON）
@@ -383,10 +385,6 @@ tp_installed_one() {
             [ -f "${TP_PREFIX}/lib/cmake/Pangolin/PangolinConfig.cmake" ] ;;
         matplotlib-cpp)
             [ -f "${TP_PREFIX}/include/matplotlibcpp.h" ] ;;
-        iceoryx)
-            [ -f "${TP_PREFIX}/lib/libiceoryx_posh.a" ] \
-                && [ -f "${TP_PREFIX}/lib/cmake/iceoryx_posh/iceoryx_poshConfig.cmake" ] \
-                && [ -x "${TP_PREFIX}/bin/iox-roudi" ] ;;
         *) return 1 ;;
     esac
 }
@@ -404,11 +402,6 @@ tp_build_one() {
     local src="${SRC_TP_DIR}/${name}"
     local bdir="${TP_BUILD_DIR}/${name}"
     local log_file="${TP_LOG_DIR}/${name}.log"
-
-    # iceoryx 的构建入口在 iceoryx_meta/，源码根目录没有顶层 CMakeLists.txt
-    if [ "$name" = "iceoryx" ]; then
-        src="${SRC_TP_DIR}/iceoryx/iceoryx_meta"
-    fi
 
     [ -d "$src" ] || die "第三方库源码缺失：${src}
  请先执行：git submodule update --init --recursive"
@@ -437,20 +430,6 @@ tp_build_one() {
         matplotlib-cpp)
             # header-only：编译 examples 以验证头文件可用，安装头文件 + CMake 包配置
             compiler_scope="cxx-only"
-            ;;
-        iceoryx)
-            # iceoryx 顶层 project() 没有 VERSION：在已配置过的构建树上再次
-            # configure 时 CMAKE_PROJECT_VERSION 会变成空串，头文件会被装到
-            # include/iceoryx/v 而不是 include/iceoryx/v<版本>。每次清掉 CMake
-            # 缓存强制全新配置（dependencies/ 里已下载的 cpptoml 会保留）。
-            rm -rf "${bdir}/CMakeCache.txt" "${bdir}/CMakeFiles"
-            # 只构建 C++ 核心（runtime / posh / 静态库）+ 进程内 RouDi；
-            # 关闭 C 绑定、示例、introspection 与测试。
-            cfg+=("-DBUILD_SHARED_LIBS=OFF" "-DBINDING_C=OFF" "-DBUILD_TEST=OFF")
-            cfg+=("-DEXAMPLES=OFF" "-DINTROSPECTION=OFF")
-            # 保留 TOML 配置支持（用于给点云/图像配大内存池）；
-            # cpptoml 是 header-only，构建期由 iceoryx 自己下载。
-            cfg+=("-DTOML_CONFIG=ON" "-DDOWNLOAD_TOML_LIB=ON")
             ;;
     esac
 
@@ -525,6 +504,12 @@ cmd_project() {
         "-DPURE_NAV_THIRDPARTY_PREFIX=${TP_PREFIX}"
         "-DCMAKE_PREFIX_PATH=${TP_PREFIX}"
         "-DCMAKE_CXX_COMPILER=${CXX_COMPILER}"
+        # 每次先恢复完整构建，用户显式传入的 -D 仍在后面覆盖。
+        "-DPURE_NAV_APP_ONLY=OFF"
+        "-DPURE_NAV_DRIVER_ONLY=OFF"
+        "-DPURE_NAV_SLAM_ONLY=OFF"
+        "-DPURE_NAV_MOTION_ONLY=OFF"
+        "-DPURE_NAV_STANDALONE=OFF"
     )
 
     if ! tp_all_installed; then

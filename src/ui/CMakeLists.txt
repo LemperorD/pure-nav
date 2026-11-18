@@ -7,7 +7,7 @@
 # add_executable(pure_nav_ui
 #     main.cpp)
 # target_link_libraries(pure_nav_ui PRIVATE
-#     pure_nav_shm
+#     pure_nav_shared_ring
 #     pure_nav_odometry
 #     pure_nav_perception
 #     pure_nav_auto_aim
