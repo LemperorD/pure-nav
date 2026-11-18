@@ -1,0 +1,50 @@
+#include <cmath>
+
+#include "config/yaml.hpp"
+#include "gazebo_classic.hpp"
+#include "simulation.hpp"
+
+namespace pure::simulation {
+  std::filesystem::path defaultConfigPath() {
+    return PURE_NAV_SIMULATION_CONFIG;
+  }
+
+  void validateConfig(const GazeboClassicConfig& config) {
+    if (config.world.empty() ||
+        !std::filesystem::is_regular_file(config.world)) {
+      throw std::invalid_argument("simulation world unavailable: " +
+                                  config.world.string());
+    }
+    if (config.model.empty()) {
+      throw std::invalid_argument("simulation model must not be empty");
+    }
+    if (!std::isfinite(config.step_size_s) || config.step_size_s < 1e-6 ||
+        config.step_size_s > 0.1) {
+      throw std::invalid_argument("step_size_s must be in [1e-6, 0.1]");
+    }
+  }
+
+  GazeboClassicConfig loadConfig(const std::filesystem::path& path) {
+    namespace cfg = common::config;
+    const auto root = cfg::load(path);
+    cfg::keys(root, {"version", "backend", "world", "model", "step_size_s"},
+              "simulation");
+    cfg::version(root);
+    if (cfg::value<std::string>(root, "backend") != "gazebo_classic") {
+      throw std::invalid_argument("unsupported simulation backend");
+    }
+    GazeboClassicConfig config;
+    config.world = cfg::resolve(path, cfg::value<std::string>(root, "world"));
+    config.model = cfg::value<std::string>(root, "model");
+    config.step_size_s = cfg::number(root, "step_size_s");
+    validateConfig(config);
+    return config;
+  }
+
+  std::unique_ptr<core::ISimulationFactory> makeFactory(
+      const std::filesystem::path& path) {
+    const auto config = loadConfig(path);
+    return std::make_unique<GazeboClassicFactory>(
+        [config] { return std::make_unique<GazeboClassic>(config); });
+  }
+}  // namespace pure::simulation

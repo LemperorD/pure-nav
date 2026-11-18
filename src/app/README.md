@@ -27,7 +27,7 @@ navigation/nav_common/
 | `pure_nav.cpp` | `pure_nav` | `config/pure_nav.yaml` |
 | `navigation.cpp` | `pure_nav_navigation_process` | `config/navigation.yaml` |
 | `driver.cpp` | `pure_nav_driver_process` | `config/driver.yaml` |
-| `sim.cpp` | `pure_nav_simulation_cli` | 仿真模块提供时构建 |
+| `sim.cpp` | `pure_nav_simulation_cli` | 仿真工厂装配、配置校验、单步调度和信号退出，见 `../simulation/README.md` |
 
 总入口使用普通函数管理子进程，没有额外的进程管理类。
 导航线程编排直接写在 `navigation.cpp` 的 `runAutonomous()` 中，

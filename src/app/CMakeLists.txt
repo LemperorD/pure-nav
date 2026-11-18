@@ -18,7 +18,14 @@ endif()
 
 if(TARGET pure_nav_simulation)
     add_executable(pure_nav_simulation_cli sim.cpp)
-    target_link_libraries(pure_nav_simulation_cli PRIVATE pure_nav_simulation)
+    target_link_libraries(pure_nav_simulation_cli PRIVATE pure_nav_simulation pure_nav_log Threads::Threads)
+    if(PURE_NAV_BUILD_TESTS)
+        find_package(Python3 REQUIRED COMPONENTS Interpreter)
+        add_test(NAME app_simulation COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../simulation/test/test_cli.py
+            $<TARGET_FILE:pure_nav_simulation_cli>)
+        set_tests_properties(app_simulation PROPERTIES TIMEOUT 30)
+    endif()
 endif()
 
 if(TARGET pure_nav_driver)

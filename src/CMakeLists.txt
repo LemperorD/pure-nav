@@ -14,9 +14,10 @@ add_subdirectory(navigation/nav_common/perception)
 add_subdirectory(navigation/nav_common/planner)
 add_subdirectory(navigation/nav_common/controller)
 add_subdirectory(navigation)
+add_subdirectory(simulation)
 add_subdirectory(app)
 
-# 自主模式的决策回调由设备后端提供，已删除的旧决策/仿真源码不再接入。
+# 自主模式的决策回调由设备后端提供。
 if(PURE_NAV_BUILD_TESTS)
     add_subdirectory(test)
     add_subdirectory(navigation/nav_common/test)

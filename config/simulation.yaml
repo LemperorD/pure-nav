@@ -1,0 +1,5 @@
+version: 1
+backend: gazebo_classic
+world: ../assets/simulation/default.world
+model: robot
+step_size_s: 0.001

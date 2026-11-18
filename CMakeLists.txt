@@ -73,13 +73,14 @@ add_subdirectory(src/common/log)
 
 # 各独立验证模式互斥；默认构建当前已有实现的全部模块。
 option(PURE_NAV_APP_ONLY "仅构建应用运行状态、总入口和测试" OFF)
+option(PURE_NAV_SIMULATION_ONLY "仅构建仿真模块、进程入口及测试" OFF)
 option(PURE_NAV_DRIVER_ONLY "仅构建驱动、共享内存和进程入口" OFF)
 option(PURE_NAV_SLAM_ONLY "构建导航算法与入口，不接入硬件 SDK" OFF)
 option(PURE_NAV_MOTION_ONLY "仅构建规划、控制工厂及测试" OFF)
 option(PURE_NAV_STANDALONE "构建不依赖硬件 SDK 的导航与基础模块" OFF)
 
 set(_mode_count 0)
-foreach(_mode IN ITEMS PURE_NAV_APP_ONLY PURE_NAV_DRIVER_ONLY PURE_NAV_SLAM_ONLY
+foreach(_mode IN ITEMS PURE_NAV_APP_ONLY PURE_NAV_SIMULATION_ONLY PURE_NAV_DRIVER_ONLY PURE_NAV_SLAM_ONLY
                        PURE_NAV_MOTION_ONLY PURE_NAV_STANDALONE)
     if(${_mode})
         math(EXPR _mode_count "${_mode_count} + 1")
@@ -92,6 +93,12 @@ unset(_mode)
 unset(_mode_count)
 
 if(PURE_NAV_APP_ONLY)
+    add_subdirectory(src/app)
+    return()
+endif()
+
+if(PURE_NAV_SIMULATION_ONLY)
+    add_subdirectory(src/simulation)
     add_subdirectory(src/app)
     return()
 endif()

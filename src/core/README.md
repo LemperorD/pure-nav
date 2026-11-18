@@ -18,6 +18,7 @@ PCL、Sophus、OpenCV 或硬件 SDK。
 | `navigation_factory.hpp` | `ISlam / ITerrain / IPlan / IControl` 与导航工厂 |
 | `autoaim_ds.hpp` | 图像、检测、相机标定、同步观察者状态、三维目标、云台跟随结果 |
 | `driver_factory.hpp` | `IDriver`、`IDriverFactory` 与 `DriverFactory<Product>` |
+| `simulation_factory.hpp` | `ISimulation`、`ISimulationFactory`、仿真真值与 `SimulationFactory<Product>` |
 | `autoaim_factory.hpp` | `IDetector / ITracker / IAimSolver` 与自瞄工厂 |
 
 旧文件没有被其他项目源码引用，因此直接整理为命名空间内的接口，未保留全局
