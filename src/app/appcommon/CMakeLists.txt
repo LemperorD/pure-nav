@@ -1,0 +1,11 @@
+add_library(pure_nav_appcommon INTERFACE)
+target_include_directories(pure_nav_appcommon INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_compile_features(pure_nav_appcommon INTERFACE cxx_std_17)
+target_link_libraries(pure_nav_appcommon INTERFACE Threads::Threads)
+
+if(PURE_NAV_BUILD_TESTS)
+    add_executable(test_app_workers test/test_workers.cpp)
+    target_link_libraries(test_app_workers PRIVATE pure_nav_appcommon)
+    add_test(NAME app_workers COMMAND test_app_workers)
+    set_tests_properties(app_workers PROPERTIES TIMEOUT 10)
+endif()

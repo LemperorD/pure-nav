@@ -1,0 +1,296 @@
+#include "nav_common/runtime/navigation_runtime.hpp"
+
+#include <utility>
+
+namespace pure::app {
+  NavigationRuntime::NavigationRuntime(NavigationConfig config,
+                                       const core::INavigationFactory& factory,
+                                       AutonomousModules modules)
+      : config_(std::move(config)), modules_(std::move(modules)) {
+    if ((!config_.mapping && !config_.autonomous)
+        || (config_.autonomous && config_.prior_map.empty())
+        || (config_.mapping && config_.output_map.empty())) {
+      throw std::invalid_argument("incomplete navigation configuration");
+    }
+    if (config_.autonomous
+        && (!modules_.terrain || !modules_.planner || !modules_.local_planner
+            || !modules_.controller || !modules_.decide
+            || !modules_.register_scan || !modules_.robot.configured)) {
+      throw std::invalid_argument(
+          "autonomous mode requires terrain, planner, controller, decision, "
+          "registered scan adapter and robot capability");
+    }
+    auto product = factory.createTypedProduct();
+    auto* slam = dynamic_cast<core::ISlam*>(product.get());
+    if (!slam) {
+      throw std::invalid_argument("SLAM factory returned wrong product");
+    }
+    product.release();
+    slam_.reset(slam);
+    slam_->init();
+    if (!config_.prior_map.empty()) {
+      slam_->setPriorMap(readMap(config_.prior_map));
+    }
+    slam_->setMode(config_.mapping ? core::ISlam::SlamMode::kMapping
+                                   : core::ISlam::SlamMode::kLocalization);
+    if (config_.autonomous) {
+      modules_.terrain->init();
+      modules_.planner->init();
+      modules_.local_planner->init();
+      modules_.controller->init();
+      if (!std::isfinite(controllerFrequency()) || controllerFrequency() <= 0
+          || controllerFrequency() > 10000) {
+        throw std::invalid_argument(
+            "controller frequency must be in (0,10000] Hz");
+      }
+    }
+  }
+
+  void NavigationRuntime::process(const core::LocalizationInput& input) {
+    const auto state = localize(input);
+    if (!config_.autonomous) {
+      return;
+    }
+    perceive(preprocess(input), state);
+    decide();
+    planGlobal();
+    planLocal();
+  }
+
+  core::NavigationState NavigationRuntime::localize(
+      const core::LocalizationInput& input) {
+    // 定位和建图共享估计器状态，必须由同一个线程顺序调用。
+    auto state = slam_->localize(input);
+    if (config_.mapping) {
+      map_ = slam_->map(input);
+    }
+    std::lock_guard<std::mutex> lock(snapshot_mutex_);
+    if (state.header.session != state_.header.session
+        || state.state != core::LocalizationState::kTracking) {
+      ++state_epoch_;
+      perception_floor_ = state.header.stamp_ns;
+      goal_ = {};
+      terrain_ = {};
+      global_route_ = {};
+      trajectory_ = {};
+    }
+    state_ = state;
+    return state;
+  }
+
+  core::LocalizationInput NavigationRuntime::preprocess(
+      const core::LocalizationInput& input) {
+    auto result = modules_.preprocess ? modules_.preprocess(input) : input;
+    const auto& original = input.scan;
+    const auto& processed = result.scan;
+    if (original.header.session != processed.header.session
+        || original.header.sequence != processed.header.sequence
+        || original.header.stamp_ns != processed.header.stamp_ns
+        || original.end_ns != processed.end_ns
+        || original.header.frame != processed.header.frame) {
+      throw std::invalid_argument(
+          "preprocessing must preserve scan identity, time and frame");
+    }
+    return result;
+  }
+
+  void NavigationRuntime::perceive(const core::LocalizationInput& input,
+                                   const core::NavigationState& state) {
+    if (!config_.autonomous
+        || state.state != core::LocalizationState::kTracking) {
+      return;
+    }
+    std::uint64_t epoch;
+    {
+      std::lock_guard<std::mutex> lock(snapshot_mutex_);
+      if (state.header.session != state_.header.session
+          || state.header.stamp_ns < perception_floor_
+          || state_.state != core::LocalizationState::kTracking) {
+        return;
+      }
+      epoch = state_epoch_;
+    }
+    auto terrain_input = modules_.register_scan(input, state);
+    if (terrain_input.registered_scan.header.frame != state.header.frame
+        || terrain_input.registered_scan.header.sequence != state.scan_sequence
+        || terrain_input.registered_scan.header.session != state.scan_session) {
+      throw std::invalid_argument("registered scan identity/frame mismatch");
+    }
+    terrain_input.state = state;
+    terrain_input.robot = modules_.robot;
+    // 算法计算期间不持有快照锁，控制线程可以继续读取状态。
+    auto terrain = modules_.terrain->analyze(terrain_input);
+    std::lock_guard<std::mutex> lock(snapshot_mutex_);
+    // 计算期间若失定位或切换会话，拒绝迟到的旧地形结果。
+    if (epoch != state_epoch_ || state.header.session != state_.header.session
+        || state_.state != core::LocalizationState::kTracking) {
+      return;
+    }
+    terrain_ = std::move(terrain);
+    ++terrain_epoch_;
+  }
+
+  void NavigationRuntime::decide() {
+    core::NavigationState state;
+    std::uint64_t epoch;
+    {
+      std::lock_guard<std::mutex> lock(snapshot_mutex_);
+      state = state_;
+      epoch = state_epoch_;
+    }
+    if (state.state != core::LocalizationState::kTracking) {
+      return;
+    }
+    auto goal = modules_.decide(state);
+    std::lock_guard<std::mutex> lock(snapshot_mutex_);
+    if (epoch != state_epoch_) {
+      return;
+    }
+    // 任务几何变化必须更换任务编号，同一任务只允许刷新有效期。
+    if (goal.task_id != goal_.task_id || goal.task != goal_.task
+        || goal.header.frame != goal_.header.frame) {
+      ++goal_epoch_;
+      global_route_ = {};
+      trajectory_ = {};
+    }
+    goal_ = std::move(goal);
+  }
+
+  bool NavigationRuntime::planningInput(core::PlanningInput& input) const {
+    input = {state_, goal_, terrain_, modules_.robot};
+    const auto now = state_.header.stamp_ns;
+    return state_.state == core::LocalizationState::kTracking
+        && goal_.task != core::NavigationTask::kHold
+        && goal_.header.frame == state_.header.frame
+        && goal_.header.stamp_ns <= now && goal_.valid_until_ns >= now
+        && terrain_.status == core::DataStatus::kValid
+        && terrain_.surface.valid_until_ns >= now;
+  }
+
+  void NavigationRuntime::planGlobal() {
+    core::PlanningInput input;
+    std::uint64_t state_epoch;
+    std::uint64_t goal_epoch;
+    {
+      std::lock_guard<std::mutex> lock(snapshot_mutex_);
+      if (!planningInput(input)) {
+        return;
+      }
+      state_epoch = state_epoch_;
+      goal_epoch = goal_epoch_;
+    }
+    auto route = modules_.planner->globalPlan(input);
+    std::lock_guard<std::mutex> lock(snapshot_mutex_);
+    if (state_epoch != state_epoch_ || goal_epoch != goal_epoch_) {
+      return;
+    }
+    global_route_ = std::move(route);
+    // 全局路线更新期间保留仍有效的局部轨迹，避免控制周期出现人为断流。
+  }
+
+  void NavigationRuntime::planLocal() {
+    core::PlanningInput input;
+    core::Trajectory route;
+    std::uint64_t state_epoch;
+    std::uint64_t goal_epoch;
+    std::uint64_t terrain_epoch;
+    {
+      std::lock_guard<std::mutex> lock(snapshot_mutex_);
+      if (!planningInput(input)) {
+        return;
+      }
+      route = global_route_;
+      if (route.status != core::PlanStatus::kReady
+          || route.task_id != goal_.task_id
+          || route.header.frame != state_.header.frame
+          || route.header.stamp_ns > state_.header.stamp_ns
+          || route.valid_until_ns < state_.header.stamp_ns) {
+        return;
+      }
+      state_epoch = state_epoch_;
+      goal_epoch = goal_epoch_;
+      terrain_epoch = terrain_epoch_;
+    }
+    auto trajectory = modules_.local_planner->localPlan(input, route);
+    std::lock_guard<std::mutex> lock(snapshot_mutex_);
+    // 新任务、新定位会话或新地形都使本次局部计算的上下文失效。
+    if (state_epoch != state_epoch_ || goal_epoch != goal_epoch_
+        || terrain_epoch != terrain_epoch_) {
+      return;
+    }
+    trajectory_ = std::move(trajectory);
+  }
+
+  core::ChassisCommand NavigationRuntime::control(core::Timestamp now,
+                                                  double dt) {
+    core::ControlInput input;
+    core::NavigationGoal goal;
+    {
+      std::lock_guard<std::mutex> lock(snapshot_mutex_);
+      input = {now, dt, state_, trajectory_, terrain_, modules_.robot};
+      goal = goal_;
+    }
+    const auto& state = input.state;
+    const auto& trajectory = input.trajectory;
+    const auto& terrain = input.terrain;
+    core::ChassisCommand stop;
+    stop.header.stamp_ns = now;
+    stop.header.frame = core::Frame::kBase;
+    if (!config_.autonomous || !std::isfinite(dt) || dt <= 0) {
+      return stop;
+    }
+
+    const bool state_valid = state.state == core::LocalizationState::kTracking
+                          && state.header.stamp_ns <= now
+                          && state.valid_until_ns >= now;
+    const bool goal_valid = goal.task != core::NavigationTask::kHold
+                         && goal.header.stamp_ns <= now
+                         && goal.valid_until_ns >= now
+                         && goal.header.frame == state.header.frame;
+    const bool terrain_valid = terrain.status == core::DataStatus::kValid
+                            && terrain.surface.valid_until_ns >= now;
+    if (!state_valid || !goal_valid || !terrain_valid) {
+      return stop;
+    }
+
+    const bool trajectory_valid = trajectory.status == core::PlanStatus::kReady
+                               && !trajectory.waypoints.empty()
+                               && trajectory.header.stamp_ns <= now
+                               && trajectory.valid_until_ns >= now;
+    const bool trajectory_matches =
+        trajectory.task_id == goal.task_id
+        && trajectory.header.frame == state.header.frame
+        && trajectory.terrain_session == terrain.surface.header.session
+        && trajectory.terrain_sequence == terrain.surface.header.sequence;
+
+    // 控制只接受当前任务、当前地形对应的轨迹，不能用旧轨迹跨版本执行。
+    if (!trajectory_valid || !trajectory_matches) {
+      return stop;
+    }
+
+    auto command = modules_.controller->control(input);
+
+    if (command.status != core::DataStatus::kValid
+        || command.header.frame != core::Frame::kBase
+        || command.header.stamp_ns > now || command.valid_until_ns < now
+        || !command.linear_velocity.allFinite()
+        || !std::isfinite(command.yaw_rate_rps)) {
+      return stop;
+    }
+    return command;
+  }
+
+  double NavigationRuntime::controllerFrequency() const noexcept {
+    return modules_.controller ? modules_.controller->getFreq() : 0;
+  }
+
+  std::size_t NavigationRuntime::workerCount() const noexcept {
+    return config_.autonomous ? 8 : 1;
+  }
+
+  void NavigationRuntime::saveMap() const {
+    if (config_.mapping) {
+      writeMap(config_.output_map, map_);
+    }
+  }
+}  // namespace pure::app

@@ -1,26 +1,56 @@
 #pragma once
-#include "nav_common/runtime/runtime.hpp"
+
+#include <filesystem>
+#include <functional>
+#include <memory>
+
+#include "navigation_factory.hpp"
 
 namespace pure::app {
-// Shared-library integration boundary (same compiler/C++ ABI as the application).
-// next() runs only on the input coordinator; poll must return within 50 ms so signal
-// shutdown stays responsive. publish() runs on the independent control worker.
-// Backend implementation must serialize its own IPC and device resources.
-// preprocess/register_scan/decide may run concurrently with next/publish and each
-// other. Do not share mutable algorithm state across these callbacks. Input and
-// command timestamps use the same steady-clock domain. Rebuild plugins whenever
-// AutonomousModules changes; this boundary is not a stable binary ABI.
-class NavigationBackend {
-public:
-  virtual ~NavigationBackend() = default;
-  virtual AutonomousModules modules() = 0;
-  enum class InputStatus { kWaiting, kScan, kFinished };
-  virtual InputStatus next(core::LocalizationInput& input) = 0;
-  virtual void publish(const core::ChassisCommand& command) = 0;
-};
-// Export both symbols from an integration library. destroy must not throw.
-using CreateNavigationBackend = NavigationBackend* (*)(const char* navigation_config);
-using DestroyNavigationBackend = void (*)(NavigationBackend*);
-// extern "C" NavigationBackend* pure_nav_create_backend(const char*);
-// extern "C" void pure_nav_destroy_backend(NavigationBackend*);
-} // namespace pure::app
+
+  /// @brief 自主导航的算法实例与设备标定回调，各阶段独占自己的可变状态。
+  struct AutonomousModules {
+    std::unique_ptr<core::ITerrain> terrain;     ///< 配准后的地形分析。
+    std::unique_ptr<core::IPlan> planner;        ///< 全局规划独立实例。
+    std::unique_ptr<core::IPlan> local_planner;  ///< 局部规划独立实例。
+    std::unique_ptr<core::IControl> controller;  ///< 周期控制独立实例。
+    std::function<core::LocalizationInput(const core::LocalizationInput&)>
+        preprocess;  ///< 可选预处理，保留扫描身份和惯性历史。
+    std::function<core::NavigationGoal(const core::NavigationState&)>
+        decide;  ///< 从位姿生成或刷新任务。
+    std::function<core::TerrainInput(const core::LocalizationInput&,
+                                     const core::NavigationState&)>
+        register_scan;            ///< 同帧去畸变和坐标变换。
+    core::RobotCapability robot;  ///< 已标定的车体通行能力。
+  };
+
+  /// @brief 后端取帧结果；暂时无数据与输入结束必须明确区分。
+  enum class NavigationInputStatus { kWaiting, kScan, kFinished };
+
+  /// @brief 导航设备适配表，不要求后端继承应用层基类。
+  /// @note next 在 50ms 内返回；所有回调可能并发执行，使用同一单调时钟。
+  struct NavigationBackend {
+    AutonomousModules modules;  ///< 装配时移动给运行状态，不在工作线程中修改。
+    std::function<NavigationInputStatus(core::LocalizationInput&)>
+        next;  ///< 同步输入。
+    std::function<void(const core::ChassisCommand&)>
+        publish;  ///< 有界底盘输出。
+  };
+
+  using CreateNavigationBackend = NavigationBackend* (*)(const char*);
+  using DestroyNavigationBackend = void (*)(NavigationBackend*);
+  using NavigationBackendHandle =
+      std::unique_ptr<NavigationBackend,
+                      std::function<void(NavigationBackend*)>>;
+
+  /// @brief 载入后端并绑定销毁逻辑，后端释放后才卸载动态库。
+  /// @param library_path 导出 pure_nav_create_backend/destroy_backend
+  /// 的动态库。
+  /// @param config_path 交给后端读取的导航配置。
+  /// @return 持有设备适配表和动态库生命周期的句柄。
+  /// @note 后端需使用相同编译器/C++ ABI 重编译；销毁函数不得抛异常。
+  NavigationBackendHandle loadNavigationBackend(
+      const std::filesystem::path& library_path,
+      const std::filesystem::path& config_path);
+
+}  // namespace pure::app

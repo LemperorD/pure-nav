@@ -1,5 +1,6 @@
 find_package(yaml-cpp REQUIRED)
 find_package(Threads REQUIRED)
+add_subdirectory(appcommon)
 if(NOT TARGET pure_nav_runtime)
     add_subdirectory(../navigation/nav_common/runtime navigation_runtime)
 endif()
@@ -10,7 +11,7 @@ target_compile_definitions(pure_nav PRIVATE
     PURE_NAV_PROCESS_CONFIG="${PROJECT_SOURCE_DIR}/config/pure_nav.yaml")
 if(TARGET pure_nav_slam)
     add_executable(pure_nav_navigation_process navigation.cpp)
-    target_link_libraries(pure_nav_navigation_process PRIVATE pure_nav_runtime pure_nav_slam pure_nav_planner pure_nav_controller ${CMAKE_DL_LIBS})
+    target_link_libraries(pure_nav_navigation_process PRIVATE pure_nav_appcommon pure_nav_runtime pure_nav_slam pure_nav_planner pure_nav_controller ${CMAKE_DL_LIBS})
     target_compile_definitions(pure_nav_navigation_process PRIVATE
         PURE_NAV_NAVIGATION_CONFIG="${PROJECT_SOURCE_DIR}/config/navigation.yaml")
 endif()
