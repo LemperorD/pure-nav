@@ -1,13 +1,13 @@
 # 规划产品
 
 与 SLAM 一致，公共入口为 `pure_nav/planner.hpp` 中的
-`pure::planner::makeFactory(config_path)`；默认读取仓库 `config/planner.yaml`，
+`pure::planner::makeFactoryFor(algorithm)`；自动读取对应算法目录中的 `config.yaml`，
 不依赖进程工作目录。工厂加载、校验并保存配置快照，每次创建独立、未初始化的
 `core::IPlan` 产品。装配层负责调用 `init()`，之后按 `getFreq()` 调度。
 
 ```cpp
 #include "pure_nav/planner.hpp"
-auto factory = pure::planner::makeFactory();
+auto factory = pure::planner::makeFactoryFor("jps_bspline");
 auto product = factory->createTypedProduct();
 product->init();
 auto& planner = dynamic_cast<pure::core::IPlan&>(*product);
@@ -40,3 +40,6 @@ cmake -S . -B build-motion -DPURE_NAV_MOTION_ONLY=ON
 cmake --build build-motion -j4
 ctest --test-dir build-motion --output-on-failure
 ```
+
+JPS 参数位于 `jps/config.yaml`，JPS+B 样条参数位于 `jps_bspline/config.yaml`。
+进程只填写算法名；`makeFactory(path)` 保留供模块单独调试与测试使用。

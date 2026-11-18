@@ -1,7 +1,7 @@
 # 控制产品
 
 公共入口为 `pure_nav/controller.hpp` 中的
-`pure::controller::makeFactory(config_path)`，默认读取仓库 `config/controller.yaml`。
+`pure::controller::makeFactoryFor("omni_pid")`，自动读取 `omni_pid/config.yaml`。
 与 SLAM 相同，工厂保存已校验的配置快照，每次创建独立、未初始化的产品。
 链接 `pure_nav_controller`，通过 `createTypedProduct()` 获取产品，调用 `init()`，
 然后经 `core::IControl::control()` 输入快照。`getCtrlAlg()` 返回 `kPid`。
@@ -20,3 +20,5 @@ PID 使用每次输入的 `dt_s`（0 < dt_s <= 1），保留积分及微分历�
 PID 参数。未知键、重复键、非法算法或数值在创建工厂时即报错。
 
 独立构建和联合工厂合同测试参见 `../planner/README.md`。
+
+进程不配置调参文件路径；`makeFactory(path)` 保留供模块单独调试和测试。

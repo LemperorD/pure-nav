@@ -24,11 +24,12 @@ ctest --test-dir build/driver --output-on-failure
 ./bin/pure_nav_driver_process
 ```
 
-默认读取 `config/driver.yaml`，配置各模块的 enabled、设备、波特率、共享内存名称和容量。
-Livox 的 sdk_config 路径相对此 YAML，其他设备路径使用实际设备位置。
-总入口 `bin/pure_nav` 会按 `config/pure_nav.yaml` 自动选择并传入驱动配置文件；
-`--config` 可临时切换另一套配置，原命令行设备参数仅保留作兼容覆盖。
-至少启用一种设备；初始化或启动失败返回 1，并通过产品析构回收已启动设备。
+默认读取 `config/driver.yaml`，仅通过 `modules: [livox, serial]` 选择要启用的模块。
+设备参数由模块自行加载：Livox 位于 `livox_driver/config/config.yaml`，
+串口位于 `serial_driver/config.yaml`。Livox SDK JSON 也放在 `livox_driver/config/`，
+其数据路径相对本模块 YAML。进程文件不提供调参路径。
+总入口 `bin/pure_nav` 自动传入外层进程配置；旧设备参数仅保留作兼容覆盖。
+至少选择一种模块；初始化或启动失败返回 1，并通过产品析构回收已启动设备。
 收到 SIGINT / SIGTERM 后停止工作线程并正常退出。串口断开导致非零退出。
 Livox SDK 允许雷达晚于进程上线，因此 `running()` 不表示雷达已连接，
 连接状态用 LivoxDriver 的 `connected()` 或 `waitForLidar()` 查询。

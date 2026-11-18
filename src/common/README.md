@@ -64,3 +64,8 @@ ctest --test-dir build --output-on-failure
 ```
 
 数据文件的格式与重新生成方式见 `src/test/test_data/README.md`。
+
+## YAML 配置
+
+`config/yaml.hpp` 提供所有模块共用的读取、重复键检查、字段/数值校验及路径解析。
+链接 `pure_nav_config` 即可使用，详见 [配置工具](config/README.md)。
