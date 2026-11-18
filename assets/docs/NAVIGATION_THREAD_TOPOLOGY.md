@@ -2,8 +2,8 @@
 
 导航进程采用“数据依赖处串行、独立模块并行、不同周期读取快照”的调度。
 入口 `src/app/navigation.cpp` 负责参数、工厂装配、信号和退出保存；
-`src/app/runtime/execution.cpp` 负责线程生命周期、输入分发和周期调度；
-`src/app/runtime/navigation.cpp` 负责算法阶段与快照一致性。
+`src/navigation/nav_common/runtime/execution.cpp` 负责线程生命周期、输入分发和周期调度；
+`src/navigation/nav_common/runtime/navigation.cpp` 负责算法阶段与快照一致性。
 外层 `pure_nav.cpp` 继续管理进程，不承担导航算法调度。
 
 ## 线程拓扑
@@ -127,7 +127,7 @@ scheduling:
 验证命令：
 
 ```bash
-cmake -S src/app/runtime -B build/app-runtime
+cmake -S src/navigation/nav_common/runtime -B build/app-runtime
 cmake --build build/app-runtime -j4
 ctest --test-dir build/app-runtime --output-on-failure
 cmake -S . -B build/thread-motion -DPURE_NAV_MOTION_ONLY=ON

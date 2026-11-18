@@ -1,7 +1,7 @@
 find_package(yaml-cpp REQUIRED)
 find_package(Threads REQUIRED)
 if(NOT TARGET pure_nav_runtime)
-    add_subdirectory(runtime)
+    add_subdirectory(../navigation/nav_common/runtime navigation_runtime)
 endif()
 add_executable(pure_nav pure_nav.cpp)
 target_link_libraries(pure_nav PRIVATE pure_nav_config Threads::Threads)
@@ -23,7 +23,7 @@ endif()
 if(TARGET pure_nav_driver)
     add_executable(pure_nav_driver_process driver_main.cpp)
     target_link_libraries(pure_nav_driver_process PRIVATE pure_nav_driver pure_nav_config)
-    target_include_directories(pure_nav_driver_process PRIVATE include)
+    target_include_directories(pure_nav_driver_process PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_compile_definitions(pure_nav_driver_process PRIVATE
         PURE_NAV_DRIVER_CONFIG="${PROJECT_SOURCE_DIR}/config/driver.yaml")
 endif()
@@ -31,16 +31,16 @@ endif()
 if(PURE_NAV_BUILD_TESTS)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     add_test(NAME app_supervisor COMMAND ${Python3_EXECUTABLE}
-        ${CMAKE_CURRENT_SOURCE_DIR}/test/test_supervisor.py $<TARGET_FILE:pure_nav>)
+        ${CMAKE_CURRENT_SOURCE_DIR}/appcommon/test/test_supervisor.py $<TARGET_FILE:pure_nav>)
     set_tests_properties(app_supervisor PROPERTIES TIMEOUT 20)
     if(TARGET pure_nav_driver_process)
         add_test(NAME app_driver_config COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/test/test_driver_config.py $<TARGET_FILE:pure_nav_driver_process>)
+            ${CMAKE_CURRENT_SOURCE_DIR}/appcommon/test/test_driver_config.py $<TARGET_FILE:pure_nav_driver_process>)
         set_tests_properties(app_driver_config PROPERTIES TIMEOUT 20)
     endif()
     if(TARGET pure_nav_navigation_process)
         add_test(NAME app_slam_replay COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/test/test_replay.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/../navigation/nav_common/runtime/test/test_replay.py
             $<TARGET_FILE:pure_nav_navigation_process>)
         set_tests_properties(app_slam_replay PROPERTIES TIMEOUT 30)
     endif()

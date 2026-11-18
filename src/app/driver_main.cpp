@@ -2,7 +2,7 @@
 #include <csignal>
 #include <iostream>
 #include <thread>
-#include "pure_nav/driver_config.hpp"
+#include "appcommon/driver_config.hpp"
 #include "livox_driver/livox_driver.hpp"
 namespace {
 volatile std::sig_atomic_t stopping = 0;

@@ -1,5 +1,5 @@
 #pragma once
-#include "pure_nav/navigation_backend.hpp"
+#include "nav_common/runtime/navigation_backend.hpp"
 
 namespace pure::app {
 // The caller is the input/coordinator thread. Starts seven autonomous workers,

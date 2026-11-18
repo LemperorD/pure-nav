@@ -1,6 +1,6 @@
 #include "map_io.hpp"
 #include "config/yaml.hpp"
-#include "pure_nav/runtime.hpp"
+#include "nav_common/runtime/runtime.hpp"
 #include <fstream>
 #include <sstream>
 

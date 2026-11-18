@@ -11,7 +11,7 @@ bin/pure_nav
 
 进程 YAML 选择算法/模块；各算法从自己的源码目录读取调参文件。
 目录与读取规则见 [参数体系](assets/docs/CONFIGURATION.md)，
-模式、进程生命周期及实时后端接入见 [应用运行时](src/app/runtime/README.md)。
+模式、进程生命周期及实时后端接入见 [应用运行时](src/navigation/nav_common/runtime/README.md)。
 
 独立构建与测试：
 

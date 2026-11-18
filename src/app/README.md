@@ -18,7 +18,7 @@
 
 链接 `pure_nav_driver` 可获得驱动依赖，`PURE_NAV_DRIVER_ONLY=ON` 可独立构建和测试。
 `PURE_NAV_APP_ONLY=ON` 构建应用框架；`PURE_NAV_SLAM_ONLY=ON` 构建 SLAM 与导航进程。
-完整构建方法、模式约束、后端接入与验证边界见 [运行时说明](runtime/README.md)。
+完整构建方法、模式约束、后端接入与验证边界见 [运行时说明](../navigation/nav_common/runtime/README.md)。
 导航实时数据与自主算法仍需后端适配，自瞄和 UI 进程尚未实现。
 
 进程配置只选择算法/模块，内部调参路径见 [参数体系](../../assets/docs/CONFIGURATION.md)。

@@ -1,5 +1,5 @@
 #pragma once
-#include "pure_nav/runtime.hpp"
+#include "nav_common/runtime/runtime.hpp"
 
 namespace pure::app {
 // Shared-library integration boundary (same compiler/C++ ABI as the application).

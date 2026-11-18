@@ -2,7 +2,7 @@
 
 `pure_nav` 默认读取外层 `config/pure_nav.yaml`，顺序启动所配置的进程。
 日常启动仅需 `bin/pure_nav`，各进程的 config 相对总 YAML，启动前转为绝对路径。
-参数目录和完整示例见 [参数体系](../../../assets/docs/CONFIGURATION.md)。
+参数目录和完整示例见 [参数体系](../../../../assets/docs/CONFIGURATION.md)。
 
 ## 导航模式
 
@@ -35,7 +35,7 @@ IMU/point 可多行，IMU 历史须覆盖扫描及前次积分边界。遥控回
 ## 实时后端
 
 `backend` 配置同一 C++ ABI 编译的共享库，接口见
-`../include/pure_nav/navigation_backend.hpp`。导出 create/destroy 两个 C 接口。
+`navigation_backend.hpp`。导出 create/destroy 两个 C 接口。
 后端提供输入同步、设备时钟转换、标定、扫描去畸变与配准、地形产品、决策、
 车体能力和底盘输出。后端返回的全局/局部 planner 和 controller 会由进程选定的工厂产品替换。
 仓库不自带完整实车后端，不能把 Livox 原始包直接当作同步、配准后的输入。
@@ -56,7 +56,7 @@ IMU/point 可多行，IMU 历史须覆盖扫描及前次积分边界。遥控回
 全局/局部规划使用独立实例，默认分别为 5/50 Hz；决策默认 10 Hz，可通过
 `scheduling` 配置。原始输入走有界 FIFO，决策/规划/控制读取快照。
 完整线程拓扑、数据依赖、频率与后端接入约束见
-[导航线程与数据流](../../../assets/docs/NAVIGATION_THREAD_TOPOLOGY.md)。
+[导航线程与数据流](../../../../assets/docs/NAVIGATION_THREAD_TOPOLOGY.md)。
 
 控制频率来自 IControl，必须处于 `(0,10000]` Hz。控制读取快照，规划期间不持锁；
 状态、任务、地形或轨迹无效/过期，以及定位丢失等情况输出无效零速。
@@ -74,4 +74,4 @@ SIGTERM，等待最多 3 秒后 SIGKILL 并回收。消费端需处理生产端 
 测试覆盖 common YAML、模块选择、跨 cwd 查找、工厂快照、地图保存、控制独立性和进程回收。
 这不代表实车导航闭环验收。构建命令见仓库 README。
 
-导航目录与工具划分见 [导航说明](../../navigation/README.md)。
+导航目录与工具划分见 [导航说明](../../README.md)。
