@@ -104,6 +104,7 @@ int main() {
       m.terrain = std::make_unique<Terrain>();
       auto planner = std::make_unique<Planner>(); auto* observed_planner = planner.get();
       m.planner = std::move(planner);
+      m.local_planner = std::make_unique<Planner>();
       auto controller = std::make_unique<Controller>(); auto* observed = controller.get();
       m.controller = std::move(controller); m.robot.configured = true;
       m.decide = [](const auto&) { core::NavigationGoal g; g.header.frame = core::Frame::kMap;
@@ -111,7 +112,7 @@ int main() {
       m.register_scan = [](const auto& input, const auto& s) { core::TerrainInput i;
         i.registered_scan = input.scan; i.registered_scan.header.frame = s.header.frame; return i; };
       app::NavigationRuntime runtime(c, factory, std::move(m));
-      check(slam->prior && runtime.workerCount() == 2);
+      check(slam->prior && runtime.workerCount() == 8);
       runtime.process({});
       check(slam->maps == (mapping ? 1 : 0));
       check(runtime.control(1, .02).status == core::DataStatus::kValid);
@@ -122,14 +123,14 @@ int main() {
       std::promise<void> planning_started, release_planning;
       auto release = release_planning.get_future().share();
       observed_planner->before_plan = [&] { planning_started.set_value(); release.wait(); };
-      auto processing = std::async(std::launch::async, [&] { runtime.process({}); });
+      auto processing = std::async(std::launch::async, [&] { runtime.planGlobal(); });
       planning_started.get_future().wait();
       auto controlling = std::async(std::launch::async, [&] { return runtime.control(4, .02); });
       const auto ready = controlling.wait_for(std::chrono::milliseconds(500));
       release_planning.set_value();
       processing.get();
       check(ready == std::future_status::ready);
-      check(controlling.get().status != core::DataStatus::kValid);
+      check(controlling.get().status == core::DataStatus::kValid);
       if (mapping) { runtime.saveMap(); check(std::filesystem::exists(c.output_map)); }
     }
     std::filesystem::remove_all(dir);

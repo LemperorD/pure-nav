@@ -8,7 +8,7 @@ namespace pure::app {
 NavigationConfig loadNavigationConfig(const std::filesystem::path& path) {
   namespace cfg = common::config;
   const auto root = cfg::load(path);
-  cfg::keys(root, {"version", "mode", "motion", "algorithms", "prior_map", "output_map", "backend", "scans"}, "navigation process");
+  cfg::keys(root, {"version", "mode", "motion", "algorithms", "prior_map", "output_map", "backend", "scans", "scheduling"}, "navigation process");
   cfg::version(root);
   NavigationConfig c;
   const auto mode = cfg::value<std::string>(root, "mode");
@@ -18,6 +18,15 @@ NavigationConfig loadNavigationConfig(const std::filesystem::path& path) {
   c.mapping = mode == "mapping";
   c.autonomous = motion == "autonomous";
   if (!c.mapping && !c.autonomous) throw std::invalid_argument("navigation requires autonomous motion");
+  if (const auto scheduling = root["scheduling"]) {
+    cfg::keys(scheduling, {"decision_hz", "global_planning_hz", "local_planning_hz"}, "navigation.scheduling");
+    c.decision_hz = scheduling["decision_hz"].as<double>(10);
+    c.global_planning_hz = scheduling["global_planning_hz"].as<double>(2);
+    c.local_planning_hz = scheduling["local_planning_hz"].as<double>(50);
+  }
+  for (const auto hz : {c.decision_hz, c.global_planning_hz, c.local_planning_hz})
+    if (!std::isfinite(hz) || hz <= 0 || hz > 10000)
+      throw std::invalid_argument("scheduling frequencies must be in (0,10000] Hz");
   const auto algorithms = root["algorithms"];
   cfg::keys(algorithms, {"slam", "planner", "controller"}, "navigation.algorithms");
   c.slam_algorithm = cfg::value<std::string>(algorithms, "slam");

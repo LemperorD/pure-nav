@@ -9,7 +9,7 @@ NavigationRuntime::NavigationRuntime(NavigationConfig config,
       (config_.autonomous && config_.prior_map.empty()) ||
       (config_.mapping && config_.output_map.empty()))
     throw std::invalid_argument("incomplete navigation configuration");
-  if (config_.autonomous && (!modules_.terrain || !modules_.planner || !modules_.controller
+  if (config_.autonomous && (!modules_.terrain || !modules_.planner || !modules_.local_planner || !modules_.controller
       || !modules_.decide || !modules_.register_scan || !modules_.robot.configured))
     throw std::invalid_argument("autonomous mode requires terrain, planner, controller, decision, registered scan adapter and robot capability");
   auto product = factory.createTypedProduct();
@@ -23,47 +23,115 @@ NavigationRuntime::NavigationRuntime(NavigationConfig config,
   if (config_.autonomous) {
     modules_.terrain->init();
     modules_.planner->init();
+    modules_.local_planner->init();
     modules_.controller->init();
     if (!std::isfinite(controllerFrequency()) || controllerFrequency() <= 0 || controllerFrequency() > 10000)
       throw std::invalid_argument("controller frequency must be in (0,10000] Hz");
   }
 }
 void NavigationRuntime::process(const core::LocalizationInput& input) {
-  // Algorithms run on the sensor worker without holding the snapshot lock.
-  // Independent control can therefore stop while planning is slow or failing.
-  {
-    std::lock_guard<std::mutex> lock(snapshot_mutex_);
-    trajectory_ = {};
-  }
+  const auto state = localize(input);
+  if (!config_.autonomous) return;
+  perceive(preprocess(input), state);
+  decide();
+  planGlobal();
+  planLocal();
+}
+core::NavigationState NavigationRuntime::localize(const core::LocalizationInput& input) {
   auto state = slam_->localize(input);
   if (config_.mapping) map_ = slam_->map(input);
-  core::TerrainMap terrain;
-  core::NavigationGoal goal;
-  core::Trajectory trajectory;
-  if (config_.autonomous && state.state == core::LocalizationState::kTracking) {
-    auto terrain_input = modules_.register_scan(input, state);
-    if (terrain_input.registered_scan.header.frame != state.header.frame
-        || terrain_input.registered_scan.header.sequence != state.scan_sequence
-        || terrain_input.registered_scan.header.session != state.scan_session)
-      throw std::invalid_argument("registered scan identity/frame mismatch");
-    terrain_input.state = state;
-    terrain_input.robot = modules_.robot;
-    terrain = modules_.terrain->analyze(terrain_input);
-    goal = modules_.decide(state);
-    const auto now = state.header.stamp_ns;
-    if (goal.task != core::NavigationTask::kHold && goal.header.frame == state.header.frame
-        && goal.header.stamp_ns <= now && goal.valid_until_ns >= now
-        && terrain.status == core::DataStatus::kValid) {
-      core::PlanningInput planning{state, goal, terrain, modules_.robot};
-      auto global = modules_.planner->globalPlan(planning);
-      if (global.status == core::PlanStatus::kReady && global.task_id == goal.task_id)
-        trajectory = modules_.planner->localPlan(planning, global);
-    }
-  }
   std::lock_guard<std::mutex> lock(snapshot_mutex_);
-  state_ = std::move(state);
+  if (state.header.session != state_.header.session || state.state != core::LocalizationState::kTracking) {
+    ++state_epoch_;
+    terrain_ = {};
+    global_route_ = {};
+    trajectory_ = {};
+  }
+  state_ = state;
+  return state;
+}
+core::LocalizationInput NavigationRuntime::preprocess(const core::LocalizationInput& input) {
+  auto result = modules_.preprocess ? modules_.preprocess(input) : input;
+  const auto& a = input.scan;
+  const auto& b = result.scan;
+  if (a.header.session != b.header.session || a.header.sequence != b.header.sequence
+      || a.header.stamp_ns != b.header.stamp_ns || a.end_ns != b.end_ns
+      || a.header.frame != b.header.frame)
+    throw std::invalid_argument("preprocessing must preserve scan identity, time and frame");
+  return result;
+}
+void NavigationRuntime::perceive(const core::LocalizationInput& input, const core::NavigationState& state) {
+  if (!config_.autonomous || state.state != core::LocalizationState::kTracking) return;
+  std::uint64_t epoch;
+  { std::lock_guard<std::mutex> lock(snapshot_mutex_); epoch = state_epoch_; }
+  auto terrain_input = modules_.register_scan(input, state);
+  if (terrain_input.registered_scan.header.frame != state.header.frame
+      || terrain_input.registered_scan.header.sequence != state.scan_sequence
+      || terrain_input.registered_scan.header.session != state.scan_session)
+    throw std::invalid_argument("registered scan identity/frame mismatch");
+  terrain_input.state = state;
+  terrain_input.robot = modules_.robot;
+  auto terrain = modules_.terrain->analyze(terrain_input);
+  std::lock_guard<std::mutex> lock(snapshot_mutex_);
+  if (epoch != state_epoch_ || state.header.session != state_.header.session
+      || state_.state != core::LocalizationState::kTracking) return;
   terrain_ = std::move(terrain);
+  ++terrain_epoch_;
+}
+void NavigationRuntime::decide() {
+  core::NavigationState state;
+  std::uint64_t epoch;
+  { std::lock_guard<std::mutex> lock(snapshot_mutex_); state = state_; epoch = state_epoch_; }
+  if (state.state != core::LocalizationState::kTracking) return;
+  auto goal = modules_.decide(state);
+  std::lock_guard<std::mutex> lock(snapshot_mutex_);
+  if (epoch != state_epoch_) return;
+  // A task_id identifies immutable task geometry; decisions may refresh its lease.
+  if (goal.task_id != goal_.task_id || goal.task != goal_.task || goal.header.frame != goal_.header.frame) {
+    ++goal_epoch_;
+    global_route_ = {};
+    trajectory_ = {};
+  }
   goal_ = std::move(goal);
+}
+bool NavigationRuntime::planningInput(core::PlanningInput& input) const {
+  input = {state_, goal_, terrain_, modules_.robot};
+  const auto now = state_.header.stamp_ns;
+  return state_.state == core::LocalizationState::kTracking
+      && goal_.task != core::NavigationTask::kHold && goal_.header.frame == state_.header.frame
+      && goal_.header.stamp_ns <= now && goal_.valid_until_ns >= now
+      && terrain_.status == core::DataStatus::kValid && terrain_.surface.valid_until_ns >= now;
+}
+void NavigationRuntime::planGlobal() {
+  core::PlanningInput input;
+  std::uint64_t state_epoch, goal_epoch;
+  {
+    std::lock_guard<std::mutex> lock(snapshot_mutex_);
+    if (!planningInput(input)) return;
+    state_epoch = state_epoch_; goal_epoch = goal_epoch_;
+  }
+  auto route = modules_.planner->globalPlan(input);
+  std::lock_guard<std::mutex> lock(snapshot_mutex_);
+  if (state_epoch != state_epoch_ || goal_epoch != goal_epoch_) return;
+  global_route_ = std::move(route);
+  // A new computation does not erase the previous, still valid local trajectory.
+}
+void NavigationRuntime::planLocal() {
+  core::PlanningInput input;
+  core::Trajectory route;
+  std::uint64_t state_epoch, goal_epoch, terrain_epoch;
+  {
+    std::lock_guard<std::mutex> lock(snapshot_mutex_);
+    if (!planningInput(input)) return;
+    route = global_route_;
+    if (route.status != core::PlanStatus::kReady || route.task_id != goal_.task_id
+        || route.header.frame != state_.header.frame || route.header.stamp_ns > state_.header.stamp_ns
+        || route.valid_until_ns < state_.header.stamp_ns) return;
+    state_epoch = state_epoch_; goal_epoch = goal_epoch_; terrain_epoch = terrain_epoch_;
+  }
+  auto trajectory = modules_.local_planner->localPlan(input, route);
+  std::lock_guard<std::mutex> lock(snapshot_mutex_);
+  if (state_epoch != state_epoch_ || goal_epoch != goal_epoch_ || terrain_epoch != terrain_epoch_) return;
   trajectory_ = std::move(trajectory);
 }
 core::ChassisCommand NavigationRuntime::control(core::Timestamp now, double dt) {
@@ -83,6 +151,8 @@ core::ChassisCommand NavigationRuntime::control(core::Timestamp now, double dt) 
   if (!config_.autonomous || !std::isfinite(dt) || dt <= 0
       || state.state != core::LocalizationState::kTracking || state.header.stamp_ns > now
       || state.valid_until_ns < now || goal.valid_until_ns < now
+      || goal.task == core::NavigationTask::kHold || goal.header.stamp_ns > now
+      || goal.header.frame != state.header.frame
       || trajectory.status != core::PlanStatus::kReady || trajectory.waypoints.empty()
       || trajectory.header.stamp_ns > now || trajectory.valid_until_ns < now
       || trajectory.task_id != goal.task_id || trajectory.header.frame != state.header.frame
@@ -98,7 +168,7 @@ core::ChassisCommand NavigationRuntime::control(core::Timestamp now, double dt) 
 double NavigationRuntime::controllerFrequency() const noexcept {
   return modules_.controller ? modules_.controller->getFreq() : 0;
 }
-std::size_t NavigationRuntime::workerCount() const noexcept { return config_.autonomous ? 2 : 1; }
+std::size_t NavigationRuntime::workerCount() const noexcept { return config_.autonomous ? 8 : 1; }
 void NavigationRuntime::saveMap() const {
   if (config_.mapping) writeMap(config_.output_map, map_);
 }
