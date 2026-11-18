@@ -1,12 +1,15 @@
 # ============================================================================
 # common —— 通用基础设施（所有模块的公共依赖）
 #
-# 本文件在 src 下一级收口，子功能的目标全部写在这里：
+# 本文件在 src 下一级收口，独立子模块通过 add_subdirectory 引入：
 #   type_alias/   纯头文件（INTERFACE 库）
 #   common_libs/  通用算法库（STATIC 库）
+#   bspline/      通用二维 B 样条优化库（STATIC 库，仅依赖 Eigen）
 #   shm/          基于 iceoryx 的共享内存 IPC（STATIC 库）
 #   ring_buffer/  进程内固定容量 FIFO（STATIC 库）
 # ============================================================================
+
+add_subdirectory(bspline)
 
 # --- type_alias：全局类型别名 / 单位约定 / 枚举，纯头文件，无 .cpp -------------
 add_library(pure_nav_type_alias INTERFACE)
