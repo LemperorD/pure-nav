@@ -1,0 +1,3 @@
+add_executable(test_motion_factories test_motion_factories.cpp)
+target_link_libraries(test_motion_factories PRIVATE pure_nav_planner pure_nav_controller)
+add_test(NAME motion_factories COMMAND test_motion_factories)
