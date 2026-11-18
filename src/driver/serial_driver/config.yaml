@@ -1,0 +1,6 @@
+# 本驱动模块自行读取的内部参数。
+version: 1
+device: /dev/ttyUSB0
+baud: 115200
+shm_name: /pure_nav_serial
+capacity: 256

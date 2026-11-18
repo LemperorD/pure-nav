@@ -1,0 +1,25 @@
+#include "serial_driver.hpp"
+#include "config/yaml.hpp"
+namespace pure::driver {
+std::filesystem::path defaultSerialConfigPath() {
+  return common::config::moduleFile(PURE_NAV_SERIAL_CONFIG_DIR);
+}
+SerialConfig loadSerialConfig(const std::filesystem::path& path) {
+  namespace cfg = common::config;
+  const auto root = cfg::load(path);
+  cfg::keys(root, {"version", "device", "baud", "shm_name", "capacity"}, "serial");
+  cfg::version(root);
+  SerialConfig c;
+  c.device = cfg::value<std::string>(root, "device");
+  const auto baud = cfg::value<int>(root, "baud");
+  if (baud != 9600 && baud != 19200 && baud != 38400 && baud != 57600 && baud != 115200 && baud != 230400)
+    throw std::invalid_argument("unsupported serial baud");
+  c.baud = static_cast<unsigned>(baud);
+  c.shmName = cfg::value<std::string>(root, "shm_name");
+  c.capacity = cfg::count(root, "capacity");
+  if (c.capacity > 1000000 || c.device.empty() || c.shmName.size() < 2
+      || c.shmName.size() > 237 || c.shmName[0] != '/' || c.shmName.find('/', 1) != std::string::npos)
+    throw std::invalid_argument("invalid serial configuration");
+  return c;
+}
+} // namespace pure::driver

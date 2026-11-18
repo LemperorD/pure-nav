@@ -42,3 +42,8 @@ else()
         "未找到 Livox-SDK2：livox_driver 将编译为占位实现，start() 会直接失败。\n"
         "  如需真实取流，请先执行 scripts/autoBuild.sh thirdparty 后重新 cmake。")
 endif()
+
+target_sources(pure_nav_livox_driver PRIVATE src/config.cpp)
+target_link_libraries(pure_nav_livox_driver PRIVATE pure_nav_config)
+target_compile_definitions(pure_nav_livox_driver PRIVATE
+    PURE_NAV_LIVOX_CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/config")

@@ -1,0 +1,8 @@
+# 本驱动模块自行读取的内部参数。
+version: 1
+sdk_config: livox_mid360.json
+shm_name: /pure_nav_livox
+shm_capacity: 1024
+point_cloud: true
+imu: true
+verbose: false

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <filesystem>
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -27,6 +28,9 @@ namespace pure::driver {
     std::string shmName{"/pure_nav_serial"};  ///< 接收环名称；发送环追加 _tx。
     std::size_t capacity{256};                ///< 每个环的消息槽数。
   };
+  std::filesystem::path defaultSerialConfigPath();
+  SerialConfig loadSerialConfig(const std::filesystem::path& path = defaultSerialConfigPath());
+
   /// @brief 原始 8N1 串口产品，工作线程负责接收和共享内存发送请求。
   class SerialDriver final : public core::IDriver {
   public:

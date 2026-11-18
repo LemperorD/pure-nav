@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <filesystem>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -289,6 +290,9 @@ struct LivoxConfig {
   // 检查配置自洽性；不合法时返回 false 并写入 error
   bool valid(std::string* error = nullptr) const;
 };
+
+std::filesystem::path defaultLivoxConfigPath();
+LivoxConfig loadLivoxConfig(const std::filesystem::path& path = defaultLivoxConfigPath());
 
 struct LivoxStats {
     uint64_t packets_received;      // SDK 回调收到的点云包
