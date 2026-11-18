@@ -4,7 +4,7 @@ get_filename_component(PURE_NAV_NAV_COMMON_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.."
 add_library(pure_nav_slam STATIC lio_product.cpp factory.cpp parameters.cpp)
 target_include_directories(pure_nav_slam PUBLIC ${PURE_NAV_NAV_COMMON_ROOT}/include ${PURE_NAV_NAV_COMMON_ROOT})
 target_include_directories(pure_nav_slam SYSTEM PRIVATE ${PCL_INCLUDE_DIRS})
-target_link_libraries(pure_nav_slam PUBLIC pure_nav_core PRIVATE pure_nav_config ${PCL_LIBRARIES})
+target_link_libraries(pure_nav_slam PUBLIC pure_nav_core PRIVATE pure_nav_config pure_nav_navigation_tools ${PCL_LIBRARIES})
 target_compile_definitions(pure_nav_slam PRIVATE
     PURE_NAV_SLAM_ADAPTER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/backends")
 add_subdirectory(backends/superlio)

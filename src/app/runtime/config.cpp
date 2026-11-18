@@ -1,10 +1,8 @@
+#include "map_io.hpp"
 #include "config/yaml.hpp"
 #include "pure_nav/runtime.hpp"
-#include <yaml-cpp/yaml.h>
 #include <fstream>
-#include <iomanip>
 #include <sstream>
-#include <unistd.h>
 
 namespace pure::app {
 NavigationConfig loadNavigationConfig(const std::filesystem::path& path) {
@@ -47,55 +45,10 @@ NavigationConfig loadNavigationConfig(const std::filesystem::path& path) {
   return c;
 }
 core::PointCloudMap readMap(const std::filesystem::path& path) {
-  std::ifstream file(path);
-  if (!file) throw std::runtime_error("cannot open map: " + path.string());
-  core::PointCloudMap map;
-  map.header.frame = core::Frame::kMap;
-  map.complete = true;
-  std::string line;
-  while (std::getline(file, line)) {
-    const auto start = line.find_first_not_of(" \t\r");
-    if (start == std::string::npos || line[start] == '#') continue;
-    std::istringstream row(line);
-    core::LidarPoint p;
-    if (!(row >> p.position.x() >> p.position.y() >> p.position.z())) throw std::invalid_argument("invalid map point");
-    row >> std::ws;
-    if (!row.eof() && !(row >> p.intensity)) throw std::invalid_argument("invalid map intensity");
-    std::string extra;
-    if ((row >> extra) || !p.position.allFinite() || p.position.cwiseAbs().maxCoeff() > 1e6F
-        || !std::isfinite(p.intensity)) throw std::invalid_argument("invalid map point");
-    map.points.push_back(p);
-  }
-  if (!file.eof() || map.points.size() < 5) throw std::invalid_argument("map requires at least five points");
-  return map;
+  return navigation::readPointMap(path);
 }
 void writeMap(const std::filesystem::path& path, const core::PointCloudMap& map) {
-  if (!map.complete || map.header.frame != core::Frame::kMap || map.points.size() < 5)
-    throw std::invalid_argument("refusing to save incomplete/empty map");
-  if (!path.parent_path().empty()) std::filesystem::create_directories(path.parent_path());
-  std::string name = path.string() + ".tmp.XXXXXX";
-  const int fd = ::mkstemp(name.data());
-  if (fd < 0) throw std::runtime_error("cannot create map temporary file");
-  ::close(fd);
-  const std::filesystem::path temp(name);
-  std::ofstream file(temp, std::ios::trunc);
-  try {
-    file.exceptions(std::ios::badbit | std::ios::failbit);
-    file << std::setprecision(9);
-    for (const auto& p : map.points) {
-      if (!p.position.allFinite() || p.position.cwiseAbs().maxCoeff() > 1e6F || !std::isfinite(p.intensity))
-        throw std::invalid_argument("invalid map output point");
-      file << p.position.x() << ' ' << p.position.y() << ' ' << p.position.z() << ' ' << p.intensity << '\n';
-    }
-    file.close();
-    std::filesystem::rename(temp, path);
-  } catch (...) {
-    file.exceptions(std::ios::goodbit);
-    file.close();
-    std::error_code ignored;
-    std::filesystem::remove(temp, ignored);
-    throw;
-  }
+  navigation::writePointMap(path, map);
 }
 core::LocalizationInput readScan(const std::filesystem::path& path) {
   std::ifstream file(path);

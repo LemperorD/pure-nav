@@ -1,7 +1,6 @@
+#include "map_io.hpp"
 #include "slam/parameters.hpp"
 #include "slam/yaml_reader.hpp"
-#include <fstream>
-#include <sstream>
 
 namespace pure::slam::detail {
 namespace {
@@ -89,23 +88,6 @@ FileParameters loadParameters(const std::filesystem::path& path,
   }
 }
 core::PointCloudMap loadPriorMap(const std::filesystem::path& path) {
-  std::ifstream file(path);
-  if (!file) throw std::invalid_argument("cannot open prior map: "+path.string());
-  core::PointCloudMap map; map.header.frame=core::Frame::kMap; map.complete=true;
-  std::string line; std::size_t line_number=0;
-  while (std::getline(file,line)) {
-    ++line_number;
-    if (line.find_first_not_of(" \t\r")==std::string::npos || line[line.find_first_not_of(" \t\r")]=='#') continue;
-    std::istringstream row(line); core::LidarPoint p;
-    bool ok=static_cast<bool>(row>>p.position.x()>>p.position.y()>>p.position.z());
-    row>>std::ws;
-    if (ok && !row.eof()) ok=static_cast<bool>(row>>p.intensity);
-    std::string extra;
-    if (!ok || (row>>extra) || !p.position.allFinite() || p.position.cwiseAbs().maxCoeff()>1e6F || !std::isfinite(p.intensity))
-      throw std::invalid_argument("invalid prior map point at "+path.string()+":"+std::to_string(line_number));
-    map.points.push_back(p);
-  }
-  if (!file.eof() || map.points.size()<5) throw std::invalid_argument("prior map requires at least five valid points: "+path.string());
-  return map;
+  return navigation::readPointMap(path);
 }
 }
