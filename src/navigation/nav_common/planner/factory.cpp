@@ -1,5 +1,5 @@
 #include "pure_nav/planner.hpp"
-#include "common/terrain_guard.hpp"
+#include "terrain_guard.hpp"
 #include "config/yaml.hpp"
 #include "jps_planner/jps_algorithm.hpp"
 #include "bspline_optimizer/bspline_optimizer.hpp"

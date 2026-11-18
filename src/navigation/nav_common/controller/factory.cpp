@@ -1,5 +1,5 @@
 #include "pure_nav/controller.hpp"
-#include "common/terrain_guard.hpp"
+#include "terrain_guard.hpp"
 #include "config/yaml.hpp"
 #include "pb_omni_pid_pursuit_controller/core/pid.hpp"
 #include <optional>
