@@ -48,6 +48,7 @@ if(PURE_NAV_BUILD_TESTS)
 endif()
 
 add_subdirectory(src/core)
+add_subdirectory(src/common/config)
 
 # 编译警告
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")

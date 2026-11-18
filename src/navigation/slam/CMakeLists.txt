@@ -4,7 +4,7 @@ set(PURE_NAV_SLAM_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
 add_library(pure_nav_slam STATIC common/lio_product.cpp common/factory.cpp common/parameters.cpp)
 target_include_directories(pure_nav_slam PUBLIC include PRIVATE ${PURE_NAV_SLAM_ROOT})
 target_include_directories(pure_nav_slam SYSTEM PRIVATE ${PCL_INCLUDE_DIRS})
-target_link_libraries(pure_nav_slam PUBLIC pure_nav_core PRIVATE ${PCL_LIBRARIES} yaml-cpp)
+target_link_libraries(pure_nav_slam PUBLIC pure_nav_core PRIVATE pure_nav_config ${PCL_LIBRARIES} yaml-cpp)
 target_compile_definitions(pure_nav_slam PRIVATE
     PURE_NAV_SLAM_DEFAULT_CONFIG="${PROJECT_SOURCE_DIR}/config/slam.yaml")
 add_subdirectory(Super-LIO/native)

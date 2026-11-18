@@ -45,7 +45,7 @@ FileParameters loadParameters(const std::filesystem::path& path,
     std::optional<core::ISlam::SlamMode> mode_override,
     std::optional<std::filesystem::path> prior_override) {
   try {
-    const auto root=YAML::LoadFile(path.string());
+    const auto root=common::config::load(path);
     keys(root,{"version","algorithm","mode","prior_map","profiles","frames","imu","map","matching","state"},"SLAM config");
     if (value<int>(root,"version")!=1) throw std::invalid_argument("unsupported SLAM config version");
     FileParameters result; auto& c=result.common;
@@ -68,7 +68,7 @@ FileParameters loadParameters(const std::filesystem::path& path,
     }
     keys(root["profiles"],{"superlio","pointlio","fasterlio"},"profiles");
     const auto profile_path=resolve(base,value<std::string>(root["profiles"],result.algorithm.c_str()));
-    try { result.profile=YAML::LoadFile(profile_path.string()); }
+    try { result.profile=common::config::load(profile_path); }
     catch (const std::exception& e) { throw std::invalid_argument("profile "+profile_path.string()+": "+e.what()); }
     const auto frames=root["frames"];
     keys(frames,{"initial_pose","lidar_in_base"},"frames");

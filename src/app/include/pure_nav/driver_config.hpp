@@ -1,6 +1,6 @@
 #pragma once
 #include <filesystem>
-#include <yaml-cpp/yaml.h>
+#include "config/yaml.hpp"
 #include "livox_driver/livox_types.hpp"
 #include "serial_driver.hpp"
 
@@ -11,13 +11,7 @@ struct DriverConfig {
   driver::SerialConfig serial;
 };
 inline void driverKeys(const YAML::Node& node, std::initializer_list<const char*> allowed) {
-  if (!node.IsMap()) throw std::invalid_argument("driver section must be a mapping");
-  for (const auto& entry : node) {
-    const auto key = entry.first.as<std::string>();
-    bool found = false;
-    for (const auto* candidate : allowed) if (key == candidate) found = true;
-    if (!found) throw std::invalid_argument("unknown driver option: " + key);
-  }
+  common::config::keys(node, allowed, "driver");
 }
 inline std::size_t driverCapacity(const YAML::Node& node, const char* key, std::size_t fallback) {
   const auto value = node[key].as<long long>(static_cast<long long>(fallback));
@@ -25,7 +19,7 @@ inline std::size_t driverCapacity(const YAML::Node& node, const char* key, std::
   return static_cast<std::size_t>(value);
 }
 inline DriverConfig loadDriverConfig(const std::filesystem::path& path) {
-  const auto root = YAML::LoadFile(path.string());
+  const auto root = common::config::load(path);
   driverKeys(root, {"version", "livox", "serial"});
   if (root["version"].as<int>() != 1) throw std::invalid_argument("unsupported driver config version");
   DriverConfig c;

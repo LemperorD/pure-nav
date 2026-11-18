@@ -1,6 +1,6 @@
 #include "pure_nav/planner.hpp"
 #include "common/terrain_guard.hpp"
-#include "common/yaml_reader.hpp"
+#include "config/yaml.hpp"
 #include "jps_planner/jps_algorithm.hpp"
 #include "bspline_optimizer/bspline_optimizer.hpp"
 
@@ -127,9 +127,9 @@ class Planner final : public IPlan {
 }
 std::filesystem::path defaultConfigPath() { return PURE_NAV_PLANNER_DEFAULT_CONFIG; }
 std::unique_ptr<core::INavigationFactory> makeFactory(const std::filesystem::path& path) {
-  using namespace navigation::config;
+  using namespace common::config;
   try {
-    const auto root=YAML::LoadFile(path.string());
+    const auto root=common::config::load(path);
     keys(root,{"version","algorithm","frequency_hz","validity_s","max_cell_age_s","cruise_speed_mps","smoothing_samples"},"planner");
     const auto algorithm=value<std::string>(root,"algorithm");
     if (value<int>(root,"version")!=1 || (algorithm!="jps" && algorithm!="jps_bspline"))

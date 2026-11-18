@@ -1,3 +1,4 @@
+#include "config/yaml.hpp"
 #include "pure_nav/runtime.hpp"
 #include <yaml-cpp/yaml.h>
 #include <fstream>
@@ -7,7 +8,7 @@
 
 namespace pure::app {
 NavigationConfig loadNavigationConfig(const std::filesystem::path& path) {
-  const auto root = YAML::LoadFile(path.string());
+  const auto root = pure::common::config::load(path);
   if (!root.IsMap()) throw std::invalid_argument("navigation config must be a mapping");
   for (const auto& entry : root) {
     const auto key = entry.first.as<std::string>();

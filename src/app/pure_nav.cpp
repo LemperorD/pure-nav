@@ -1,3 +1,4 @@
+#include "config/yaml.hpp"
 #include <yaml-cpp/yaml.h>
 #include <chrono>
 #include <csignal>
@@ -23,7 +24,7 @@ struct Process {
   pid_t pid{-1};
 };
 std::vector<Process> load(const std::filesystem::path& path) {
-  const auto root = YAML::LoadFile(path.string());
+  const auto root = pure::common::config::load(path);
   if (!root.IsMap()) throw std::invalid_argument("process config must be a mapping");
   for (const auto& field : root) {
     const auto key = field.first.as<std::string>();

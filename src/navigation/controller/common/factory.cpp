@@ -1,6 +1,6 @@
 #include "pure_nav/controller.hpp"
 #include "common/terrain_guard.hpp"
-#include "common/yaml_reader.hpp"
+#include "config/yaml.hpp"
 #include "pb_omni_pid_pursuit_controller/core/pid.hpp"
 #include <optional>
 
@@ -99,9 +99,9 @@ class Controller final : public IControl {
 }
 std::filesystem::path defaultConfigPath() { return PURE_NAV_CONTROLLER_DEFAULT_CONFIG; }
 std::unique_ptr<core::INavigationFactory> makeFactory(const std::filesystem::path& path) {
-  using namespace navigation::config;
+  using namespace common::config;
   try {
-    const auto root=YAML::LoadFile(path.string());
+    const auto root=common::config::load(path);
     keys(root,{"version","algorithm","frequency_hz","validity_s","max_cell_age_s","lookahead_m",
         "position_tolerance_m","translation_kp","translation_ki","translation_kd",
         "rotation_kp","rotation_ki","rotation_kd"},"controller");

@@ -4,7 +4,7 @@ if(NOT TARGET pure_nav_runtime)
     add_subdirectory(runtime)
 endif()
 add_executable(pure_nav pure_nav.cpp)
-target_link_libraries(pure_nav PRIVATE yaml-cpp Threads::Threads)
+target_link_libraries(pure_nav PRIVATE pure_nav_config Threads::Threads)
 target_compile_features(pure_nav PRIVATE cxx_std_17)
 target_compile_definitions(pure_nav PRIVATE
     PURE_NAV_PROCESS_CONFIG="${PROJECT_SOURCE_DIR}/config/pure_nav.yaml")
@@ -22,7 +22,7 @@ endif()
 
 if(TARGET pure_nav_driver)
     add_executable(pure_nav_driver_process driver_main.cpp)
-    target_link_libraries(pure_nav_driver_process PRIVATE pure_nav_driver yaml-cpp)
+    target_link_libraries(pure_nav_driver_process PRIVATE pure_nav_driver pure_nav_config)
     target_include_directories(pure_nav_driver_process PRIVATE include)
     target_compile_definitions(pure_nav_driver_process PRIVATE
         PURE_NAV_DRIVER_CONFIG="${PROJECT_SOURCE_DIR}/config/driver.yaml")
