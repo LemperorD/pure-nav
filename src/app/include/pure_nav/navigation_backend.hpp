@@ -3,9 +3,13 @@
 
 namespace pure::app {
 // Shared-library integration boundary (same compiler/C++ ABI as the application).
-// next() runs only on the sensor worker; poll must return within 50 ms so signal
+// next() runs only on the input coordinator; poll must return within 50 ms so signal
 // shutdown stays responsive. publish() runs on the independent control worker.
 // Backend implementation must serialize its own IPC and device resources.
+// preprocess/register_scan/decide may run concurrently with next/publish and each
+// other. Do not share mutable algorithm state across these callbacks. Input and
+// command timestamps use the same steady-clock domain. Rebuild plugins whenever
+// AutonomousModules changes; this boundary is not a stable binary ABI.
 class NavigationBackend {
 public:
   virtual ~NavigationBackend() = default;

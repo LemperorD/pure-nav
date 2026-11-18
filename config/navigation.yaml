@@ -5,6 +5,11 @@ algorithms:
   slam: superlio            # superlio | pointlio | fasterlio
   planner: jps_bspline      # jps | jps_bspline
   controller: omni_pid
+# 应用调度频率；控制频率由控制模块自身配置提供。
+scheduling:
+  decision_hz: 10
+  global_planning_hz: 5
+  local_planning_hz: 50
 prior_map: ""                 # 两种自主模式必填，XYZ/XYZI；相对本文件
 output_map: ../maps/site.xyz   # 建图模式必填，不可覆盖先验地图
 # 实时后端库路径，相对本 YAML；配置后无需命令行 --backend
