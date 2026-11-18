@@ -1,2 +1,5 @@
 # 自瞄进程算法选择；进程尚未实现，模块接入后填写算法名称。
-algorithms: {}
+algorithms:
+  detector:
+  predictor:
+  gimbal:

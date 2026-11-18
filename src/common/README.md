@@ -75,3 +75,8 @@ ctest --test-dir build --output-on-failure
 `geometry/frame_transforms.hpp` 提供独立于导航消息的三维刚体变换树，
 链接 `pure_nav_geometry`，可供导航、自瞄等模块共用。详见 [坐标变换](geometry/README.md)。
 导航地图读写则位于 `src/navigation/nav_common/maps`。
+
+## 日志
+
+`log/log.hpp` 提供统一级别过滤、线程安全终端输出和文件轮转，链接 `pure_nav_log` 使用。
+运行入口支持 `PURE_NAV_LOG_LEVEL` 和 `PURE_NAV_LOG_DIR`，详见 [日志模块](log/README.md)。

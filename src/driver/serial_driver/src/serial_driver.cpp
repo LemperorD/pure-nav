@@ -1,3 +1,4 @@
+#include "log/log.hpp"
 #include "serial_driver.hpp"
 
 #include <fcntl.h>
@@ -173,7 +174,7 @@ namespace pure::driver {
         }
       }
     } catch (const std::exception& error) {
-      std::cerr << "SerialDriver: " << error.what() << '\n';
+      PN_LOG_ERROR("serial_driver", "SerialDriver: ", error.what());
     }
     running_ = false;
   }

@@ -4,9 +4,10 @@
 #include <iostream>
 #include <thread>
 
-#include "appcommon/bounded_queue.hpp"
-#include "appcommon/periodic_worker.hpp"
-#include "appcommon/worker_group.hpp"
+#include "app_common/bounded_queue.hpp"
+#include "app_common/periodic_worker.hpp"
+#include "app_common/worker_group.hpp"
+#include "log/log.hpp"
 #include "nav_common/controller.hpp"
 #include "nav_common/planner.hpp"
 #include "nav_common/runtime/navigation_runtime.hpp"
@@ -171,6 +172,7 @@ namespace {
 }  // namespace
 int main(int argc, char** argv) {
   try {
+    pure::common::log::configureFromEnvironment("navigation");
     std::string path = PURE_NAV_NAVIGATION_CONFIG;
     std::string backend_path;
     bool check = false;
@@ -259,7 +261,7 @@ int main(int argc, char** argv) {
 
     std::exception_ptr input_error;
     try {
-      std::cout << "navigation workers=" << runtime.workerCount() << '\n';
+      PN_LOG_INFO("navigation", "navigation workers=", runtime.workerCount());
       if (config.autonomous) {
         runAutonomous(runtime, config, *backend);
       } else if (backend) {
@@ -292,9 +294,10 @@ int main(int argc, char** argv) {
     if (input_error) {
       std::rethrow_exception(input_error);
     }
+    PN_LOG_INFO("navigation", "navigation stopped");
     return 0;
   } catch (const std::exception& error) {
-    std::cerr << "navigation process: " << error.what() << '\n';
+    PN_LOG_ERROR("navigation", "navigation process: ", error.what());
     return 1;
   }
 }

@@ -1,3 +1,4 @@
+#include "log/log.hpp"
 #include "livox_driver/livox_driver.hpp"
 
 #include <algorithm>
@@ -24,19 +25,15 @@ constexpr std::size_t kMaxImuSamplesPerPacket = 32;
 
 std::atomic<bool> g_verbose(false);
 
-void logLine(const char* level, const std::string& text) {
-    std::fprintf(stderr, "[livox_driver][%s] %s\n", level, text.c_str());
-}
-
 void logInfo(const std::string& text) {
     if (g_verbose.load()) {
-        logLine("info", text);
+        PN_LOG_INFO("livox_driver", text);
     }
 }
 
-void logWarn(const std::string& text) { logLine("warn", text); }
+void logWarn(const std::string& text) { PN_LOG_WARN("livox_driver", text); }
 
-void logError(const std::string& text) { logLine("error", text); }
+void logError(const std::string& text) { PN_LOG_ERROR("livox_driver", text); }
 
 // 从定长 char 数组（可能没有 '\0'）构造 std::string
 std::string boundedString(const char* text, std::size_t max_length) {

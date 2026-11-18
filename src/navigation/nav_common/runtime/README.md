@@ -14,7 +14,7 @@
 它不创建线程，不是额外的进程管理对象。`NavigationBackend` 改为包含
 `modules`、`next`、`publish` 的回调结构，后端不再继承纯虚基类。
 动态库句柄通过智能指针和销毁回调绑定，不再额外定义动态库管理类。
-通用队列、周期等待和线程回收位于 [appcommon](../../../app/appcommon/README.md)。
+通用队列、周期等待和线程回收位于 [app_common](../../../app/app_common/README.md)。
 
 参数目录和完整示例见 [参数体系](../../../../assets/docs/CONFIGURATION.md)。
 
@@ -96,7 +96,13 @@ SIGTERM，等待最多 3 秒后 SIGKILL 并回收。消费端需处理生产端 
 `PURE_NAV_APP_ONLY` 验证进程框架，`PURE_NAV_DRIVER_ONLY` 验证驱动，
 `PURE_NAV_MOTION_ONLY` 验证规划/控制，`PURE_NAV_SLAM_ONLY` 验证真实 SLAM 和导航回放。
 测试覆盖配置、地图保存、定位与预处理重叠、全局规划阻塞时局部规划和控制独立运行、
-迟到数据拒绝，以及动态库空产品、缺失输入回调和正确销毁。通用线程测试在 appcommon。
+迟到数据拒绝，以及动态库空产品、缺失输入回调和正确销毁。通用线程测试在 app_common。
 这不代表实车导航闭环验收。构建命令见仓库 README。
 
 导航目录与工具划分见 [导航说明](../../README.md)。
+
+## 日志
+
+运行日志统一写入 stderr，可通过 `PURE_NAV_LOG_LEVEL=debug` 调整级别，
+通过 `PURE_NAV_LOG_DIR=/path/to/logs` 同时启用各进程独立的轮转日志文件。
+用法和保留策略见 [日志模块](../../../common/log/README.md)。

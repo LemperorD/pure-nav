@@ -3,8 +3,9 @@
 #include <iostream>
 #include <thread>
 
-#include "appcommon/driver_config.hpp"
+#include "app_common/driver_config.hpp"
 #include "livox_driver/livox_driver.hpp"
+#include "log/log.hpp"
 
 namespace {
   volatile std::sig_atomic_t stopping = 0;
@@ -16,6 +17,7 @@ namespace {
 
 int main(int argc, char** argv) {
   try {
+    pure::common::log::configureFromEnvironment("driver");
     std::filesystem::path path = PURE_NAV_DRIVER_CONFIG;
     bool check = false;
     std::vector<std::pair<std::string, std::string>> overrides;
@@ -104,6 +106,7 @@ int main(int argc, char** argv) {
     for (auto& driver : drivers) {
       driver->start();
     }
+    PN_LOG_INFO("driver", "started drivers=", drivers.size());
 
     while (!stopping) {
       for (const auto& driver : drivers) {
@@ -118,9 +121,10 @@ int main(int argc, char** argv) {
          ++iterator) {
       (*iterator)->stop();
     }
+    PN_LOG_INFO("driver", "drivers stopped");
     return 0;
   } catch (const std::exception& error) {
-    std::cerr << "driver process: " << error.what() << '\n';
+    PN_LOG_ERROR("driver", "driver process: ", error.what());
     return 1;
   }
 }

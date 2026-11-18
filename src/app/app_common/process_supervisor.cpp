@@ -1,4 +1,4 @@
-#include "appcommon/process_supervisor.hpp"
+#include "app_common/process_supervisor.hpp"
 
 #include <spawn.h>
 #include <sys/wait.h>
@@ -13,6 +13,7 @@
 #include <thread>
 
 #include "config/yaml.hpp"
+#include "log/log.hpp"
 
 extern char** environ;
 
@@ -181,7 +182,7 @@ namespace pure::app {
     }
 
     p.pid = pid;
-    std::cout << "started " << p.name << " pid=" << p.pid << '\n';
+    PN_LOG_INFO("supervisor", "started ", p.name, " pid=", p.pid);
   }
 
   bool processExited(const std::vector<Process>& processes) {
@@ -189,8 +190,16 @@ namespace pure::app {
       int status = 0;
       const auto result = waitpid(p.pid, &status, WNOHANG);
       if (result == p.pid || (result < 0 && errno != EINTR)) {
-        std::cerr << "process exited: " << p.name << " status=" << status
-                  << '\n';
+        if (result < 0) {
+          PN_LOG_ERROR("supervisor", "waitpid failed: ", p.name,
+                       " errno=", errno);
+        } else if (WIFSIGNALED(status)) {
+          PN_LOG_ERROR("supervisor", "process exited: ", p.name,
+                       " signal=", WTERMSIG(status));
+        } else {
+          PN_LOG_ERROR("supervisor", "process exited: ", p.name,
+                       " exit_code=", WEXITSTATUS(status));
+        }
         return true;
       }
     }

@@ -4,7 +4,8 @@
 #include <stdexcept>
 #include <thread>
 
-#include "appcommon/process_supervisor.hpp"
+#include "app_common/process_supervisor.hpp"
+#include "log/log.hpp"
 
 namespace {
   volatile std::sig_atomic_t stopping = 0;
@@ -19,6 +20,7 @@ int main(int argc, char** argv) {
 
   std::vector<Process> processes;
   try {
+    pure::common::log::configureFromEnvironment("pure_nav");
     std::filesystem::path config = PURE_NAV_PROCESS_CONFIG;
     bool check = false;
     for (int i = 1; i < argc; ++i) {
@@ -61,11 +63,14 @@ int main(int argc, char** argv) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
       }
     }
+
+    PN_LOG_INFO("supervisor", "stopping process group");
     stopProcesses(processes);
+    PN_LOG_INFO("supervisor", "all processes reaped");
     return failed ? 1 : 0;
   } catch (const std::exception& error) {
     stopProcesses(processes);
-    std::cerr << "pure_nav: " << error.what() << '\n';
+    PN_LOG_ERROR("supervisor", "pure_nav: ", error.what());
     return 1;
   }
 }

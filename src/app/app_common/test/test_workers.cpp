@@ -3,9 +3,9 @@
 #include <iostream>
 #include <stdexcept>
 
-#include "appcommon/bounded_queue.hpp"
-#include "appcommon/periodic_worker.hpp"
-#include "appcommon/worker_group.hpp"
+#include "app_common/bounded_queue.hpp"
+#include "app_common/periodic_worker.hpp"
+#include "app_common/worker_group.hpp"
 
 using namespace std::chrono_literals;
 

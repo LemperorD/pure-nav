@@ -2,7 +2,7 @@
 
 导航进程采用“数据依赖处串行、独立模块并行、不同周期读取快照”的调度。
 入口 `src/app/navigation.cpp` 负责参数、工厂装配、线程编排、输入分发、信号和退出保存；
-通用线程资源管理在 `src/app/appcommon`；
+通用线程资源管理在 `src/app/app_common`；
 `src/navigation/nav_common/runtime/navigation_runtime.cpp` 负责算法阶段与快照一致性。
 外层 `pure_nav.cpp` 继续管理进程，不承担导航算法调度。
 

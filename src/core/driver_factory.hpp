@@ -8,7 +8,7 @@
 namespace pure::core {
 
   /// @brief 硬件驱动产品类别。
-  enum class DriverModule : std::uint8_t { kLivox, kSerial };
+  enum class DriverModule : std::uint8_t { kLivox, kSerial, kHik };
 
   /// @brief 驱动生命周期；init 准备资源，start 启动采集线程。
   class IDriver : public IProduct {

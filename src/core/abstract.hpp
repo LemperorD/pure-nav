@@ -13,8 +13,10 @@ class IProduct {
 public:
   /// @brief 释放产品资源。
   virtual ~IProduct() = default;
+
   /// @brief 初始化或重置产品；失败抛异常，不启动业务线程。
   virtual void init() = 0;
+
   /// @brief 频率，单位 Hz；算法返回建议调度频率，驱动返回实测输出频率。
   /// @note 算法返回 0 表示事件触发，驱动返回 0 表示尚无频率数据。
   virtual double getFreq() const noexcept = 0;
@@ -25,6 +27,7 @@ class IFactory {
 public:
   /// @brief 释放工厂配置。
   virtual ~IFactory() = default;
+
   /// @brief 创建非空产品；失败抛异常，调用方随后调用 init。
   virtual std::unique_ptr<IProduct> createProduct() const = 0;
 };

@@ -11,7 +11,7 @@ app/
   auto_aim.cpp       自瞄进程入口，待实现
   ui.cpp             界面进程入口，待实现
   sim.cpp            可选仿真进程入口
-  appcommon/        通用进程辅助、驱动配置、线程辅助及其测试
+  app_common/        通用进程辅助、驱动配置、线程辅助及其测试
 
 navigation/nav_common/
   runtime/          导航配置、算法状态、设备后端适配及其测试
@@ -32,7 +32,7 @@ navigation/nav_common/
 总入口使用普通函数管理子进程，没有额外的进程管理类。
 导航线程编排直接写在 `navigation.cpp` 的 `runAutonomous()` 中，
 全局规划、局部规划和控制各自的循环在同一处可见。
-队列、线程回收和周期等待的通用实现见 [appcommon](appcommon/README.md)。
+队列、线程回收和周期等待的通用实现见 [app_common](app_common/README.md)。
 
 导航保留一个 `NavigationRuntime` 类集中持有算法和快照锁；设备后端是回调结构，
 无需继承基类。抽象取舍、模式、动态库接入和测试说明见

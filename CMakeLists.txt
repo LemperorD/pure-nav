@@ -67,6 +67,8 @@ if(PURE_NAV_WARNINGS_AS_ERRORS)
     endif()
 endif()
 
+add_subdirectory(src/common/log)
+
 # App runtime and supervisor without hardware, PCL or the legacy simulation.
 option(PURE_NAV_APP_ONLY "仅构建应用运行时、总入口和测试" OFF)
 if(PURE_NAV_APP_ONLY)

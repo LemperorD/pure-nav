@@ -5,7 +5,7 @@ endif()
 
 add_library(pure_nav_driver_support INTERFACE)
 target_include_directories(pure_nav_driver_support INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(pure_nav_driver_support INTERFACE pure_nav_core pure_nav_shared_ring)
+target_link_libraries(pure_nav_driver_support INTERFACE pure_nav_core pure_nav_shared_ring pure_nav_log)
 
 add_subdirectory(livox_driver)
 add_library(pure_nav_serial_driver STATIC serial_driver/src/serial_driver.cpp serial_driver/src/config.cpp)

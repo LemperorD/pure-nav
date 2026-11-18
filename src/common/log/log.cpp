@@ -1,0 +1,152 @@
+#include "log.hpp"
+
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <fstream>
+#include <iomanip>
+#include <mutex>
+#include <stdexcept>
+#include <thread>
+#include <unistd.h>
+
+namespace pure::common::log {
+namespace {
+struct State {
+    std::mutex mutex;
+    std::atomic<Level> level{Level::kInfo};
+    Options options;
+    std::ofstream file;
+    std::size_t bytes{0};
+};
+State& state() { static State value; return value; }
+const char* name(Level level) {
+    switch (level) {
+        case Level::kTrace: return "TRACE";
+        case Level::kDebug: return "DEBUG";
+        case Level::kInfo: return "INFO";
+        case Level::kWarn: return "WARN";
+        case Level::kError: return "ERROR";
+        case Level::kOff: return "OFF";
+    }
+    return "UNKNOWN";
+}
+std::string escaped(const std::string& value) {
+    std::string result;
+    for (unsigned char c : value) {
+        if (c == '\n') result += "\\n";
+        else if (c == '\r') result += "\\r";
+        else if (c < 32 || c == 127) {
+            const char hex[] = "0123456789abcdef";
+            result += "\\x";
+            result += hex[c >> 4]; result += hex[c & 15];
+        } else result += static_cast<char>(c);
+    }
+    return result;
+}
+void rotate(State& s) {
+    s.file.close();
+    const auto& path = s.options.file;
+    if (s.options.backup_count) {
+        for (std::size_t i = s.options.backup_count; i > 0; --i) {
+            const auto from = i == 1 ? path : std::filesystem::path(path.string() + "." + std::to_string(i - 1));
+            const auto to = path.string() + "." + std::to_string(i);
+            if (std::filesystem::exists(from)) {
+                std::filesystem::remove(to);
+                std::filesystem::rename(from, to);
+            }
+        }
+    }
+    s.file.open(path, std::ios::out | std::ios::trunc);
+    if (!s.file) throw std::runtime_error("cannot reopen log file");
+    s.bytes = 0;
+}
+}
+Level parseLevel(const std::string& value) {
+    if (value == "trace") return Level::kTrace;
+    if (value == "debug") return Level::kDebug;
+    if (value == "info") return Level::kInfo;
+    if (value == "warn") return Level::kWarn;
+    if (value == "error") return Level::kError;
+    if (value == "off") return Level::kOff;
+    throw std::invalid_argument("invalid log level: " + value);
+}
+void configure(const Options& options) {
+    if (options.level < Level::kTrace || options.level > Level::kOff || !options.max_file_bytes || options.backup_count > 100)
+        throw std::invalid_argument("invalid log options (max_file_bytes > 0, backup_count <= 100 required)");
+    auto next = options;
+    std::lock_guard<std::mutex> lock(state().mutex);
+    std::ofstream file;
+    std::size_t bytes = 0;
+    if (!next.file.empty()) {
+        if (!next.file.parent_path().empty()) std::filesystem::create_directories(next.file.parent_path());
+        file.open(next.file, std::ios::out | std::ios::app);
+        if (!file) throw std::runtime_error("cannot open log file: " + next.file.string());
+        bytes = std::filesystem::file_size(next.file);
+    }
+    auto& s = state();
+    s.options = std::move(next);
+    s.file = std::move(file);
+    s.bytes = bytes;
+    s.level.store(options.level);
+}
+void configureFromEnvironment(const std::string& process) {
+    Options options;
+    if (const auto* level = std::getenv("PURE_NAV_LOG_LEVEL")) options.level = parseLevel(level);
+    if (const auto* dir = std::getenv("PURE_NAV_LOG_DIR"); dir && *dir) {
+        if (process.empty() || process.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != std::string::npos)
+            throw std::invalid_argument("invalid log process name");
+        options.file = std::filesystem::path(dir) / (process + "-" + std::to_string(getpid()) + ".log");
+    }
+    configure(options);
+}
+bool enabled(Level level) noexcept {
+    return level >= state().level.load() && level < Level::kOff;
+}
+void write(Level level, const std::string& component, const std::string& message, const char* source, int line) noexcept {
+    try {
+        auto& s = state();
+        std::lock_guard<std::mutex> lock(s.mutex);
+        if (!enabled(level)) return;
+        const auto now = std::chrono::system_clock::now();
+        const auto time = std::chrono::system_clock::to_time_t(now);
+        std::tm tm{};
+        localtime_r(&time, &tm);
+        const auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() % 1000;
+        std::ostringstream out;
+        out << std::put_time(&tm, "%Y-%m-%dT%H:%M:%S") << '.' << std::setfill('0') << std::setw(3) << millis
+            << std::put_time(&tm, "%z") << " [" << name(level) << "] [" << escaped(component)
+            << "] [pid=" << getpid() << " tid=" << std::this_thread::get_id() << "] ";
+        if (source) out << std::filesystem::path(source).filename().string() << ':' << line << ' ';
+        out << escaped(message) << '\n';
+        const auto text = out.str();
+        if (s.options.console) std::fwrite(text.data(), 1, text.size(), stderr);
+        if (s.file.is_open()) {
+            try {
+                if (s.bytes && (s.bytes >= s.options.max_file_bytes || text.size() > s.options.max_file_bytes - s.bytes)) rotate(s);
+                s.file << text;
+                s.file.flush();
+                if (!s.file) throw std::runtime_error("log file write failed");
+                s.bytes += text.size();
+            } catch (...) {
+                s.file.close();
+                std::fputs("[ERROR] [log] file output failed; using stderr until reconfigured\n", stderr);
+                if (!s.options.console) std::fwrite(text.data(), 1, text.size(), stderr);
+                s.options.console = true;
+            }
+        }
+    } catch (...) {
+        std::fputs("[ERROR] [log] failed to write log record\n", stderr);
+    }
+}
+void flush() noexcept {
+    try {
+        auto& s = state();
+        std::lock_guard<std::mutex> lock(s.mutex);
+        if (s.file.is_open()) s.file.flush();
+        std::fflush(stderr);
+    } catch (...) {}
+}
+} // namespace pure::common::log

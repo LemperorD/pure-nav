@@ -36,12 +36,19 @@ while True: time.sleep(.05)
         except ProcessLookupError: return
         raise AssertionError(f'orphan process {pid}')
     path = config([('signal-child', False)])
-    child = subprocess.Popen([str(binary), '--config', str(path)])
+    log_dir = root / 'logs'
+    log_env = dict(os.environ, PURE_NAV_LOG_DIR=str(log_dir), PURE_NAV_LOG_LEVEL='debug')
+    child = subprocess.Popen([str(binary), '--config', str(path)], env=log_env)
     try:
         wait_file('signal-child', child)
         child.send_signal(signal.SIGTERM)
         assert child.wait(timeout=6) == 0
         gone('signal-child')
+        log_file = log_dir / f'pure_nav-{child.pid}.log'
+        logged = log_file.read_text()
+        assert '[INFO] [supervisor]' in logged
+        assert 'started signal-child pid=' in logged
+        assert 'all processes reaped' in logged
     finally:
         if child.poll() is None: child.kill(); child.wait()
     path = config([('peer', False), ('exiting', True)])

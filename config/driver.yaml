@@ -1,2 +1,2 @@
 # 只选择进程内启用的驱动模块，不配置模块参数文件路径。
-modules: [livox]  # livox、serial，可同时启用
+modules: [livox, serial, hik]  # livox、serial，可同时启用
