@@ -97,7 +97,17 @@ class Controller final : public IControl {
   std::optional<std::uint64_t> task_;
 };
 }
-std::filesystem::path defaultConfigPath() { return PURE_NAV_CONTROLLER_DEFAULT_CONFIG; }
+std::filesystem::path defaultConfigPath(const std::string& algorithm) {
+  if (algorithm!="omni_pid") throw std::invalid_argument("unknown controller algorithm: " + algorithm);
+  return common::config::moduleFile(std::filesystem::path(PURE_NAV_CONTROLLER_ROOT) / algorithm);
+}
+std::unique_ptr<core::INavigationFactory> makeFactoryFor(const std::string& algorithm) {
+  const auto path = defaultConfigPath(algorithm);
+  const auto root = common::config::load(path);
+  if (common::config::value<std::string>(root, "algorithm") != algorithm)
+    throw std::invalid_argument("controller config belongs to another algorithm: " + path.string());
+  return makeFactory(path);
+}
 std::unique_ptr<core::INavigationFactory> makeFactory(const std::filesystem::path& path) {
   using namespace common::config;
   try {

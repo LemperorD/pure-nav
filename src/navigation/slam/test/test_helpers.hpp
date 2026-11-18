@@ -19,8 +19,7 @@ struct ConfigurationFiles {
     std::filesystem::create_directories(directory);
     const auto source=std::filesystem::path(PURE_NAV_TEST_CONFIG);
     base=YAML::LoadFile(source.string());
-    for (const auto* name:{"superlio","pointlio","fasterlio"})
-      base["profiles"][name]=(source.parent_path()/base["profiles"][name].as<std::string>()).string();
+
   }
   ~ConfigurationFiles() { std::error_code error; std::filesystem::remove_all(directory,error); }
   std::filesystem::path save(const YAML::Node& node) {
@@ -33,7 +32,7 @@ struct ConfigurationFiles {
 inline ConfigurationFiles& configurationFiles() { static ConfigurationFiles files; return files; }
 inline std::unique_ptr<core::INavigationFactory> factory(const std::string& name,
                                                  core::Vec3d initial=core::Vec3d::Zero()) {
-  auto& files=configurationFiles(); auto node=YAML::Clone(files.base); node["algorithm"]=name;
+  auto& files=configurationFiles(); auto node=YAML::LoadFile(slam::defaultConfigPath(name).string());
   for (int i=0;i<3;++i) node["frames"]["initial_pose"]["position_m"][i]=initial[i];
   return slam::makeFactory(files.save(node));
 }

@@ -41,8 +41,11 @@ PlanningInput fixture() {
 }
 int main() {
  try {
-  auto pf=pure::planner::makeFactory();
-  auto cf=pure::controller::makeFactory();
+  auto pf=pure::planner::makeFactoryFor("jps_bspline");
+  CHECK(pure::planner::makeFactoryFor("jps")->createTypedProduct()!=nullptr);
+  throws([&]{ pure::planner::makeFactoryFor("../../arbitrary"); });
+  throws([&]{ pure::controller::makeFactoryFor("unknown"); });
+  auto cf=pure::controller::makeFactoryFor("omni_pid");
   auto p=pf->createTypedProduct(),p2=pf->createTypedProduct(),c=cf->createTypedProduct();
   CHECK(p.get()!=p2.get()); CHECK(p->module()==NavigationModule::kPlanner);
   CHECK(c->module()==NavigationModule::kController);

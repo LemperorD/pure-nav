@@ -11,7 +11,7 @@ void rejectsWith(const std::function<void()>& operation,const std::string& messa
   throw std::runtime_error("expected configuration error: "+message);
 }
 YAML::Node document(const char* algorithm="superlio") {
-  auto node=YAML::Clone(configurationFiles().base); node["algorithm"]=algorithm; return node;
+  return YAML::LoadFile(slam::defaultConfigPath(algorithm).string());
 }
 std::unique_ptr<core::ISlam> create(const YAML::Node& node) {
   auto product=slam::makeFactory(configurationFiles().save(node))->createTypedProduct();
@@ -24,8 +24,7 @@ void invalid(const std::function<void(YAML::Node&)>& change,const std::string& e
 }
 YAML::Node withProfile(const char* name,const std::function<void(YAML::Node&)>& change) {
   auto node=document(name);
-  auto profile=YAML::LoadFile(node["profiles"][name].as<std::string>());
-  change(profile); node["profiles"][name]=configurationFiles().save(profile).string();
+  change(node);
   return node;
 }
 core::PointCloudMap priorMap() {
@@ -47,7 +46,7 @@ void invalidConfigurations() {
   invalid([](auto& n){n["state"]["validity_ms"]=60001;},"must not exceed 60000");
   invalid([](auto& n){n["mode"]="localization";},"requires prior_map");
   invalid([](auto& n){n["prior_map"]="does-not-exist.xyz";},"prior map does not exist");
-  invalid([](auto& n){n["profiles"]["superlio"]="does-not-exist.yaml";},"profile");
+  invalid([](auto& n){n["profiles"]["superlio"]="does-not-exist.yaml";},"unknown key profiles");
   auto& files=configurationFiles(); const auto duplicate=files.save(document());
   { std::ofstream file(duplicate,std::ios::app); file<<"\nalgorithm: pointlio\n"; }
   rejectsWith([&]{slam::makeFactory(duplicate);},"duplicate key algorithm");
@@ -60,7 +59,7 @@ void invalidConfigurations() {
     node=withProfile(name,[](auto& p){p["solver"]["measurement_variance"]=0;});
     rejectsWith([&]{slam::makeFactory(files.save(node));},"measurement_variance must be");
     node=withProfile(name,[](auto& p){p["algorithm"]="other";});
-    rejectsWith([&]{slam::makeFactory(files.save(node));},"belongs to another");
+    rejectsWith([&]{slam::makeFactory(files.save(node));},"unknown SLAM algorithm");
     node=withProfile(name,[](auto& p){p["solver"]["not_a_parameter"]=1;});
     rejectsWith([&]{slam::makeFactory(files.save(node));},"unknown key not_a_parameter");
   }
@@ -95,19 +94,16 @@ void effectiveParameters() {
 void pathsSnapshotsAndPrior() {
   auto& files=configurationFiles(); auto node=document();
   const auto nested=files.directory/"nested"; std::filesystem::create_directories(nested);
-  auto profile=YAML::LoadFile(node["profiles"]["superlio"].as<std::string>());
-  {std::ofstream file(nested/"superlio.yaml"); file<<profile;}
-  node["profiles"]["superlio"]="nested/superlio.yaml";
-  // Unselected profiles need not exist, and selected paths resolve relative to the config file.
-  node["profiles"]["pointlio"]="unused.yaml";
   auto configured_path=files.save(node);
   const auto original_cwd=std::filesystem::current_path();
   struct RestoreCwd { std::filesystem::path path; ~RestoreCwd(){std::filesystem::current_path(path);} } restore{original_cwd};
   std::filesystem::current_path(nested);
   auto saved_factory=slam::makeFactory(configured_path);
   check(slam::makeFactory()->createTypedProduct()!=nullptr,"default config independent of cwd");
-  // Editing a profile later does not mutate the existing factory's parameter snapshot.
-  {std::ofstream file(nested/"superlio.yaml");file<<"invalid: true\n";}
+  for (const auto* algorithm : {"superlio", "pointlio", "fasterlio"})
+    check(slam::makeFactoryFor(algorithm)->createTypedProduct()!=nullptr,"module config independent of cwd");
+  // Editing a tuning file later does not mutate the captured factory snapshot.
+  {std::ofstream file(configured_path);file<<"invalid: true\n";}
   auto product=saved_factory->createTypedProduct(); product->init();
   rejectsWith([&]{slam::makeFactory(configured_path);},"unknown key invalid");
   const auto prior=priorMap(); const auto xyz=files.directory/"prior.xyz";

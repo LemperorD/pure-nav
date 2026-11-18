@@ -46,7 +46,7 @@ FileParameters loadParameters(const std::filesystem::path& path,
     std::optional<std::filesystem::path> prior_override) {
   try {
     const auto root=common::config::load(path);
-    keys(root,{"version","algorithm","mode","prior_map","profiles","frames","imu","map","matching","state"},"SLAM config");
+    keys(root,{"version","algorithm","mode","prior_map","solver","noise","frames","imu","map","matching","state"},"SLAM config");
     if (value<int>(root,"version")!=1) throw std::invalid_argument("unsupported SLAM config version");
     FileParameters result; auto& c=result.common;
     result.algorithm=value<std::string>(root,"algorithm");
@@ -66,10 +66,7 @@ FileParameters loadParameters(const std::filesystem::path& path,
     } else if (c.mode==core::ISlam::SlamMode::kLocalization) {
       throw std::invalid_argument("localization mode requires prior_map");
     }
-    keys(root["profiles"],{"superlio","pointlio","fasterlio"},"profiles");
-    const auto profile_path=resolve(base,value<std::string>(root["profiles"],result.algorithm.c_str()));
-    try { result.profile=common::config::load(profile_path); }
-    catch (const std::exception& e) { throw std::invalid_argument("profile "+profile_path.string()+": "+e.what()); }
+    for (const auto* field : {"algorithm", "solver", "noise"}) result.profile[field] = root[field];
     const auto frames=root["frames"];
     keys(frames,{"initial_pose","lidar_in_base"},"frames");
     c.initial_pose=pose(frames["initial_pose"],"frames.initial_pose");

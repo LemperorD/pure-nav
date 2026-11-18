@@ -125,7 +125,17 @@ class Planner final : public IPlan {
   bool initialized_{false};
 };
 }
-std::filesystem::path defaultConfigPath() { return PURE_NAV_PLANNER_DEFAULT_CONFIG; }
+std::filesystem::path defaultConfigPath(const std::string& algorithm) {
+  if (algorithm!="jps" && algorithm!="jps_bspline") throw std::invalid_argument("unknown planner algorithm: " + algorithm);
+  return common::config::moduleFile(std::filesystem::path(PURE_NAV_PLANNER_ROOT) / algorithm);
+}
+std::unique_ptr<core::INavigationFactory> makeFactoryFor(const std::string& algorithm) {
+  const auto path = defaultConfigPath(algorithm);
+  const auto root = common::config::load(path);
+  if (common::config::value<std::string>(root, "algorithm") != algorithm)
+    throw std::invalid_argument("planner config belongs to another algorithm: " + path.string());
+  return makeFactory(path);
+}
 std::unique_ptr<core::INavigationFactory> makeFactory(const std::filesystem::path& path) {
   using namespace common::config;
   try {
