@@ -14,6 +14,9 @@
 
 #include "pb_omni_pid_pursuit_controller/core/pid.hpp"
 
+#include <cmath>
+#include <stdexcept>
+
 namespace pb_omni_pid_pursuit_controller {
 
   PID::PID(double dt, double max, double min, double kp, double kd, double ki,
@@ -64,6 +67,11 @@ namespace pb_omni_pid_pursuit_controller {
     pre_error_ = error;
 
     return output;
+  }
+
+  void PID::setDt(double dt) {
+    if (!std::isfinite(dt) || dt <= 0) throw std::invalid_argument("invalid PID interval");
+    dt_ = dt;
   }
 
   void PID::setSumError(double sum_error) {

@@ -25,6 +25,8 @@ namespace pb_omni_pid_pursuit_controller {
     // value
     [[nodiscard]] double calculate(double set_point, double pv);
     void setSumError(double sum_error);
+    /// Update the actual control interval without discarding PID history.
+    void setDt(double dt);
     ~PID() = default;
 
     PID(const PID&) = delete;
