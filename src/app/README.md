@@ -9,7 +9,7 @@ app/
   navigation.cpp     导航进程：装配算法，直接安排各工作线程
   driver.cpp         驱动进程：选择设备、初始化、运行与退出
   auto_aim.cpp       自瞄进程入口，待实现
-  ui.cpp             界面进程入口，待实现
+  ui.cpp             界面入口：Pangolin 与局域网 Web 同时启动
   sim.cpp            可选仿真进程入口
   app_common/        通用进程辅助、驱动配置、线程辅助及其测试
 
@@ -26,6 +26,7 @@ navigation/nav_common/
 |---|---|---|
 | `pure_nav.cpp` | `pure_nav` | `config/pure_nav.yaml` |
 | `navigation.cpp` | `pure_nav_navigation_process` | `config/navigation.yaml` |
+| `ui.cpp` | `pure_nav_ui_process` | `ui.yaml`，同时启动两种视图，见 [UI 说明](../ui/README.md) |
 | `driver.cpp` | `pure_nav_driver_process` | `config/driver.yaml` |
 | `sim.cpp` | `pure_nav_simulation_cli` | 仿真工厂装配、配置校验、单步调度和信号退出，见 `../simulation/README.md` |
 
@@ -47,4 +48,4 @@ ctest --test-dir build/app-cleanup --output-on-failure
 ```
 
 `PURE_NAV_DRIVER_ONLY=ON` 可单独构建驱动，`PURE_NAV_SLAM_ONLY=ON` 构建定位与导航入口。
-尚未提供完整实车导航后端；仿真、自瞄和界面的可用程度以对应模块实现为准。
+尚未提供完整实车导航后端；仿真和自瞄的可用程度以对应模块实现为准。

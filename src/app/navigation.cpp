@@ -7,6 +7,7 @@
 #include "app_common/bounded_queue.hpp"
 #include "app_common/periodic_worker.hpp"
 #include "app_common/worker_group.hpp"
+#include "debug_snapshot.hpp"
 #include "log/log.hpp"
 #include "nav_common/controller.hpp"
 #include "nav_common/planner.hpp"
@@ -259,6 +260,31 @@ int main(int argc, char** argv) {
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
 
+    bool debug_failed = false;
+    auto publish_debug = [&] {
+      if (!config.debug_snapshot.empty()) {
+        try {
+          const auto snapshot = runtime.debugSnapshot();
+          pure::ui::writeDebugSnapshot(config.debug_snapshot, snapshot.state,
+                                       snapshot.map, snapshot.global_route,
+                                       snapshot.trajectory);
+          debug_failed = false;
+        } catch (const std::exception& error) {
+          if (!debug_failed) {
+            PN_LOG_WARN("navigation", "debug snapshot: ", error.what());
+          }
+          debug_failed = true;
+        }
+      }
+    };
+    pure::app::WorkerGroup debug_workers;
+    if (!config.debug_snapshot.empty()) {
+      debug_workers.launch([&] {
+        pure::app::runPeriodic(5, debug_workers.stopFlag(),
+                               [&](auto, double) { publish_debug(); });
+      });
+    }
+
     std::exception_ptr input_error;
     try {
       PN_LOG_INFO("navigation", "navigation workers=", runtime.workerCount());
@@ -288,6 +314,9 @@ int main(int argc, char** argv) {
     } catch (...) {
       input_error = std::current_exception();
     }
+    debug_workers.requestStop();
+    debug_workers.joinAll();
+    publish_debug();
     if (config.mapping) {
       runtime.saveMap();
     }

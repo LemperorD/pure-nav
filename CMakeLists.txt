@@ -92,6 +92,8 @@ endif()
 unset(_mode)
 unset(_mode_count)
 
+add_subdirectory(src/ui)
+
 if(PURE_NAV_APP_ONLY)
     add_subdirectory(src/app)
     return()

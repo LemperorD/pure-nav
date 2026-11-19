@@ -14,7 +14,7 @@ processes:
     executable: pure_nav_auto_aim_process
     config: autoaim.yaml
   - name: ui
-    enabled: false
+    enabled: true
     executable: pure_nav_ui_process
     config: ui.yaml
   - name: simulation

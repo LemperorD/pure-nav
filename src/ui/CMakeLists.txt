@@ -1,15 +1,30 @@
-# ============================================================================
-# ui —— 调试可视化程序 -> bin/pure_nav_ui
-#
-# 目前没有任何源文件，而 add_executable 至少需要一个源文件，因此暂不生成目标。
-# 新建 src/ui/main.cpp 后，取消下面的注释即可：
-#
-# add_executable(pure_nav_ui
-#     main.cpp)
-# target_link_libraries(pure_nav_ui PRIVATE
-#     pure_nav_shared_ring
-#     pure_nav_odometry
-#     pure_nav_perception
-#     pure_nav_auto_aim
-#     pure_nav_planner)
-# ============================================================================
+find_package(yaml-cpp REQUIRED)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_library(pure_nav_ui_snapshot STATIC debug_snapshot.cpp)
+target_include_directories(pure_nav_ui_snapshot PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(pure_nav_ui_snapshot PUBLIC pure_nav_core)
+
+set(_visual_default ON)
+if(PURE_NAV_APP_ONLY OR PURE_NAV_SIMULATION_ONLY OR PURE_NAV_DRIVER_ONLY
+   OR PURE_NAV_SLAM_ONLY OR PURE_NAV_MOTION_ONLY OR PURE_NAV_STANDALONE)
+    set(_visual_default OFF)
+endif()
+option(PURE_NAV_UI_VISUAL "构建 Pangolin 本地调试视图" ${_visual_default})
+unset(_visual_default)
+if(PURE_NAV_UI_VISUAL)
+    find_package(Pangolin REQUIRED CONFIG HINTS
+        "${PROJECT_SOURCE_DIR}/build/thirdparty/install/lib/cmake/Pangolin")
+    add_library(pure_nav_ui_visual STATIC visual/viewer.cpp)
+    target_include_directories(pure_nav_ui_visual PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(pure_nav_ui_visual PUBLIC pure_nav_core yaml-cpp ${Pangolin_LIBRARIES})
+    target_include_directories(pure_nav_ui_visual PRIVATE ${Pangolin_INCLUDE_DIRS})
+endif()
+
+if(PURE_NAV_BUILD_TESTS)
+    add_executable(test_ui_snapshot test/test_snapshot.cpp)
+    target_link_libraries(test_ui_snapshot PRIVATE pure_nav_ui_snapshot yaml-cpp)
+    add_test(NAME ui_snapshot COMMAND test_ui_snapshot)
+    add_test(NAME ui_web COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/test/test_web.py)
+    set_tests_properties(ui_web PROPERTIES TIMEOUT 20)
+endif()

@@ -1,0 +1,156 @@
+#include "debug_snapshot.hpp"
+
+#include <unistd.h>
+
+#include <algorithm>
+#include <cerrno>
+#include <chrono>
+#include <cmath>
+#include <iomanip>
+#include <locale>
+#include <sstream>
+#include <stdexcept>
+#include <system_error>
+#include <vector>
+
+namespace pure::ui {
+  namespace {
+    void number(std::ostream& out, double value) {
+      if (std::isfinite(value)) {
+        out << value;
+      } else {
+        out << "null";
+      }
+    }
+
+    template <class Vector>
+    void vector(std::ostream& out, const Vector& value) {
+      out << '[';
+      number(out, value.x());
+      out << ',';
+      number(out, value.y());
+      out << ',';
+      number(out, value.z());
+      out << ']';
+    }
+
+    void header(std::ostream& out, const core::DataHeader& value) {
+      out << "\"stamp_ns\":\"" << value.stamp_ns << "\",\"session\":\""
+          << value.session << "\",\"sequence\":\"" << value.sequence
+          << "\",\"frame\":" << static_cast<int>(value.frame);
+    }
+
+    void route(std::ostream& out, const core::Trajectory& value) {
+      out << '{';
+      header(out, value.header);
+      out << ",\"status\":" << static_cast<int>(value.status)
+          << ",\"valid_until_ns\":\"" << value.valid_until_ns
+          << "\",\"task_id\":\"" << value.task_id << "\",\"points\":[";
+      bool first = true;
+      for (const auto& point : value.waypoints) {
+        if (!first) {
+          out << ',';
+        }
+        vector(out, point.pose.position);
+        first = false;
+      }
+      out << "]}";
+    }
+  }  // namespace
+
+  void writeDebugSnapshot(const std::filesystem::path& path,
+                          const core::NavigationState& state,
+                          const core::PointCloudMap& map,
+                          const core::Trajectory& global_route,
+                          const core::Trajectory& trajectory) {
+    const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
+                         std::chrono::system_clock::now().time_since_epoch())
+                         .count();
+    const auto steady_ns =
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch())
+            .count();
+    const double state_age_ms = std::max(
+        0.0, (static_cast<double>(steady_ns)
+              - static_cast<double>(state.header.stamp_ns))
+                 / 1e6);
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(10) << "{\"version\":1,\"published_ms\":" << now
+        << ",\"state_age_ms\":" << state_age_ms << ",\"state\":{";
+    header(out, state.header);
+    out << ",\"status\":" << static_cast<int>(state.state)
+        << ",\"valid_until_ns\":\"" << state.valid_until_ns
+        << "\",\"position\":";
+    vector(out, state.pose.position);
+    const auto& q = state.pose.orientation;
+    out << ",\"orientation\":[";
+    number(out, q.x());
+    out << ',';
+    number(out, q.y());
+    out << ',';
+    number(out, q.z());
+    out << ',';
+    number(out, q.w());
+    out << "],\"velocity\":";
+    vector(out, state.linear_velocity);
+    out << "},\"map\":{";
+    header(out, map.header);
+    out << ",\"points\":[";
+    bool first = true;
+    for (const auto& point : map.points) {
+      if (!first) {
+        out << ',';
+      }
+      vector(out, point.position);
+      first = false;
+    }
+    out << "]},\"global_route\":";
+    route(out, global_route);
+    out << ",\"trajectory\":";
+    route(out, trajectory);
+    out << "}\n";
+    const auto payload = out.str();
+
+    if (!path.parent_path().empty()) {
+      std::filesystem::create_directories(path.parent_path());
+    }
+    // 临时文件与目标位于同一目录，读者只能看到完整旧帧或完整新帧。
+    auto pattern = path.string() + ".XXXXXX";
+    std::vector<char> name(pattern.begin(), pattern.end());
+    name.push_back('\0');
+    int fd = mkstemp(name.data());
+    if (fd < 0) {
+      throw std::system_error(errno, std::generic_category(),
+                              "snapshot create");
+    }
+    try {
+      std::size_t offset = 0;
+      while (offset < payload.size()) {
+        const auto count = write(fd, payload.data() + offset,
+                                 payload.size() - offset);
+        if (count < 0 && errno == EINTR) {
+          continue;
+        }
+        if (count <= 0) {
+          throw std::system_error(errno, std::generic_category(),
+                                  "snapshot write");
+        }
+        offset += static_cast<std::size_t>(count);
+      }
+      const auto result = close(fd);
+      fd = -1;
+      if (result != 0) {
+        throw std::system_error(errno, std::generic_category(),
+                                "snapshot close");
+      }
+      std::filesystem::rename(name.data(), path);
+    } catch (...) {
+      if (fd >= 0) {
+        close(fd);
+      }
+      unlink(name.data());
+      throw;
+    }
+  }
+}  // namespace pure::ui

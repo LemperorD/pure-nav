@@ -1,5 +1,16 @@
 find_package(yaml-cpp REQUIRED)
 find_package(Threads REQUIRED)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_executable(pure_nav_ui_process ui.cpp)
+target_link_libraries(pure_nav_ui_process PRIVATE pure_nav_config yaml-cpp)
+target_compile_definitions(pure_nav_ui_process PRIVATE
+    PURE_NAV_UI_CONFIG="${PROJECT_SOURCE_DIR}/config/ui.yaml"
+    PURE_NAV_UI_SERVER="${PROJECT_SOURCE_DIR}/src/ui/web/server.py"
+    PURE_NAV_PYTHON="${Python3_EXECUTABLE}")
+if(TARGET pure_nav_ui_visual)
+    target_link_libraries(pure_nav_ui_process PRIVATE pure_nav_ui_visual)
+    target_compile_definitions(pure_nav_ui_process PRIVATE PURE_NAV_UI_VISUAL=1)
+endif()
 add_subdirectory(app_common)
 if(NOT TARGET pure_nav_runtime)
     add_subdirectory(../navigation/nav_common/runtime navigation_runtime)
@@ -11,7 +22,7 @@ target_compile_definitions(pure_nav PRIVATE
     PURE_NAV_PROCESS_CONFIG="${PROJECT_SOURCE_DIR}/config/pure_nav.yaml")
 if(TARGET pure_nav_slam)
     add_executable(pure_nav_navigation_process navigation.cpp)
-    target_link_libraries(pure_nav_navigation_process PRIVATE pure_nav_log pure_nav_app_common pure_nav_runtime pure_nav_slam pure_nav_planner pure_nav_controller ${CMAKE_DL_LIBS})
+    target_link_libraries(pure_nav_navigation_process PRIVATE pure_nav_log pure_nav_app_common pure_nav_runtime pure_nav_ui_snapshot pure_nav_slam pure_nav_planner pure_nav_controller ${CMAKE_DL_LIBS})
     target_compile_definitions(pure_nav_navigation_process PRIVATE
         PURE_NAV_NAVIGATION_CONFIG="${PROJECT_SOURCE_DIR}/config/navigation.yaml")
 endif()

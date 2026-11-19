@@ -28,7 +28,8 @@ ctest --test-dir build --output-on-failure
 
 基础依赖为 CMake ≥ 3.22、C++17、Eigen3、yaml-cpp；原生 SLAM 另需 PCL 与 Boost。
 已删除的旧定位、决策和仿真源码不再接入默认构建。
-实车传感器同步、地形适配、决策和底盘输出仍需接入实时后端；自瞄/UI 进程尚未实现。
+实车传感器同步、地形适配、决策和底盘输出仍需接入实时后端；自瞄进程尚未实现。
+UI 进程同时运行 Pangolin 本地可视化和局域网 Web 调试客户端，见 [UI 说明](src/ui/README.md)。
 
 模块说明：[驱动](src/driver/README.md)、[SLAM](src/navigation/nav_common/slam/README.md)、
 [规划](src/navigation/nav_common/planner/README.md)、[控制](src/navigation/nav_common/controller/README.md)、

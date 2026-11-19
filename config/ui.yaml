@@ -1,2 +1,8 @@
-# UI 进程模块选择；进程尚未实现。
-modules: []
+# 两个界面同时运行，共用导航调试快照；路径相对本配置。
+snapshot: ../run/navigation.json
+visual:
+  enabled: true
+web:
+  enabled: true
+  host: 0.0.0.0
+  port: 8080

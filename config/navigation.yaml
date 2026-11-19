@@ -16,3 +16,6 @@ output_map: ../maps/site.xyz   # 建图模式必填，不可覆盖先验地图
 backend: ""
 # 离线调试填 SLAM CLI 格式扫描文件；空列表表示使用 backend 提供实时输入
 scans: []
+
+# 可选调试快照，5 Hz 原子发布；留空关闭。
+debug_snapshot: ../run/navigation.json

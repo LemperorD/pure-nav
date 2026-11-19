@@ -11,3 +11,6 @@ build/*
 # Python（测试数据生成脚本的运行产物）
 __pycache__/
 *.pyc
+
+# 运行时调试快照
+run/

@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-replay-') as tmp:
     (root / 'scan.txt').write_text('\n'.join(lines) + '\n')
     config = dict(mode='mapping', motion='remote', algorithms=dict(
         slam='superlio', planner='jps_bspline', controller='omni_pid'),
-        prior_map='', output_map='out.xyz', scans=['scan.txt'])
+        prior_map='', output_map='out.xyz', scans=['scan.txt'], debug_snapshot='debug.json')
     nav = root / 'navigation.yaml'
     # No per-algorithm parameter file is present beside the process config.
     for algorithm in ('superlio', 'pointlio', 'fasterlio'):
@@ -24,6 +24,10 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-replay-') as tmp:
         nav.write_text(json.dumps(config))
         subprocess.run([str(binary), '--config', str(nav)], cwd='/', check=True, timeout=10)
         assert len((root / 'out.xyz').read_text().splitlines()) >= 5
+        debug = json.loads((root / 'debug.json').read_text())
+        assert debug['version'] == 1 and len(debug['map']['points']) >= 5
+        assert isinstance(debug['state']['stamp_ns'], str)
+        assert debug['state']['frame'] == debug['map']['frame']
     config['algorithms']['planner'] = 'unused-during-remote-mapping'
     nav.write_text(json.dumps(config))
     subprocess.run([str(binary), '--config', str(nav)], cwd='/', check=True, timeout=10)

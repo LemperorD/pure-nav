@@ -12,7 +12,7 @@
 | `config/navigation.yaml` | 建图/导航模式、算法选择、地图与回放数据、后端库 |
 | `config/driver.yaml` | 启用的驱动模块 |
 | `config/autoaim.yaml` | 自瞄算法选择预留，进程尚未实现 |
-| `config/ui.yaml` | UI 模块选择预留，进程尚未实现 |
+| `config/ui.yaml` | Pangolin 与 Web 同时运行的开关、共用快照和局域网监听地址，见 [UI 说明](../../src/ui/README.md) |
 
 导航的算法选择示例：
 
