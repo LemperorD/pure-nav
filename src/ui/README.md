@@ -1,5 +1,8 @@
 # 导航调试界面
 
+原始 Livox 点云和 IMU 的驱动共享内存测试使用 `bin/test_driver_ui`，
+不需要启动 SLAM；使用步骤见 [驱动共享内存可视化验证](../driver/README.md#驱动共享内存可视化验证)。
+
 `src/app/ui.cpp` 是进程入口，`visual/` 存放 Pangolin 代码，`web/` 存放
 局域网 HTTP 服务和浏览器客户端。默认同时运行两端：Pangolin 在主线程运行，
 Python Web 服务由入口启动并回收，两端共用 `run/navigation.json`。

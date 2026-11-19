@@ -28,3 +28,21 @@ endif()
 
 target_compile_definitions(pure_nav_serial_driver PRIVATE
     PURE_NAV_SERIAL_CONFIG_DIR="${PROJECT_SOURCE_DIR}/config/driver")
+
+# 手动硬件诊断工具默认生成，不依赖 PURE_NAV_BUILD_TESTS。
+add_library(pure_nav_driver_monitor STATIC
+    ../test/test_driver/ui/driver_monitor.cpp)
+target_include_directories(pure_nav_driver_monitor PUBLIC ../test/test_driver/ui)
+target_link_libraries(pure_nav_driver_monitor PUBLIC pure_nav_livox_driver)
+add_executable(test_driver_ui ../test/test_driver/ui/test_driver_ui.cpp)
+target_link_libraries(test_driver_ui PRIVATE pure_nav_driver_monitor)
+if(TARGET pure_nav_ui_visual)
+    target_compile_definitions(test_driver_ui PRIVATE PURE_NAV_DRIVER_UI_VISUAL=1)
+    target_link_libraries(test_driver_ui PRIVATE pure_nav_ui_visual)
+endif()
+if(PURE_NAV_BUILD_TESTS)
+    add_executable(test_driver_monitor ../test/test_driver/ui/test_driver_monitor.cpp)
+    target_link_libraries(test_driver_monitor PRIVATE pure_nav_driver_monitor)
+    add_test(NAME driver_monitor COMMAND test_driver_monitor $<TARGET_FILE:test_driver_ui>)
+    set_tests_properties(driver_monitor PROPERTIES TIMEOUT 15)
+endif()

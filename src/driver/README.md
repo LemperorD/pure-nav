@@ -35,6 +35,60 @@ Livox SDK 允许雷达晚于进程上线，因此 `running()` 不表示雷达已
 连接状态用 LivoxDriver 的 `connected()` 或 `waitForLidar()` 查询。
 SDK 缺失时仍能构建并运行串口，选择 Livox 会明确报错退出。
 
+## 驱动共享内存可视化验证
+
+默认自动构建会生成 `bin/test_driver_ui`，无需额外传 `--tests`。
+它直接连接驱动创建的共享内存，不经过 SLAM 或导航 JSON。
+
+```bash
+bash scripts/autoBuild.sh project
+# 终端一（已经运行驱动时不必重复启动）
+./bin/pure_nav_driver_process
+# 终端二
+./bin/test_driver_ui
+```
+
+测试 UI 默认读取 `config/driver/livox.yaml` 的 `shm_name` 和 `shm_capacity`，
+使用与驱动相同的用户运行；自定义配置可用 `--config /path/to/livox.yaml`。
+程序只消费共享内存，不连接雷达 SDK。UI 可先于驱动启动并等待连接；
+驱动重启后须重启 UI，连接新建的共享内存会话。
+
+- 三维视图显示雷达坐标系下的最新点云，单位 m；红/绿/蓝轴分别为 X/Y/Z，
+  轴长 1m。鼠标可旋转、平移、缩放，`Reset camera` 恢复相机。
+- 下方曲线显示 IMU 加速度（m/s²）和角速度（rad/s），横轴为读取样本索引。
+  侧栏显示三轴数值、加速度模长和设备时间戳。静止时加速度模长应接近
+  9.81 m/s²、角速度接近 0；各轴分量取决于摆放方向和实际偏置。
+- `Messages`、`Point packets`、`IMU samples` 持续增长，且对应通道为
+  `RECEIVING`，才说明本消费者持续读到驱动共享内存的数据；`ATTACHED`
+  只表示映射成功。超过 1 秒无新消息标记 `STALE`，保留最后数据供查看。
+- `SHM overwritten` 是这个消费者被环覆盖跳过的消息数，不是雷达网络丢包数。
+  `Invalid rewinds` 分别记录非法消息和同一通道设备时间戳倒退。
+  `Frames` 按 SDK 帧号变化计数，不承诺网络包完整。显示点数最多抽样到 60000，
+  不修改共享内存中的数据。单帧组装限制为 200000 点，防止异常流无限增长。
+- `Pause display` 只冻结点云和曲线，消费与侧栏统计继续；关闭窗口或 Ctrl+C 退出。
+  当前面向单台 Livox 雷达，不提供串口或多雷达分屏显示。
+
+无桌面时可直接检查共享内存读取，以下命令 5 秒后退出并打印统计：
+
+```bash
+./bin/test_driver_ui --headless --duration 5
+```
+
+图形模式可用 `--screenshot /tmp/driver.png` 保存启动半秒后的界面截图。
+
+定时运行结束时，若配置启用的任一数据通道始终没有合法消息，返回非零退出码。
+已有积压也计入总数，因此验证持续输出应观察计数增长、速率和 `STALE` 状态。
+该工具证明数据已经过本项目驱动写入并被独立消费者读出；真实坐标、尺度和
+IMU 轴向仍需结合场景、摆放和运动检查。它不验证 SLAM 输入同步或建图质量。
+
+自动检查包含独立生产进程与消费者、点云米制解码、IMU 数值、空环失败、
+覆盖计数、非法消息、时间倒退、多消费者和历史长度上限：
+
+```bash
+bash scripts/autoBuild.sh project --tests
+ctest --test-dir build -R '^driver_monitor$' --output-on-failure
+```
+
 ## 工厂与生命周期
 
 ```cpp
