@@ -24,6 +24,36 @@ namespace pure::driver {
         throw std::runtime_error(error.str());
       }
     }
+    void disableAutoGain(void* handle) {
+      const int result = MV_CC_SetEnumValue(handle, "GainAuto", 0);
+      if (result == MV_OK) {
+        return;
+      }
+      // 有些型号的 GainAuto 缺失、不可用或只读且已关闭，不能仅凭写失败
+      // 中断取图；可读且仍开启的自动增益则不能冒充手动配置成功。
+      if (result == static_cast<int>(MV_E_GC_ACCESS)
+          || result == static_cast<int>(MV_E_GC_NODE_NOT_FOUND)
+          || result == static_cast<int>(MV_E_SUPPORT)) {
+        MVCC_ENUMVALUE value{};
+        const int read = MV_CC_GetEnumValue(handle, "GainAuto", &value);
+        if (read == MV_OK && value.nCurValue == 0) {
+          PN_LOG_WARN("hik", "GainAuto is already Off; node cannot be written");
+          return;
+        }
+        MV_XML_AccessMode mode = AM_Undefined;
+        const int access = MV_XML_GetNodeAccessMode(handle, "GainAuto", &mode);
+        if (read != MV_OK
+            && ((access == MV_OK && (mode == AM_NI || mode == AM_NA))
+                || (result == static_cast<int>(MV_E_GC_NODE_NOT_FOUND)
+                    && read == static_cast<int>(MV_E_GC_NODE_NOT_FOUND)))) {
+          PN_LOG_WARN("hik",
+                      "GainAuto is unavailable on this camera; applying "
+                      "manual Gain directly (its setter must succeed)");
+          return;
+        }
+      }
+      check(result, "disable auto gain");
+    }
     std::string serial(const MV_CC_DEVICE_INFO& info) {
       const auto* text = info.nTLayerType == MV_USB_DEVICE
                            ? info.SpecialInfo.stUsb3VInfo.chSerialNumber
@@ -149,7 +179,7 @@ namespace pure::driver {
       }
       check(MV_CC_SetEnumValue(handle, "ExposureAuto", 0),
             "disable auto exposure");
-      check(MV_CC_SetEnumValue(handle, "GainAuto", 0), "disable auto gain");
+      disableAutoGain(handle);
       check(MV_CC_SetFloatValue(handle, "ExposureTime", config_.exposure_us),
             "set exposure us");
       check(MV_CC_SetFloatValue(handle, "Gain", config_.gain), "set gain");

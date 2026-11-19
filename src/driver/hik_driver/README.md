@@ -64,6 +64,9 @@ bash scripts/autoBuild.sh project
 - `frame_rate`（Hz）、`exposure_us`（us）、`gain`（dB）：关闭自动曝光/增益后
   应用手动值；设备不支持或超出 SDK 节点范围时明确失败，避免静默忽略。
   实际帧率受曝光、USB/网卡带宽和像素转换/共享内存复制速度影响。
+  `GainAuto` 写入失败时会检查当前值和访问模式：已关闭，或节点缺失/不可用，
+  则告警后继续设置手动 Gain；手动 Gain 设置仍必须成功。若自动增益仍开启且
+  无法关闭，或节点可写但操作失败，则报错，避免误报手动增益配置成功。
 - `white_balance`: -1 保留相机设置；0 关闭、1 连续、2 单次。单色相机建议 -1。
 - `trigger_mode`: 默认 false 连续采集。true 时应用 `trigger_source` 和
   `trigger_activation`，等待相机触发输入；当前进程不主动发送软件触发命令。

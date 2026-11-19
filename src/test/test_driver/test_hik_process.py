@@ -90,7 +90,17 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-hik-process-') as temp:
         stop(process)
         camera.write_text(usb_text)
 
-    for mode in ['no_device', 'configure', 'convert']:
+    for mode in ['gain_auto_unavailable', 'gain_auto_absent', 'gain_auto_off']:
+        process = start(mode)
+        try:
+            result = subprocess.run(viewer_args + ['--headless', '--duration', '.6'],
+                                    capture_output=True, text=True, timeout=5)
+            assert result.returncode == 0 and 'RGB8=65x48' in result.stdout, (mode, result.stdout, result.stderr)
+        finally:
+            stop(process)
+
+    for mode in ['no_device', 'configure', 'convert', 'gain_auto_on',
+                 'gain_auto_writable_error', 'gain_manual_fail']:
         result = subprocess.run(driver_args, env=dict(base_env, PURE_NAV_MVS_TEST_FAIL=mode),
                                 capture_output=True, text=True, timeout=5)
         assert result.returncode == 1, (mode, result.stdout, result.stderr)
