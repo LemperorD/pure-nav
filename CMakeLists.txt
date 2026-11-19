@@ -71,6 +71,11 @@ endif()
 
 add_subdirectory(src/common/log)
 
+option(PURE_NAV_BUILD_IMU_CALIBRATION "构建纯 C++ IMU 六面标定工具" ON)
+if(PURE_NAV_BUILD_IMU_CALIBRATION)
+    add_subdirectory(src/utils/calibration/imu_calibration)
+endif()
+
 # 各独立验证模式互斥；默认构建当前已有实现的全部模块。
 option(PURE_NAV_APP_ONLY "仅构建应用运行状态、总入口和测试" OFF)
 option(PURE_NAV_SIMULATION_ONLY "仅构建仿真模块、进程入口及测试" OFF)

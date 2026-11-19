@@ -1,0 +1,14 @@
+# 纯 C++ 六面标定参数；时间戳单位秒，加速度 m/s²，角速度 rad/s。
+gravity: 9.80665           # 当地重力加速度，必须为正
+still_duration: 1.5       # 开始采样前的连续静止时间 [s]
+sample_duration: 5.0      # 每面采样最短时间 [s]
+min_samples: 200          # 每面最少样本数，和时间条件同时满足
+max_sample_gap: 0.2       # 允许的最大相邻消息时间间隔 [s]；超出重采当前面
+accel_std_threshold: 0.12 # 静止窗口每轴加速度标准差上限 [m/s²]
+gyro_std_threshold: 0.01  # 静止窗口每轴角速度标准差上限 [rad/s]
+gyro_norm_threshold: 0.15 # 静止时原始角速度模长上限，允许一定初始零偏 [rad/s]
+face_angle_deg: 20.0      # 加速度方向偏离最近坐标轴的最大角度 (<45°)
+min_scale: 0.5            # 加速度修正系数允许范围
+max_scale: 1.5
+max_bias: 3.0             # 加速度每轴零偏绝对值上限 [m/s²]
+max_gravity_residual: 0.25 # 修正后全部静止样本的重力模长 RMS 误差上限 [m/s²]
