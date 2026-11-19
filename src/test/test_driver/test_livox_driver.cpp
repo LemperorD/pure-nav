@@ -299,6 +299,24 @@ namespace {
     CHECK(frame.frame_index == 6u);
   }
 
+  void test_nonrepeating_time_frames() {
+    FrameAssembler assembler;
+    PointCloudFrame frame;
+    const std::vector<TestHighPoint> points(96, makeHigh(1000, 0, 0, 1, 0));
+    unsigned frames = 0;
+    for (unsigned n = 0; n < 10000; ++n) {
+      auto packet = makeHighPacket(1, 0, static_cast<uint16_t>(65530u + n),
+                                   points, 1000000000ULL + n * 480000ULL);
+      if (assembler.push(packet, frame)) {
+        ++frames;
+        CHECK(frame.complete);
+        CHECK(frame.points.size() <= 210u * 96u);
+      }
+      CHECK(assembler.currentPointNum() <= 210u * 96u);
+    }
+    CHECK(frames >= 47u);
+  }
+
   // ----------------------------------------------------------------------------
   // 队列
   // ----------------------------------------------------------------------------
@@ -517,6 +535,7 @@ int main() {
   pure_nav_test::run("decode_spherical", test_decode_spherical);
   pure_nav_test::run("decode_double_echo", test_decode_double_echo);
   pure_nav_test::run("frame_assembler_basic", test_frame_assembler_basic);
+  pure_nav_test::run("nonrepeating_time_frames", test_nonrepeating_time_frames);
   pure_nav_test::run("frame_assembler_detects_loss",
                      test_frame_assembler_detects_loss);
   pure_nav_test::run("queue_drop_oldest", test_queue_drop_oldest);

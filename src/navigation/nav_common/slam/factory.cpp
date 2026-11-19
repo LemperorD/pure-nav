@@ -5,6 +5,7 @@ namespace pure::slam {
 std::filesystem::path defaultConfigPath(const std::string& algorithm) {
   if (algorithm != "superlio" && algorithm != "pointlio" && algorithm != "fasterlio")
     throw std::invalid_argument("unknown SLAM algorithm: " + algorithm);
+  if (algorithm == "pointlio") return PURE_NAV_POINTLIO_CONFIG;
   return common::config::moduleFile(std::filesystem::path(PURE_NAV_SLAM_ADAPTER_ROOT) / algorithm);
 }
 namespace {

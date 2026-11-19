@@ -30,8 +30,10 @@ function line(points, color, size = 2) {
   ctx.stroke();
 }
 function fit() {
-  if (!data) return;
+  // 首次 fetch 可能早于 ResizeObserver；零尺寸适配会把 zoom 锁死到 .01。
+  if (!data || width <= 100 || height <= 100) return;
   let points = data.map.frame === data.state.frame ? data.map.points.filter(finite) : [];
+  if (!points.length) return; // 等地图真正到来再进行首次自动适配。
   if (finite(data.state.position)) points.push(data.state.position);
   if (!points.length) return;
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -105,19 +107,24 @@ function update(next) {
   if (!hasFit) fit(); else draw();
 }
 async function poll() {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 2500);
   try {
-    const response = await fetch('/api/snapshot', {cache: 'no-store', signal: AbortSignal.timeout(2500)});
+    const response = await fetch('/api/snapshot', {cache: 'no-store', signal: controller.signal});
     const next = await response.json();
     if (!response.ok) throw new Error(next.error || '快照读取失败');
     networkError = '';
     if (!paused) update(next);
-  } catch (error) { networkError = error.message || '服务连接中断'; }
+  } catch (error) { networkError = error.name === 'AbortError' ? '读取超时，请检查网络和导航进程' : error.message || '服务连接中断'; }
+  finally { clearTimeout(timeout); }
   setConnection(); setTimeout(poll, 200);
 }
 new ResizeObserver(() => {
   const box = canvas.getBoundingClientRect(), dpr = devicePixelRatio || 1;
   width = box.width; height = box.height; canvas.width = width * dpr; canvas.height = height * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); draw();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (!hasFit) fit();
+  draw();
 }).observe(canvas);
 canvas.addEventListener('wheel', event => {
   event.preventDefault(); const box = canvas.getBoundingClientRect(), x = event.clientX - box.left, y = event.clientY - box.top;

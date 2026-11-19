@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "nav_common/runtime/navigation_backend.hpp"
+#include "nav_common/runtime/livox_input.hpp"
 
 namespace pure::app {
 
@@ -30,6 +31,8 @@ namespace pure::app {
     std::filesystem::path prior_map;               ///< 可选先验，自主模式必填。
     std::filesystem::path output_map;              ///< 建图输出，禁止覆盖先验。
     std::filesystem::path backend;                 ///< 设备适配动态库路径。
+    bool use_livox{false};                         ///< 内置实时 SLAM 输入。
+    LivoxInputConfig livox;
     std::vector<std::filesystem::path>
         scans;                     ///< 离线扫描文件，不与实时输入混用。
     double decision_hz{10};        ///< 决策目标频率，Hz。

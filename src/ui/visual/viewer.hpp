@@ -13,4 +13,5 @@ namespace pure::ui {
    */
   int runViewer(const std::filesystem::path& snapshot,
                 const std::function<bool()>& stop_requested = {});
+  bool viewerInterrupted() noexcept;
 }  // namespace pure::ui

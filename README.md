@@ -9,7 +9,11 @@ C++17 哨兵导航项目，提供驱动工厂、原生 SLAM、JPS/B 样条规划
 bin/pure_nav
 ```
 
-进程 YAML 选择算法/模块；各算法从自己的源码目录读取调参文件。
+默认实机调试配置为 MID360 驱动 + Point-LIO 遥控建图（仅 SLAM），同时启动
+Pangolin 与局域网 Web 可视化。完整接线、参数和验证步骤见
+[Point-LIO 实机测试](assets/docs/POINTLIO_LIVE_TEST.md)。
+
+进程 YAML 选择算法/模块；各算法读取模块默认参数；Point-LIO 集中在 `config/slam/pointlio.yaml`。
 目录与读取规则见 [参数体系](assets/docs/CONFIGURATION.md)，
 模式、进程生命周期及实时后端接入见 [应用运行时](src/navigation/nav_common/runtime/README.md)。
 
@@ -28,7 +32,8 @@ ctest --test-dir build --output-on-failure
 
 基础依赖为 CMake ≥ 3.22、C++17、Eigen3、yaml-cpp；原生 SLAM 另需 PCL 与 Boost。
 已删除的旧定位、决策和仿真源码不再接入默认构建。
-实车传感器同步、地形适配、决策和底盘输出仍需接入实时后端；自瞄进程尚未实现。
+MID360 内置 IMU 与点云的共享内存同步已接入遥控 SLAM；自主运行的地形适配、
+决策和底盘输出仍需接入实时后端；自瞄进程尚未实现。
 UI 进程同时运行 Pangolin 本地可视化和局域网 Web 调试客户端，见 [UI 说明](src/ui/README.md)。
 
 模块说明：[驱动](src/driver/README.md)、[SLAM](src/navigation/nav_common/slam/README.md)、

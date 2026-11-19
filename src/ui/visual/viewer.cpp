@@ -56,6 +56,8 @@ namespace pure::ui {
     }
   }  // namespace
 
+  bool viewerInterrupted() noexcept { return stopping != 0; }
+
   int runViewer(const std::filesystem::path& snapshot,
                 const std::function<bool()>& stop_requested) {
     stopping = 0;

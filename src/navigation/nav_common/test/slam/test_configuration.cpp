@@ -11,7 +11,11 @@ void rejectsWith(const std::function<void()>& operation,const std::string& messa
   throw std::runtime_error("expected configuration error: "+message);
 }
 YAML::Node document(const char* algorithm="superlio") {
-  return YAML::LoadFile(slam::defaultConfigPath(algorithm).string());
+  auto node = YAML::LoadFile(slam::defaultConfigPath(algorithm).string());
+  // Synthetic scans/prior below use coincident lidar and IMU origins.
+  // Deployment defaults may contain a real sensor's lever arm.
+  node["frames"]["lidar_in_base"]["position_m"] = std::vector<double>{0, 0, 0};
+  return node;
 }
 std::unique_ptr<core::ISlam> create(const YAML::Node& node) {
   auto product=slam::makeFactory(configurationFiles().save(node))->createTypedProduct();
@@ -92,6 +96,9 @@ void effectiveParameters() {
   }
 }
 void pathsSnapshotsAndPrior() {
+  check(slam::defaultConfigPath("pointlio").parent_path().filename()=="slam"
+        && slam::defaultConfigPath("pointlio").filename()=="pointlio.yaml",
+        "Point-LIO parameters must come from centralized config/slam");
   auto& files=configurationFiles(); auto node=document();
   const auto nested=files.directory/"nested"; std::filesystem::create_directories(nested);
   auto configured_path=files.save(node);

@@ -182,8 +182,8 @@ Mid360/HAP 的惯例（g 与 rad/s）。若换机型，先确认单位再改这�
 
 ## 组帧与丢包判定
 
-- 以 SDK 的 `frame_cnt` 变化为帧边界；新 `frame_cnt` 到来时交出上一帧。
-- `expected_packets` 由帧内观察到的最大 `udp_cnt + 1` 推断，
+- 以 SDK 的 `frame_cnt` 变化为帧边界；非重复扫描中该字段可能无效，按 100ms 设备时间窗兜底，最多 200000 点，避免持续累积阻塞原包发布。
+- `expected_packets` 由帧内相对首包观察到的最大 `udp_cnt` 差值 + 1 推断，
   `received >= expected` 时 `complete = true`。
 - 流中断（雷达停转/拔网线）由点云线程的超时（`frame_timeout_ms`）触发半帧冲刷。
 - 队列满时默认 `kDropOldest`（保最新），并把丢弃计入 `stats().packets_dropped`。

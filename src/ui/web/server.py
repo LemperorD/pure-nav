@@ -5,6 +5,9 @@ from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import math
+import socket
+import struct
+import fcntl
 from pathlib import Path
 import time
 from urllib.parse import urlsplit
@@ -13,6 +16,21 @@ MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024
 ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
           "/style.css": ("style.css", "text/css; charset=utf-8")}
+
+
+def access_urls(host, port):
+    if host != "0.0.0.0":
+        return [f"http://{host}:{port}"]
+    addresses = {"127.0.0.1"}
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        for _, name in socket.if_nameindex():
+            try:
+                info = fcntl.ioctl(sock.fileno(), 0x8915,
+                                   struct.pack("256s", name.encode()[:15]))
+                addresses.add(socket.inet_ntoa(info[20:24]))
+            except OSError:
+                continue
+    return [f"http://{ip}:{port}" for ip in sorted(addresses)]
 
 
 def load_snapshot(path):
@@ -96,7 +114,9 @@ def main():
     server = ThreadingHTTPServer((args.host, args.port),
                                 partial(Handler, snapshot=args.snapshot))
     server.daemon_threads = True
-    print(f"Navigation debug: http://{args.host}:{server.server_port}", flush=True)
+    print(f"Navigation debug listening on {args.host}:{server.server_port}", flush=True)
+    for url in access_urls(args.host, server.server_port):
+        print(f"  Open: {url}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -12,7 +12,7 @@ namespace pure::app {
     cfg::keys(
         root,
         {"version", "mode", "motion", "algorithms", "prior_map", "output_map",
-         "backend", "scans", "scheduling", "debug_snapshot"},
+         "backend", "scans", "scheduling", "debug_snapshot", "input"},
         "navigation process");
     cfg::version(root);
 
@@ -101,6 +101,33 @@ namespace pure::app {
         c.scans.push_back(std::move(file));
       }
     }
+    if (const auto input = root["input"]) {
+      cfg::keys(input, {"type", "driver_config", "scan_duration_ms", "min_range_m",
+                       "max_range_m", "point_stride", "max_imu_gap_ms", "max_packet_gap_ms"},
+                "navigation.input");
+      if (cfg::value<std::string>(input, "type") != "livox")
+        throw std::invalid_argument("navigation.input.type must be livox");
+      c.use_livox = true;
+      c.livox.driver_config = resolve(cfg::value<std::string>(input, "driver_config"));
+      if (c.livox.driver_config.empty())
+        throw std::invalid_argument("Livox input requires driver_config");
+      c.livox.scan_duration_ms = input["scan_duration_ms"].as<double>(100);
+      c.livox.min_range_m = input["min_range_m"].as<double>(0.5);
+      c.livox.max_range_m = input["max_range_m"].as<double>(100);
+      c.livox.max_imu_gap_ms = input["max_imu_gap_ms"].as<double>(50);
+      c.livox.max_packet_gap_ms = input["max_packet_gap_ms"].as<double>(5);
+      c.livox.point_stride = input["point_stride"].as<unsigned>(3);
+      const auto& l = c.livox;
+      if (!std::isfinite(l.scan_duration_ms) || l.scan_duration_ms < 10 || l.scan_duration_ms > 1000
+          || !std::isfinite(l.min_range_m) || l.min_range_m < 0
+          || !std::isfinite(l.max_range_m) || l.max_range_m <= l.min_range_m || l.max_range_m > 1000
+          || !std::isfinite(l.max_imu_gap_ms) || l.max_imu_gap_ms <= 0 || l.max_imu_gap_ms > 50
+          || !std::isfinite(l.max_packet_gap_ms) || l.max_packet_gap_ms <= 0 || l.max_packet_gap_ms > 100
+          || l.point_stride == 0 || l.point_stride > 100)
+        throw std::invalid_argument("invalid navigation Livox input parameters");
+      if (c.autonomous || !c.backend.empty() || !c.scans.empty())
+        throw std::invalid_argument("built-in Livox input requires remote mapping without backend/scans");
+    }
     // 调试输出不能覆盖地图、扫描、后端或当前配置，包括符号链接别名。
     if (!c.debug_snapshot.empty()) {
       auto collides = [&](const std::filesystem::path& source) {
@@ -112,7 +139,7 @@ namespace pure::app {
       };
       if (collides(std::filesystem::absolute(path).lexically_normal())
           || collides(c.prior_map) || collides(c.output_map)
-          || collides(c.backend)) {
+          || collides(c.backend) || collides(c.livox.driver_config)) {
         throw std::invalid_argument(
             "debug_snapshot must not overwrite navigation files");
       }

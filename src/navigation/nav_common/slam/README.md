@@ -2,7 +2,7 @@
 
 对外仅暴露统一工厂入口 `nav_common/slam.hpp`，调用方使用 `ISlam` 接口。
 上游算法仓库保留在 `navigation/slam/`，本工程的具体产品、工厂、参数解析与
-滤波桥接集中在此处 `backends/{superlio,pointlio,fasterlio}`。公共运行管线在本目录，
+滤波桥接集中在此处 `backends/{superlio,pointlio,fasterlio}`。Point-LIO 实际读取根目录 `config/slam/pointlio.yaml`，旧 backends 配置已移除。公共运行管线在本目录，
 单算法调试入口为本目录的 `slam_cli.cpp`，测试在 `../test/slam`；公共 include 路径由 `../slam.hpp` 提供。
 
 ```cpp

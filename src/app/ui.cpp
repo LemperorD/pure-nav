@@ -119,7 +119,7 @@ int main(int argc, char** argv) {
         WebProcess server(snapshot.string(), host, port_text);
         const auto result = pure::ui::runViewer(
             snapshot, [&] { return server.exited(); });
-        if (server.exited()) {
+        if (!pure::ui::viewerInterrupted() && server.exited()) {
           throw std::runtime_error(
               "Web server exited; check host/port availability");
         }

@@ -58,6 +58,10 @@ if(PURE_NAV_BUILD_TESTS)
         set_tests_properties(app_driver_config PROPERTIES TIMEOUT 20)
     endif()
     if(TARGET pure_nav_navigation_process)
+        add_executable(test_livox_input ../navigation/nav_common/runtime/test/test_livox_input.cpp)
+        target_link_libraries(test_livox_input PRIVATE pure_nav_runtime)
+        add_test(NAME app_livox_input COMMAND test_livox_input $<TARGET_FILE:pure_nav_navigation_process>)
+        set_tests_properties(app_livox_input PROPERTIES TIMEOUT 20)
         add_test(NAME app_slam_replay COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/../navigation/nav_common/runtime/test/test_replay.py
             $<TARGET_FILE:pure_nav_navigation_process>)

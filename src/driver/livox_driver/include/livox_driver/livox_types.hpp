@@ -74,7 +74,7 @@ namespace pure {
       }
     };
 
-    // 一帧点云。由 FrameAssembler 按 SDK 的 frame_cnt 组装。
+    // 一帧点云。FrameAssembler 使用 frame_cnt，并以 100ms 设备时间窗兜底。
     struct PointCloudFrame {
       uint32_t handle;       // 雷达句柄（SDK 里等于雷达 IP 的整型表示）
       uint32_t frame_index;  // SDK frame_cnt（0~255 循环）
@@ -223,7 +223,8 @@ namespace pure {
     // 组装规则：
     //   * 以 SDK 的 frame_cnt 变化作为帧边界：收到属于新 frame_cnt 的包时，
     //     把上一帧交出（push 返回 true 并填充 out），再以当前包开启新帧；
-    //   * expected_packets 由帧内观察到的最大 udp_cnt + 1 推断，
+    //   * frame_cnt 无变化时按 100ms 时间窗兜底，最大 200000 点；
+    //   * expected_packets 由帧内相对首包 udp_cnt 的最大差值 + 1 推断，
     //     received >= expected 视为无丢包；
     //   * 流中断（雷达停转/拔网线）时由调用方用 flush() 冲刷未完成帧。
     // ----------------------------------------------------------------------------
@@ -264,6 +265,7 @@ namespace pure {
       bool has_frame_;
       bool use_second_echo_;
       uint32_t max_udp_cnt_;
+      uint16_t first_udp_cnt_{0};
     };
 
     // ----------------------------------------------------------------------------

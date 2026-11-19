@@ -199,6 +199,8 @@ int main(int argc, char** argv) {
     }
 
     auto config = pure::app::loadNavigationConfig(path);
+    PN_LOG_INFO("navigation", "SLAM algorithm=", config.slam_algorithm,
+                " parameters=", pure::slam::defaultConfigPath(config.slam_algorithm).string());
     if (backend_path.empty()) {
       backend_path = config.backend.string();
     }
@@ -215,6 +217,10 @@ int main(int argc, char** argv) {
           config.controller_algorithm);
     }
     if (check) {
+      if (config.use_livox) {
+        // 构造仅校验驱动参数，首次 next 才连接共享内存。
+        auto input = pure::app::makeLivoxInput(config.livox);
+      }
       if (!config.prior_map.empty()) {
         pure::app::readMap(config.prior_map);
       }
@@ -228,7 +234,12 @@ int main(int argc, char** argv) {
 
     pure::app::NavigationBackendHandle backend;
     if (!backend_path.empty()) {
+      if (config.use_livox) {
+        throw std::invalid_argument("choose built-in Livox input or --backend");
+      }
       backend = pure::app::loadNavigationBackend(backend_path, path);
+    } else if (config.use_livox) {
+      backend = pure::app::makeLivoxInput(config.livox);
     }
     if ((config.autonomous || config.scans.empty()) && !backend) {
       throw std::invalid_argument(
@@ -288,9 +299,15 @@ int main(int argc, char** argv) {
     std::exception_ptr input_error;
     try {
       PN_LOG_INFO("navigation", "navigation workers=", runtime.workerCount());
+      if (config.use_livox) {
+        PN_LOG_INFO("navigation", "Point/IMU input: Livox shared memory; scan_ms=",
+                    config.livox.scan_duration_ms, " point_stride=", config.livox.point_stride,
+                    "; waiting for synchronized lidar + IMU");
+      }
       if (config.autonomous) {
         runAutonomous(runtime, config, *backend);
       } else if (backend) {
+        auto last_input = std::chrono::steady_clock::now();
         while (!stopping) {
           pure::core::LocalizationInput input;
           const auto status = backend->next(input);
@@ -299,7 +316,19 @@ int main(int argc, char** argv) {
           }
           if (status == pure::app::NavigationInputStatus::kScan) {
             runtime.process(input);
+            last_input = std::chrono::steady_clock::now();
+            if (input.scan.header.sequence == 1 || input.scan.header.sequence % 50 == 0) {
+              const auto state = runtime.debugSnapshot().state;
+              PN_LOG_INFO("navigation", "SLAM scan=", input.scan.header.sequence,
+                          " points=", input.scan.points.size(), " imu=", input.imu.size(),
+                          " state=", static_cast<int>(state.state),
+                          " position=", state.pose.position.transpose());
+            }
           } else {
+            if (std::chrono::steady_clock::now() - last_input > std::chrono::seconds(5)) {
+              PN_LOG_WARN("navigation", "waiting for synchronized scan; check driver, lidar network and IMU stream");
+              last_input = std::chrono::steady_clock::now();
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
           }
         }
@@ -318,7 +347,11 @@ int main(int argc, char** argv) {
     debug_workers.joinAll();
     publish_debug();
     if (config.mapping) {
-      runtime.saveMap();
+      if (runtime.debugSnapshot().map.points.size() >= 5) {
+        runtime.saveMap();
+      } else {
+        PN_LOG_WARN("navigation", "no usable map yet; output map was not written");
+      }
     }
     if (input_error) {
       std::rethrow_exception(input_error);

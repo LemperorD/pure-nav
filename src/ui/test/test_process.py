@@ -35,7 +35,8 @@ def run(binary):
         env = dict(os.environ, PANGOLIN_WINDOW_URI="headless://",
                    EGL_PLATFORM="surfaceless", LIBGL_ALWAYS_SOFTWARE="1")
         process = subprocess.Popen([binary, "--config", str(config)], env=env,
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                   start_new_session=True)
         try:
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline:
@@ -52,7 +53,8 @@ def run(binary):
             # Web 已就绪后仍须确认 Pangolin 初始化完成并维持绘制循环。
             time.sleep(1)
             assert process.poll() is None, process.communicate()[0]
-            process.send_signal(signal.SIGTERM)
+            # 主进程向整个进程组发信号，Web 也会同时收到；不能误报端口故障。
+            os.killpg(process.pid, signal.SIGTERM)
             output = process.communicate(timeout=5)[0]
             assert process.returncode == 0, f"exit={process.returncode}: {output}"
             with socket.socket() as sock:

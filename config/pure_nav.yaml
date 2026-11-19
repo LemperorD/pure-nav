@@ -2,7 +2,7 @@ use_sim: false  # true 时跳过 driver，改用启用的 simulation 进程
 
 processes:
   - name: driver
-    enabled: false  # 按实际硬件启用，并构建 pure_nav_driver_process
+    enabled: true
     executable: pure_nav_driver_process
     config: driver.yaml
   - name: navigation

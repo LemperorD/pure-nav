@@ -32,7 +32,7 @@ navigation/
 
 进程通过算法名称选择产品，不提供调参文件路径。当前接入配置位于
 `nav_common/{slam,planner,controller}/backends/<算法名>/config.yaml`。
-原算法仓库内的 ROS/上游配置保留，调试本工程产品时编辑 backends 中的配置。
+Point-LIO 实际参数集中在根目录 `config/slam/pointlio.yaml`；原算法仓库内的 ROS/上游配置保留，调试本工程产品时编辑 backends 中的配置。
 
 地图工具属于导航，链接 `pure_nav_navigation_tools`，包含 `map_io.hpp`，
 使用 `pure::navigation::readPointMap/writePointMap` 读写 XYZ/XYZI 静态点云地图。
@@ -42,7 +42,7 @@ navigation/
 
 `pure_nav_navigation` 是原生产品的聚合链接目标。旧二维导航入口源码已移除，
 没有恢复原先的 Navigation/Pursuit 主链；实际进程入口仍在 `src/app`。
-目录整理不表示实车数据同步、地形/决策适配和底盘输出已全部接通。
+遥控 SLAM 已提供 MID360 点云/内置 IMU 同步输入；地形/决策适配和底盘输出仍需接入。
 
 详细接口见 [nav_common](nav_common/README.md)，配置位置见
 [参数体系](../../assets/docs/CONFIGURATION.md)。

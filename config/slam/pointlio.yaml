@@ -13,17 +13,19 @@ frames:
     - 0.0
     - 1.0
   lidar_in_base:
+    # MID360 LiDAR -> 内置 IMU，沿用仓库 faster-lio/config/mid360.yaml 的默认外参。
+    # base 定义为内置 IMU；若设备/轴定义不同，需按实际标定修改。
     position_m:
-    - 0.0
-    - 0.0
-    - 0.0
+    - -0.011
+    - -0.02329
+    - 0.04412
     orientation_xyzw:
     - 0.0
     - 0.0
     - 0.0
     - 1.0
 imu:
-  gravity_mps2: 9.81
+  gravity_mps2: 9.80665  # 与 MID360 驱动 g -> m/s² 换算一致
   max_gap_s: 0.05
 map:
   voxel_size_m: 0.2

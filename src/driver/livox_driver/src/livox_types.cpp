@@ -159,7 +159,7 @@ std::size_t decodePointPacket(const RawPacket& packet, PointCloudFrame& frame, b
         return 0;
     }
 
-    frame.points.reserve(frame.points.size() + count);
+    // vector 几何扩容，避免每包 reserve(size+count) 导致持续整帧复制。
     const uint8_t* payload = packet.payload;
 
     switch (packet.data_type) {
@@ -319,6 +319,7 @@ void FrameAssembler::startFrame(const RawPacket& packet) {
     current_.received_packets = 0;
     current_.expected_packets = 0;
     current_.complete = true;
+    first_udp_cnt_ = packet.udp_cnt;
     max_udp_cnt_ = 0;
     has_frame_ = true;
 }
@@ -341,8 +342,12 @@ void FrameAssembler::finalize(PointCloudFrame& out) {
 bool FrameAssembler::push(const RawPacket& packet, PointCloudFrame& out) {
     bool emitted = false;
 
-    // frame_cnt 变化 = 上一帧结束
-    if (has_frame_ && packet.frame_cnt != current_.frame_index) {
+    // 非重复扫描的 frame_cnt 可能始终不变，按设备时间兜底分帧。
+    const bool time_boundary = has_frame_ && packet.timestamp_ns >= current_.timestamp_ns
+        && packet.timestamp_ns - current_.timestamp_ns >= 100000000ULL;
+    const bool size_boundary = has_frame_ && current_.points.size() + packet.dot_num > 200000;
+    if (has_frame_ && (packet.frame_cnt != current_.frame_index || time_boundary
+        || size_boundary || packet.timestamp_ns < current_.timestamp_ns)) {
         finalize(out);
         emitted = true;
     }
@@ -352,7 +357,7 @@ bool FrameAssembler::push(const RawPacket& packet, PointCloudFrame& out) {
 
     decodePointPacket(packet, current_, use_second_echo_);
     ++current_.received_packets;
-    const uint32_t expected = static_cast<uint32_t>(packet.udp_cnt) + 1u;
+    const uint32_t expected = static_cast<uint16_t>(packet.udp_cnt - first_udp_cnt_) + 1u;
     if (expected > max_udp_cnt_) {
         max_udp_cnt_ = expected;
     }

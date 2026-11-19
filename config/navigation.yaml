@@ -2,7 +2,7 @@ mode: mapping
 motion: remote
 # 只选择算法；参数由模块从自身目录读取。
 algorithms:
-  slam: superlio            # superlio | pointlio | fasterlio
+  slam: pointlio            # superlio | pointlio | fasterlio
   planner: jps_bspline      # jps | jps_bspline
   controller: omni_pid
 # 应用调度频率；控制频率由控制模块自身配置提供。
@@ -12,10 +12,21 @@ scheduling:
   local_planning_hz: 50
 prior_map: ""                 # 两种自主模式必填，XYZ/XYZI；相对本文件
 output_map: ../maps/site.xyz   # 建图模式必填，不可覆盖先验地图
-# 实时后端库路径，相对本 YAML；配置后无需命令行 --backend
+# 可选外部设备后端；与内置 input 或 scans 互斥
 backend: ""
 # 离线调试填 SLAM CLI 格式扫描文件；空列表表示使用 backend 提供实时输入
 scans: []
+
+# 与驱动读取同一份共享内存参数；使用 MID360 内置 IMU，base 为 IMU 坐标系。
+input:
+  type: livox
+  driver_config: driver/livox.yaml
+  scan_duration_ms: 100
+  min_range_m: 0.5
+  max_range_m: 100
+  point_stride: 3
+  max_imu_gap_ms: 50
+  max_packet_gap_ms: 5
 
 # 可选调试快照，5 Hz 原子发布；留空关闭。
 debug_snapshot: ../run/navigation.json

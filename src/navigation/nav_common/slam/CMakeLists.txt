@@ -6,7 +6,8 @@ target_include_directories(pure_nav_slam PUBLIC ${PURE_NAV_NAV_COMMON_ROOT}/.. $
 target_include_directories(pure_nav_slam SYSTEM PRIVATE ${PCL_INCLUDE_DIRS})
 target_link_libraries(pure_nav_slam PUBLIC pure_nav_core PRIVATE pure_nav_config pure_nav_navigation_tools ${PCL_LIBRARIES})
 target_compile_definitions(pure_nav_slam PRIVATE
-    PURE_NAV_SLAM_ADAPTER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/backends")
+    PURE_NAV_SLAM_ADAPTER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/backends"
+    PURE_NAV_POINTLIO_CONFIG="${PROJECT_SOURCE_DIR}/config/slam/pointlio.yaml")
 add_subdirectory(backends/superlio)
 add_subdirectory(backends/pointlio)
 add_subdirectory(backends/fasterlio)

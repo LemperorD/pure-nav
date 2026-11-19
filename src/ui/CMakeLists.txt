@@ -27,4 +27,9 @@ if(PURE_NAV_BUILD_TESTS)
     add_test(NAME ui_web COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/test/test_web.py)
     set_tests_properties(ui_web PROPERTIES TIMEOUT 20)
+    find_program(PURE_NAV_NODE_EXECUTABLE node)
+    if(PURE_NAV_NODE_EXECUTABLE)
+        add_test(NAME ui_web_client COMMAND ${PURE_NAV_NODE_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/test/test_web_client.cjs)
+    endif()
 endif()

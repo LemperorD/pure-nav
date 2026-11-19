@@ -8,6 +8,7 @@
 | `navigation_config.cpp` | 配置校验、地图读写、离线扫描输入 |
 | `navigation_runtime.hpp/.cpp` | 算法所有权、共享快照、阶段调用与过期结果校验 |
 | `navigation_backend.hpp/.cpp` | 设备回调表、动态库载入与生命周期绑定 |
+| `livox_input.hpp/.cpp` | 内置 MID360 共享内存消费、逐点时间和 IMU 同步 |
 | `test/` | 快照一致性、算法并发、动态库生命周期、回放测试 |
 
 保留 `NavigationRuntime` 类，是因为算法实例、快照锁和版本号必须共同维护。
@@ -32,7 +33,7 @@
 
 `algorithms.slam/planner/controller` 只填写算法名。遥控建图不创建自主控制线程；
 自主模式按名称创建本项目的规划和控制工厂，并与后端提供的地形、决策和标定适配组合。
-工厂创建时从 nav_common 对应后端目录读取参数，不使用进程配置中的调参路径。
+工厂创建时从模块默认路径读取参数（Point-LIO 为根目录 config/slam/pointlio.yaml），不使用进程配置中的调参路径。
 
 ## 离线输入
 
@@ -53,7 +54,12 @@ IMU/point 可多行，IMU 历史须覆盖扫描及前次积分边界。遥控回
 后端在 `modules` 中提供算法实例和标定回调，在 `next`/`publish` 中提供设备输入输出。
 后端负责输入同步、设备时钟转换、标定、扫描去畸变与配准、地形产品、决策、
 车体能力和底盘输出。后端返回的全局/局部 planner 和 controller 会由进程选定的工厂产品替换。
-仓库不自带完整实车后端，不能把 Livox 原始包直接当作同步、配准后的输入。
+仓库内置遥控 SLAM 的 Livox 输入适配，不包含自主运行所需的完整实车后端。
+`input.type: livox` 从 `input.driver_config` 指向的驱动参数中读取共享内存名称和容量，
+与 `backend`/`scans` 互斥，只允许 `mapping + remote`。完整配置见
+[Point-LIO 实机测试](../../../../assets/docs/POINTLIO_LIVE_TEST.md)。
+此适配器解码 UDP 原包，按时间窗口形成带逐点时间的扫描，等待 IMU 覆盖扫描和
+前次积分边界；去畸变由 SLAM 内部完成，不把原始点直接当作已配准点云。
 
 `next` 回调须在 50ms 内返回，`publish` 回调可与之并发；后端自行同步资源。
 不能同时指定实时后端和 scans 回放。地形、决策或车体适配缺失时自主模式会报错。
