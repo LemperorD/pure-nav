@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -14,12 +15,14 @@ namespace pure::common::log {
 
   /** @brief 日志输出配置；默认仅向终端输出 INFO 及以上日志。 */
   struct Options {
-    Level level{Level::kInfo};
+    Level level{Level::kInfo};  ///< 两路输出的默认等级，独立等级未设置时继承。
     bool console{true};
     std::filesystem::path file;  ///< 记录文件路径；为空时关闭文件记录。
     std::size_t max_file_bytes{10 * 1024 * 1024};
     std::size_t backup_count{3};
-    ColorMode color{ColorMode::kAuto};  ///< 只影响终端，文件始终不含颜色码。
+    std::optional<Level> console_level;  ///< 终端独立等级；off 关闭终端。
+    std::optional<Level> file_level;     ///< 文件独立等级；off 关闭文件记录。
+    ColorMode color{ColorMode::kAuto};   ///< 只影响终端，文件始终不含颜色码。
   };
   /**
    * @brief 解析小写日志等级名称。
@@ -37,7 +40,7 @@ namespace pure::common::log {
    */
   void configure(const Options& options);
   /**
-   * @brief 从 PURE_NAV_LOG_LEVEL、PURE_NAV_LOG_DIR 读取配置。
+   * @brief 从 PURE_NAV_LOG_* 环境变量读取公共等级、独立等级、目录和颜色。
    * @param[in] process 进程名称；文件命名为 <process>-<pid>.log。
    * @throws std::invalid_argument 环境变量或进程名称无效。
    * @note 文件系统异常同 configure()，失败时保留原配置。
@@ -46,7 +49,7 @@ namespace pure::common::log {
   /**
    * @brief 查询指定等级是否需要输出，供宏跳过无效参数求值。
    * @param[in] level 待查询等级。
-   * @return 是否启用该等级。
+   * @return 是否至少有一路启用的输出接受该等级。
    */
   bool enabled(Level level) noexcept;
   /**
@@ -91,9 +94,10 @@ namespace pure::common::log {
 // Filtering also skips evaluation of message arguments.
 #define PURE_NAV_LOG(level, component, ...)                             \
   do {                                                                  \
-    if (::pure::common::log::enabled(level))                            \
+    if (::pure::common::log::enabled(level)) {                          \
       ::pure::common::log::record(level, component, __FILE__, __LINE__, \
                                   __VA_ARGS__);                         \
+    }                                                                   \
   } while (false)
 #define PN_LOG_TRACE(component, ...)                                       \
   PURE_NAV_LOG(::pure::common::log::Level::kTrace, component, __VA_ARGS__)

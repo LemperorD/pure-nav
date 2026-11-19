@@ -2,6 +2,7 @@
 
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -21,10 +22,28 @@ namespace pure::common::log {
       Options options;
       std::ofstream file;
       std::size_t bytes{0};
+      bool file_failed{false};
     };
     State& state() {
       static State value;
       return value;
+    }
+    bool valid(Level level) {
+      return level >= Level::kTrace && level <= Level::kOff;
+    }
+    Level consoleLevel(const State& s) {
+      return s.options.console
+               ? s.options.console_level.value_or(s.options.level)
+               : Level::kOff;
+    }
+    Level fileLevel(const State& s) {
+      return s.options.file_level.value_or(s.options.level);
+    }
+    void updateLevel(State& s) {
+      // 快速过滤只检查启用的输出；文件故障后仍为回退记录保留文件等级。
+      const auto file_level = s.file.is_open() || s.file_failed ? fileLevel(s)
+                                                                : Level::kOff;
+      s.level.store(std::min(consoleLevel(s), file_level));
     }
     const char* name(Level level) {
       switch (level) {
@@ -142,7 +161,9 @@ namespace pure::common::log {
     throw std::invalid_argument("invalid log level: " + value);
   }
   void configure(const Options& options) {
-    if (options.level < Level::kTrace || options.level > Level::kOff
+    if (!valid(options.level)
+        || (options.console_level && !valid(*options.console_level))
+        || (options.file_level && !valid(*options.file_level))
         || !options.max_file_bytes || options.backup_count > 100
         || options.color < ColorMode::kAuto
         || options.color > ColorMode::kNever) {
@@ -168,12 +189,31 @@ namespace pure::common::log {
     s.options = std::move(next);
     s.file = std::move(file);
     s.bytes = bytes;
-    s.level.store(options.level);
+    s.file_failed = false;
+    updateLevel(s);
   }
   void configureFromEnvironment(const std::string& process) {
     Options options;
     if (const auto* level = std::getenv("PURE_NAV_LOG_LEVEL")) {
       options.level = parseLevel(level);
+    }
+    if (const auto* level = std::getenv("PURE_NAV_LOG_CONSOLE_LEVEL")) {
+      options.console_level = parseLevel(level);
+    }
+    if (const auto* level = std::getenv("PURE_NAV_LOG_FILE_LEVEL")) {
+      options.file_level = parseLevel(level);
+    }
+    if (const auto* value = std::getenv("PURE_NAV_LOG_COLOR")) {
+      const std::string mode(value);
+      if (mode == "auto") {
+        options.color = ColorMode::kAuto;
+      } else if (mode == "always") {
+        options.color = ColorMode::kAlways;
+      } else if (mode == "never") {
+        options.color = ColorMode::kNever;
+      } else {
+        throw std::invalid_argument("invalid log color: " + mode);
+      }
     }
     if (const auto* dir = std::getenv("PURE_NAV_LOG_DIR"); dir && *dir) {
       if (process.empty()
@@ -199,11 +239,14 @@ namespace pure::common::log {
       if (!enabled(level)) {
         return;
       }
+      const bool to_console = level >= consoleLevel(s);
+      const bool to_file = s.file.is_open() && level >= fileLevel(s);
+      const bool fallback = s.file_failed && level >= fileLevel(s);
       const auto message_text = escaped(message);
-      if (s.options.console) {
+      if (to_console || fallback) {
         writeConsole(s.options, level, message_text);
       }
-      if (!s.file.is_open()) {
+      if (!to_file) {
         return;
       }
 
@@ -243,10 +286,12 @@ namespace pure::common::log {
           s.file.close();
           writeConsole(s.options, Level::kError,
                        "file output failed; using stderr until reconfigured");
-          if (!s.options.console) {
+          if (!to_console) {
             writeConsole(s.options, level, message_text);
           }
-          s.options.console = true;
+          // 文件回退不能改写用户的终端等级，也不能丢弃文件独有的低等级记录。
+          s.file_failed = true;
+          updateLevel(s);
         }
       }
     } catch (...) {

@@ -5,12 +5,16 @@
 帮助文本、配置检查结果仍输出到 stdout，便于脚本读取。
 
 ```bash
-PURE_NAV_LOG_LEVEL=debug PURE_NAV_LOG_DIR=/tmp/pure-nav-logs bin/pure_nav
+PURE_NAV_LOG_CONSOLE_LEVEL=info PURE_NAV_LOG_FILE_LEVEL=debug \
+PURE_NAV_LOG_DIR=/tmp/pure-nav-logs bin/pure_nav
 ```
 
 - `PURE_NAV_LOG_LEVEL`：`trace`、`debug`、`info`、`warn`、`error`、`off`，大小写敏感；非法值使入口启动失败。
+- `PURE_NAV_LOG_CONSOLE_LEVEL`：终端独立等级，覆盖公共等级；`off` 只关闭终端。
+- `PURE_NAV_LOG_FILE_LEVEL`：文件独立等级，覆盖公共等级；`off` 只关闭文件记录。
+- `PURE_NAV_LOG_COLOR`：`auto`（默认）、`always`、`never`；非法值使入口启动失败。
 - `PURE_NAV_LOG_DIR`：可选，自动创建目录；相对路径基于启动时 cwd。
-  子进程继承这两个环境变量，每个进程写入 `<process>-<pid>.log`。
+  子进程继承上述环境变量，每个进程写入 `<process>-<pid>.log`。
 - 文件默认 10 MiB，轮转保留 `.1` 至 `.3` 三份备份；错误级别也立即刷新文件。
   所有记录均立即刷新，不依赖正常退出才能落盘，但不执行磁盘 fsync。
 
@@ -37,9 +41,14 @@ PN_LOG_ERROR("driver", "device=", device, " error=", error.what());
 
 参数按流式输出拼接，过滤掉的宏不会计算消息参数。无需初始化也可使用默认终端日志。
 `pure::common::log::Options` 和 `configure()` 可在代码中调整级别、终端开关、文件路径、
-文件大小及备份数（0–100）。`max_file_bytes` 必须大于 0；`Level::kOff` 关闭所有日志。
+文件大小及备份数（0–100）。`max_file_bytes` 必须大于 0。
+`console_level`、`file_level` 未设置时继承 `level`，设置后各自独立过滤；
+公共 `level` 为 `kOff` 时，显式设置的独立等级仍然有效。终端关闭、文件路径为空
+或对应等级为 `kOff` 时，该输出不参与过滤；两路均不接受时，宏不会计算消息参数。
 配置时目录或文件打开失败会抛异常，保留原配置；运行中轮转或写文件失败则报告错误，
-关闭文件并切换至 stderr，后续可通过 `configure()` 恢复文件输出。
+关闭文件并将该文件等级接受的后续日志回退至 stderr，终端保持简洁格式，
+原有终端等级配置不被改写。即使终端已关闭也会报告故障并回退，避免静默丢失记录；
+同一记录只显示一次。后续可通过 `configure()` 恢复文件输出并退出回退状态。
 
 轮转在写下一条记录前执行；超过大小限制的单条记录完整保留，之后再轮转。
 每个文件只能由一个进程写入，自定义同名路径不提供跨进程锁。
@@ -55,5 +64,5 @@ cmake --build /tmp/pure-nav-log-build -j
 ctest --test-dir /tmp/pure-nav-log-build --output-on-failure
 ```
 
-测试覆盖过滤时跳过参数求值、单行转义、并发完整性、轮转/零备份/超长记录、
+测试覆盖双路等级组合、独立关闭、颜色与重定向、精确源码位置、环境变量覆盖、过滤时跳过参数求值、单行转义、并发完整性、轮转/零备份/超长记录、
 配置失败保留旧配置、环境变量以及运行中 I/O 故障回退。

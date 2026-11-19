@@ -19,6 +19,33 @@ namespace {
     return {std::istreambuf_iterator<char>(input),
             std::istreambuf_iterator<char>()};
   }
+  class EnvironmentGuard {
+  public:
+    EnvironmentGuard() {
+      for (const auto* key : keys_) {
+        const auto* value = std::getenv(key);
+        values_.emplace_back(value ? std::optional<std::string>(value)
+                                   : std::nullopt);
+        unsetenv(key);
+      }
+    }
+    ~EnvironmentGuard() {
+      for (std::size_t i = 0; i < values_.size(); ++i) {
+        if (values_[i]) {
+          setenv(keys_[i], values_[i]->c_str(), 1);
+        } else {
+          unsetenv(keys_[i]);
+        }
+      }
+    }
+
+  private:
+    const std::vector<const char*> keys_{
+        "PURE_NAV_LOG_LEVEL", "PURE_NAV_LOG_DIR", "PURE_NAV_LOG_CONSOLE_LEVEL",
+        "PURE_NAV_LOG_FILE_LEVEL", "PURE_NAV_LOG_COLOR"};
+    std::vector<std::optional<std::string>> values_;
+  };
+
   // 用 RAII 恢复 stderr，避免异常导致后续测试继续写入捕获文件。
   class StderrCapture {
   public:
@@ -98,6 +125,52 @@ namespace {
       PN_LOG_INFO("private-module", "plain");
     }
     CHECK(read(capture) == "[INFO] plain\n");
+  }
+
+  void independentLevels() {
+    const auto capture = root / "levels-console.log";
+    // 穷举双路阈值组合，防止终端过滤误伤文件记录，或反向泄漏低等级日志。
+    for (int console = 0; console <= 5; ++console) {
+      for (int file = 0; file <= 5; ++file) {
+        logging::Options options;
+        options.level = logging::Level::kOff;
+        options.console_level = static_cast<logging::Level>(console);
+        options.file_level = static_cast<logging::Level>(file);
+        options.color = logging::ColorMode::kNever;
+        options.file = root
+                     / ("levels-" + std::to_string(console) + "-"
+                        + std::to_string(file) + ".log");
+        logging::configure(options);
+        int evaluations = 0;
+        {
+          StderrCapture redirect(capture);
+          for (int i = 0; i < 5; ++i) {
+            const auto level = static_cast<logging::Level>(i);
+            CHECK(logging::enabled(level) == (i >= console || i >= file));
+            PURE_NAV_LOG(level, "matrix", "event=", i,
+                         " count=", ++evaluations);
+          }
+        }
+        CHECK(evaluations == 5 - std::min(console, file));
+        const auto terminal = read(capture);
+        const auto recorded = read(options.file);
+        for (int i = 0; i < 5; ++i) {
+          const auto marker = "event=" + std::to_string(i);
+          CHECK((terminal.find(marker) != std::string::npos) == (i >= console));
+          CHECK((recorded.find(marker) != std::string::npos) == (i >= file));
+        }
+      }
+    }
+    logging::Options options;
+    options.console = false;
+    options.console_level = logging::Level::kTrace;
+    options.file_level = logging::Level::kTrace;
+    // 没有文件路径且终端被禁用，不能计算任何日志参数。
+    logging::configure(options);
+    int evaluations = 0;
+    PN_LOG_ERROR("disabled", ++evaluations);
+    CHECK(evaluations == 0);
+    CHECK(!logging::enabled(logging::Level::kOff));
   }
 
   void filtering() {
@@ -225,6 +298,81 @@ namespace {
     unsetenv("PURE_NAV_LOG_LEVEL");
     unsetenv("PURE_NAV_LOG_DIR");
   }
+  void environmentOverrides() {
+    setenv("PURE_NAV_LOG_LEVEL", "warn", 1);
+    setenv("PURE_NAV_LOG_CONSOLE_LEVEL", "error", 1);
+    setenv("PURE_NAV_LOG_FILE_LEVEL", "debug", 1);
+    setenv("PURE_NAV_LOG_COLOR", "always", 1);
+    setenv("PURE_NAV_LOG_DIR", (root / "env-independent").c_str(), 1);
+    logging::configureFromEnvironment("separated");
+    const auto capture = root / "env-console.log";
+    {
+      StderrCapture redirect(capture);
+      PN_LOG_DEBUG("env", "file detail");
+      PN_LOG_ERROR("env", "both outputs");
+    }
+    CHECK(read(capture) == "\033[1;31m[ERROR] both outputs\033[0m\n");
+    const auto file = root / "env-independent"
+                    / ("separated-" + std::to_string(getpid()) + ".log");
+    CHECK(read(file).find("file detail") != std::string::npos);
+    CHECK(read(file).find('\033') == std::string::npos);
+    for (const auto* key : {"PURE_NAV_LOG_CONSOLE_LEVEL",
+                            "PURE_NAV_LOG_FILE_LEVEL", "PURE_NAV_LOG_COLOR"}) {
+      const std::string previous(std::getenv(key));
+      setenv(key, "invalid", 1);
+      bool threw = false;
+      try {
+        logging::configureFromEnvironment("separated");
+      } catch (const std::invalid_argument&) {
+        threw = true;
+      }
+      CHECK(threw);
+      PN_LOG_DEBUG("env", "previous config retained ", key);
+      CHECK(read(file).find(std::string("previous config retained ") + key)
+            != std::string::npos);
+      setenv(key, previous.c_str(), 1);
+    }
+    for (const auto* key : {"PURE_NAV_LOG_LEVEL", "PURE_NAV_LOG_CONSOLE_LEVEL",
+                            "PURE_NAV_LOG_FILE_LEVEL", "PURE_NAV_LOG_COLOR",
+                            "PURE_NAV_LOG_DIR"}) {
+      unsetenv(key);
+    }
+  }
+
+  void independentFallback() {
+    logging::Options options;
+    options.console_level = logging::Level::kError;
+    options.file_level = logging::Level::kDebug;
+    options.color = logging::ColorMode::kNever;
+    options.file = root / "independent-failure.log";
+    options.backup_count = 1;
+    options.max_file_bytes = 1;
+    logging::configure(options);
+    PN_LOG_DEBUG("test", "first");
+    std::filesystem::create_directory(options.file.string() + ".1");
+    std::ofstream(options.file.string() + ".1/blocker") << "occupied";
+    const auto capture = root / "independent-fallback.log";
+    {
+      StderrCapture redirect(capture);
+      PN_LOG_DEBUG("test", "file-only fallback");
+      PN_LOG_DEBUG("test", "later detail");
+      PN_LOG_ERROR("test", "one error");
+    }
+    const auto text = read(capture);
+    CHECK(text == "[ERROR] file output failed; using stderr until reconfigured\n"
+                  "[DEBUG] file-only fallback\n[DEBUG] later detail\n[ERROR] one error\n");
+    // 重新配置后退出故障回退，不应继续向终端泄漏 DEBUG。
+    options.file = root / "recovered.log";
+    options.max_file_bytes = 1024;
+    logging::configure(options);
+    {
+      StderrCapture redirect(capture);
+      PN_LOG_DEBUG("test", "recovered detail");
+    }
+    CHECK(read(capture).empty());
+    CHECK(read(options.file).find("recovered detail") != std::string::npos);
+  }
+
   void ioFailure() {
     logging::Options options;
     options.console = false;
@@ -258,6 +406,7 @@ namespace {
   }
 }  // namespace
 int main() {
+  EnvironmentGuard environment;
   char pattern[] = "/tmp/pure-nav-log-XXXXXX";
   const auto* directory = mkdtemp(pattern);
   if (!directory) {
@@ -265,11 +414,14 @@ int main() {
   }
   root = directory;
   pure_nav_test::run("independent output formats and colors", outputFormats);
+  pure_nav_test::run("independent sink thresholds", independentLevels);
   pure_nav_test::run("filtering and escaping", filtering);
   pure_nav_test::run("concurrent complete records", concurrency);
   pure_nav_test::run("bounded rotation", rotation);
   pure_nav_test::run("configuration and environment", configuration);
+  pure_nav_test::run("independent environment overrides", environmentOverrides);
   pure_nav_test::run("file failure fallback", ioFailure);
+  pure_nav_test::run("independent fallback and recovery", independentFallback);
   logging::configure(logging::Options{});
   std::filesystem::remove_all(root);
   return pure_nav_test::summary();
