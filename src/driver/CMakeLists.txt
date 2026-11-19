@@ -27,4 +27,4 @@ if(PURE_NAV_BUILD_TESTS)
 endif()
 
 target_compile_definitions(pure_nav_serial_driver PRIVATE
-    PURE_NAV_SERIAL_CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/serial_driver")
+    PURE_NAV_SERIAL_CONFIG_DIR="${PROJECT_SOURCE_DIR}/config/driver")

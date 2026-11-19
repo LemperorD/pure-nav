@@ -25,8 +25,8 @@ ctest --test-dir build/driver --output-on-failure
 ```
 
 默认读取 `config/driver.yaml`，仅通过 `modules: [livox, serial]` 选择要启用的模块。
-设备参数由模块自行加载：Livox 位于 `livox_driver/config/config.yaml`，
-串口位于 `serial_driver/config.yaml`。Livox SDK JSON 也放在 `livox_driver/config/`，
+设备参数由模块自行加载：Livox 位于仓库根目录的 `config/driver/livox.yaml`，
+串口位于 `config/driver/serial.yaml`。Livox SDK JSON 位于 `config/driver/livox_mid360.json`，
 其数据路径相对本模块 YAML。进程文件不提供调参路径。
 总入口 `bin/pure_nav` 自动传入外层进程配置；旧设备参数仅保留作兼容覆盖。
 至少选择一种模块；初始化或启动失败返回 1，并通过产品析构回收已启动设备。

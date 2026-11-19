@@ -54,9 +54,9 @@ modules: [livox, serial]
 | JPS | `src/navigation/nav_common/planner/backends/jps/config.yaml` |
 | JPS + B 样条 | `src/navigation/nav_common/planner/backends/jps_bspline/config.yaml` |
 | 全向 PID | `src/navigation/nav_common/controller/backends/omni_pid/config.yaml` |
-| Livox | `src/driver/livox_driver/config/config.yaml` |
-| Livox SDK JSON | `src/driver/livox_driver/config/livox_mid360.json` |
-| 串口 | `src/driver/serial_driver/config.yaml` |
+| Livox | `config/driver/livox.yaml` |
+| Livox SDK JSON | `config/driver/livox_mid360.json` |
+| 串口 | `config/driver/serial.yaml` |
 
 SLAM 文件包含该算法自己的外参、初始位姿、IMU、地图、匹配、求解器和噪声参数，
 不再通过另一个 profiles 文件列表链接。建图/定位模式与先验地图由进程传入。

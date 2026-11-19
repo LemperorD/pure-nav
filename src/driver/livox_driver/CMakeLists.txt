@@ -46,4 +46,4 @@ endif()
 target_sources(pure_nav_livox_driver PRIVATE src/config.cpp)
 target_link_libraries(pure_nav_livox_driver PRIVATE pure_nav_config)
 target_compile_definitions(pure_nav_livox_driver PRIVATE
-    PURE_NAV_LIVOX_CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/config")
+    PURE_NAV_LIVOX_CONFIG_DIR="${PROJECT_SOURCE_DIR}/config/driver")

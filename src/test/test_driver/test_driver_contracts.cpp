@@ -157,7 +157,7 @@ namespace {
     static_assert(!std::is_abstract_v<LivoxDriver>);
     static_assert(!std::is_abstract_v<SerialDriver>);
     LivoxConfig config;
-    config.config_path = "config/livox_mid360.json";
+    config.config_path = "config/driver/livox_mid360.json";
     config.shm_name = uniqueName("_livox");
     config.shm_capacity = 8;
     LivoxDriverFactory factory(
