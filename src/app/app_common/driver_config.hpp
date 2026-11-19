@@ -4,6 +4,7 @@
 #include <set>
 
 #include "config/yaml.hpp"
+#include "hik_driver/hik_driver.hpp"
 #include "livox_driver/livox_types.hpp"
 #include "serial_driver.hpp"
 
@@ -12,8 +13,10 @@ namespace pure::app {
   struct DriverConfig {
     bool use_livox{false};        ///< 启用激光雷达驱动。
     bool use_serial{false};       ///< 启用串口底盘驱动。
+    bool use_hik{false};          ///< 启用海康工业相机。
     driver::LivoxConfig livox;    ///< 激光雷达模块配置。
     driver::SerialConfig serial;  ///< 串口模块配置。
+    driver::HikConfig hik;        ///< 相机模块配置。
   };
 
   /// @brief 校验模块列表并加载各模块自己的内部参数。
@@ -40,6 +43,9 @@ namespace pure::app {
       } else if (name == "serial") {
         result.use_serial = true;
         result.serial = driver::loadSerialConfig();
+      } else if (name == "hik") {
+        result.use_hik = true;
+        result.hik = driver::loadHikConfig();
       } else {
         throw std::invalid_argument("unknown driver module: " + name);
       }

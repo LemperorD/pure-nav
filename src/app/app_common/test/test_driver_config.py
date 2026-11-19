@@ -13,6 +13,8 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-driver-config-') as tmp:
         assert (result.returncode == 0) == expected, config
     run(dict(modules=['serial']), True)
     run(dict(modules=['livox', 'serial']), True)
+    run(dict(modules=['hik']), True)
+    run(dict(modules=['livox', 'hik']), True)
     run(dict(modules=[]), False)
     run(dict(modules=['unknown']), False)
     run(dict(modules=['serial', 'serial']), False)

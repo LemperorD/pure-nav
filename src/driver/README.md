@@ -11,6 +11,7 @@ SerialDriver 实现 Linux 原始 8N1 串口双向通信；应用入口为 `src/a
 | `include/driver_frequency.hpp` | 单调时钟平均输出频率统计 |
 | `livox_driver/` | LivoxDriver、LivoxDriverFactory、原始包与解码接口 |
 | `serial_driver/` | SerialDriver、SerialDriverFactory、SerialConfig、SerialMessage |
+| `hik_driver/` | HikDriver、HikDriverFactory、MVS 采集和 RGB8 最新帧共享缓冲 |
 | `../common/ring_buffer/shared_ring_buffer.hpp` | 固定消息共享内存广播环 |
 
 ## 构建与运行
@@ -24,7 +25,7 @@ ctest --test-dir build/driver --output-on-failure
 ./bin/pure_nav_driver_process
 ```
 
-默认读取 `config/driver.yaml`，仅通过 `modules: [livox, serial]` 选择要启用的模块。
+默认读取 `config/driver.yaml`，通过 `modules: [livox, serial, hik]` 选择要启用的模块。
 设备参数由模块自行加载：Livox 位于仓库根目录的 `config/driver/livox.yaml`，
 串口位于 `config/driver/serial.yaml`。Livox SDK JSON 位于 `config/driver/livox_mid360.json`，
 其数据路径相对本模块 YAML。进程文件不提供调参路径。
@@ -34,6 +35,9 @@ ctest --test-dir build/driver --output-on-failure
 Livox SDK 允许雷达晚于进程上线，因此 `running()` 不表示雷达已连接，
 连接状态用 LivoxDriver 的 `connected()` 或 `waitForLidar()` 查询。
 SDK 缺失时仍能构建并运行串口，选择 Livox 会明确报错退出。
+
+海康相机参数位于 `config/driver/hik.yaml`，默认自动检测 `/opt/MVS`。
+相机采集、配置含义和共享内存协议见 [Hik 驱动说明](hik_driver/README.md)。
 
 ## 驱动共享内存可视化验证
 
@@ -53,6 +57,12 @@ bash scripts/autoBuild.sh project
 程序只消费共享内存，不连接雷达 SDK。UI 可先于驱动启动并等待连接；
 驱动重启后须重启 UI，连接新建的共享内存会话。
 
+UI 默认按 `config/driver.yaml` 的模块列表选择雷达和相机；可用
+`--modules livox,hik` 同时查看，`--modules hik` 只看相机。
+`--driver-config FILE` 指定模块列表，`--config FILE` 覆盖 Livox 配置，
+`--camera-config FILE` 覆盖 Hik 配置。相机区显示从共享内存读取的 RGB8 画面、
+尺寸、SDK 帧号、主机时间戳、接收帧数/FPS 和跳帧统计。超过 1 秒无新帧显示 STALE。
+
 - 三维视图显示雷达坐标系下的最新点云，单位 m；红/绿/蓝轴分别为 X/Y/Z，
   轴长 1m。鼠标可旋转、平移、缩放，`Reset camera` 恢复相机。
 - 下方曲线显示 IMU 加速度（m/s²）和角速度（rad/s），横轴为读取样本索引。
@@ -66,7 +76,7 @@ bash scripts/autoBuild.sh project
   `Frames` 按 SDK 帧号变化计数，不承诺网络包完整。显示点数最多抽样到 60000，
   不修改共享内存中的数据。单帧组装限制为 200000 点，防止异常流无限增长。
 - `Pause display` 只冻结点云和曲线，消费与侧栏统计继续；关闭窗口或 Ctrl+C 退出。
-  当前面向单台 Livox 雷达，不提供串口或多雷达分屏显示。
+  当前面向单台 Livox 雷达和单台 Hik 相机，不提供串口或多设备同类分屏显示。
 
 无桌面时可直接检查共享内存读取，以下命令 5 秒后退出并打印统计：
 
@@ -121,8 +131,10 @@ driver->stop();
 | `/pure_nav_livox` | LivoxMessage，1024 槽 | 雷达驱动创建；点云工作线程发布原始包，惯性线程发布 SI 样本 |
 | `/pure_nav_serial` | SerialMessage，256 槽 | 串口驱动创建，发布接收字节块 |
 | `/pure_nav_serial_tx` | SerialMessage，256 槽 | 串口驱动创建并读取，业务进程写入待发送字节块 |
+| `/pure_nav_hik` | 最新 RGB8 完整帧，默认 24 MiB 像素区 | 相机驱动创建；使用 HikSharedMemory 连接 |
 
-每个驱动实例管理自己的共享内存环。发送环只是串口产品额外的反向通道。
+每个驱动实例管理自己的共享内存通道。相机使用最新帧缓冲，详见 Hik 驱动说明；
+以下环形消息说明适用于 Livox 和串口。发送环只是串口产品额外的反向通道。
 共享内存中不放 vector、string、指针或虚函数对象。
 环通过 `flock` 串行化不同进程及 Livox 两条工作线程的访问；它是有锁复制通信，
 不是无锁或零拷贝。每个连接有独立游标，定位和感知都能读取完整数据流。

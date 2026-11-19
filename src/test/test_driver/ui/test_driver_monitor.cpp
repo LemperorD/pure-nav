@@ -139,12 +139,13 @@ namespace {
     check(pid >= 0, "fork failed");
     if (pid == 0) {
       if (visual) {
-        execl(binary.c_str(), binary.c_str(), "--config", yaml.c_str(),
-              "--duration", "1.5", "--screenshot", image.c_str(),
+        execl(binary.c_str(), binary.c_str(), "--modules", "livox", "--config",
+              yaml.c_str(), "--duration", "1.5", "--screenshot", image.c_str(),
               static_cast<char*>(nullptr));
       } else {
-        execl(binary.c_str(), binary.c_str(), "--config", yaml.c_str(),
-              "--headless", "--duration", "0.8", static_cast<char*>(nullptr));
+        execl(binary.c_str(), binary.c_str(), "--modules", "livox", "--config",
+              yaml.c_str(), "--headless", "--duration", "0.8",
+              static_cast<char*>(nullptr));
       }
       _exit(127);
     }

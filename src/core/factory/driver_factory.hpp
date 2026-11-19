@@ -21,7 +21,7 @@ namespace pure::core {
     virtual void stop() = 0;
     /// @brief 查询采集线程是否运行。
     virtual bool running() const noexcept = 0;
-    /// @brief 返回共享内存接收环名称；仅 init 成功后保证可连接。
+    /// @brief 返回共享内存接收通道名称；仅 init 成功后保证可连接。
     virtual const std::string& sharedMemoryName() const noexcept = 0;
     /// @brief 返回实际输出频率，Hz；不足两个样本或停止时为 0。
     double getFreq() const noexcept override = 0;

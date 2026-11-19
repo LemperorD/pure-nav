@@ -37,7 +37,7 @@ SLAM 可选 `superlio`、`pointlio`、`fasterlio`；规划可选 `jps`、`jps_bs
 驱动只列出启用的模块：
 
 ```yaml
-modules: [livox, serial]
+modules: [livox, serial, hik]
 ```
 
 进程配置不支持 `slam_config`、`profiles`、`serial_config` 等调参路径字段。
@@ -57,6 +57,7 @@ modules: [livox, serial]
 | Livox | `config/driver/livox.yaml` |
 | Livox SDK JSON | `config/driver/livox_mid360.json` |
 | 串口 | `config/driver/serial.yaml` |
+| Hik 工业相机 | `config/driver/hik.yaml` |
 
 SLAM 文件包含该算法自己的外参、初始位姿、IMU、地图、匹配、求解器和噪声参数，
 不再通过另一个 profiles 文件列表链接。建图/定位模式与先验地图由进程传入。

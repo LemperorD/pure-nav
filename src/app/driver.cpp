@@ -32,8 +32,9 @@ int main(int argc, char** argv) {
         check = true;
       } else if (arg == "--config" && i + 1 < argc) {
         path = argv[++i];
-      } else if ((arg == "--livox" || arg == "--serial" || arg == "--baud"
-                  || arg == "--livox-shm" || arg == "--serial-shm")
+      } else if ((arg == "--livox" || arg == "--serial" || arg == "--hik"
+                  || arg == "--baud" || arg == "--livox-shm"
+                  || arg == "--serial-shm")
                  && i + 1 < argc) {
         overrides.emplace_back(arg, argv[++i]);
       } else {
@@ -44,8 +45,9 @@ int main(int argc, char** argv) {
     auto config = pure::app::loadDriverConfig(path);
     // 命令行覆盖用于调试和部署，日常启动只读取配置文件。
     for (const auto& entry : overrides) {
-      if (entry.first == "--livox" || entry.first == "--serial") {
-        config.use_livox = config.use_serial = false;
+      if (entry.first == "--livox" || entry.first == "--serial"
+          || entry.first == "--hik") {
+        config.use_livox = config.use_serial = config.use_hik = false;
         break;
       }
     }
@@ -53,6 +55,9 @@ int main(int argc, char** argv) {
       if (option == "--livox") {
         config.use_livox = true;
         config.livox.config_path = value;
+      } else if (option == "--hik") {
+        config.use_hik = true;
+        config.hik = pure::driver::loadHikConfig(value);
       } else if (option == "--serial") {
         config.use_serial = true;
         config.serial.device = value;
@@ -74,7 +79,8 @@ int main(int argc, char** argv) {
 
     if (check) {
       std::cout << "driver config valid; livox=" << config.use_livox
-                << " serial=" << config.use_serial << '\n';
+                << " serial=" << config.use_serial << " hik=" << config.use_hik
+                << '\n';
       return 0;
     }
 
@@ -86,6 +92,12 @@ int main(int argc, char** argv) {
     std::signal(SIGTERM, onSignal);
 
     std::vector<std::unique_ptr<pure::core::IDriver>> drivers;
+    if (config.use_hik) {
+      pure::driver::HikDriverFactory factory([camera = config.hik] {
+        return std::make_unique<pure::driver::HikDriver>(camera);
+      });
+      drivers.push_back(factory.createTypedProduct());
+    }
     if (useLivox) {
       pure::driver::LivoxDriverFactory factory([livox] {
         return std::make_unique<pure::driver::LivoxDriver>(livox);
