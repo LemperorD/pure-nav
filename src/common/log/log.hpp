@@ -59,11 +59,12 @@ namespace pure::common::log {
    * @param[in] message 事件描述，控制字符会转义。
    * @param[in] source 源文件路径；空指针表示未提供位置。
    * @param[in] line 源代码行号，与 source 配合使用。
+   * @param[in] function 函数名称；空指针表示未提供。
    * @note 线程安全；文件包含完整位置，终端仅显示等级与事件。
    */
   void write(Level level, const std::string& component,
              const std::string& message, const char* source = nullptr,
-             int line = 0) noexcept;
+             int line = 0, const char* function = nullptr) noexcept;
   /** @brief 刷新文件与 stderr 的用户态缓冲区，不执行 fsync。 */
   void flush() noexcept;
 
@@ -73,21 +74,37 @@ namespace pure::common::log {
    * @param[in] component 模块名称。
    * @param[in] source 源文件路径。
    * @param[in] line 源代码行号。
+   * @param[in] function 函数名称，可为空指针。
    * @param[in] args 可使用输出流格式化的消息参数。
    */
   template <class... Args>
-  void record(Level level, const char* component, const char* source, int line,
-              Args&&... args) noexcept {
+  void recordWithLocation(Level level, const char* component,
+                          const char* source, int line, const char* function,
+                          Args&&... args) noexcept {
     if (!enabled(level)) {
       return;
     }
     try {
       std::ostringstream message;
       (message << ... << std::forward<Args>(args));
-      write(level, component, message.str(), source, line);
+      write(level, component, message.str(), source, line, function);
     } catch (...) {
       write(Level::kError, "log", "failed to format log record");
     }
+  }
+  /**
+   * @brief 兼容不提供函数名的流式记录接口；新调用建议使用 PN_LOG_* 宏。
+   * @param[in] level 日志等级。
+   * @param[in] component 模块名称。
+   * @param[in] source 源文件路径。
+   * @param[in] line 源代码行号。
+   * @param[in] args 可使用输出流格式化的消息参数。
+   */
+  template <class... Args>
+  void record(Level level, const char* component, const char* source, int line,
+              Args&&... args) noexcept {
+    recordWithLocation(level, component, source, line, nullptr,
+                       std::forward<Args>(args)...);
   }
 }  // namespace pure::common::log
 
@@ -95,8 +112,8 @@ namespace pure::common::log {
 #define PURE_NAV_LOG(level, component, ...)                             \
   do {                                                                  \
     if (::pure::common::log::enabled(level)) {                          \
-      ::pure::common::log::record(level, component, __FILE__, __LINE__, \
-                                  __VA_ARGS__);                         \
+      ::pure::common::log::recordWithLocation(                          \
+          level, component, __FILE__, __LINE__, __func__, __VA_ARGS__); \
     }                                                                   \
   } while (false)
 #define PN_LOG_TRACE(component, ...)                                       \

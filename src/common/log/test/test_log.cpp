@@ -104,7 +104,7 @@ namespace {
     const auto file = read(options.file);
     CHECK(file.find("[INFO] [private-module]") != std::string::npos);
     CHECK(file.find(std::string(__FILE__) + ":" + std::to_string(source_line)
-                    + " ready")
+                    + " [function=outputFormats] ready")
           != std::string::npos);
     CHECK(file.find("pid=") != std::string::npos);
     CHECK(file.find("tid=") != std::string::npos);

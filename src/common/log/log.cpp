@@ -231,8 +231,8 @@ namespace pure::common::log {
     return level >= state().level.load() && level < Level::kOff;
   }
   void write(Level level, const std::string& component,
-             const std::string& message, const char* source,
-             int line) noexcept {
+             const std::string& message, const char* source, int line,
+             const char* function) noexcept {
     try {
       auto& s = state();
       std::lock_guard<std::mutex> lock(s.mutex);
@@ -266,6 +266,9 @@ namespace pure::common::log {
           << " tid=" << std::this_thread::get_id() << "] ";
       if (source) {
         out << escaped(source) << ':' << line << ' ';
+      }
+      if (function) {
+        out << "[function=" << escaped(function) << "] ";
       }
       out << message_text << '\n';
       const auto text = out.str();

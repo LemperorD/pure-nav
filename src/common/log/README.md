@@ -22,7 +22,7 @@ PURE_NAV_LOG_DIR=/tmp/pure-nav-logs bin/pure_nav
 INFO 为绿色、WARN 为黄色、ERROR 为亮红色；默认仅连接真实终端时启用颜色，
 重定向到文件或管道时不添加颜色码。`Options::color` 可设为 `kAuto`、`kAlways` 或 `kNever`。
 
-文件记录包含本地时间（毫秒和 UTC 偏移）、级别、模块、PID、线程 ID；宏还附带完整源文件路径和行号。
+文件记录包含本地时间（毫秒和 UTC 偏移）、级别、模块、PID、线程 ID；宏还附带完整源文件路径、行号和函数名。
 换行、回车和控制字符会转义，每条记录独占一行，记录文件始终不包含终端颜色码。
 同一进程内配置和完整记录的输出由互斥锁保护；不同进程的终端输出由操作系统调度。
 
@@ -42,6 +42,16 @@ PN_LOG_ERROR("driver", "device=", device, " error=", error.what());
 参数按流式输出拼接，过滤掉的宏不会计算消息参数。无需初始化也可使用默认终端日志。
 `pure::common::log::Options` 和 `configure()` 可在代码中调整级别、终端开关、文件路径、
 文件大小及备份数（0–100）。`max_file_bytes` 必须大于 0。
+例如让终端只显示警告和错误，同时在文件保留 TRACE 及以上的完整记录：
+
+```cpp
+pure::common::log::Options options;
+options.console_level = pure::common::log::Level::kWarn;
+options.file_level = pure::common::log::Level::kTrace;
+options.file = "logs/navigation.log";
+pure::common::log::configure(options);
+```
+
 `console_level`、`file_level` 未设置时继承 `level`，设置后各自独立过滤；
 公共 `level` 为 `kOff` 时，显式设置的独立等级仍然有效。终端关闭、文件路径为空
 或对应等级为 `kOff` 时，该输出不参与过滤；两路均不接受时，宏不会计算消息参数。
@@ -63,6 +73,9 @@ cmake -S src/common/log -B /tmp/pure-nav-log-build
 cmake --build /tmp/pure-nav-log-build -j
 ctest --test-dir /tmp/pure-nav-log-build --output-on-failure
 ```
+
+源码位置指日志调用点，不是自动捕获的异常抛出点或调用栈；应在关键失败分支调用日志宏，
+并在消息中补充失败原因。直接调用 `write()` 或旧 `record()` 时只记录显式传入的位置。
 
 测试覆盖双路等级组合、独立关闭、颜色与重定向、精确源码位置、环境变量覆盖、过滤时跳过参数求值、单行转义、并发完整性、轮转/零备份/超长记录、
 配置失败保留旧配置、环境变量以及运行中 I/O 故障回退。

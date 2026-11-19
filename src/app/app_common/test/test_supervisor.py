@@ -1,6 +1,8 @@
 import os
 import pathlib
+import pty
 import signal
+import select
 import subprocess
 import sys
 import tempfile
@@ -108,4 +110,42 @@ while True: time.sleep(.05)
     assert subprocess.run([str(binary), '--config', str(path)], timeout=6).returncode == 1
     path.write_text('version: 1\nprocesses: []\n')
     assert subprocess.run([str(binary), '--config', str(path)], timeout=6).returncode == 1
-print('supervisor lifecycle tests passed')
+    # 同一应用错误在终端保持简洁，文件中保留源码位置和函数名。
+    clean_env = {key: value for key, value in os.environ.items()
+                 if not key.startswith('PURE_NAV_LOG_')}
+    output_env = dict(clean_env, PURE_NAV_LOG_DIR=str(log_dir),
+                      PURE_NAV_LOG_CONSOLE_LEVEL='error',
+                      PURE_NAV_LOG_FILE_LEVEL='trace', PURE_NAV_LOG_COLOR='auto')
+    missing_config = root / 'missing-process-config.yaml'
+    result = subprocess.run([str(binary), '--config', str(missing_config)],
+                            env=output_env, capture_output=True, text=True, timeout=6)
+    assert result.returncode == 1
+    assert result.stderr.startswith('[ERROR] ')
+    assert result.stderr.count('\n') == 1
+    assert '\x1b' not in result.stderr
+    assert '[supervisor]' not in result.stderr
+    assert '[pid=' not in result.stderr
+    assert '[function=' not in result.stderr
+    records = '\n'.join(path.read_text() for path in log_dir.glob('pure_nav-*.log'))
+    assert 'pure_nav.cpp:' in records
+    assert '[function=main]' in records
+    assert '\x1b' not in records
+
+    # 用伪终端验证 auto 模式确实启用颜色，而非仅测试强制颜色分支。
+    master, slave = pty.openpty()
+    try:
+        result = subprocess.run([str(binary), '--config', str(missing_config)],
+                                env=output_env, stdout=subprocess.PIPE,
+                                stderr=slave, timeout=6)
+        assert result.returncode == 1
+        assert select.select([master], [], [], 2)[0], "terminal log missing"
+        terminal = os.read(master, 4096)
+        assert terminal.startswith(b'\x1b[1;31m[ERROR] ')
+        assert terminal.endswith(b'\x1b[0m\r\n')
+        assert b'[supervisor]' not in terminal
+        assert b'[pid=' not in terminal
+        assert b'[function=' not in terminal
+    finally:
+        os.close(slave)
+        os.close(master)
+print('supervisor lifecycle and log output tests passed')
