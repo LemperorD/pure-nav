@@ -28,6 +28,7 @@ struct Slam final : core::ISlam {
   std::function<void()> before_localize;
   core::LocalizationState tracking{core::LocalizationState::kTracking};
   int maps{0};
+  std::size_t point_count{6};
   void init() override {
   }
   double getFreq() const noexcept override {
@@ -60,7 +61,7 @@ struct Slam final : core::ISlam {
     core::PointCloudMap m;
     m.header.frame = core::Frame::kMap;
     m.complete = true;
-    m.points.resize(6);
+    m.points.resize(point_count);
     return m;
   }
 };
@@ -154,6 +155,16 @@ int main() {
     rejects([&] { app::loadNavigationConfig(yaml); });
     rejects([&] { config("navigation", "remote", "prior.xyz"); });
     rejects([&] { config("mapping", "autonomous", ""); });
+    config("mapping", "remote", "");
+    std::ofstream(yaml, std::ios::app) << "debug_snapshot: output.xyz\n";
+    // 使用实际配置的输出路径检验冲突。
+    check(app::loadNavigationConfig(yaml).debug_snapshot == dir / "output.xyz");
+    std::ofstream(yaml)
+        << "mode: mapping\nmotion: remote\n"
+        << "algorithms: {slam: superlio}\noutput_map: same.xyz\n"
+        << "debug_snapshot: same.xyz\n";
+    rejects([&] { app::loadNavigationConfig(yaml); });
+    c = config("mapping", "remote", "");
     Slam* slam = nullptr;
     core::NavigationFactory<Slam> factory([&] {
       auto s = std::make_unique<Slam>();
@@ -166,6 +177,13 @@ int main() {
     remote.process({});
     remote.saveMap();
     check(slam->maps == 1 && app::readMap(c.output_map).points.size() == 6);
+    slam->point_count = 40001;
+    remote.process({});
+    const auto debug = remote.debugSnapshot();
+    check(debug.map.points.size() <= 20000 && !debug.map.points.empty());
+    check(debug.state.header.frame == core::Frame::kMap);
+    slam->point_count = 6;
+    remote.process({});
     const auto original = std::filesystem::file_size(c.output_map);
     auto invalid = app::readMap(c.output_map);
     invalid.points[0].intensity = NAN;

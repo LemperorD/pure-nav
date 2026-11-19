@@ -1,5 +1,6 @@
 #include "nav_common/runtime/navigation_runtime.hpp"
 
+#include <algorithm>
 #include <utility>
 
 namespace pure::app {
@@ -31,7 +32,8 @@ namespace pure::app {
 
     slam_->init();
     if (!config_.prior_map.empty()) {
-      slam_->setPriorMap(readMap(config_.prior_map));
+      map_ = readMap(config_.prior_map);
+      slam_->setPriorMap(map_);
     }
     slam_->setMode(config_.mapping ? core::ISlam::SlamMode::kMapping
                                    : core::ISlam::SlamMode::kLocalization);
@@ -64,9 +66,7 @@ namespace pure::app {
       const core::LocalizationInput& input) {
     // 定位和建图共享估计器状态，必须由同一个线程顺序调用。
     auto state = slam_->localize(input);
-    if (config_.mapping) {
-      map_ = slam_->map(input);
-    }
+    auto map = config_.mapping ? slam_->map(input) : core::PointCloudMap{};
 
     std::lock_guard<std::mutex> lock(snapshot_mutex_);
     if (state.header.session != state_.header.session
@@ -77,6 +77,9 @@ namespace pure::app {
       terrain_ = {};
       global_route_ = {};
       trajectory_ = {};
+    }
+    if (config_.mapping) {
+      map_ = std::move(map);
     }
     state_ = state;
     return state;
@@ -296,6 +299,41 @@ namespace pure::app {
 
   std::size_t NavigationRuntime::workerCount() const noexcept {
     return config_.autonomous ? 8 : 1;
+  }
+
+  NavigationDebugSnapshot NavigationRuntime::debugSnapshot() const {
+    std::lock_guard<std::mutex> lock(snapshot_mutex_);
+    NavigationDebugSnapshot result;
+    result.state = state_;
+    result.map.header = map_.header;
+    result.map.complete = map_.complete;
+    result.map.end_ns = map_.end_ns;
+    // 均匀抽样而非复制整幅地图，约束调试线程占锁时间与传输体积。
+    const auto stride = std::max<std::size_t>(
+        1, map_.points.size() / 20000 + (map_.points.size() % 20000 != 0));
+    for (std::size_t i = 0; i < map_.points.size(); i += stride) {
+      if (map_.points[i].position.allFinite()) {
+        result.map.points.push_back(map_.points[i]);
+      }
+    }
+    auto bounded = [](const core::Trajectory& source) {
+      core::Trajectory output;
+      output.header = source.header;
+      output.status = source.status;
+      output.task_id = source.task_id;
+      output.valid_until_ns = source.valid_until_ns;
+      const auto count = std::min<std::size_t>(2000, source.waypoints.size());
+      for (std::size_t i = 0; i < count; ++i) {
+        const auto index = count <= 1
+                             ? 0
+                             : i * (source.waypoints.size() - 1) / (count - 1);
+        output.waypoints.push_back(source.waypoints[index]);
+      }
+      return output;
+    };
+    result.global_route = bounded(global_route_);
+    result.trajectory = bounded(trajectory_);
+    return result;
   }
 
   void NavigationRuntime::saveMap() const {

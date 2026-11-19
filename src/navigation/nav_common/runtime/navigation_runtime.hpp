@@ -11,8 +11,17 @@
 
 namespace pure::app {
 
+  /// @brief 有界调试快照；坐标系和时间分别保留在各消息头中。
+  struct NavigationDebugSnapshot {
+    core::NavigationState state;    ///< 最新定位。
+    core::PointCloudMap map;        ///< 抽样后的地图，最多 20000 点。
+    core::Trajectory global_route;  ///< 最多 2000 个全局路径点。
+    core::Trajectory trajectory;    ///< 最多 2000 个局部轨迹点。
+  };
+
   /// @brief 导航进程的模式、模块选择、文件路径与应用调度频率。
   struct NavigationConfig {
+    std::filesystem::path debug_snapshot;    ///< 可选原子 JSON 输出路径。
     bool mapping{true};                      ///< 启用建图及退出保存。
     bool autonomous{false};                  ///< 启用自主决策、规划和控制。
     std::string slam_algorithm{"superlio"};  ///< 定位与建图算法名。
@@ -95,6 +104,9 @@ namespace pure::app {
 
     /// @brief 返回应用线程数量，含协调线程，不计算法内部线程。
     std::size_t workerCount() const noexcept;
+
+    /// @brief 在快照锁内获取有界副本，允许与算法线程并发调用。
+    NavigationDebugSnapshot debugSnapshot() const;
 
     /// @brief 所有工作线程退出后保存最新地图，导航模式不写文件。
     void saveMap() const;

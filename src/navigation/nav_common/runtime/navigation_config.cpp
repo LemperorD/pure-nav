@@ -9,10 +9,11 @@ namespace pure::app {
   NavigationConfig loadNavigationConfig(const std::filesystem::path& path) {
     namespace cfg = common::config;
     const auto root = cfg::load(path);
-    cfg::keys(root,
-              {"version", "mode", "motion", "algorithms", "prior_map",
-               "output_map", "backend", "scans", "scheduling"},
-              "navigation process");
+    cfg::keys(
+        root,
+        {"version", "mode", "motion", "algorithms", "prior_map", "output_map",
+         "backend", "scans", "scheduling", "debug_snapshot"},
+        "navigation process");
     cfg::version(root);
 
     NavigationConfig c;
@@ -66,6 +67,7 @@ namespace pure::app {
     auto resolve = [&](const std::string& name) {
       return cfg::resolve(path, name);
     };
+    c.debug_snapshot = resolve(root["debug_snapshot"].as<std::string>(""));
     c.backend = resolve(root["backend"].as<std::string>(""));
     c.prior_map = resolve(root["prior_map"].as<std::string>(""));
     c.output_map = resolve(root["output_map"].as<std::string>(""));
@@ -97,6 +99,28 @@ namespace pure::app {
           throw std::invalid_argument("empty scan path");
         }
         c.scans.push_back(std::move(file));
+      }
+    }
+    // 调试输出不能覆盖地图、扫描、后端或当前配置，包括符号链接别名。
+    if (!c.debug_snapshot.empty()) {
+      auto collides = [&](const std::filesystem::path& source) {
+        return !source.empty()
+            && (c.debug_snapshot == source
+                || (std::filesystem::exists(c.debug_snapshot)
+                    && std::filesystem::exists(source)
+                    && std::filesystem::equivalent(c.debug_snapshot, source)));
+      };
+      if (collides(std::filesystem::absolute(path).lexically_normal())
+          || collides(c.prior_map) || collides(c.output_map)
+          || collides(c.backend)) {
+        throw std::invalid_argument(
+            "debug_snapshot must not overwrite navigation files");
+      }
+      for (const auto& scan : c.scans) {
+        if (collides(scan)) {
+          throw std::invalid_argument(
+              "debug_snapshot must not overwrite scans");
+        }
       }
     }
     return c;
