@@ -7,7 +7,7 @@ SerialDriver 实现 Linux 原始 8N1 串口双向通信；应用入口为 `src/a
 
 | 文件 | 职责 |
 |---|---|
-| `../core/driver_factory.hpp` | IDriver 抽象产品、IDriverFactory 抽象工厂与具体工厂模板 |
+| `../core/factory/driver_factory.hpp` | IDriver 抽象产品、IDriverFactory 抽象工厂与具体工厂模板 |
 | `include/driver_frequency.hpp` | 单调时钟平均输出频率统计 |
 | `livox_driver/` | LivoxDriver、LivoxDriverFactory、原始包与解码接口 |
 | `serial_driver/` | SerialDriver、SerialDriverFactory、SerialConfig、SerialMessage |

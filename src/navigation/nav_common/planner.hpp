@@ -2,7 +2,7 @@
 #include <filesystem>
 #include <string>
 
-#include "navigation_factory.hpp"
+#include "factory/navigation_factory.hpp"
 
 namespace pure::planner {
   /// @brief 返回模块内部参数路径，不依赖启动目录。

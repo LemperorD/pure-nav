@@ -1,5 +1,5 @@
 #pragma once
-#include "nav_ds.hpp"
+#include "data/nav_ds.hpp"
 #include <filesystem>
 
 namespace pure::navigation {

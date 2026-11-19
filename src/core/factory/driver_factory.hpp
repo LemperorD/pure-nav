@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 
-#include "abstract.hpp"
+#include "factory/abstract.hpp"
 
 namespace pure::core {
 

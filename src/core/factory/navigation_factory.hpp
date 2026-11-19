@@ -1,7 +1,7 @@
 #pragma once
 
-#include "abstract.hpp"
-#include "nav_ds.hpp"
+#include "factory/abstract.hpp"
+#include "data/nav_ds.hpp"
 
 namespace pure::core {
 
@@ -80,15 +80,6 @@ public:
   };
   /// @brief 控制所用算法类别。
   enum class ControlAlgorithm : std::uint8_t { kPid, kMpc, kMppi, kOther };
-  /// @brief 控制输入，控制周期独立于规划周期。
-  struct ControlInput {
-    Timestamp now_ns{0};    ///< 当前单调时钟时间。
-    double dt_s{0};         ///< 本次控制间隔，s，必须有限且为正。
-    NavigationState state;  ///< 有效位姿。
-    Trajectory trajectory;  ///< 当前任务的有效轨迹。
-    TerrainMap terrain;     ///< 碰撞及地形复核依据。
-    RobotCapability robot;  ///< 速度及通行限制。
-  };
   /// @brief 底盘轨迹跟踪接口，异常输入或预测碰撞时输出无效零速命令。
   class IControl : public INavigationProduct {
   public:

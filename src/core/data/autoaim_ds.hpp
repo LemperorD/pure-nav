@@ -2,7 +2,7 @@
 
 #include <vector>
 
-#include "type_alias.hpp"
+#include "data/type_alias.hpp"
 
 namespace pure::core {
   /// @brief 相机像素布局；应用层负责厂商缓冲转换。

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "abstract.hpp"
-#include "autoaim_ds.hpp"
+#include "factory/abstract.hpp"
+#include "data/autoaim_ds.hpp"
 
 namespace pure::core {
   /// @brief 自瞄算法模块类别。

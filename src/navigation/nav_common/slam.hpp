@@ -2,7 +2,7 @@
 #include <filesystem>
 #include <string>
 
-#include "navigation_factory.hpp"
+#include "factory/navigation_factory.hpp"
 
 namespace pure::slam {
   /// @brief 返回所选定位算法的内部参数路径，不依赖启动目录。

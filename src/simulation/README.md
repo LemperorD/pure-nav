@@ -1,6 +1,6 @@
 # 仿真模块
 
-`core/simulation_factory.hpp` 定义 `ISimulation`、`ISimulationFactory` 和
+`core/factory/simulation_factory.hpp` 定义 `ISimulation`、`ISimulationFactory` 和
 `SimulationFactory<Product>`，复用核心 `IProduct / ITypedFactory`。
 `makeFactory(path)` 读取配置并捕获配置快照，每次创建独立、尚未初始化的产品。
 

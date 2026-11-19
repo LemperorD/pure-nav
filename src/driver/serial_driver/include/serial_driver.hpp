@@ -9,7 +9,7 @@
 #include <string>
 #include <thread>
 
-#include "driver_factory.hpp"
+#include "factory/driver_factory.hpp"
 #include "driver_frequency.hpp"
 #include "shared_ring_buffer.hpp"
 

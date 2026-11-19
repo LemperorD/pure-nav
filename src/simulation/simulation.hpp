@@ -3,7 +3,7 @@
 #include <filesystem>
 #include <string>
 
-#include "simulation_factory.hpp"
+#include "factory/simulation_factory.hpp"
 
 namespace pure::simulation {
   struct GazeboClassicConfig {

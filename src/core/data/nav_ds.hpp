@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <vector>
 
-#include "type_alias.hpp"
+#include "data/type_alias.hpp"
 
 namespace pure::core {
   /// @brief 平面位置，用于区域边界与网格原点。
@@ -231,5 +231,14 @@ namespace pure::core {
     double yaw_rate_rps{0};                ///< rad/s。
     Timestamp valid_until_ns{0};           ///< 命令有效期限。
     DataStatus status{DataStatus::kUnavailable};  ///< 无效或过期必须停车。
+  };
+  /// @brief 控制输入，控制周期独立于规划周期。
+  struct ControlInput {
+    Timestamp now_ns{0};    ///< 当前单调时钟时间。
+    double dt_s{0};         ///< 本次控制间隔，s，必须有限且为正。
+    NavigationState state;  ///< 有效位姿。
+    Trajectory trajectory;  ///< 当前任务的有效轨迹。
+    TerrainMap terrain;     ///< 碰撞及地形复核依据。
+    RobotCapability robot;  ///< 速度及通行限制。
   };
 }  // namespace pure::core

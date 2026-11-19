@@ -10,16 +10,21 @@ PCL、Sophus、OpenCV 或硬件 SDK。
 
 ## 文件与职责
 
+`data/` 保存公共类型与各业务数据结构；`factory/` 保存产品接口、生命周期及工厂。
+依赖方向为 `factory → data`，数据层不依赖工厂层。包含头文件时以 `core` 为根，
+显式使用 `data/...` 或 `factory/...` 路径。
+
 | 文件 | 内容 |
 |---|---|
-| `abstract.hpp` | `IProduct` 生命周期、`IFactory`、类型化工厂与通用具体工厂 |
-| `type_alias.hpp` | Eigen 类型、单调时间、坐标系、观测身份、三维位姿 |
-| `nav_ds.hpp` | 同步传感器输入、定位、地形、车体能力、任务、轨迹、底盘命令 |
-| `navigation_factory.hpp` | `ISlam / ITerrain / IPlan / IControl` 与导航工厂 |
-| `autoaim_ds.hpp` | 图像、检测、相机标定、同步观察者状态、三维目标、云台跟随结果 |
-| `driver_factory.hpp` | `IDriver`、`IDriverFactory` 与 `DriverFactory<Product>` |
-| `simulation_factory.hpp` | `ISimulation`、`ISimulationFactory`、仿真真值与 `SimulationFactory<Product>` |
-| `autoaim_factory.hpp` | `IDetector / ITracker / IAimSolver` 与自瞄工厂 |
+| `data/type_alias.hpp` | Eigen 类型、单调时间、坐标系、观测身份、三维位姿 |
+| `data/nav_ds.hpp` | 同步传感器输入、定位、地形、车体能力、任务、轨迹、控制输入、底盘命令 |
+| `data/autoaim_ds.hpp` | 图像、检测、相机标定、同步观察者状态、三维目标、云台跟随结果 |
+| `data/simulation_ds.hpp` | 仿真真值 `SimulationState` |
+| `factory/abstract.hpp` | `IProduct` 生命周期、`IFactory`、类型化工厂与通用具体工厂 |
+| `factory/navigation_factory.hpp` | `ISlam / ITerrain / IPlan / IControl` 与导航工厂 |
+| `factory/autoaim_factory.hpp` | `IDetector / ITracker / IAimSolver` 与自瞄工厂 |
+| `factory/driver_factory.hpp` | `IDriver`、`IDriverFactory` 与 `DriverFactory<Product>` |
+| `factory/simulation_factory.hpp` | `ISimulation`、`ISimulationFactory` 与 `SimulationFactory<Product>` |
 
 旧文件没有被其他项目源码引用，因此直接整理为命名空间内的接口，未保留全局
 `using namespace cv` 或不完整的旧方法。`global_plan/local_plan` 改为
@@ -101,7 +106,7 @@ NavigationGoal + 状态 + 地形 + 车体能力 → IPlan → Trajectory
 下面的具体算法类由业务模块实现，并非本目录已经提供：
 
 ```cpp
-#include "navigation_factory.hpp"
+#include "factory/navigation_factory.hpp"
 
 // MyTerrain 必须完整实现 ITerrain 的 init、getFreq、analyze。
 pure::core::NavigationFactory<MyTerrain> factory([config] {

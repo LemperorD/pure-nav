@@ -9,7 +9,7 @@
 #include <string>
 #include <thread>
 
-#include "driver_factory.hpp"
+#include "factory/driver_factory.hpp"
 #include "driver_frequency.hpp"
 #include "livox_driver/blocking_queue.hpp"
 #include "livox_driver/livox_types.hpp"

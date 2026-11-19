@@ -1,5 +1,5 @@
 #pragma once
-#include "navigation_factory.hpp"
+#include "factory/navigation_factory.hpp"
 #include <filesystem>
 #include <string>
 #include <optional>

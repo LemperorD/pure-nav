@@ -2,8 +2,8 @@
 #include <type_traits>
 
 #include "../test_common/test_check.hpp"
-#include "autoaim_factory.hpp"
-#include "navigation_factory.hpp"
+#include "factory/autoaim_factory.hpp"
+#include "factory/navigation_factory.hpp"
 
 namespace {
   using namespace pure::core;

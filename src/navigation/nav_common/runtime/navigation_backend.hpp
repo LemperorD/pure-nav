@@ -4,7 +4,7 @@
 #include <functional>
 #include <memory>
 
-#include "navigation_factory.hpp"
+#include "factory/navigation_factory.hpp"
 
 namespace pure::app {
 
