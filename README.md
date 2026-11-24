@@ -45,3 +45,8 @@ UI 进程同时运行 Pangolin 本地可视化和局域网 Web 调试客户端�
 
 Navigation 的算法区与接入层布局见 [导航目录说明](src/navigation/README.md)。
 地图公共工具放在 nav_common；跨模块坐标变换放在整体 common/geometry。
+
+20261124 计划新增：[MPC 控制](src/navigation/nav_common/controller/README.md)、
+[Web 选点与三维地图](src/ui/README.md)、[Gazebo 自主仿真](src/simulation/README.md)。
+仿真快速启动：`bash scripts/runSimulation.sh`（需启用 Classic SDK 构建）。
+完整导航接口：[Markdown](assets/docs/NAVIGATION_API.md) / [离线 HTML](assets/docs/NAVIGATION_API.html)。
