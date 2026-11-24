@@ -105,6 +105,42 @@ int main() {
     CHECK(
         (local.waypoints.back().pose.position - in.goal.target.position).norm()
         < 1e-8);
+    // An off-center pose must advance under repeated local replanning. Spline
+    // search anchors at cell centers used to create a stationary attractor.
+    auto moving = fixture();
+    moving.state.pose.position = {1.099, 1.099, 0};
+    moving.goal.target.position = {4.05, 1.099, 0};
+    for (std::size_t y = 4; y < 20; ++y) {
+      for (std::size_t x = 20; x < 26; ++x) {
+        moving.terrain.surface.cells[y * 50 + x].traversal =
+            Traversability::kBlocked;
+      }
+    }
+    const auto initial_moving = moving.state.pose.position;
+    mpc_product->init();
+    for (int step = 0; step < 100; ++step) {
+      const auto stamp = 1000000000LL + step * 20000000LL;
+      moving.state.header.stamp_ns = stamp;
+      moving.state.valid_until_ns = stamp + 500000000;
+      moving.goal.header.stamp_ns = stamp;
+      moving.goal.valid_until_ns = stamp + 500000000;
+      moving.terrain.surface.header.stamp_ns = stamp;
+      moving.terrain.surface.valid_until_ns = stamp + 500000000;
+      for (auto& cell : moving.terrain.surface.cells) {
+        cell.observed_ns = stamp;
+      }
+      const auto global = planner.globalPlan(moving);
+      const auto planned = planner.localPlan(moving, global);
+      CHECK(planned.status == PlanStatus::kReady
+            || planned.status == PlanStatus::kArrived);
+      const auto command = mpc_controller.control(
+          {stamp, .02, moving.state, planned, moving.terrain, moving.robot});
+      if (command.status == DataStatus::kValid) {
+        moving.state.pose.position += command.linear_velocity * .02;
+      }
+    }
+    CHECK((moving.state.pose.position - initial_moving).head<2>().norm() > .5);
+    mpc_product->init();
     // Cached global geometry survives the original pose/terrain lease, while a
     // refreshed local trajectory remains bounded by the latest observations.
     auto short_lived = in;
@@ -198,6 +234,15 @@ int main() {
     }
     CHECK(planner.globalPlan(bad).status != PlanStatus::kReady);
     bad = in;
+    auto detour = fixture();
+    detour.goal.target.position = {4.05, 1.05, 0};
+    for (std::size_t y = 4; y < 20; ++y) {
+      for (std::size_t x = 20; x < 26; ++x) {
+        detour.terrain.surface.cells[y * 50 + x].traversal =
+            Traversability::kBlocked;
+      }
+    }
+    CHECK(planner.globalPlan(detour).status == PlanStatus::kReady);
     for (std::size_t y = 0; y < 50; ++y) {
       bad.terrain.surface.cells[y * 50 + 20].traversal =
           Traversability::kBlocked;

@@ -1,158 +1,272 @@
-#include "nav_common/planner.hpp"
-#include "terrain_guard.hpp"
+#include "bspline_optimizer/bspline_optimizer.hpp"
 #include "config/yaml.hpp"
 #include "jps_planner/jps_algorithm.hpp"
-#include "bspline_optimizer/bspline_optimizer.hpp"
+#include "nav_common/planner.hpp"
+#include "terrain_guard.hpp"
 
 namespace pure::planner {
-namespace {
-using namespace core;
-using namespace navigation::detail;
-struct Config {
-  double frequency, speed;
-  Timestamp validity, cell_age;
-  int samples;
-  bool smooth;
-};
-class Planner final : public IPlan {
- public:
-  explicit Planner(Config config) : c_(config) {}
-  void init() override { initialized_=true; }
-  double getFreq() const noexcept override { return c_.frequency; }
-  Trajectory globalPlan(const PlanningInput& in) override { return plan(in,false,true); }
-  Trajectory localPlan(const PlanningInput& in,const Trajectory& route) override {
-    requireInit();
-    const auto now=in.state.header.stamp_ns;
-    if ((route.status!=PlanStatus::kReady && route.status!=PlanStatus::kArrived)
-        || route.task_id!=in.goal.task_id || route.header.frame!=in.goal.header.frame
-        || route.terrain_session!=in.terrain.surface.header.session
-        || !fresh(route.header,route.valid_until_ns,now) || route.waypoints.empty()) return {};
-    // Replan against the latest surface; never smooth an obsolete collision map.
-    return plan(in,c_.smooth,false);
-  }
- private:
-  void requireInit() const {
-    if (!initialized_) throw std::logic_error("planner must be initialized");
-  }
-  Trajectory plan(const PlanningInput& in,bool smooth,bool global) {
-    requireInit();
-    Trajectory out;
-    const auto now=in.state.header.stamp_ns;
-    if (!snapshotValid(in.state,in.terrain,in.robot,now) || !poseValid(in.goal.target)
-        || in.goal.header.frame!=in.state.header.frame
-        || !fresh(in.goal.header,in.goal.valid_until_ns,now)
-        || !std::isfinite(in.goal.position_tolerance_m) || in.goal.position_tolerance_m<0
-        || !std::isfinite(in.goal.heading_tolerance_rad) || in.goal.heading_tolerance_rad<0) return out;
-    out.header=in.state.header;
-    out.task_id=in.goal.task_id;
-    const auto& g=in.terrain.surface;
-    out.terrain_sequence=g.header.sequence;
-    out.terrain_session=g.header.session;
-    // A global route is cached geometry, never a command authorization. Local
-    // planning rechecks current state/terrain and issues a shorter control lease.
-    out.valid_until_ns=global ? std::min(in.goal.valid_until_ns,now+c_.validity)
-        : std::min({in.state.valid_until_ns,g.valid_until_ns,in.goal.valid_until_ns,now+c_.validity});
-    out.status=PlanStatus::kUnsafe;
-    // Patrol sequencing and multi-level passage traversal belong to a backend
-    // with explicit support for those tasks. Do not silently treat them as GoTo.
-    if (in.goal.task!=NavigationTask::kGoTo && in.goal.task!=NavigationTask::kReturnToSupply
-        && in.goal.task!=NavigationTask::kHold) return out;
-    TerrainGuard guard(g,in.robot,now,c_.cell_age);
-    const auto& start=in.state.pose.position;
-    const auto goal=in.goal.task==NavigationTask::kHold ? start : in.goal.target.position;
-    if (!guard.point(start.x(),start.y()) || !guard.point(goal.x(),goal.y())) return out;
-    if (in.goal.task==NavigationTask::kHold) {
-      TrajectoryPoint point;
-      point.pose=in.state.pose;
-      point.terrain=g.at(static_cast<std::size_t>((start.x()-g.origin.x)/g.resolution_m),
-          static_cast<std::size_t>((start.y()-g.origin.y)/g.resolution_m)).type;
-      out.waypoints.push_back(point);
-      out.status=PlanStatus::kArrived;
-      return out;
-    }
-    const double speed=std::min(c_.speed,in.robot.max_speed_mps);
-    std::vector<unsigned char> costs(g.cells.size(),254);
-    for (std::size_t y=0;y<g.height;++y)
-      for (std::size_t x=0;x<g.width;++x)
-        if (guard.point(g.origin.x+(x+.5)*g.resolution_m,g.origin.y+(y+.5)*g.resolution_m))
-          costs[y*g.width+x]=static_cast<unsigned char>(std::min(252.0,g.cells[y*g.width+x].traversal_cost));
-    jps_planner::JPSState state;
-    state.costmap_data=costs.data(); state.size_x=static_cast<int>(g.width); state.size_y=static_cast<int>(g.height);
-    const auto gridX=[&](double x) { return static_cast<int>((x-g.origin.x)/g.resolution_m); };
-    const auto gridY=[&](double y) { return static_cast<int>((y-g.origin.y)/g.resolution_m); };
-    std::vector<std::pair<double,double>> path;
-    if (!jps_planner::JPSAlgorithm::generatePath({},state,gridX(start.x()),gridY(start.y()),
-        gridX(goal.x()),gridY(goal.y()),path)) { out.status=PlanStatus::kUnreachable; return out; }
-    auto convert=[&](const auto& points) {
-      std::vector<Vec3d> result{start};
-      for (const auto& p:points) {
-        const double x=g.origin.x+p.first*g.resolution_m,y=g.origin.y+p.second*g.resolution_m;
-        if (!guard.point(x,y)) return std::vector<Vec3d>{};
-        result.emplace_back(x,y,g.at(gridX(x),gridY(y)).ground_z);
-      }
-      result.push_back(goal);
-      for (std::size_t i=1;i<result.size();++i)
-        if (!guard.segment(result[i-1],result[i])) return std::vector<Vec3d>{};
-      return result;
+  namespace {
+    using namespace core;
+    using namespace navigation::detail;
+    struct Config {
+      double frequency, speed;
+      Timestamp validity, cell_age;
+      int samples;
+      bool smooth;
     };
-    auto points=convert(path);
-    if (points.empty()) return out;
-    if (smooth && path.size()>=8) {
-      bspline_optimizer::BSplineOptimizer optimizer;
-      if (optimizer.fit(path)) {
-        // fit() resets optimizer state; install the map after fitting.
-        optimizer.state().costmap_data=costs.data();
-        optimizer.state().costmap_w=state.size_x; optimizer.state().costmap_h=state.size_y;
-        auto candidate=convert(optimizer.optimize(c_.samples).smoothed_path);
-        if (!candidate.empty()) points=std::move(candidate);
+    class Planner final : public IPlan {
+    public:
+      explicit Planner(Config config) : c_(config) {
       }
+      void init() override {
+        initialized_ = true;
+      }
+      double getFreq() const noexcept override {
+        return c_.frequency;
+      }
+      Trajectory globalPlan(const PlanningInput& in) override {
+        return plan(in, false, true);
+      }
+      Trajectory localPlan(const PlanningInput& in,
+                           const Trajectory& route) override {
+        requireInit();
+        const auto now = in.state.header.stamp_ns;
+        if ((route.status != PlanStatus::kReady
+             && route.status != PlanStatus::kArrived)
+            || route.task_id != in.goal.task_id
+            || route.header.frame != in.goal.header.frame
+            || route.terrain_session != in.terrain.surface.header.session
+            || !fresh(route.header, route.valid_until_ns, now)
+            || route.waypoints.empty()) {
+          return {};
+        }
+        // Replan against the latest surface; never smooth an obsolete collision
+        // map.
+        return plan(in, c_.smooth, false);
+      }
+
+    private:
+      void requireInit() const {
+        if (!initialized_) {
+          throw std::logic_error("planner must be initialized");
+        }
+      }
+      Trajectory plan(const PlanningInput& in, bool smooth, bool global) {
+        requireInit();
+        Trajectory out;
+        const auto now = in.state.header.stamp_ns;
+        if (!snapshotValid(in.state, in.terrain, in.robot, now)
+            || !poseValid(in.goal.target)
+            || in.goal.header.frame != in.state.header.frame
+            || !fresh(in.goal.header, in.goal.valid_until_ns, now)
+            || !std::isfinite(in.goal.position_tolerance_m)
+            || in.goal.position_tolerance_m < 0
+            || !std::isfinite(in.goal.heading_tolerance_rad)
+            || in.goal.heading_tolerance_rad < 0) {
+          return out;
+        }
+        out.header = in.state.header;
+        out.task_id = in.goal.task_id;
+        const auto& g = in.terrain.surface;
+        out.terrain_sequence = g.header.sequence;
+        out.terrain_session = g.header.session;
+        // A global route is cached geometry, never a command authorization.
+        // Local planning rechecks current state/terrain and issues a shorter
+        // control lease.
+        out.valid_until_ns =
+            global ? std::min(in.goal.valid_until_ns, now + c_.validity)
+                   : std::min({in.state.valid_until_ns, g.valid_until_ns,
+                               in.goal.valid_until_ns, now + c_.validity});
+        out.status = PlanStatus::kUnsafe;
+        // Patrol sequencing and multi-level passage traversal belong to a
+        // backend with explicit support for those tasks. Do not silently treat
+        // them as GoTo.
+        if (in.goal.task != NavigationTask::kGoTo
+            && in.goal.task != NavigationTask::kReturnToSupply
+            && in.goal.task != NavigationTask::kHold) {
+          return out;
+        }
+        TerrainGuard guard(g, in.robot, now, c_.cell_age);
+        const auto& start = in.state.pose.position;
+        const auto goal = in.goal.task == NavigationTask::kHold
+                            ? start
+                            : in.goal.target.position;
+        if (!guard.point(start.x(), start.y())
+            || !guard.point(goal.x(), goal.y())) {
+          return out;
+        }
+        if (in.goal.task == NavigationTask::kHold) {
+          TrajectoryPoint point;
+          point.pose = in.state.pose;
+          point.terrain = g.at(static_cast<std::size_t>((start.x() - g.origin.x)
+                                                        / g.resolution_m),
+                               static_cast<std::size_t>((start.y() - g.origin.y)
+                                                        / g.resolution_m))
+                              .type;
+          out.waypoints.push_back(point);
+          out.status = PlanStatus::kArrived;
+          return out;
+        }
+        const double speed = std::min(c_.speed, in.robot.max_speed_mps);
+        std::vector<unsigned char> costs(g.cells.size(), 254);
+        for (std::size_t y = 0; y < g.height; ++y) {
+          for (std::size_t x = 0; x < g.width; ++x) {
+            if (guard.point(g.origin.x + (x + .5) * g.resolution_m,
+                            g.origin.y + (y + .5) * g.resolution_m)) {
+              costs[y * g.width + x] = static_cast<unsigned char>(
+                  std::min(252.0, g.cells[y * g.width + x].traversal_cost));
+            }
+          }
+        }
+        jps_planner::JPSState state;
+        state.costmap_data = costs.data();
+        state.size_x = static_cast<int>(g.width);
+        state.size_y = static_cast<int>(g.height);
+        const auto gridX = [&](double x) {
+          return static_cast<int>((x - g.origin.x) / g.resolution_m);
+        };
+        const auto gridY = [&](double y) {
+          return static_cast<int>((y - g.origin.y) / g.resolution_m);
+        };
+        std::vector<std::pair<double, double>> path;
+        if (!jps_planner::JPSAlgorithm::generatePath(
+                {}, state, gridX(start.x()), gridY(start.y()), gridX(goal.x()),
+                gridY(goal.y()), path)) {
+          out.status = PlanStatus::kUnreachable;
+          return out;
+        }
+        // JPS permits diagonals with one blocked side. Insert the free
+        // orthogonal cell before continuous footprint checks, matching the
+        // kernel's corner detour contract rather than rejecting an otherwise
+        // reachable route.
+        path = jps_planner::JPSAlgorithm::detourCornerHuggingDiagonals(
+            path, costs.data(), state.size_x, state.size_y, false);
+        auto convert = [&](const auto& points) {
+          std::vector<Vec3d> result{start};
+          // Start/goal cell centers are search anchors, not motion targets.
+          // Keeping the first center makes frequent replans pull an off-center
+          // robot back to its own cell indefinitely. Connect the exact poses to
+          // interior nodes.
+          for (std::size_t i = 1; i + 1 < points.size(); ++i) {
+            const auto& p = points[i];
+            const double x = g.origin.x + p.first * g.resolution_m,
+                         y = g.origin.y + p.second * g.resolution_m;
+            if (!guard.point(x, y)) {
+              return std::vector<Vec3d>{};
+            }
+            result.emplace_back(x, y, g.at(gridX(x), gridY(y)).ground_z);
+          }
+          result.push_back(goal);
+          for (std::size_t i = 1; i < result.size(); ++i) {
+            if (!guard.segment(result[i - 1], result[i])) {
+              return std::vector<Vec3d>{};
+            }
+          }
+          return result;
+        };
+        auto points = convert(path);
+        if (points.empty()) {
+          return out;
+        }
+        if (smooth && path.size() >= 8) {
+          bspline_optimizer::BSplineOptimizer optimizer;
+          auto anchored = path;
+          anchored.front() = {(start.x() - g.origin.x) / g.resolution_m,
+                              (start.y() - g.origin.y) / g.resolution_m};
+          anchored.back() = {(goal.x() - g.origin.x) / g.resolution_m,
+                             (goal.y() - g.origin.y) / g.resolution_m};
+          if (optimizer.fit(anchored)) {
+            // fit() resets optimizer state; install the map after fitting.
+            optimizer.state().costmap_data = costs.data();
+            optimizer.state().costmap_w = state.size_x;
+            optimizer.state().costmap_h = state.size_y;
+            auto candidate = convert(
+                optimizer.optimize(c_.samples).smoothed_path);
+            if (!candidate.empty()) {
+              points = std::move(candidate);
+            }
+          }
+        }
+        double elapsed = 0;
+        for (std::size_t i = 0; i < points.size(); ++i) {
+          if (i && (points[i] - points[i - 1]).norm() < 1e-9) {
+            continue;
+          }
+          TrajectoryPoint p;
+          p.pose.position = points[i];
+          p.pose.orientation = in.goal.task == NavigationTask::kHold
+                                 ? in.state.pose.orientation
+                                 : in.goal.target.orientation;
+          if (!out.waypoints.empty()) {
+            elapsed += (points[i] - out.waypoints.back().pose.position).norm()
+                     / speed;
+          }
+          p.time_from_start_s = elapsed;
+          p.terrain = g.at(gridX(points[i].x()), gridY(points[i].y())).type;
+          out.waypoints.push_back(p);
+        }
+        const double angle = std::remainder(
+            yaw(in.goal.target) - yaw(in.state.pose), 2 * std::acos(-1.0));
+        out.status = (in.goal.task == NavigationTask::kHold
+                      || ((goal - start).norm() <= in.goal.position_tolerance_m
+                          && std::abs(angle) <= in.goal.heading_tolerance_rad))
+                       ? PlanStatus::kArrived
+                       : PlanStatus::kReady;
+        return out;
+      }
+      Config c_;
+      bool initialized_{false};
+    };
+  }  // namespace
+  std::filesystem::path defaultConfigPath(const std::string& algorithm) {
+    if (algorithm != "jps" && algorithm != "jps_bspline") {
+      throw std::invalid_argument("unknown planner algorithm: " + algorithm);
     }
-    double elapsed=0;
-    for (std::size_t i=0;i<points.size();++i) {
-      if (i && (points[i]-points[i-1]).norm()<1e-9) continue;
-      TrajectoryPoint p;
-      p.pose.position=points[i];
-      p.pose.orientation=in.goal.task==NavigationTask::kHold ? in.state.pose.orientation : in.goal.target.orientation;
-      if (!out.waypoints.empty()) elapsed+=(points[i]-out.waypoints.back().pose.position).norm()/speed;
-      p.time_from_start_s=elapsed;
-      p.terrain=g.at(gridX(points[i].x()),gridY(points[i].y())).type;
-      out.waypoints.push_back(p);
-    }
-    const double angle=std::remainder(yaw(in.goal.target)-yaw(in.state.pose),2*std::acos(-1.0));
-    out.status=(in.goal.task==NavigationTask::kHold || ((goal-start).norm()<=in.goal.position_tolerance_m
-        && std::abs(angle)<=in.goal.heading_tolerance_rad)) ? PlanStatus::kArrived : PlanStatus::kReady;
-    return out;
+    return common::config::moduleFile(
+        std::filesystem::path(PURE_NAV_PLANNER_ROOT) / algorithm);
   }
-  Config c_;
-  bool initialized_{false};
-};
-}
-std::filesystem::path defaultConfigPath(const std::string& algorithm) {
-  if (algorithm!="jps" && algorithm!="jps_bspline") throw std::invalid_argument("unknown planner algorithm: " + algorithm);
-  return common::config::moduleFile(std::filesystem::path(PURE_NAV_PLANNER_ROOT) / algorithm);
-}
-std::unique_ptr<core::INavigationFactory> makeFactoryFor(const std::string& algorithm) {
-  const auto path = defaultConfigPath(algorithm);
-  const auto root = common::config::load(path);
-  if (common::config::value<std::string>(root, "algorithm") != algorithm)
-    throw std::invalid_argument("planner config belongs to another algorithm: " + path.string());
-  return makeFactory(path);
-}
-std::unique_ptr<core::INavigationFactory> makeFactory(const std::filesystem::path& path) {
-  using namespace common::config;
-  try {
-    const auto root=common::config::load(path);
-    keys(root,{"version","algorithm","frequency_hz","validity_s","max_cell_age_s","cruise_speed_mps","smoothing_samples"},"planner");
-    const auto algorithm=value<std::string>(root,"algorithm");
-    if (value<int>(root,"version")!=1 || (algorithm!="jps" && algorithm!="jps_bspline"))
-      throw std::invalid_argument("unsupported planner version or algorithm");
-    const double validity=number(root,"validity_s"),age=number(root,"max_cell_age_s");
-    const int samples=value<int>(root,"smoothing_samples");
-    if (validity<1e-9 || validity>60 || age<1e-9 || age>3600 || samples<2 || samples>10000)
-      throw std::invalid_argument("planner duration or sample count out of range");
-    const Config config{number(root,"frequency_hz"),number(root,"cruise_speed_mps"),
-        static_cast<Timestamp>(validity*1e9),static_cast<Timestamp>(age*1e9),samples,algorithm=="jps_bspline"};
-    return std::make_unique<NavigationFactory<Planner>>([config] { return std::make_unique<Planner>(config); });
-  } catch (const YAML::Exception& e) { throw std::invalid_argument(path.string()+": "+e.what()); }
-}
-} // namespace pure::planner
+  std::unique_ptr<core::INavigationFactory> makeFactoryFor(
+      const std::string& algorithm) {
+    const auto path = defaultConfigPath(algorithm);
+    const auto root = common::config::load(path);
+    if (common::config::value<std::string>(root, "algorithm") != algorithm) {
+      throw std::invalid_argument(
+          "planner config belongs to another algorithm: " + path.string());
+    }
+    return makeFactory(path);
+  }
+  std::unique_ptr<core::INavigationFactory> makeFactory(
+      const std::filesystem::path& path) {
+    using namespace common::config;
+    try {
+      const auto root = common::config::load(path);
+      keys(root,
+           {"version", "algorithm", "frequency_hz", "validity_s",
+            "max_cell_age_s", "cruise_speed_mps", "smoothing_samples"},
+           "planner");
+      const auto algorithm = value<std::string>(root, "algorithm");
+      if (value<int>(root, "version") != 1
+          || (algorithm != "jps" && algorithm != "jps_bspline")) {
+        throw std::invalid_argument("unsupported planner version or algorithm");
+      }
+      const double validity = number(root, "validity_s"),
+                   age = number(root, "max_cell_age_s");
+      const int samples = value<int>(root, "smoothing_samples");
+      if (validity < 1e-9 || validity > 60 || age < 1e-9 || age > 3600
+          || samples < 2 || samples > 10000) {
+        throw std::invalid_argument(
+            "planner duration or sample count out of range");
+      }
+      const Config config{number(root, "frequency_hz"),
+                          number(root, "cruise_speed_mps"),
+                          static_cast<Timestamp>(validity * 1e9),
+                          static_cast<Timestamp>(age * 1e9),
+                          samples,
+                          algorithm == "jps_bspline"};
+      return std::make_unique<NavigationFactory<Planner>>(
+          [config] { return std::make_unique<Planner>(config); });
+    } catch (const YAML::Exception& e) {
+      throw std::invalid_argument(path.string() + ": " + e.what());
+    }
+  }
+}  // namespace pure::planner
