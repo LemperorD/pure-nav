@@ -5,19 +5,22 @@ const vm = require('node:vm');
 const path = require('node:path');
 const elements = new Map();
 const drawing = new Proxy({}, {get: () => () => {}});
-let box = {width: 0, height: 0};
+let box = {width: 0, height: 0, left:0, top:0};
+const handlers = new Map();
 let resize;
 function element(id) {
   if (!elements.has(id)) elements.set(id, {
     checked: true, textContent: '', hidden: false,
-    classList: {toggle() {}}, setAttribute() {}, addEventListener() {},
+    classList: {toggle() {}}, setAttribute() {},
+    setPointerCapture() {},
+    addEventListener(event,handler) {handlers.set(id+':'+event,handler);},
     getContext: () => drawing, getBoundingClientRect: () => box,
   });
   return elements.get(id);
 }
 const context = vm.createContext({
   document: {getElementById: element}, devicePixelRatio: 1, performance,
-  AbortController, fetch: () => new Promise(() => {}),
+  AbortController, AbortSignal, fetch: () => new Promise(() => {}),
   setTimeout: () => 1, clearTimeout() {}, setInterval() {},
   ResizeObserver: class {constructor(callback) {resize = callback;} observe() {}},
 });
@@ -29,7 +32,7 @@ const snapshot = {state: {...header, position:[0,0,0], orientation:[0,0,0,1],
 context.snapshot = snapshot;
 vm.runInContext('update(snapshot)', context);
 assert.equal(vm.runInContext('hasFit', context), false, 'zero-size canvas must defer auto-fit');
-box = {width:800, height:500}; resize();
+box = {width:800, height:500,left:0,top:0}; resize();
 assert.equal(vm.runInContext('hasFit', context), true);
 for (const p of snapshot.map.points) {
   context.pointToCheck = p;
@@ -43,3 +46,41 @@ context.snapshot = {...snapshot, map:{frame:1, points:[[-10,-5,0],[10,5,0]]}};
 vm.runInContext('update(snapshot)', context);
 assert.equal(vm.runInContext('hasFit', context), true, 'first real map must trigger auto-fit');
 console.log('Web client startup timing and map visibility passed');
+
+// Occupancy and 3D projection must use z and the actual selected map layer.
+context.snapshot.occupancy={frame:1,resolution_m:.2,points:[[0,0,1]]};
+element('view').value='3d'; element('elevation').value='45'; element('mapType').value='occupancy';
+vm.runInContext('update(snapshot)',context);
+assert.equal(vm.runInContext('selectedLayer().resolution_m',context),.2);
+assert.notEqual(vm.runInContext('screen([0,0,0])[1]',context),vm.runInContext('screen([0,0,1])[1]',context));
+// Dragging a goal changes heading, not the camera; the selected pose belongs
+// to the current localization session and is cleared by a session change.
+element('view').value='top'; element('mapType').value='points';
+vm.runInContext('pickingGoal=true; measuring=false',context);
+const originalCenter=vm.runInContext('JSON.stringify(center)',context);
+handlers.get('map:pointerdown')({clientX:400,clientY:250,pointerId:1});
+handlers.get('map:pointermove')({clientX:460,clientY:250,pointerId:1});
+handlers.get('map:pointerup')({clientX:460,clientY:250,pointerId:1});
+assert.equal(vm.runInContext('selectedGoal.yaw',context),0);
+assert.equal(vm.runInContext('JSON.stringify(center)',context),originalCenter);
+assert.equal(vm.runInContext('goalIdentity',context),'1/1');
+let submitted;
+context.fetch=async(url,options)=>{submitted={url,options};return {ok:true,json:async()=>({task_id:'123'})};};
+async function goalRequests() {
+  vm.runInContext('data.accepts_goals=true;data.age_ms=0;data.state_age_ms=0;networkError=""',context);
+  await vm.runInContext('sendGoal("go")',context);
+  assert.equal(submitted.url,'/api/goal');
+  assert.equal(submitted.options.headers['X-Pure-Nav'],'1');
+  assert.equal(JSON.parse(submitted.options.body).session,'1');
+  assert.equal(vm.runInContext('pendingTask',context),'123');
+  await vm.runInContext('sendGoal("cancel")',context);
+  assert.equal(JSON.parse(submitted.options.body).action,'cancel');
+  submitted=null;
+  vm.runInContext('paused=true',context);
+  await vm.runInContext('sendGoal("go")',context);
+  assert.equal(submitted,null,'paused display cannot submit navigation goals');
+  vm.runInContext('snapshot.state.session="2";update(snapshot)',context);
+  assert.equal(vm.runInContext('selectedGoal',context),null);
+  console.log('3D occupancy, drag heading, goal/cancel requests and session reset passed');
+}
+goalRequests().catch(error=>{console.error(error);process.exitCode=1;});

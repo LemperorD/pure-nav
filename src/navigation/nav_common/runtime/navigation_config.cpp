@@ -12,11 +12,12 @@ namespace pure::app {
     cfg::keys(root,
               {"version", "mode", "motion", "algorithms", "prior_map",
                "output_map", "backend", "scans", "scheduling", "debug_snapshot",
-               "input", "occupancy_mapping"},
+               "input", "occupancy_mapping", "web_goals"},
               "navigation process");
     cfg::version(root);
 
     NavigationConfig c;
+    c.web_goals = root["web_goals"].as<bool>(false);
     c.occupancy_mapping = root["occupancy_mapping"].as<bool>(true);
     const auto mode = cfg::value<std::string>(root, "mode");
     const auto motion = cfg::value<std::string>(root, "motion");

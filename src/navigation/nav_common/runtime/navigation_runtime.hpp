@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "nav_common/perception/rog_map.hpp"
+#include "nav_common/runtime/goal_command.hpp"
 #include "nav_common/runtime/livox_input.hpp"
 #include "nav_common/runtime/navigation_backend.hpp"
 
@@ -15,15 +16,20 @@ namespace pure::app {
 
   /// @brief 有界调试快照；坐标系和时间分别保留在各消息头中。
   struct NavigationDebugSnapshot {
-    core::NavigationState state;    ///< 最新定位。
-    core::PointCloudMap map;        ///< 抽样后的地图，最多 20000 点。
-    core::Trajectory global_route;  ///< 最多 2000 个全局路径点。
-    core::Trajectory trajectory;    ///< 最多 2000 个局部轨迹点。
+    core::NavigationState state;                       ///< 最新定位。
+    std::shared_ptr<const core::GridMap3D> occupancy;  ///< 三维占据快照。
+    core::NavigationGoal goal;            ///< 当前任务，包含 Web 接收回执。
+    bool accepts_goals{false};            ///< 当前进程允许接收 Web 任务。
+    std::string goal_status{"disabled"};  ///< Web 信箱处理结果。
+    core::PointCloudMap map;              ///< 抽样后的地图，最多 20000 点。
+    core::Trajectory global_route;        ///< 最多 2000 个全局路径点。
+    core::Trajectory trajectory;          ///< 最多 2000 个局部轨迹点。
   };
 
   /// @brief 导航进程的模式、模块选择、文件路径与应用调度频率。
   struct NavigationConfig {
     std::filesystem::path debug_snapshot;    ///< 可选原子 JSON 输出路径。
+    bool web_goals{false};                   ///< 自主模式允许 Web 覆盖任务。
     bool occupancy_mapping{true};            ///< 启用 ROG-Map 局部占据建图。
     bool mapping{true};                      ///< 启用建图及退出保存。
     bool autonomous{false};                  ///< 启用自主决策、规划和控制。
@@ -123,6 +129,8 @@ namespace pure::app {
     /// @brief 在已持有快照锁时构造一致的规划输入并检查任务有效性。
     bool planningInput(core::PlanningInput& input) const;
 
+    GoalMailbox goal_mailbox_;
+    std::string goal_status_{"idle"};
     NavigationConfig config_;
     std::unique_ptr<core::ISlam> slam_;
     AutonomousModules modules_;

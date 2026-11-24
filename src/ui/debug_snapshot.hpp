@@ -1,10 +1,18 @@
 #pragma once
 
 #include <filesystem>
+#include <string>
 
 #include "data/nav_ds.hpp"
 
 namespace pure::ui {
+  /** @brief 可选导航调试层；占据快照只序列化至多 20000 个已占据体素。 */
+  struct SnapshotExtras {
+    std::shared_ptr<const core::GridMap3D> occupancy;  ///< 只读三维占据。
+    core::NavigationGoal goal;                         ///< 已接收的导航任务。
+    bool accepts_goals{false};            ///< 自主模式且启用信箱时为 true。
+    std::string goal_status{"disabled"};  ///< ASCII 固定状态标识。
+  };
   /**
    * @brief 原子发布版本 1 JSON 调试快照；失败抛异常且保留旧文件。
    * @param path 输出路径，父目录自动创建；每个路径只允许一个发布者。
@@ -12,11 +20,13 @@ namespace pure::ui {
    * @param map 已抽样点云。
    * @param global_route 全局路径。
    * @param trajectory 局部轨迹。
+   * @param extras 可选占据层和任务状态。
    * @note 仅用于观测，不构成控制接口；调用方负责限制频率和输入大小。
    */
   void writeDebugSnapshot(const std::filesystem::path& path,
                           const core::NavigationState& state,
                           const core::PointCloudMap& map,
                           const core::Trajectory& global_route,
-                          const core::Trajectory& trajectory);
+                          const core::Trajectory& trajectory,
+                          const SnapshotExtras& extras = {});
 }  // namespace pure::ui

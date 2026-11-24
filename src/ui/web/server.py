@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""无第三方依赖的局域网调试服务，只暴露固定资源和只读快照。"""
+"""无第三方依赖的局域网调试服务，暴露固定资源、快照及自主导航目标信箱。"""
 import argparse
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import math
+import os
+import tempfile
+import threading
 import socket
 import struct
 import fcntl
@@ -12,6 +15,7 @@ from pathlib import Path
 import time
 from urllib.parse import urlsplit
 
+GOAL_INIT_LOCK = threading.Lock()
 MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024
 ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
@@ -65,6 +69,12 @@ def load_snapshot(path):
 class Handler(BaseHTTPRequestHandler):
     def __init__(self, *args, snapshot, **kwargs):
         self.snapshot = snapshot
+        # Tests and embedded users may supply a plain ThreadingHTTPServer.
+        # A class-level initialization lock avoids first-request races.
+        with GOAL_INIT_LOCK:
+            if not hasattr(args[2], "goal_lock"):
+                args[2].goal_lock = threading.Lock()
+                args[2].last_goal_id = 0
         super().__init__(*args, **kwargs)
 
     def respond(self, status, body, content_type):
@@ -78,6 +88,63 @@ class Handler(BaseHTTPRequestHandler):
                          "connect-src 'self'; object-src 'none'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(body)
+
+    def do_POST(self):
+        if urlsplit(self.path).path != "/api/goal":
+            self.respond(404, b"Not found", "text/plain")
+            return
+        try:
+            # Custom header + JSON prevent cross-origin form submissions.
+            if (self.headers.get("X-Pure-Nav") != "1"
+                    or self.headers.get_content_type() != "application/json"
+                    or self.headers.get("Transfer-Encoding") is not None):
+                self.respond(403, b"JSON and X-Pure-Nav required", "text/plain")
+                return
+            origin = self.headers.get("Origin")
+            if origin and origin != "http://" + self.headers.get("Host", ""):
+                self.respond(403, b"Origin mismatch", "text/plain")
+                return
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 4096:
+                raise ValueError("invalid request length")
+            request = json.loads(self.rfile.read(length))
+            if not isinstance(request, dict) or set(request) != {"action", "x", "y", "z", "yaw", "frame", "session"}:
+                raise ValueError("invalid request fields")
+            if request["action"] not in ("go", "cancel"):
+                raise ValueError("invalid action")
+            for key in ("x", "y", "z", "yaw"):
+                value = request[key]
+                if type(value) not in (int, float) or not math.isfinite(value) or abs(value) > (100 if key == "yaw" else 1e5):
+                    raise ValueError("invalid coordinate")
+            with self.server.goal_lock:
+                data = load_snapshot(self.snapshot)
+                state = data["state"]
+                if (data["stale"] or not data.get("accepts_goals") or state.get("status") != 1
+                        or request["frame"] not in (1, 2) or type(request["frame"]) is not int
+                        or request["frame"] != state.get("frame")
+                        or request["session"] != state.get("session")):
+                    self.respond(409, json.dumps({"error": "目标未发送：需要新鲜定位、匹配坐标系及启用 Web 目标的自主模式。"}, ensure_ascii=False).encode(), "application/json")
+                    return
+                task_id = max(time.time_ns(), self.server.last_goal_id + 1)
+                self.server.last_goal_id = task_id
+                issued = int(time.time() * 1000)
+                command = dict(request, version=1, task_id=str(task_id),
+                               issued_ms=issued, expires_ms=issued + 300000)
+                target = Path(str(self.snapshot) + ".goal.json")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                fd, name = tempfile.mkstemp(prefix=target.name + ".", dir=target.parent)
+                try:
+                    with os.fdopen(fd, "w") as output:
+                        json.dump(command, output, allow_nan=False)
+                    os.replace(name, target)
+                finally:
+                    if os.path.exists(name):
+                        os.unlink(name)
+            self.respond(202, json.dumps({"task_id": str(task_id), "status": "queued"}).encode(), "application/json")
+        except (ValueError, TypeError, KeyError, RecursionError):
+            self.respond(400, b'{"error":"Invalid goal request"}', "application/json")
+        except OSError:
+            self.respond(503, b'{"error":"Navigation mailbox unavailable"}', "application/json")
 
     def do_GET(self):
         route = urlsplit(self.path).path

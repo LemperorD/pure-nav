@@ -1,6 +1,7 @@
 #include "nav_common/runtime/navigation_runtime.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <utility>
 
 namespace pure::app {
@@ -178,6 +179,22 @@ namespace pure::app {
     }
 
     auto goal = modules_.decide(state);
+    if (config_.web_goals && !config_.debug_snapshot.empty()) {
+      const auto wall_ms =
+          std::chrono::duration_cast<std::chrono::milliseconds>(
+              std::chrono::system_clock::now().time_since_epoch())
+              .count();
+      const auto now_ns =
+          std::chrono::duration_cast<std::chrono::nanoseconds>(
+              std::chrono::steady_clock::now().time_since_epoch())
+              .count();
+      const auto requested = goal_mailbox_.poll(
+          config_.debug_snapshot.string() + ".goal.json", state, wall_ms,
+          now_ns);
+      if (requested) {
+        goal = *requested;
+      }
+    }
     std::lock_guard<std::mutex> lock(snapshot_mutex_);
     if (epoch != state_epoch_) {
       return;
@@ -190,6 +207,7 @@ namespace pure::app {
       trajectory_ = {};
     }
     goal_ = std::move(goal);
+    goal_status_ = goal_mailbox_.status();
   }
 
   bool NavigationRuntime::planningInput(core::PlanningInput& input) const {
@@ -332,6 +350,11 @@ namespace pure::app {
     std::lock_guard<std::mutex> lock(snapshot_mutex_);
     NavigationDebugSnapshot result;
     result.state = state_;
+    result.occupancy = occupancy_;
+    result.goal = goal_;
+    result.accepts_goals = config_.autonomous && config_.web_goals
+                        && !config_.debug_snapshot.empty();
+    result.goal_status = result.accepts_goals ? goal_status_ : "disabled";
     result.map.header = map_.header;
     result.map.complete = map_.complete;
     result.map.end_ns = map_.end_ns;

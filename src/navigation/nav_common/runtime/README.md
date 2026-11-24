@@ -112,3 +112,14 @@ SIGTERM，等待最多 3 秒后 SIGKILL 并回收。消费端需处理生产端 
 运行日志统一写入 stderr，可通过 `PURE_NAV_LOG_LEVEL=debug` 调整级别，
 通过 `PURE_NAV_LOG_DIR=/path/to/logs` 同时启用各进程独立的轮转日志文件。
 用法和保留策略见 [日志模块](../../../common/log/README.md)。
+
+## Web 任务覆盖
+
+自主模式可以设置 `web_goals: true`，通过 `<debug_snapshot>.goal.json` 固定信箱
+接收 Web GoTo/Hold。默认关闭，遥控模式不接收。`GoalMailbox` 由决策线程独占，
+核对进程启动水位、时间、会话和参考系；接收后的任务在回执中显示。过期、取消、
+损坏或会话变化后保持 Hold，不能恢复原后端旧任务。完整 HTTP 协议、期限及
+接口列表见 [导航 API](../../../../assets/docs/NAVIGATION_API.md)。
+
+调试快照增加只读占据指针和任务回执，写 JSON 在快照锁外进行，避免序列化三维
+网格阻塞定位或控制。占据可视化只抽样已占据体素，导航使用的原始地形不变。

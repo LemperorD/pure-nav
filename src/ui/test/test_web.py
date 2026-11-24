@@ -70,6 +70,46 @@ class WebTest(unittest.TestCase):
         with urlopen(self.base + "/api/snapshot") as response:
             self.assertFalse(json.load(response)["stale"])
 
+    def post_goal(self, goal, headers=None):
+        return urlopen(Request(self.base + "/api/goal", data=json.dumps(goal).encode(),
+                               headers=headers or {"Content-Type": "application/json", "X-Pure-Nav": "1"}), timeout=3)
+
+    def test_goal_mailbox(self):
+        state = {"position": [0, 1, 2], "status": 1, "session": "7", "frame": 1}
+        self.write(state=state, accepts_goals=True)
+        goal = dict(action="go", x=1., y=2., z=0., yaw=.3, session="7", frame=1)
+        with self.post_goal(goal) as response:
+            self.assertEqual(response.status, 202)
+            first = json.load(response)["task_id"]
+        command = json.loads(Path(str(self.path) + ".goal.json").read_text())
+        self.assertEqual(command["task_id"], first)
+        self.assertEqual(command["session"], "7")
+        self.assertEqual(command["action"], "go")
+        with self.post_goal(dict(goal, action="cancel")) as response:
+            self.assertGreater(int(json.load(response)["task_id"]), int(first))
+        for changed, code in ((dict(goal, session="8"), 409), (dict(goal, x=float("nan")), 400),
+                              (dict(goal, frame=True), 409), (dict(goal, unexpected=1), 400)):
+            with self.assertRaises(HTTPError) as error:
+                self.post_goal(changed)
+            self.assertEqual(error.exception.code, code)
+            error.exception.close()
+        for headers in ({"Content-Type": "application/json"},
+                        {"Content-Type": "application/json", "X-Pure-Nav": "1", "Origin": "http://evil.example"}):
+            with self.assertRaises(HTTPError) as error:
+                self.post_goal(goal, headers)
+            self.assertEqual(error.exception.code, 403)
+            error.exception.close()
+        self.write(state=state, accepts_goals=False)
+        with self.assertRaises(HTTPError) as error:
+            self.post_goal(goal)
+        self.assertEqual(error.exception.code, 409)
+        error.exception.close()
+        self.write(state=state, accepts_goals=True, state_age_ms=5000)
+        with self.assertRaises(HTTPError) as error:
+            self.post_goal(goal)
+        self.assertEqual(error.exception.code, 409)
+        error.exception.close()
+
     def test_resource_boundary(self):
         for route in ("/", "/app.js", "/style.css"):
             with urlopen(self.base + route) as response:
@@ -77,7 +117,7 @@ class WebTest(unittest.TestCase):
                 self.assertIn("frame-ancestors 'none'", response.headers["Content-Security-Policy"])
         for route in ("/../server.py", "/server.py", "/%2e%2e/config/ui.yaml"):
             self.error(route, 404)
-        self.error("/api/snapshot", 501, "POST")
+        self.error("/api/snapshot", 404, "POST")
         self.path.write_bytes(b" " * (server_module.MAX_SNAPSHOT_BYTES + 1))
         self.error("/api/snapshot", 503)
 

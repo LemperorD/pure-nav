@@ -7,9 +7,34 @@ const plans = ['未就绪', '可用', '已到达', '不可达', '不安全'];
 let data = null, paused = false, follow = false, measuring = false;
 let center = [0, 0], zoom = 30, width = 0, height = 0, hasFit = false;
 let history = [], identity = '', lastSequence = '', marks = [], drag = null;
+let pickingGoal = false, selectedGoal = null, goalIdentity = '', pendingTask = '', azimuth = -.6;
 let receivedAt = 0, networkError = '等待导航数据';
 const finite = p => Array.isArray(p) && p.length >= 3 && p.every(Number.isFinite);
-const screen = p => [width / 2 + (p[0] - center[0]) * zoom, height / 2 - (p[1] - center[1]) * zoom];
+const is3d = () => $('view').value === '3d';
+function project(p) {
+  const x = p[0] - center[0], y = p[1] - center[1];
+  const z = (p[2] || 0) - (data?.state?.position?.[2] || 0);
+  if (!is3d()) return [x, y, z];
+  const angle = Number($('elevation').value || 45) * Math.PI / 180;
+  const side = Math.sin(azimuth) * x + Math.cos(azimuth) * y;
+  return [Math.cos(azimuth) * x - Math.sin(azimuth) * y,
+    Math.sin(angle) * side + Math.cos(angle) * z,
+    -Math.cos(angle) * side + Math.sin(angle) * z];
+}
+const screen = p => { const q = project(p); return [width / 2 + q[0] * zoom, height / 2 - q[1] * zoom]; };
+const selectedLayer = () => $('mapType').value === 'occupancy' ? data?.occupancy : data?.map;
+function drawVoxel(p, size) {
+  const h = size / 2;
+  const corners = [];
+  for (let z = -1; z <= 1; z += 2) for (let y = -1; y <= 1; y += 2) for (let x = -1; x <= 1; x += 2)
+    corners.push([p[0] + h*x, p[1] + h*y, p[2] + h*z]);
+  const faces = [[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]];
+  const sorted = faces.map((face, i) => ({face, i, depth: face.reduce((n,k) => n + project(corners[k])[2], 0)})).sort((a,b) => a.depth-b.depth);
+  for (const {face, i} of sorted) {
+    ctx.fillStyle = ['#284d67','#67a6b8','#386e8a','#457c92','#325b7c','#578eac'][i];
+    ctx.beginPath(); face.forEach((k,j) => {const [x,y]=screen(corners[k]); if (!j) ctx.moveTo(x,y); else ctx.lineTo(x,y);}); ctx.closePath(); ctx.fill();
+  }
+}
 const world = (x, y) => [center[0] + (x - width / 2) / zoom, center[1] - (y - height / 2) / zoom];
 const heading = q => Array.isArray(q) && q.length === 4 && q.every(Number.isFinite)
   ? Math.atan2(2 * (q[3] * q[2] + q[0] * q[1]), 1 - 2 * (q[1] ** 2 + q[2] ** 2)) : 0;
@@ -32,7 +57,7 @@ function line(points, color, size = 2) {
 function fit() {
   // 首次 fetch 可能早于 ResizeObserver；零尺寸适配会把 zoom 锁死到 .01。
   if (!data || width <= 100 || height <= 100) return;
-  let points = data.map.frame === data.state.frame ? data.map.points.filter(finite) : [];
+  let points = selectedLayer()?.frame === data.state.frame ? selectedLayer().points.filter(finite) : [];
   if (!points.length) return; // 等地图真正到来再进行首次自动适配。
   if (finite(data.state.position)) points.push(data.state.position);
   if (!points.length) return;
@@ -46,7 +71,7 @@ function draw() {
   ctx.clearRect(0, 0, width, height);
   if (follow && data && finite(data.state.position)) center = data.state.position.slice(0, 2);
   const step = 10 ** Math.ceil(Math.log10(65 / zoom));
-  if ($('grid').checked) {
+  if ($('grid').checked && !is3d()) {
     ctx.strokeStyle = '#1a283d'; ctx.lineWidth = 1; ctx.beginPath();
     const left = world(0, height)[0], bottom = world(0, height)[1];
     for (let x = Math.ceil(left / step) * step; x < left + width / zoom; x += step) {
@@ -57,20 +82,36 @@ function draw() {
     }
     ctx.stroke();
   }
-  $('scale').textContent = `网格 ${step.toPrecision(1)} m`;
+  $('scale').textContent = `${is3d() ? '比例参考' : '网格'} ${step.toPrecision(1)} m`;
   if (!data) return;
-  if ($('points').checked && data.map.frame === data.state.frame) {
+  const layer = selectedLayer();
+  if ($('points').checked && layer?.frame === data.state.frame) {
     ctx.fillStyle = '#5c86b7';
-    for (const p of data.map.points) { if (finite(p)) { const [x, y] = screen(p); ctx.fillRect(x, y, 2, 2); } }
+    const points = layer.points.filter(finite);
+    if (is3d()) points.sort((a,b) => project(a)[2] - project(b)[2]);
+    for (const p of points) {
+      const [x,y] = screen(p);
+      if (x < -50 || x > width+50 || y < -50 || y > height+50) continue;
+      if ($('mapType').value === 'occupancy' && is3d() && layer.resolution_m > 0) drawVoxel(p, layer.resolution_m);
+      else {const size = $('mapType').value === 'occupancy' ? Math.max(2, layer.resolution_m*zoom) : 2; ctx.fillRect(x-size/2,y-size/2,size,size);}
+    }
   }
   if ($('trail').checked) line(history, '#7389ef', 2);
   if ($('global').checked && routeValid(data.global_route)) line(data.global_route.points, '#eeaf53', 3);
   if ($('local').checked && routeValid(data.trajectory)) line(data.trajectory.points, '#42e2c1', 3);
   if (finite(data.state.position)) {
     const [x, y] = screen(data.state.position);
-    ctx.save(); ctx.translate(x, y); ctx.rotate(-heading(data.state.orientation));
+    const angle=heading(data.state.orientation), p=data.state.position;
+    const ahead=screen([p[0]+Math.cos(angle),p[1]+Math.sin(angle),p[2]]);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(ahead[1]-y,ahead[0]-x));
     ctx.fillStyle = data.state.status === 1 ? '#58f1cb' : '#f0a15b';
     ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-9, -8); ctx.lineTo(-5, 0); ctx.lineTo(-9, 8); ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+  if (selectedGoal) {
+    const p = [selectedGoal.x, selectedGoal.y, selectedGoal.z];
+    const a = selectedGoal.yaw;
+    line([p, [p[0]+.6*Math.cos(a),p[1]+.6*Math.sin(a),p[2]]], '#ff6da8', 4);
+    const [x,y]=screen(p); ctx.strokeStyle='#ff6da8'; ctx.beginPath(); ctx.arc(x,y,8,0,2*Math.PI); ctx.stroke();
   }
   line(marks.map(p => [...p, 0]), '#f6dc8e');
   ctx.fillStyle = '#f6dc8e';
@@ -86,7 +127,7 @@ function setConnection() {
 }
 function update(next) {
   const key = `${next.state.session}/${next.state.frame}`;
-  if (identity !== key) { history = []; marks = []; hasFit = false; lastSequence = ''; identity = key; $('measurement').textContent = '开启测距后在地图上选择两个点。'; }
+  if (identity !== key) { history = []; marks = []; hasFit = false; lastSequence = ''; identity = key; selectedGoal=null; goalIdentity=''; pendingTask=''; $('measurement').textContent = '开启测距后在地图上选择两个点。'; }
   data = next; receivedAt = performance.now();
   if (next.state.sequence !== lastSequence) {
     if (finite(next.state.position) && next.state.status === 1) history.push([...next.state.position]);
@@ -104,6 +145,13 @@ function update(next) {
   $('count').textContent = `${next.map.points.length.toLocaleString()} 个地图点${next.map.frame !== s.frame ? ' · 坐标系不匹配，已隐藏' : ''}`;
   $('planning').textContent = `${plans[next.global_route.status] || '未知'} / ${plans[next.trajectory.status] || '未知'}`;
   $('mode').textContent = frames[s.frame] || '未知';
+  const layer = selectedLayer();
+  $('count').textContent = `${(layer?.points?.length || 0).toLocaleString()} ${$('mapType').value === 'occupancy' ? '个占据体素' : '个地图点'}${layer?.frame !== s.frame ? ' · 无匹配地图' : ''}`;
+  if (!next.accepts_goals) $('goalStatus').textContent = '当前为只读模式：需要自主导航并启用 web_goals。';
+  else if (pendingTask && next.goal?.task_id === pendingTask) {
+    const status = {accepted:'已接收',cancelled:'已取消并保持停车',expired:'目标已过期',rejected:'请求被拒绝',session_changed:'会话变化，已停车'}[next.goal.status] || next.goal.status;
+    $('goalStatus').textContent = `任务 ${pendingTask} · ${status} · ${plans[next.trajectory.status] || '等待规划'}`;
+  }
   if (!hasFit) fit(); else draw();
 }
 async function poll() {
@@ -133,18 +181,30 @@ canvas.addEventListener('wheel', event => {
   follow = false; $('follow').setAttribute('aria-pressed', 'false'); draw();
 }, {passive: false});
 canvas.addEventListener('pointerdown', event => {
-  drag = {x: event.clientX, y: event.clientY, center: [...center]}; canvas.setPointerCapture(event.pointerId);
+  const box=canvas.getBoundingClientRect();
+  const start=world(event.clientX-box.left,event.clientY-box.top);
+  drag = {x: event.clientX, y: event.clientY, center: [...center], start, azimuth, moved: false};
+  if (pickingGoal && !is3d() && data) {
+    selectedGoal={x:start[0],y:start[1],z:finite(data.state.position)?data.state.position[2]:0,yaw:0};
+    goalIdentity=identity; fillGoal(); draw();
+  } canvas.setPointerCapture(event.pointerId);
 });
 canvas.addEventListener('pointermove', event => {
   const box = canvas.getBoundingClientRect(), p = world(event.clientX - box.left, event.clientY - box.top);
   $('coordinates').textContent = `X ${p[0].toFixed(2)} / Y ${p[1].toFixed(2)} m`;
-  if (drag && !measuring) {
+  if (drag && pickingGoal && !is3d() && selectedGoal) {
+    const dx=p[0]-drag.start[0], dy=p[1]-drag.start[1];
+    if (Math.hypot(dx,dy)>.01) selectedGoal.yaw=Math.atan2(dy,dx);
+    fillGoal(); draw();
+  } else if (drag && is3d()) {
+    azimuth=drag.azimuth+(event.clientX-drag.x)*.008; draw();
+  } else if (drag && !measuring) {
     follow = false; $('follow').setAttribute('aria-pressed', 'false');
     center = [drag.center[0] - (event.clientX - drag.x) / zoom, drag.center[1] + (event.clientY - drag.y) / zoom]; draw();
   }
 });
 canvas.addEventListener('pointerup', event => {
-  if (drag && measuring && data && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) {
+  if (drag && measuring && !is3d() && data && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) {
     const box = canvas.getBoundingClientRect(); if (marks.length === 2) marks = [];
     marks.push(world(event.clientX - box.left, event.clientY - box.top));
     $('measurement').textContent = marks.length === 2 ? `距离 ${Math.hypot(marks[1][0] - marks[0][0], marks[1][1] - marks[0][1]).toFixed(3)} m` : '已选起点，请选择终点。'; draw();
@@ -155,7 +215,7 @@ canvas.addEventListener('pointercancel', () => { drag = null; });
 $('fit').onclick = fit;
 $('follow').onclick = () => { follow = !follow; $('follow').setAttribute('aria-pressed', String(follow)); draw(); };
 $('pause').onclick = () => { paused = !paused; $('pause').setAttribute('aria-pressed', String(paused)); $('pause').textContent = paused ? '恢复显示' : '暂停显示'; setConnection(); };
-$('measure').onclick = () => { measuring = !measuring; $('measure').setAttribute('aria-pressed', String(measuring)); };
+$('measure').onclick = () => { pickingGoal=false; $('pickGoal').setAttribute('aria-pressed','false'); measuring = !measuring; $('measure').setAttribute('aria-pressed', String(measuring)); };
 $('clear').onclick = () => { marks = []; $('measurement').textContent = '开启测距后在地图上选择两个点。'; draw(); };
 for (const id of ['points', 'trail', 'global', 'local', 'grid']) $(id).onchange = draw;
 $('export').onclick = () => {
@@ -164,3 +224,38 @@ $('export').onclick = () => {
   const link = document.createElement('a'); link.href = url; link.download = `navigation-${data.state.sequence}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 setInterval(setConnection, 500); poll();
+
+function fillGoal() {
+  for (const [id,key] of [['goalX','x'],['goalY','y'],['goalZ','z']]) $(id).value=selectedGoal[key].toFixed(3);
+  $('goalYaw').value=(selectedGoal.yaw*180/Math.PI).toFixed(1);
+}
+$('pickGoal').onclick=()=>{
+  if (is3d()) { $('goalStatus').textContent='请切换俯视视角再选点。'; return; }
+  pickingGoal=!pickingGoal; measuring=false; $('measure').setAttribute('aria-pressed','false');
+  $('pickGoal').setAttribute('aria-pressed',String(pickingGoal));
+  $('goalStatus').textContent='按下选择位置，拖动设置航向，松开后点击发送目标。';
+};
+for (const id of ['goalX','goalY','goalZ','goalYaw']) $(id).oninput=()=>{
+  selectedGoal={x:Number($('goalX').value),y:Number($('goalY').value),z:Number($('goalZ').value),yaw:Number($('goalYaw').value)*Math.PI/180};
+  goalIdentity=identity; draw();
+};
+async function sendGoal(action) {
+  if (paused || networkError || !data?.accepts_goals || data.state.status !== 1 ||
+      data.age_ms + data.state_age_ms + performance.now()-receivedAt > 3000) {
+    $('goalStatus').textContent='无法发送：显示暂停、定位过期或当前模式未启用导航。'; return;
+  }
+  if (action==='go' && (!selectedGoal || goalIdentity !== identity)) {
+    $('goalStatus').textContent='请先选择当前会话的目标点。'; return;
+  }
+  const target=action==='cancel'?{x:0,y:0,z:0,yaw:0}:selectedGoal;
+  try {
+    const response=await fetch('/api/goal',{method:'POST',headers:{'Content-Type':'application/json','X-Pure-Nav':'1'},
+      body:JSON.stringify({...target,action,frame:data.state.frame,session:data.state.session}),signal:AbortSignal.timeout(3000)});
+    const result=await response.json(); if (!response.ok) throw new Error(result.error || '请求失败');
+    pendingTask=result.task_id; $('goalStatus').textContent=`任务 ${pendingTask} 已排队，等待导航进程接收。`;
+  } catch(error) { $('goalStatus').textContent=`发送失败：${error.message}`; }
+}
+$('sendGoal').onclick=()=>sendGoal('go'); $('cancelGoal').onclick=()=>sendGoal('cancel');
+$('view').onchange=()=>{$('viewHint').textContent=is3d()?'三维视图 · 单位 m · 拖动旋转 / 滚轮缩放':'俯视投影 · 单位 m · 滚轮缩放 / 拖动平移'; pickingGoal=false; measuring=false; $('pickGoal').setAttribute('aria-pressed','false'); $('measure').setAttribute('aria-pressed','false'); draw();};
+$('mapType').onchange=()=>{hasFit=false; fit(); draw();};
+$('elevation').oninput=draw;

@@ -25,7 +25,7 @@ bin/pure_nav_ui_process --config config/ui.yaml
 总入口 `config/pure_nav.yaml` 默认启用 UI 进程，运行 `bin/pure_nav` 即可一同
 启动。首次访问时打开 `http://<导航主机的局域网IP>:8080`，地址和端口在
 `config/ui.yaml` 配置。`0.0.0.0` 表示监听本机所有 IPv4 接口，不是客户端地址。
-这个服务面向可信局域网，提供只读调试数据，无登录或运动控制接口。
+这个服务面向可信局域网，提供调试数据和自主模式目标接口，无登录。默认遥控建图不接受目标。
 
 ## 功能
 
@@ -53,9 +53,9 @@ Pangolin 拒绝该帧。地图最多 20000 点，每条规划最多 2000 点，�
 抽样。调试抽样不修改算法原始数据。
 
 发布时使用同目录唯一临时文件再原子替换，客户端不会读取到半帧。
-每个输出文件只允许一个导航发布者。Web 仅读取固定路径，提供
+每个输出文件只允许一个导航发布者。Web 读取固定路径，提供
 `GET /api/snapshot`、`/`、`/app.js`、`/style.css`，快照未就绪或无效时返回 503，
-不暴露文件浏览、路径选择或写入接口。快照读取上限为 8 MiB。
+不暴露文件浏览或路径选择。目标写入接口见下文；快照读取上限为 8 MiB。
 
 ```bash
 cmake -S . -B build/ui -DPURE_NAV_APP_ONLY=ON -DPURE_NAV_UI_VISUAL=ON \
@@ -75,3 +75,32 @@ python3 src/ui/test/test_process.py build/ui/bin/pure_nav_ui_process
 
 该检查启用 Pangolin 的 `headless://` 窗口与软件 EGL，验证两端同时存活、
 端口占用导致统一退出，以及 SIGTERM 后 Web 子进程和端口被释放。
+
+## 俯视选点与三维地图
+
+选择“俯视 · 选点导航”，启用“选点 / 拖动设航向”，按下选择位置，拖动设置
+航向，松开后发送；也可在数值框输入 XYZ 和角度。取消任务会提交 Hold，导航
+接收后清空路径并停车。页面显示排队、已接收和规划状态；HTTP 202 只表示进入
+信箱。导航任务的几何可达性由规划器和地形防护判断，不根据地图像素放行。
+
+实际自主运行需要 `navigation.yaml` 的 `motion: autonomous`、`web_goals: true`、
+有效先验地图和完整设备后端。默认遥控建图保持只读。无硬件可运行
+`bash scripts/runSimulation.sh` 验证完整 Web 选点链路（详见仿真说明）。
+
+“地图显示”可切换三维视角及点云／占据体素，三维拖动旋转、滑块改变俯仰。
+点云来自 SLAM；体素来自 ROG-Map，使用真实三维中心坐标和分辨率，最多抽样
+20000 个已占据格。未知格和空闲格不绘制；没有占据输入时显示空图层。
+选点限于俯视视角，地图切换不更改导航使用的地图或参考系。
+
+快照协议仍为版本 1，新增可选 `occupancy`、`accepts_goals` 和 `goal`。
+`occupancy` 包含消息头、`resolution_m` 及体素中心 `points`；`goal` 包含
+`task_id` 字符串、任务类别、目标坐标及信箱处理状态。旧客户端忽略新增字段。
+
+`POST /api/goal` 接收 JSON `action`（go/cancel）、`x/y/z/yaw`（m/rad）、
+`frame`（1=Map,2=Odom）、`session`（十进制字符串）；必须带
+`Content-Type: application/json` 和 `X-Pure-Nav: 1`，Origin 必须同源。
+服务校验模式、定位与会话后，原子写入固定的 `<snapshot>.goal.json`，不接受任意
+路径。单文件信箱采用后写覆盖，导航约 10 Hz 消费；同一时刻只支持一个操作者。
+新请求须在 30 秒内被消费，任务最多有效 300 秒；导航重启后不会执行旧请求。
+已接管的 Web 任务过期、损坏或会话变化后保持 Hold，直到收到新有效请求。
+信箱接口面向可信局域网，当前没有账号鉴权；跨来源请求保护不等于用户认证。

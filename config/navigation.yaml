@@ -2,6 +2,8 @@ mode: mapping
 motion: remote
 # ROG-Map 参数集中在 config/perception/rog_map.yaml。
 occupancy_mapping: true
+# 自主模式设为 true 后接受 Web 目标，遥控建图始终只读。
+web_goals: false
 # 只选择算法；参数由模块从自身目录读取。
 algorithms:
   slam: pointlio            # superlio | pointlio | fasterlio

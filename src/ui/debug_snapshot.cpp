@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cmath>
 #include <iomanip>
+#include <limits>
 #include <locale>
 #include <sstream>
 #include <stdexcept>
@@ -62,7 +63,8 @@ namespace pure::ui {
                           const core::NavigationState& state,
                           const core::PointCloudMap& map,
                           const core::Trajectory& global_route,
-                          const core::Trajectory& trajectory) {
+                          const core::Trajectory& trajectory,
+                          const SnapshotExtras& extras) {
     const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
                          std::chrono::system_clock::now().time_since_epoch())
                          .count();
@@ -109,7 +111,56 @@ namespace pure::ui {
     route(out, global_route);
     out << ",\"trajectory\":";
     route(out, trajectory);
-    out << "}\n";
+    out << ",\"accepts_goals\":" << (extras.accepts_goals ? "true" : "false")
+        << ",\"goal\":{\"task_id\":\"" << extras.goal.task_id
+        << "\",\"task\":" << static_cast<int>(extras.goal.task)
+        << ",\"status\":\"";
+    // Status is an internal enum-like token, never arbitrary JSON text.
+    for (const char c : extras.goal_status) {
+      if ((c >= 'a' && c <= 'z') || c == '_') {
+        out << c;
+      }
+    }
+    out << "\",\"target\":";
+    vector(out, extras.goal.target.position);
+    out << "},\"occupancy\":{";
+    const auto* volume = extras.occupancy.get();
+    core::GridMap3D empty;
+    const auto& g = volume ? *volume : empty;
+    header(out, g.header);
+    out << ",\"resolution_m\":";
+    number(out, g.resolution_m);
+    out << ",\"points\":[";
+    bool first_voxel = true;
+    const bool valid_volume =
+        g.width && g.height && g.depth
+        && g.width <= std::numeric_limits<std::size_t>::max() / g.height
+        && g.width * g.height
+               <= std::numeric_limits<std::size_t>::max() / g.depth
+        && g.cells.size() == g.width * g.height * g.depth
+        && g.origin.allFinite() && std::isfinite(g.resolution_m)
+        && g.resolution_m > 0;
+    if (valid_volume) {
+      const auto count = std::count(g.cells.begin(), g.cells.end(),
+                                    core::Occupancy::kOccupied);
+      const auto stride = std::max<std::size_t>(1, (count + 19999) / 20000);
+      std::size_t occupied = 0;
+      for (std::size_t i = 0; i < g.cells.size(); ++i) {
+        if (g.cells[i] != core::Occupancy::kOccupied || occupied++ % stride) {
+          continue;
+        }
+        if (!first_voxel) {
+          out << ',';
+        }
+        const core::Vec3d index(i % g.width, (i / g.width) % g.height,
+                                i / (g.width * g.height));
+        vector(
+            out,
+            (g.origin + (index.array() + .5).matrix() * g.resolution_m).eval());
+        first_voxel = false;
+      }
+    }
+    out << "]}}\n";
     const auto payload = out.str();
 
     if (!path.parent_path().empty()) {
