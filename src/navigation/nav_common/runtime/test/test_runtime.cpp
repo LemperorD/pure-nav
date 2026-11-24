@@ -164,6 +164,12 @@ int main() {
         << "algorithms: {slam: superlio}\noutput_map: same.xyz\n"
         << "debug_snapshot: same.xyz\n";
     rejects([&] { app::loadNavigationConfig(yaml); });
+    // The derived command path must not overwrite maps either.
+    std::ofstream(yaml)
+        << "version: 1\nmode: mapping\nmotion: remote\n"
+        << "algorithms: {slam: superlio}\noutput_map: state.json.goal.json\n"
+        << "debug_snapshot: state.json\nweb_goals: true\n";
+    rejects([&] { app::loadNavigationConfig(yaml); });
     c = config("mapping", "remote", "");
     Slam* slam = nullptr;
     core::NavigationFactory<Slam> factory([&] {

@@ -145,22 +145,27 @@ namespace pure::app {
     // 调试输出不能覆盖地图、扫描、后端或当前配置，包括符号链接别名。
     if (!c.debug_snapshot.empty()) {
       auto collides = [&](const std::filesystem::path& source) {
-        return !source.empty()
-            && (c.debug_snapshot == source
-                || (std::filesystem::exists(c.debug_snapshot)
-                    && std::filesystem::exists(source)
-                    && std::filesystem::equivalent(c.debug_snapshot, source)));
+        auto aliases = [&](const std::filesystem::path& destination) {
+          return !source.empty()
+              && (destination == source
+                  || (std::filesystem::exists(destination)
+                      && std::filesystem::exists(source)
+                      && std::filesystem::equivalent(destination, source)));
+        };
+        return aliases(c.debug_snapshot)
+            || (c.web_goals
+                && aliases(c.debug_snapshot.string() + ".goal.json"));
       };
       if (collides(std::filesystem::absolute(path).lexically_normal())
           || collides(c.prior_map) || collides(c.output_map)
           || collides(c.backend) || collides(c.livox.driver_config)) {
         throw std::invalid_argument(
-            "debug_snapshot must not overwrite navigation files");
+            "debug snapshot/mailbox must not overwrite navigation files");
       }
       for (const auto& scan : c.scans) {
         if (collides(scan)) {
           throw std::invalid_argument(
-              "debug_snapshot must not overwrite scans");
+              "debug snapshot/mailbox must not overwrite scans");
         }
       }
     }
