@@ -24,6 +24,9 @@ scripts/autoBuild.sh all --tests
 ctest --test-dir build --output-on-failure
 ```
 
+正式程序输出到 `bin/`；名称含 `test` 的测试和诊断程序统一输出到 `bin/test/`，
+例如 `bin/test/test_driver_ui`。自定义 `PURE_NAV_BIN_DIR` 时同样使用其 `test/` 子目录。
+
 `thirdparty` 仅构建第三方库，`project` 仅构建本项目。默认完整构建包含已有驱动、
 三种 SLAM、地形、规划、控制和应用入口；共享内存使用 POSIX 环，不构建 iceoryx。
 独立模式可用 `scripts/autoBuild.sh project -D PURE_NAV_DRIVER_ONLY=ON` 等命令选择。

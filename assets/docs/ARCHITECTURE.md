@@ -386,7 +386,7 @@ ctest --test-dir build --output-on-failure
 | `PURE_NAV_BUILD_TESTS` | `OFF` | 构建 `src/test` 下的测试并注册到 ctest |
 | `PURE_NAV_WARNINGS_AS_ERRORS` | `OFF` | 追加 `-Werror` |
 
-- `bin/` 为**本项目可执行文件**的统一输出目录（主程序、`ui`、`sim`、测试），`build/lib/` 放本项目中间静态库，二者内容均不入库。
+- `bin/` 存放正式程序，名称含 `test` 的可执行文件统一输出到 `bin/test/`，`build/lib/` 放本项目中间静态库，二者内容均不入库。
 - **第三方库产物单独存放**在 `build/thirdparty/`，与项目模块产物完全分开（见 5.2）。
 - `compile_commands.json` 已在顶层开启（生成于 `build/`），供 clangd / IDE / Agent 使用。
 - 全局编译标志：`-std=c++11`、静态库 `-fPIC`、可执行 `-fPIE`、`-Wall -Wextra -Wpedantic -Wshadow`。
@@ -563,7 +563,7 @@ sudo apt install g++        # 需要 sudo；装好后脚本会自动优先使用
 | `pure_nav` | EXECUTABLE | `bin/pure_nav` | 主程序（`src/app`） |
 | `pure_nav_ui` | EXECUTABLE | `bin/pure_nav_ui` | 待 `src/ui` 放入 `main()` |
 | `pure_nav_sim` | EXECUTABLE | `bin/pure_nav_sim` | 待 `src/sim` 放入 `main()` |
-| `test_<suite>` | EXECUTABLE | `bin/test_<suite>` | 需 `-DPURE_NAV_BUILD_TESTS=ON` |
+| `test_<suite>` | EXECUTABLE | `bin/test/test_<suite>` | 需 `-DPURE_NAV_BUILD_TESTS=ON` |
 
 ### 9.2 依赖图（`target_link_libraries` 的 `DEPS`）
 
@@ -609,5 +609,5 @@ sudo apt install g++        # 需要 sudo；装好后脚本会自动优先使用
 
 - `enable_testing()` **必须留在顶层 `CMakeLists.txt`**：放在 `src/` 里会导致 `ctest` 在构建根目录看到 0 个测试（已实测踩过）。
 - `Threads::Threads` 挂在 `pure_nav_common_libs` 上并 PUBLIC 传递，全项目都能拿到 `-pthread`；不要在各模块重复链接。
-- `PURE_NAV_BIN_DIR` 由顶层定义，所有可执行目标都往这里输出；新增可执行目标不要再 `set_target_properties` 到别处。
+- `PURE_NAV_BIN_DIR` 由顶层定义，正式程序输出到此目录，名称含 `test` 的可执行目标由顶层统一输出到其 `test/` 子目录；新增目标无需单独设置输出目录。
 - 不要把 `CMakeLists.txt` 拆到 `src` 下一级以下（例如不要建 `src/common/shm/CMakeLists.txt`）；第三方库由 `scripts/autoBuild.sh` 在 `build/thirdparty/` 独立编译，`src/thirdparty/CMakeLists.txt` 只负责接入，**不要**在那里 `add_subdirectory` 第三方源码。

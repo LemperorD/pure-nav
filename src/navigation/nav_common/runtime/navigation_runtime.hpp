@@ -7,8 +7,9 @@
 #include <string>
 #include <vector>
 
-#include "nav_common/runtime/navigation_backend.hpp"
+#include "nav_common/perception/rog_map.hpp"
 #include "nav_common/runtime/livox_input.hpp"
+#include "nav_common/runtime/navigation_backend.hpp"
 
 namespace pure::app {
 
@@ -23,6 +24,7 @@ namespace pure::app {
   /// @brief 导航进程的模式、模块选择、文件路径与应用调度频率。
   struct NavigationConfig {
     std::filesystem::path debug_snapshot;    ///< 可选原子 JSON 输出路径。
+    bool occupancy_mapping{true};            ///< 启用 ROG-Map 局部占据建图。
     bool mapping{true};                      ///< 启用建图及退出保存。
     bool autonomous{false};                  ///< 启用自主决策、规划和控制。
     std::string slam_algorithm{"superlio"};  ///< 定位与建图算法名。
@@ -111,6 +113,9 @@ namespace pure::app {
     /// @brief 在快照锁内获取有界副本，允许与算法线程并发调用。
     NavigationDebugSnapshot debugSnapshot() const;
 
+    /// @brief 返回 ROG-Map 三维占据快照；尚无可信观测或失定位时为空。
+    std::shared_ptr<const core::GridMap3D> occupancySnapshot() const;
+
     /// @brief 所有工作线程退出后保存最新地图，导航模式不写文件。
     void saveMap() const;
 
@@ -122,6 +127,9 @@ namespace pure::app {
     std::unique_ptr<core::ISlam> slam_;
     AutonomousModules modules_;
     core::PointCloudMap map_;
+    std::unique_ptr<perception::RogMap> occupancy_mapper_;
+    std::shared_ptr<const core::GridMap3D> occupancy_;
+    std::uint64_t occupancy_epoch_{0};
 
     mutable std::mutex snapshot_mutex_;
     core::NavigationState state_;

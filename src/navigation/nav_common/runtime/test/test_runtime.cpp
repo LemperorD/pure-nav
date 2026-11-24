@@ -192,6 +192,8 @@ int main() {
     for (const bool mapping : {true, false}) {
       c = config(mapping ? "mapping" : "navigation", "autonomous", "new.xyz");
       // Use another output so the prior remains immutable.
+      // This fixture exercises scheduling with intentionally empty scans.
+      c.occupancy_mapping = false;
       c.output_map = mapping ? dir / "next.xyz" : std::filesystem::path{};
       app::AutonomousModules m;
       m.terrain = std::make_unique<Terrain>();

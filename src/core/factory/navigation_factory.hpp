@@ -1,24 +1,26 @@
 #pragma once
 
-#include "factory/abstract.hpp"
+#include <optional>
+
 #include "data/nav_ds.hpp"
+#include "factory/abstract.hpp"
 
 namespace pure::core {
 
-/// @brief 导航算法模块类别。
-enum class NavigationModule : std::uint8_t {
-  kSlam,
-  kTerrain,
-  kPlanner,
-  kController
-};
+  /// @brief 导航算法模块类别。
+  enum class NavigationModule : std::uint8_t {
+    kSlam,
+    kTerrain,
+    kPlanner,
+    kController
+  };
 
-/// @brief 导航产品公共接口
-class INavigationProduct : public IProduct {
-public:
-  /// @brief 返回模块类别，便于装配和诊断。
-  virtual NavigationModule module() const noexcept = 0;
-};
+  /// @brief 导航产品公共接口
+  class INavigationProduct : public IProduct {
+  public:
+    /// @brief 返回模块类别，便于装配和诊断。
+    virtual NavigationModule module() const noexcept = 0;
+  };
 
   /// @brief 导航工厂接口，只接受导航产品。
   class INavigationFactory : public ITypedFactory<INavigationProduct> {};
@@ -47,6 +49,13 @@ public:
     /// @brief 输入同步扫描及惯性历史，输出带健康状态的三维位姿。
     /// @param input 时间递增且时钟、外参明确的输入。
     virtual NavigationState localize(const LocalizationInput& input) = 0;
+    /**
+     * @brief 返回最近一次定位使用的去畸变扫描和雷达位姿，供占据建图使用。
+     * @note 仅在定位线程内调用。未实现此接口的外部产品返回空值。
+     */
+    virtual std::optional<TerrainInput> registeredScan() const {
+      return std::nullopt;
+    }
     /// @brief 在建图模式融合一次观测，返回地图快照；其他模式应报错。
     /// @param input 同步观测。
     virtual PointCloudMap map(const LocalizationInput& input) = 0;

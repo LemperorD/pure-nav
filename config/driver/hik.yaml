@@ -5,8 +5,8 @@ camera_ip: ""          # gige 时可指定已配置的相机 IP，不会修改�
 device_index: 0
 pixel_format: ""       # 保留设备格式，由 SDK 转换为 RGB8 发布
 frame_rate: 30.0
-exposure_us: 5000.0
-gain: 0.0
+exposure_us: 20000.0
+gain: 3.0
 white_balance: -1      # -1 保留；0 关闭，1 连续，2 单次
 trigger_mode: false
 trigger_source: 2

@@ -22,6 +22,9 @@ namespace pure::app {
           "registered scan adapter and robot capability");
     }
 
+    if (config_.occupancy_mapping) {
+      occupancy_mapper_ = std::make_unique<perception::RogMap>();
+    }
     auto product = factory.createTypedProduct();
     auto* slam = dynamic_cast<core::ISlam*>(product.get());
     if (!slam) {
@@ -68,18 +71,31 @@ namespace pure::app {
     auto state = slam_->localize(input);
     auto map = config_.mapping ? slam_->map(input) : core::PointCloudMap{};
 
+    std::shared_ptr<const core::GridMap3D> occupancy;
+    if (occupancy_mapper_ && !config_.autonomous) {
+      auto registered = slam_->registeredScan();
+      if (registered) {
+        occupancy = occupancy_mapper_->update(*registered);
+      }
+    }
+
     std::lock_guard<std::mutex> lock(snapshot_mutex_);
     if (state.header.session != state_.header.session
+        || state.header.frame != state_.header.frame
         || state.state != core::LocalizationState::kTracking) {
       ++state_epoch_;
       perception_floor_ = state.header.stamp_ns;
       goal_ = {};
       terrain_ = {};
+      occupancy_.reset();
       global_route_ = {};
       trajectory_ = {};
     }
     if (config_.mapping) {
       map_ = std::move(map);
+    }
+    if (!config_.autonomous) {
+      occupancy_ = std::move(occupancy);
     }
     state_ = state;
     return state;
@@ -111,6 +127,7 @@ namespace pure::app {
     {
       std::lock_guard<std::mutex> lock(snapshot_mutex_);
       if (state.header.session != state_.header.session
+          || state.header.frame != state_.header.frame
           || state.header.stamp_ns < perception_floor_
           || state_.state != core::LocalizationState::kTracking) {
         return;
@@ -128,12 +145,22 @@ namespace pure::app {
     terrain_input.robot = modules_.robot;
     // 算法计算期间不持有快照锁，控制线程可以继续读取状态。
     auto terrain = modules_.terrain->analyze(terrain_input);
+    if (occupancy_mapper_) {
+      // A localization interruption invalidates accumulated evidence even when
+      // the estimator reuses its session id after recovery.
+      if (occupancy_epoch_ != epoch) {
+        occupancy_mapper_ = std::make_unique<perception::RogMap>();
+        occupancy_epoch_ = epoch;
+      }
+      terrain.volume = occupancy_mapper_->update(terrain_input);
+    }
     std::lock_guard<std::mutex> lock(snapshot_mutex_);
     // 计算期间若失定位或切换会话，拒绝迟到的旧地形结果。
     if (epoch != state_epoch_ || state.header.session != state_.header.session
         || state_.state != core::LocalizationState::kTracking) {
       return;
     }
+    occupancy_ = terrain.volume;
     terrain_ = std::move(terrain);
     ++terrain_epoch_;
   }
@@ -334,6 +361,12 @@ namespace pure::app {
     result.global_route = bounded(global_route_);
     result.trajectory = bounded(trajectory_);
     return result;
+  }
+
+  std::shared_ptr<const core::GridMap3D> NavigationRuntime::occupancySnapshot()
+      const {
+    std::lock_guard<std::mutex> lock(snapshot_mutex_);
+    return occupancy_;
   }
 
   void NavigationRuntime::saveMap() const {

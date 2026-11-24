@@ -8,7 +8,7 @@ navigation/
   slam/                 Super-LIO、Point-LIO、faster-lio 原算法目录
   planner/              JPS 算法实现
   controller/           全向 PID 算法实现
-  perception/           terrain、M-detector 算法目录
+  perception/           terrain、M-detector、ROG-Map 算法目录
   decision/             simple_decision 算法实现
   nav_common/
     *_common.hpp        SLAM、规划和控制的公共工厂声明
@@ -16,7 +16,7 @@ navigation/
     slam/               SLAM 共享管线、工厂及各后端桥接
     planner/            规划产品及参数解析
     controller/         控制产品及参数解析
-    perception/         地形模块构建接入
+    perception/         地形与 ROG-Map 占据建图接入
     decision/           决策模块构建接入
     maps/               导航地图读写实现
     map_io.hpp          地图公共工具接口
@@ -46,3 +46,7 @@ Point-LIO 实际参数集中在根目录 `config/slam/pointlio.yaml`；原算法
 
 详细接口见 [nav_common](nav_common/README.md)，配置位置见
 [参数体系](../../assets/docs/CONFIGURATION.md)。
+
+ROG-Map 的原生适配、输入要求和占据快照接口见
+[感知说明](nav_common/perception/README.md)；模块论文与 PDF 见
+[论文索引](../../assets/docs/paper/README.md)。

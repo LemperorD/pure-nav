@@ -12,7 +12,8 @@
 #   └── env.sh                       自动生成：CMAKE_PREFIX_PATH / LD_LIBRARY_PATH
 #
 #   build/                         本项目构建树（CMakeFiles/ lib/ compile_commands.json ...）
-#   bin/                           本项目可执行文件
+#   bin/                           本项目正式程序
+#   bin/test/                      名称含 test 的测试和诊断程序
 #
 # 三个第三方库（git submodule，源码在 src/thirdparty/）：
 #   Livox-SDK2      -> liblivox_lidar_sdk_{static,shared}.a/.so
@@ -97,7 +98,8 @@ pure-nav 自动构建脚本
 产物布局:
   build/thirdparty/install/   第三方库（与项目模块分开，见脚本头部注释）
   build/lib/                  本项目静态库
-  bin/                        本项目可执行文件
+  bin/                        本项目正式程序
+  bin/test/                   名称含 test 的测试和诊断程序
 
 环境变量:
   CXX                         显式指定 C++ 编译器（默认自动探测；缺失时免 root 本地解包 g++）
@@ -526,7 +528,7 @@ cmd_project() {
         die "本项目编译失败"
     fi
 
-    log "本项目构建完成：可执行文件在 ${BIN_DIR}/，静态库在 ${BUILD_DIR}/lib/"
+    log "本项目构建完成：正式程序在 ${BIN_DIR}/，测试程序在 ${BIN_DIR}/test/，静态库在 ${BUILD_DIR}/lib/"
     if [ "$BUILD_TESTS" = "ON" ]; then
         log "运行单元测试：ctest --test-dir ${BUILD_DIR} --output-on-failure"
     fi
@@ -579,7 +581,7 @@ cmd_status() {
     fi
     if [ -d "$BIN_DIR" ]; then
         printf '    可执行文件    :\n'
-        find "$BIN_DIR" -maxdepth 1 -type f -executable -printf '      %f\n' 2>/dev/null || true
+        find "$BIN_DIR" -maxdepth 2 -type f -executable -printf '      %P\n' 2>/dev/null || true
     fi
 }
 

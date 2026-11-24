@@ -36,7 +36,7 @@ bash scripts/autoBuild.sh project
 ./bin/pure_nav_driver_process --check-config
 ./bin/pure_nav_driver_process
 # 另开终端；默认跟随 config/driver.yaml
-./bin/test_driver_ui
+./bin/test/test_driver_ui
 ```
 
 只测相机可使用（已有驱动进程时不要重复打开同一设备）：
@@ -44,9 +44,9 @@ bash scripts/autoBuild.sh project
 ```bash
 ./bin/pure_nav_driver_process --hik config/driver/hik.yaml
 # 另开终端
-./bin/test_driver_ui --modules hik
+./bin/test/test_driver_ui --modules hik
 # 不需要窗口时，5 秒内始终无图像将返回非零退出码
-./bin/test_driver_ui --modules hik --headless --duration 5
+./bin/test/test_driver_ui --modules hik --headless --duration 5
 ```
 
 `--hik FILE` 是驱动进程的临时模块配置覆盖，与 `--livox`、`--serial` 同属显式选择；
@@ -117,7 +117,7 @@ RGB 转换、共享内存、UI 消费、超时等待、配置/转换失败和析
 
 ```bash
 python3 src/test/test_driver/test_hik_process.py \
-  bin/pure_nav_driver_process bin/test_driver_ui build/lib/libtest_mock_mvs.so \
+  bin/pure_nav_driver_process bin/test/test_driver_ui build/lib/libtest_mock_mvs.so \
   config/driver/hik.yaml --visual
 ```
 

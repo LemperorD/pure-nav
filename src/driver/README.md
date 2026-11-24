@@ -41,7 +41,7 @@ SDK 缺失时仍能构建并运行串口，选择 Livox 会明确报错退出。
 
 ## 驱动共享内存可视化验证
 
-默认自动构建会生成 `bin/test_driver_ui`，无需额外传 `--tests`。
+默认自动构建会生成 `bin/test/test_driver_ui`，无需额外传 `--tests`。
 它直接连接驱动创建的共享内存，不经过 SLAM 或导航 JSON。
 
 ```bash
@@ -49,7 +49,7 @@ bash scripts/autoBuild.sh project
 # 终端一（已经运行驱动时不必重复启动）
 ./bin/pure_nav_driver_process
 # 终端二
-./bin/test_driver_ui
+./bin/test/test_driver_ui
 ```
 
 测试 UI 默认读取 `config/driver/livox.yaml` 的 `shm_name` 和 `shm_capacity`，
@@ -81,7 +81,7 @@ UI 默认按 `config/driver.yaml` 的模块列表选择雷达和相机；可用
 无桌面时可直接检查共享内存读取，以下命令 5 秒后退出并打印统计：
 
 ```bash
-./bin/test_driver_ui --headless --duration 5
+./bin/test/test_driver_ui --headless --duration 5
 ```
 
 图形模式可用 `--screenshot /tmp/driver.png` 保存启动半秒后的界面截图。

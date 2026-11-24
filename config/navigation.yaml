@@ -1,5 +1,7 @@
 mode: mapping
 motion: remote
+# ROG-Map 参数集中在 config/perception/rog_map.yaml。
+occupancy_mapping: true
 # 只选择算法；参数由模块从自身目录读取。
 algorithms:
   slam: pointlio            # superlio | pointlio | fasterlio

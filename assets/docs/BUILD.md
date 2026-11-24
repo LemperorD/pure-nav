@@ -26,7 +26,8 @@ scripts/autoBuild.sh project --tests -j4
 
 第三方脚本构建 Livox-SDK2、Pangolin、matplotlib-cpp，统一安装到
 `build/thirdparty/install`；中间产物在 `build/thirdparty/build`，日志在 `build/thirdparty/logs`。
-项目静态库放 `build/lib`，可执行文件默认放 `bin`。
+项目静态库放 `build/lib`，正式程序默认放 `bin/`，名称含 `test` 的可执行文件放 `bin/test/`。
+自定义 `PURE_NAV_BIN_DIR` 时，测试程序输出到该目录的 `test/` 子目录；CTest 自动使用新路径。
 基本系统依赖为 CMake ≥ 3.22、C++17、Eigen3、yaml-cpp，原生定位需要 PCL 和 Boost。
 Pangolin 与 matplotlib-cpp 的可视化依赖由各自配置检查。
 
