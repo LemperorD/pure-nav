@@ -39,6 +39,28 @@ if(TARGET pure_nav_simulation)
     endif()
 endif()
 
+if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav_planner)
+    add_executable(pure_nav_sim_navigation sim_navigation.cpp)
+    target_link_libraries(pure_nav_sim_navigation PRIVATE pure_nav_simulation pure_nav_controller
+        pure_nav_planner pure_nav_runtime pure_nav_ui_snapshot Threads::Threads)
+    target_compile_definitions(pure_nav_sim_navigation PRIVATE
+        PURE_NAV_SIM_ARENA_CONFIG="${PROJECT_SOURCE_DIR}/config/simulation_arena.yaml"
+        PURE_NAV_SIM_SNAPSHOT="${PROJECT_SOURCE_DIR}/run/navigation.json")
+    if(PURE_NAV_BUILD_TESTS)
+        add_test(NAME sim_navigation_config COMMAND pure_nav_sim_navigation --check-config)
+        if(PURE_NAV_WITH_GAZEBO_CLASSIC)
+            add_test(NAME sim_navigation_arrival COMMAND pure_nav_sim_navigation --goal 4 0 --duration 22 --fast --require-arrival
+                --snapshot "${CMAKE_CURRENT_BINARY_DIR}/test_sim_navigation.json")
+            add_test(NAME sim_web_navigation COMMAND ${Python3_EXECUTABLE}
+                "${PROJECT_SOURCE_DIR}/src/simulation/test/test_navigation.py" $<TARGET_FILE:pure_nav_sim_navigation>)
+            set_tests_properties(sim_web_navigation PROPERTIES TIMEOUT 30
+                ENVIRONMENT "GAZEBO_MASTER_URI=http://127.0.0.1:11369;GAZEBO_MODEL_DATABASE_URI=" RUN_SERIAL TRUE)
+            set_tests_properties(sim_navigation_arrival PROPERTIES TIMEOUT 120
+                ENVIRONMENT "GAZEBO_MASTER_URI=http://127.0.0.1:11367;GAZEBO_MODEL_DATABASE_URI=" RUN_SERIAL TRUE)
+        endif()
+    endif()
+endif()
+
 if(TARGET pure_nav_driver)
     add_executable(pure_nav_driver_process driver.cpp)
     target_link_libraries(pure_nav_driver_process PRIVATE pure_nav_driver pure_nav_config pure_nav_log)

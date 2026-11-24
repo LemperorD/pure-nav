@@ -1,0 +1,313 @@
+#include <unistd.h>
+
+#include <chrono>
+#include <csignal>
+#include <filesystem>
+#include <iostream>
+#include <thread>
+
+#include "debug_snapshot.hpp"
+#include "gazebo_classic.hpp"
+#include "nav_common/controller.hpp"
+#include "nav_common/perception/rog_map.hpp"
+#include "nav_common/planner.hpp"
+#include "nav_common/runtime/goal_command.hpp"
+#include "nav_common/terrain_guard.hpp"
+
+namespace {
+  volatile std::sig_atomic_t stopping = 0;
+  void onSignal(int) {
+    stopping = 1;
+  }
+  pure::core::Timestamp nowNs() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+  }
+  std::int64_t wallMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::system_clock::now().time_since_epoch())
+        .count();
+  }
+  template <class T>
+  std::unique_ptr<T> create(const pure::core::INavigationFactory& factory) {
+    auto product = factory.createTypedProduct();
+    auto* typed = dynamic_cast<T*>(product.get());
+    if (!typed) {
+      throw std::logic_error("wrong navigation product");
+    }
+    product.release();
+    std::unique_ptr<T> result(typed);
+    result->init();
+    return result;
+  }
+}  // namespace
+int main(int argc, char** argv) {
+  using namespace pure;
+  try {
+    std::filesystem::path config = PURE_NAV_SIM_ARENA_CONFIG;
+    std::filesystem::path snapshot = PURE_NAV_SIM_SNAPSHOT;
+    std::string controller_name = "mpc";
+    double duration = 0;
+    bool trace = false;
+    bool fast = false, check = false, require_arrival = false, has_goal = false;
+    core::Vec3d target = core::Vec3d::Zero();
+    for (int i = 1; i < argc; ++i) {
+      const std::string arg = argv[i];
+      if (arg == "--help") {
+        std::cout
+            << "Usage: pure_nav_sim_navigation [--config simulation.yaml] "
+               "[--snapshot FILE] "
+               "[--controller mpc|omni_pid] [--goal X Y] [--duration SECONDS] "
+               "[--fast] [--trace] [--require-arrival] [--check-config]\n";
+        return 0;
+      }
+      if (arg == "--trace") {
+        trace = true;
+        continue;
+      }
+      if (arg == "--fast") {
+        fast = true;
+        continue;
+      }
+      if (arg == "--check-config") {
+        check = true;
+        continue;
+      }
+      if (arg == "--require-arrival") {
+        require_arrival = true;
+        continue;
+      }
+      if (++i == argc) {
+        throw std::invalid_argument("missing argument: " + arg);
+      }
+      if (arg == "--config") {
+        config = argv[i];
+      } else if (arg == "--snapshot") {
+        snapshot = argv[i];
+      } else if (arg == "--controller") {
+        controller_name = argv[i];
+      } else if (arg == "--duration") {
+        duration = std::stod(argv[i]);
+      } else if (arg == "--goal") {
+        target.x() = std::stod(argv[i]);
+        if (++i == argc) {
+          throw std::invalid_argument("goal requires X Y");
+        }
+        target.y() = std::stod(argv[i]);
+        has_goal = true;
+      } else {
+        throw std::invalid_argument("unknown option: " + arg);
+      }
+    }
+    if (!target.allFinite() || !std::isfinite(duration) || duration < 0
+        || duration > 86400 || (require_arrival && (!has_goal || duration <= 0))
+        || (fast && duration <= 0) || snapshot.empty()) {
+      throw std::invalid_argument(
+          "invalid goal/duration; fast requires bounded duration; "
+          "require-arrival requires goal");
+    }
+    const auto sim_config = simulation::loadConfig(config);
+    for (const auto& output :
+         {snapshot, std::filesystem::path(snapshot.string() + ".goal.json")}) {
+      for (const auto& source : {config, sim_config.world}) {
+        if (std::filesystem::weakly_canonical(output)
+            == std::filesystem::weakly_canonical(source)) {
+          throw std::invalid_argument(
+              "simulation snapshot/mailbox must not overwrite config/world");
+        }
+      }
+    }
+    if (std::abs(sim_config.step_size_s - .001) > 1e-9) {
+      throw std::invalid_argument(
+          "navigation simulation requires 0.001 s physics step");
+    }
+    auto planner = create<core::IPlan>(*planner::makeFactoryFor("jps_bspline"));
+    auto controller = create<core::IControl>(
+        *controller::makeFactoryFor(controller_name));
+    if (check) {
+      std::cout << "simulation navigation config valid; truth localization and "
+                   "terrain; gazebo="
+                << simulation::gazeboClassicAvailable() << '\n';
+      return 0;
+    }
+    simulation::GazeboClassic simulation(sim_config);
+    simulation.init();
+    simulation.start();
+    // Let the rigid body settle onto its actual support before sampling truth.
+    for (int i = 0; i < 250; ++i) {
+      simulation.step();
+    }
+    core::RobotCapability robot;
+    robot.configured = true;
+    robot.length_m = .5;
+    robot.width_m = .4;
+    robot.height_m = .3;
+    robot.safety_margin_m = .1;
+    robot.max_speed_mps = .8;
+    robot.max_yaw_rate_rps = 1.;
+    robot.max_uphill_rad = .15;
+    robot.max_downhill_rad = .15;
+    robot.max_cross_slope_rad = .15;
+    robot.max_step_up_m = .05;
+    robot.max_drop_down_m = .05;
+    const auto session = static_cast<std::uint64_t>(wallMs()) * 1000
+                       + getpid() % 1000;
+    core::NavigationState state;
+    core::TerrainMap terrain;
+    core::PointCloudMap cloud;
+    core::Trajectory global, local;
+    core::NavigationGoal goal;
+    goal.task_id = 1;
+    goal.task = has_goal ? core::NavigationTask::kGoTo
+                         : core::NavigationTask::kHold;
+    goal.target.position = target;
+    goal.target.position.z() = simulation.state().pose.position.z() - .15;
+    goal.position_tolerance_m = .12;
+    goal.heading_tolerance_rad = .12;
+    app::GoalMailbox mailbox;
+    perception::RogMap occupancy_mapper;
+    std::shared_ptr<const core::GridMap3D> occupancy;
+    const auto start = std::chrono::steady_clock::now();
+    const auto clock_origin = nowNs();
+    const auto initial_pose = simulation.state().pose;
+    std::signal(SIGINT, onSignal);
+    std::signal(SIGTERM, onSignal);
+    std::size_t tick = 0, valid_commands = 0;
+    bool arrived = false;
+    std::string goal_status = "idle";
+    const auto total_ticks = static_cast<std::size_t>(duration / .02);
+    while (!stopping && (duration == 0 || tick < total_ticks)) {
+      const auto truth = simulation.state();
+      // Fast replay uses a monotonic clock advanced by physical time, so
+      // trajectory interpolation cannot depend on compiler speed or logging.
+      const auto now = fast
+                         ? clock_origin
+                               + static_cast<core::Timestamp>(tick) * 20000000
+                         : nowNs();
+      state.header = {now, tick + 1, session, core::Frame::kMap};
+      state.scan_sequence = state.header.sequence;
+      state.scan_session = session;
+      state.state = core::LocalizationState::kTracking;
+      state.valid_until_ns = now + 300000000;
+      state.pose = truth.pose;
+      state.pose.position.z() -= .15;
+      state.linear_velocity = truth.linear_velocity;
+      state.angular_velocity = truth.pose.orientation.conjugate()
+                             * truth.angular_velocity;
+      goal.header = state.header;
+      goal.valid_until_ns = now + 500000000;
+      if (tick % 10 == 0) {
+        terrain = simulation.terrainTruth(state.header);
+        cloud = simulation.lidar(state.header);
+        core::TerrainInput input;
+        input.state = state;
+        input.robot = robot;
+        input.registered_scan = cloud;
+        input.sensor_pose = state.pose;
+        input.sensor_pose.position += state.pose.orientation
+                                    * core::Vec3d(0, 0, .5);
+        occupancy = occupancy_mapper.update(input);
+        if (!fast) {
+          if (const auto web_goal = mailbox.poll(
+                  snapshot.string() + ".goal.json", state, wallMs(), now)) {
+            if (web_goal->task_id != goal.task_id
+                || web_goal->task != goal.task) {
+              global = {};
+              local = {};
+              controller->init();
+            }
+            goal = *web_goal;
+          }
+          goal_status = mailbox.status();
+        }
+      }
+      if (goal.task != core::NavigationTask::kHold) {
+        core::PlanningInput input{state, goal, terrain, robot};
+        if (tick % 10 == 0 || global.status != core::PlanStatus::kReady) {
+          global = planner->globalPlan(input);
+        }
+        if (tick % 5 == 0) {
+          local = planner->localPlan(input, global);
+        }
+      } else {
+        global = {};
+        local = {};
+      }
+      if (trace && tick % 100 == 0) {
+        navigation::detail::TerrainGuard guard(terrain.surface, robot, now,
+                                               1000000000);
+        std::cerr << "tick=" << tick << " start="
+                  << guard.point(state.pose.position.x(),
+                                 state.pose.position.y())
+                  << " target="
+                  << guard.point(goal.target.position.x(),
+                                 goal.target.position.y())
+                  << " global=" << static_cast<int>(global.status)
+                  << " local=" << static_cast<int>(local.status) << '\n';
+      }
+      const auto command = controller->control(
+          {now, .02, state, local, terrain, robot});
+      core::Vec3d angular = core::Vec3d::Zero();
+      core::Vec3d linear = core::Vec3d::Zero();
+      if (command.status == core::DataStatus::kValid
+          && command.valid_until_ns > now) {
+        linear = command.linear_velocity;
+        angular.z() = command.yaw_rate_rps;
+        ++valid_commands;
+      }
+      if (trace && tick % 100 == 0) {
+        std::cerr << "pose=" << state.pose.position.transpose()
+                  << " command=" << linear.transpose();
+        if (local.waypoints.size() > 1) {
+          std::cerr << " next=" << local.waypoints[1].pose.position.transpose()
+                    << " t=" << local.waypoints[1].time_from_start_s;
+        }
+        std::cerr << '\n';
+      }
+      simulation.setVelocity(linear, angular);
+      arrived = local.status == core::PlanStatus::kArrived;
+      if (tick % 10 == 0) {
+        ui::writeDebugSnapshot(snapshot, state, cloud, global, local,
+                               {occupancy, goal, !fast, goal_status});
+      }
+      for (int i = 0; i < 20; ++i) {
+        simulation.step();
+      }
+      ++tick;
+      if (!fast) {
+        std::this_thread::sleep_until(start
+                                      + std::chrono::milliseconds(tick * 20));
+      }
+    }
+    simulation.setVelocity(core::Vec3d::Zero(), core::Vec3d::Zero());
+    simulation.step();
+    const auto final = simulation.state();
+    simulation.stop();
+    // Publish a terminal non-tracking frame so a closed simulation cannot
+    // accept further goals during the HTTP service's stale-data grace period.
+    state.header.stamp_ns =
+        fast ? clock_origin + static_cast<core::Timestamp>(tick) * 20000000
+             : nowNs();
+    state.pose = final.pose;
+    state.pose.position.z() -= .15;
+    state.state = core::LocalizationState::kLost;
+    state.valid_until_ns = 0;
+    ui::writeDebugSnapshot(snapshot, state, cloud, {}, {},
+                           {occupancy, goal, false, "stopped"});
+    const double distance = (final.pose.position - target).head<2>().norm();
+    std::cout << "{\"steps\":" << tick * 20
+              << ",\"valid_commands\":" << valid_commands
+              << ",\"displacement_m\":"
+              << (final.pose.position - initial_pose.position).head<2>().norm()
+              << ",\"goal_distance_m\":" << distance
+              << ",\"arrived\":" << (arrived ? "true" : "false")
+              << ",\"position\":[" << final.pose.position.x() << ','
+              << final.pose.position.y() << ',' << final.pose.position.z()
+              << "]}\n";
+    return require_arrival && (!arrived || distance > .2) ? 2 : 0;
+  } catch (const std::exception& e) {
+    std::cerr << "simulation navigation: " << e.what() << '\n';
+    return 1;
+  }
+}

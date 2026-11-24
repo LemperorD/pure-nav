@@ -60,3 +60,60 @@ simulation->stop();
 ```bash
 GAZEBO_MASTER_URI=http://127.0.0.1:11355 ./bin/pure_nav_simulation_cli --steps 1000 --fast
 ```
+
+## 自主导航测试场
+
+新增 `pure_nav_sim_navigation` 将 Classic 物理场、JPS/B 样条、MPC、ROG-Map、
+Web 目标信箱与快照连在一起。默认构建生成此程序；真实推进需启用 Classic SDK：
+
+```bash
+bash scripts/autoBuild.sh project --tests -D PURE_NAV_WITH_GAZEBO_CLASSIC=ON
+bash scripts/runSimulation.sh
+```
+
+浏览器访问 [本机调试界面](http://127.0.0.1:8080)。俯视图选择目标并拖动设航向，
+或输入 X=4、Y=0、Z=0、航向=0 后发送。车辆应绕过中央障碍到达目标；可取消
+任务停车，也可切换三维点云/占据体素。Ctrl+C 统一回收物理服务器和 Web 子进程。
+此脚本使用固定 `run/navigation.json`；不要同时启动实机导航进程。
+默认仅监听本机，局域网访问显式设置 `PURE_NAV_SIM_HOST=0.0.0.0`；端口由
+`PURE_NAV_SIM_PORT` 设置。`bash scripts/runSimulation.sh --gui` 可附加 gzclient。
+独立 master 默认为 11355，可用 GAZEBO_MASTER_URI 覆盖，不需要已有 gzserver。
+
+默认测试场为 `assets/simulation/arena.world`，配置 `config/simulation_arena.yaml`。
+包含地面、边界墙、中央障碍、立柱、斜坡和低台阶，所有模型内联且无在线下载。
+参考 [guganav 的仿真启动组织](https://github.com/LemperorD/guganav/blob/main/src/guga_bringup/launch/simulation_launch.py)
+与 [仿真机器人传感器/底盘配置](https://github.com/LemperorD/guganav/blob/main/src/guga_description/resource/xmacro/simulation_robot.sdf.xmacro)，
+保留场景、三维雷达、全向底盘、规划/控制和可视化的分工；当前上游采用 Ignition
+插件，这里用 Classic 原生 API 重新实现，不直接加载不兼容插件或引入 ROS。
+
+本入口有两项明确的真值辅助：定位来自 Gazebo 模型，足底参考点位于模型中心
+下方 0.15 m；地形通过竖直物理射线采样场景真值（固定 [-8,8)²，0.2 m），
+高差 >0.08 m、坡度 >0.15 rad、未知区域保守阻塞，不作为实车地形分析器。
+因此这是规划、控制、Web 与物理执行的闭环验证，不能证明 SLAM 或实车感知精度。
+
+三维雷达使用 CPU 物理射线，360 方位 × 16 俯仰（-30° 至 15°）、0.4–20 m，
+挂载在模型中心上方 0.35 m，输出完整姿态变换后的瞬时 Map 点云。ROG-Map 从
+这些实际射线端点融合占据证据，未知与空闲仍分开。未添加噪声、扫描畸变或
+独立 IMU 设备；需要真实 LIO 验证时须扩展传感器时间模型和设备桥接。
+控制直接施加全向速度，模型接触/重力由物理引擎计算，没有轮胎或电机控制器。
+
+```bash
+# 有界加速运行，退出码 2 表示未到达（--require-arrival）。
+GAZEBO_MASTER_URI=http://127.0.0.1:11367 GAZEBO_MODEL_DATABASE_URI= \
+  bin/pure_nav_sim_navigation --goal 4 0 --duration 22 --fast \
+  --require-arrival --snapshot /tmp/pure-nav-sim.json
+
+# 可选诊断与 PID 对比；实时模式可接受 Web 目标。
+bin/pure_nav_sim_navigation --controller omni_pid --trace --duration 30
+ctest --test-dir build -R 'sim_navigation|sim_web_navigation' --output-on-failure
+```
+
+`--fast` 必须指定 duration，禁用 Web 控制；消息时间锚定主机单调时钟后按物理步推进，
+避免 CPU 负载或日志改变轨迹插值。实时模式使用实际主机时间。
+实时调度固定物理 1 kHz、控制 50 Hz、局部规划 10 Hz、场景感知/全局规划及
+快照 5 Hz。所有 Classic 调用在同一线程。退出发布 Lost/accepts_goals=false
+终帧，避免服务在过期宽限期接受已停止仿真的目标。
+
+`sim_navigation_arrival` 在有中央障碍的场景检查真实物理到达；
+`sim_web_navigation` 通过 HTTP 发送目标、验证移动、取消与实际停止，再检查退出。
+这两项要求本机 socket；当前测试不验证 gzclient GUI 渲染。

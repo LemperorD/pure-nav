@@ -55,9 +55,30 @@ namespace {
     first->start();
     first->start();
     first->setVelocity({1, 0, 0}, pure::core::Vec3d::Zero());
-    for (int i = 0; i < 10; ++i) first->step();
+    for (int i = 0; i < 10; ++i) {
+      first->step();
+    }
     CHECK_NEAR(first->state().time_s, 0.01, 1e-8);
     CHECK(first->state().pose.position.x() > 0.005);
+    auto& classic = dynamic_cast<GazeboClassic&>(*first);
+    pure::core::DataHeader header{1000000000, 1, 1, pure::core::Frame::kMap};
+    const auto scan = classic.lidar(header);
+    CHECK(scan.complete && scan.points.size() > 100);
+    CHECK(scan.points.size() <= 360 * 16);
+    CHECK(scan.header.session == 1 && scan.end_ns == header.stamp_ns);
+    for (const auto& point : scan.points) {
+      CHECK(point.position.allFinite());
+    }
+    const auto terrain = classic.terrainTruth(header);
+    CHECK(terrain.status == pure::core::DataStatus::kValid);
+    CHECK(terrain.surface.valid());
+    CHECK(terrain.surface.at(40, 40).support
+          == pure::core::GroundSupport::kSupported);
+    CHECK(terrain.surface.at(40, 40).traversal
+          == pure::core::Traversability::kTraversable);
+    header.frame = pure::core::Frame::kBase;
+    CHECK(throws<std::invalid_argument>([&] { classic.lidar(header); }));
+    CHECK(throws<std::invalid_argument>([&] { classic.terrainTruth(header); }));
     first->stop();
     first->stop();
     CHECK(!first->running());
