@@ -1,5 +1,11 @@
 find_package(yaml-cpp REQUIRED)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+execute_process(COMMAND ${Python3_EXECUTABLE} -c "import yaml"
+    RESULT_VARIABLE _yaml_result ERROR_QUIET)
+if(NOT _yaml_result EQUAL 0)
+    message(FATAL_ERROR "参数表单需要 PyYAML：请运行 python3 -m pip install -r ${CMAKE_CURRENT_SOURCE_DIR}/web/requirements.txt")
+endif()
+unset(_yaml_result)
 add_library(pure_nav_ui_snapshot STATIC debug_snapshot.cpp)
 target_include_directories(pure_nav_ui_snapshot PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(pure_nav_ui_snapshot PUBLIC pure_nav_core)

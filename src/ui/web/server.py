@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""无第三方依赖的局域网调试服务，暴露固定资源、快照及自主导航目标信箱。"""
+"""局域网调试服务，提供导航快照、目标信箱和参数表单。"""
 import argparse
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

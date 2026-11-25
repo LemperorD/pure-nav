@@ -9,6 +9,8 @@ import tempfile
 import threading
 import time
 
+from parameter_fields import public_fields, patch_fields
+
 MAX_CONFIG_BYTES = 256 * 1024
 ROOT = Path(__file__).resolve().parents[3]
 # 文件位置沿用各模块的 defaultConfigPath，不复制出第二套参数。
@@ -66,23 +68,31 @@ class ParameterStore:
         raw = self.target(key).read_bytes()
         if len(raw) > MAX_CONFIG_BYTES:
             raise ValueError("参数文件超过 256 KiB")
-        return {"id": key, "content": raw.decode("utf-8"), "revision": revision(raw)}
+        content = raw.decode("utf-8")
+        return {"id": key, "content": content, "revision": revision(raw),
+                "fields": public_fields(content, CONFIGS[key][2])}
 
     def update(self, request, save=False):
         if (not isinstance(request, dict)
-                or set(request) != {"id", "content", "revision"}
-                or any(not isinstance(v, str) for v in request.values())):
-            raise ValueError("需要 id、content、revision 字符串")
-        content = request["content"]
-        raw = content.encode("utf-8")
-        if not raw or len(raw) > MAX_CONFIG_BYTES or "\0" in content:
-            raise ValueError("参数内容为空、含空字符或超过 256 KiB")
+                or set(request) not in ({"id", "content", "revision"}, {"id", "values", "revision"})
+                or not isinstance(request["id"], str)
+                or not isinstance(request["revision"], str)):
+            raise ValueError("需要 id、revision 和 values 参数映射")
         with self.lock:
             key = request["id"]
             path = self.target(key)
             original = path.read_bytes()
             if revision(original) != request["revision"]:
                 raise ConflictError("文件已被其他页面或程序修改。请重新读取后合并修改。")
+            if "values" in request:
+                content = patch_fields(original.decode("utf-8"), CONFIGS[key][2], request["values"])
+            else:
+                content = request["content"]
+            if not isinstance(content, str):
+                raise ValueError("参数内容必须是字符串")
+            raw = content.encode("utf-8")
+            if not raw or len(raw) > MAX_CONFIG_BYTES or "\0" in content:
+                raise ValueError("参数内容为空、含空字符或超过 256 KiB")
             # 同目录临时文件保留 YAML 相对路径语义；不向真实文件试写无效配置。
             fd, temporary = tempfile.mkstemp(prefix=".parameter-", suffix=".yaml", dir=path.parent)
             try:
@@ -110,7 +120,8 @@ class ParameterStore:
                     original.decode("utf-8").splitlines(keepends=True),
                     content.splitlines(keepends=True), fromfile="当前文件", tofile="修改后"))
                 response = {"valid": True, "saved": False, "diff": changes,
-                            "revision": request["revision"]}
+                            "revision": request["revision"],
+                            "fields": public_fields(content, CONFIGS[key][2])}
                 if not save or original == raw:
                     return response
                 # 校验期间外部编辑也必须触发冲突；服务内并发由 lock 串行化。

@@ -16,6 +16,8 @@ WEB = Path(__file__).parents[1] / 'web'
 sys.path.insert(0, str(WEB))
 from parameters import CONFIGS, ROOT, ParameterStore
 from server import Handler
+from parameter_fields import patch_fields
+import yaml
 
 VALIDATOR = Path(sys.argv[1]).resolve()
 del sys.argv[1:]
@@ -46,6 +48,8 @@ class ParameterTest(unittest.TestCase):
         self.temp.cleanup()
 
     def request(self, route, body=None, headers=None):
+        if body is not None and 'content' in body:
+            body = {key: value for key, value in body.items() if key != 'fields'}
         request = Request(self.base + route,
                           data=json.dumps(body).encode() if body is not None else None,
                           headers=headers or {'Content-Type': 'application/json', 'X-Pure-Nav': '1'})
@@ -68,6 +72,73 @@ class ParameterTest(unittest.TestCase):
                 self.assertTrue(data['valid'])
                 self.assertFalse(data['saved'])
         self.assertFalse((self.root / 'run/parameter_backups').exists())
+
+    def form_body(self, key, path, value):
+        data = self.store.read(key)
+        field = next(f for f in data['fields'] if f['path'] == path)
+        return dict(id=key, revision=data['revision'], values={field['id']: value})
+
+    def test_form_field_types_and_save(self):
+        data = self.store.read('hik')
+        fields = {f['path'][-1]: f for f in data['fields']}
+        self.assertEqual(fields['frame_rate']['type'], 'number')
+        self.assertEqual(fields['frame_rate']['unit'], 'fps')
+        self.assertEqual(fields['trigger_mode']['type'], 'boolean')
+        self.assertEqual(fields['transport']['options'][0]['value'], 'usb')
+        self.assertTrue(fields['version']['readonly'])
+        nav = self.store.read('navigation')
+        frequency = next(f for f in nav['fields'] if f['path'] == ['scheduling', 'decision_hz'])
+        self.assertEqual(frequency['type'], 'number')
+        original = data['content']
+        body = self.form_body('hik', ['frame_rate'], 25.5)
+        code, result = self.request('/api/parameters/save', body)
+        self.assertEqual(code, 200, result)
+        self.assertTrue(result['saved'])
+        self.assertEqual(self.store.read('hik')['content'],
+                         original.replace('frame_rate: 30.0', 'frame_rate: 25.5'))
+        self.assertEqual((self.root / result['backup']).read_text(), original)
+        self.assertEqual(self.request('/api/parameters/save', body)[0], 409)
+
+    def test_form_rejects_wrong_types_options_and_readonly(self):
+        for path, value in [(['frame_rate'], '25'), (['device_index'], 1.5),
+                            (['trigger_mode'], 'false'), (['frame_rate'], -1),
+                            (['transport'], 'invalid'), (['version'], 2)]:
+            with self.subTest(path=path):
+                original = self.store.read('hik')['content']
+                code, _ = self.request('/api/parameters/save', self.form_body('hik', path, value))
+                self.assertEqual(code, 400)
+                self.assertEqual(self.store.read('hik')['content'], original)
+        body = self.form_body('hik', ['gain'], 4)
+        body['values'] = {'["../../etc/passwd"]': 1}
+        self.assertEqual(self.request('/api/parameters/save', body)[0], 400)
+
+    def test_form_vector_boolean_and_module_list(self):
+        body = self.form_body('pointlio', ['frames', 'initial_pose', 'position_m'], [1.5, -2, 0])
+        code, result = self.request('/api/parameters/save', body)
+        self.assertEqual(code, 200, result)
+        saved = yaml.safe_load(self.store.read('pointlio')['content'])
+        self.assertEqual(saved['frames']['initial_pose']['position_m'], [1.5, -2, 0])
+        self.assertEqual(saved['imu']['gravity_mps2'], 9.80665)
+        self.assertIn('# MID360 LiDAR', self.store.read('pointlio')['content'])
+        for key, path, value in [('navigation', ['scheduling', 'decision_hz'], 10.5),
+                                 ('hik', ['trigger_mode'], True),
+                                 ('driver', ['modules'], ['hik', 'serial'])]:
+            code, result = self.request('/api/parameters/save', self.form_body(key, path, value))
+            self.assertEqual(code, 200, result)
+            self.assertTrue(result['saved'])
+
+    def test_patch_preserves_block_boundaries_comments_and_string_semantics(self):
+        text = 'outer:\n  scans:\n  - "one" # 保留注释\n  - "two"\n  next: 3 # 后续参数\n'
+        key = '["outer","scans"]'
+        result = patch_fields(text, 'navigation', {key: ['first', 'two']})
+        self.assertIn('# 保留注释', result)
+        self.assertEqual(yaml.safe_load(result)['outer']['next'], 3)
+        result = patch_fields(text, 'navigation', {key: ['new']})
+        self.assertEqual(yaml.safe_load(result)['outer'], {'scans': ['new'], 'next': 3})
+        text = 'pixel_format: "" # 提示\ntransport: usb\n'
+        result = patch_fields(text, 'hik', {'["pixel_format"]': 'false: # value\nnew: 5'})
+        self.assertEqual(yaml.safe_load(result)['pixel_format'], 'false: # value\nnew: 5')
+        self.assertEqual(yaml.safe_load(result)['transport'], 'usb')
 
     def test_invalid_and_duplicate_fields_never_write(self):
         initial = self.store.read('hik')
