@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pure Nav · 参数调试</title><link rel="stylesheet" href="/parameters.css"></head>
+<body>
+<header><a class="brand" href="/">PURE<span>NAV</span></a><span>参数调试工作台</span><a class="back" href="/">导航工作台</a></header>
+<main>
+<aside><h1>参数文件</h1><p>直接编辑项目正在使用的配置</p><label class="search">查找模块<input id="search" type="search" placeholder="名称或文件路径"></label><nav id="files" aria-label="参数文件"></nav><p class="footnote">覆盖前执行原生配置校验。每次保存自动备份原文件。</p></aside>
+<section class="workspace">
+  <div class="heading"><div><p class="eyebrow">CONFIGURATION</p><h2 id="title">选择参数文件</h2><p id="path">正在读取文件列表…</p></div><span id="dirty">未修改</span></div>
+  <div class="notice"><b>保存后，重启相关进程生效。</b> 本页不会自动重启设备或导航。相对路径以参数文件所在目录为准。</div>
+  <div class="editor-head"><label for="editor">YAML 参数</label><span id="lines">—</span></div>
+  <textarea id="editor" spellcheck="false" aria-describedby="editorHint" disabled></textarea>
+  <p id="editorHint" class="hint">保留字段名与缩进；数值请按现有单位填写。支持 Ctrl / ⌘ + S 校验并保存。</p>
+  <div class="actions"><button id="reload" disabled>重新读取</button><button id="validate" disabled>校验并查看差异</button><button id="save" class="primary" disabled>校验并保存</button></div>
+  <div id="status" role="status" aria-live="polite">正在连接参数服务…</div>
+  <details id="diffPanel"><summary>本次修改差异</summary><pre id="diff">暂无差异</pre></details>
+</section>
+</main><script src="/parameters.js"></script>
+</body></html>

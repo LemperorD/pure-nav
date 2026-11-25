@@ -13,11 +13,17 @@ import struct
 import fcntl
 from pathlib import Path
 import time
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from parameters import ParameterStore, ConflictError, MAX_CONFIG_BYTES
 
 GOAL_INIT_LOCK = threading.Lock()
 MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024
 ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
+          "/parameters": ("parameters.html", "text/html; charset=utf-8"),
+          "/parameters.js": ("parameters.js", "text/javascript; charset=utf-8"),
+          "/parameters.css": ("parameters.css", "text/css; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
           "/style.css": ("style.css", "text/css; charset=utf-8")}
 
@@ -67,8 +73,9 @@ def load_snapshot(path):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def __init__(self, *args, snapshot, **kwargs):
+    def __init__(self, *args, snapshot, parameters=None, **kwargs):
         self.snapshot = snapshot
+        self.parameters = parameters
         # Tests and embedded users may supply a plain ThreadingHTTPServer.
         # A class-level initialization lock avoids first-request races.
         with GOAL_INIT_LOCK:
@@ -89,7 +96,42 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def parameter_response(self, status, data):
+        self.respond(status, json.dumps(data, ensure_ascii=False, allow_nan=False).encode(),
+                     "application/json; charset=utf-8")
+
+    def parameter_post(self, route):
+        if self.parameters is None:
+            self.parameter_response(503, {"error": "参数服务未启用"})
+            return
+        try:
+            if (self.headers.get("X-Pure-Nav") != "1"
+                    or self.headers.get_content_type() != "application/json"
+                    or self.headers.get("Transfer-Encoding") is not None):
+                self.parameter_response(403, {"error": "需要 JSON 和 X-Pure-Nav 请求头"})
+                return
+            origin = self.headers.get("Origin")
+            if origin and origin != "http://" + self.headers.get("Host", ""):
+                self.parameter_response(403, {"error": "拒绝跨来源保存"})
+                return
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= MAX_CONFIG_BYTES * 6 + 4096:
+                raise ValueError("请求体大小无效")
+            request = json.loads(self.rfile.read(length))
+            self.parameter_response(200, self.parameters.update(
+                request, save=route == "/api/parameters/save"))
+        except ConflictError as error:
+            self.parameter_response(409, {"error": str(error)})
+        except (ValueError, TypeError, KeyError, RecursionError) as error:
+            self.parameter_response(400, {"error": str(error)})
+        except (OSError, RuntimeError) as error:
+            self.parameter_response(503, {"error": str(error)})
+
     def do_POST(self):
+        route = urlsplit(self.path).path
+        if route in ("/api/parameters/validate", "/api/parameters/save"):
+            self.parameter_post(route)
+            return
         if urlsplit(self.path).path != "/api/goal":
             self.respond(404, b"Not found", "text/plain")
             return
@@ -148,7 +190,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         route = urlsplit(self.path).path
-        if route == "/api/snapshot":
+        if route == "/api/parameters":
+            try:
+                if self.parameters is None:
+                    self.parameter_response(503, {"error": "参数服务未启用"})
+                    return
+                query = parse_qs(urlsplit(self.path).query)
+                data = (self.parameters.read(query["id"][0]) if "id" in query
+                        else {"files": self.parameters.catalog()})
+                self.parameter_response(200, data)
+            except (ValueError, OSError, UnicodeError) as error:
+                self.parameter_response(400, {"error": str(error)})
+        elif route == "/api/snapshot":
             try:
                 data = load_snapshot(self.snapshot)
                 status = 200
@@ -179,7 +232,7 @@ def main():
     if not 1 <= args.port <= 65535:
         parser.error("port must be in [1,65535]")
     server = ThreadingHTTPServer((args.host, args.port),
-                                partial(Handler, snapshot=args.snapshot))
+                                partial(Handler, snapshot=args.snapshot, parameters=ParameterStore()))
     server.daemon_threads = True
     print(f"Navigation debug listening on {args.host}:{server.server_port}", flush=True)
     for url in access_urls(args.host, server.server_port):
