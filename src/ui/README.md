@@ -18,7 +18,7 @@ bin/pure_nav_ui_process --config config/ui.yaml
 
 普通构建默认开启 Pangolin，需先按仓库现有流程安装到
 `build/thirdparty/install`，或设置 `Pangolin_DIR`。各独立验证模式默认关闭图形
-构建，可显式传入 `-DPURE_NAV_UI_VISUAL=ON`。Web 只依赖 Python 3 标准库，
+构建，可显式传入 `-DPURE_NAV_UI_VISUAL=ON`。Web 依赖 Python 3 与 PyYAML（参数表单解析），
 无 npm、外部字体或 CDN 资源。没有桌面时可以单独关闭 `ui.yaml` 中的
 `visual.enabled`；正常运行配置默认两端都为 `true`。
 
@@ -108,12 +108,20 @@ python3 src/ui/test/test_process.py build/ui/bin/pure_nav_ui_process
 ## 网页参数调试
 
 在导航工作台点击“打开参数调试”，或访问
-`http://<导航主机IP>:8080/parameters`。左侧可搜索模块，右侧直接编辑 YAML，
-保留原注释与格式。“校验并查看差异”仅检查；“校验并保存”（Ctrl/Cmd+S）
-会再次校验，成功后覆盖各模块原来的参数文件。无需导航快照也可使用本页。
+`http://<导航主机IP>:8080/parameters`。左侧选择参数模块，右侧按组显示中文
+标签与单位：数值参数使用数字框，开关使用切换控件，算法和枚举使用下拉框，
+外参/四元数使用多个坐标框，驱动选择使用多选开关，文件列表可添加和移除条目。
+页面不再显示 YAML 编辑器。“检查参数”仅检查；“保存参数”（Ctrl/Cmd+S）
+会校验输入值并自动写回原文件中对应参数。无需导航快照也可使用本页。
+
+首次使用需安装 PyYAML（Ubuntu 的 `python3-yaml` 或项目 requirements）：
+
+```bash
+python3 -m pip install -r src/ui/web/requirements.txt
+```
 
 默认完整构建 `bash scripts/autoBuild.sh project` 会产出
-`bin/pure_nav_config_check`；服务本身仍只依赖 Python 标准库。校验程序调用
+`bin/pure_nav_config_check`；服务使用 PyYAML 的语法树和源码位置映射表单字段。校验程序调用
 实际驱动、SLAM、规划、控制、ROG-Map、导航、仿真与进程配置加载器，拒绝
 重复键、未知字段、无效范围和模块加载器检查的组合约束；不初始化设备或算法。
 UI 参数使用 `pure_nav_ui_process --check-config` 检查，包括当前构建的图形能力。
@@ -124,6 +132,9 @@ ROG-Map/仿真配置，以及 `src/navigation/nav_common/` 中的其他 SLAM、�
 控制模块内部 `config.yaml`。页面不会迁移这些文件或新建第二套参数。
 尚未实现的 `autoaim.yaml`、上游原始配置及 Livox SDK 网络 JSON 不在白名单内。
 
+表单只提交改动字段，服务根据读取版本的语法树定位值，拒绝未知字段、类型错误、
+不支持的枚举和只读标识修改。定点替换保留其余字段、注释与排版；列表长度变化
+时该列表会转为行内写法。YAML 别名和复杂自定义类型不支持表单编辑。
 保存使用同目录临时文件校验后原子替换，每次有内容变化的保存均先将原文件
 备份至 `run/parameter_backups/<模块>-<时间戳>.yaml`。文件保留原权限，
 校验失败或备份失败不覆盖原文件。页面持有 SHA-256 版本号，其他页面或程序
@@ -139,9 +150,11 @@ python3 src/ui/web/server.py --snapshot run/navigation.json --host 127.0.0.1 --p
 ```
 
 接口：`GET /api/parameters` 返回固定文件列表，
-`GET /api/parameters?id=hik` 返回内容及版本，
+`GET /api/parameters?id=hik` 返回表单字段、内容及版本，
 `POST /api/parameters/validate` 与 `POST /api/parameters/save` 接受
-`{"id":"hik","content":"完整 YAML 文本","revision":"读取到的 SHA-256"}`。
+`{"id":"hik","values":{"[\"frame_rate\"]":25.5},"revision":"读取到的 SHA-256"}`。
+字段 ID 由读取接口提供；嵌套参数的 ID 是路径数组的 JSON 字符串。
+旧版 `content` 整文提交接口仍保留供现有工具使用，网页只提交 `values`。
 写接口要求同源、`Content-Type: application/json` 与 `X-Pure-Nav: 1`，
 文件内容最多 256 KiB，不接受任意路径或符号/硬链接。
 该服务沿用现有可信局域网无登录模式，能访问服务的操作者可修改白名单配置。
@@ -154,4 +167,5 @@ ctest --test-dir build --output-on-failure
 ```
 
 `ui_parameters` 在隔离临时目录中使用真实校验程序，覆盖 17 个配置文件、
+表单类型/枚举/只读字段校验、定点写回/坐标/布尔/列表、注释及字符串语义保留、
 有效保存和备份、非法范围/重复键/未知键/算法归属/组合约束、旧版本冲突及 HTTP 边界。
