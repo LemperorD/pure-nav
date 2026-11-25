@@ -104,3 +104,54 @@ python3 src/ui/test/test_process.py build/ui/bin/pure_nav_ui_process
 新请求须在 30 秒内被消费，任务最多有效 300 秒；导航重启后不会执行旧请求。
 已接管的 Web 任务过期、损坏或会话变化后保持 Hold，直到收到新有效请求。
 信箱接口面向可信局域网，当前没有账号鉴权；跨来源请求保护不等于用户认证。
+
+## 网页参数调试
+
+在导航工作台点击“打开参数调试”，或访问
+`http://<导航主机IP>:8080/parameters`。左侧可搜索模块，右侧直接编辑 YAML，
+保留原注释与格式。“校验并查看差异”仅检查；“校验并保存”（Ctrl/Cmd+S）
+会再次校验，成功后覆盖各模块原来的参数文件。无需导航快照也可使用本页。
+
+默认完整构建 `bash scripts/autoBuild.sh project` 会产出
+`bin/pure_nav_config_check`；服务本身仍只依赖 Python 标准库。校验程序调用
+实际驱动、SLAM、规划、控制、ROG-Map、导航、仿真与进程配置加载器，拒绝
+重复键、未知字段、无效范围和模块加载器检查的组合约束；不初始化设备或算法。
+UI 参数使用 `pure_nav_ui_process --check-config` 检查，包括当前构建的图形能力。
+这属于静态配置校验，不能替代硬件连通性、标定精度和实际运动验证。
+
+可编辑 17 份已实现模块的 YAML，包括 `config/` 内的进程/驱动/Point-LIO/
+ROG-Map/仿真配置，以及 `src/navigation/nav_common/` 中的其他 SLAM、规划和
+控制模块内部 `config.yaml`。页面不会迁移这些文件或新建第二套参数。
+尚未实现的 `autoaim.yaml`、上游原始配置及 Livox SDK 网络 JSON 不在白名单内。
+
+保存使用同目录临时文件校验后原子替换，每次有内容变化的保存均先将原文件
+备份至 `run/parameter_backups/<模块>-<时间戳>.yaml`。文件保留原权限，
+校验失败或备份失败不覆盖原文件。页面持有 SHA-256 版本号，其他页面或程序
+修改文件后，旧版本提交返回 409；重新读取、合并后再保存。服务内的校验/保存
+串行执行；外部文件编辑器不受服务锁保护，应避免在网页保存的同时直接改文件。
+备份不会自动清理，需要恢复时可停用相关进程后将备份复制回原路径。
+
+**保存不热更新内存参数，也不自动重启进程。** 请在合适时机重启相关进程；
+UI 监听地址/端口变更也在重启后生效。可单独启动参数服务，不启动硬件：
+
+```bash
+python3 src/ui/web/server.py --snapshot run/navigation.json --host 127.0.0.1 --port 8080
+```
+
+接口：`GET /api/parameters` 返回固定文件列表，
+`GET /api/parameters?id=hik` 返回内容及版本，
+`POST /api/parameters/validate` 与 `POST /api/parameters/save` 接受
+`{"id":"hik","content":"完整 YAML 文本","revision":"读取到的 SHA-256"}`。
+写接口要求同源、`Content-Type: application/json` 与 `X-Pure-Nav: 1`，
+文件内容最多 256 KiB，不接受任意路径或符号/硬链接。
+该服务沿用现有可信局域网无登录模式，能访问服务的操作者可修改白名单配置。
+
+验证命令：
+
+```bash
+bash scripts/autoBuild.sh project --tests
+ctest --test-dir build --output-on-failure
+```
+
+`ui_parameters` 在隔离临时目录中使用真实校验程序，覆盖 17 个配置文件、
+有效保存和备份、非法范围/重复键/未知键/算法归属/组合约束、旧版本冲突及 HTTP 边界。
