@@ -2,6 +2,7 @@
 """验证只读 HTTP 边界、过期判定、原子更新后的重连和配置启动。"""
 import importlib.util
 import json
+import gzip
 from pathlib import Path
 import tempfile
 import threading
@@ -69,6 +70,18 @@ class WebTest(unittest.TestCase):
         self.write()
         with urlopen(self.base + "/api/snapshot") as response:
             self.assertFalse(json.load(response)["stale"])
+
+    def test_gpu_asset_and_compressed_snapshot(self):
+        with urlopen(self.base + "/scene.js") as response:
+            self.assertIn(b"class MapScene", response.read())
+        self.write(map={"points": [[1, 2, 3]] * 2000})
+        request = Request(self.base + "/api/snapshot", headers={"Accept-Encoding": "gzip"})
+        with urlopen(request) as response:
+            self.assertEqual(response.headers["Content-Encoding"], "gzip")
+            raw = response.read()
+            decoded = gzip.decompress(raw)
+            self.assertLess(len(raw), len(decoded))
+            self.assertEqual(len(json.loads(decoded)["map"]["points"]), 2000)
 
     def post_goal(self, goal, headers=None):
         return urlopen(Request(self.base + "/api/goal", data=json.dumps(goal).encode(),

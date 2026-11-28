@@ -4,6 +4,7 @@ import argparse
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import gzip
 import math
 import os
 import tempfile
@@ -24,6 +25,7 @@ ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
           "/parameters": ("parameters.html", "text/html; charset=utf-8"),
           "/parameters.js": ("parameters.js", "text/javascript; charset=utf-8"),
           "/parameters.css": ("parameters.css", "text/css; charset=utf-8"),
+          "/scene.js": ("scene.js", "text/javascript; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
           "/style.css": ("style.css", "text/css; charset=utf-8")}
 
@@ -85,7 +87,15 @@ class Handler(BaseHTTPRequestHandler):
         super().__init__(*args, **kwargs)
 
     def respond(self, status, body, content_type):
+        compressed = False
+        encodings = [part.strip() for part in self.headers.get("Accept-Encoding", "").split(",")]
+        if len(body) > 1024 and "gzip" in encodings:
+            body = gzip.compress(body, compresslevel=1)
+            compressed = True
         self.send_response(status)
+        self.send_header("Vary", "Accept-Encoding")
+        if compressed:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
@@ -218,7 +228,7 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(404, b"Not found", "text/plain")
 
     def log_message(self, fmt, *args):
-        # 5 Hz 轮询不逐帧写日志，错误保留 HTTP 状态供客户端显示。
+        # 高频轮询不逐帧写日志，错误保留 HTTP 状态供客户端显示。
         if args and str(args[1]) not in ("200", "503"):
             super().log_message(fmt, *args)
 

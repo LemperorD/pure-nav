@@ -4,23 +4,24 @@
 不需要启动 SLAM；使用步骤见 [驱动共享内存可视化验证](../driver/README.md#驱动共享内存可视化验证)。
 
 `src/app/ui.cpp` 是进程入口，`visual/` 存放 Pangolin 代码，`web/` 存放
-局域网 HTTP 服务和浏览器客户端。默认同时运行两端：Pangolin 在主线程运行，
-Python Web 服务由入口启动并回收，两端共用 `run/navigation.json`。
+局域网 HTTP 服务和浏览器客户端。默认仅运行 Web，不需要桌面环境。
+可选开启 Pangolin：它在主线程运行，Python Web 服务由入口启动并回收，
+两端共用 `run/navigation.json`。
 关闭 Pangolin 窗口、结束 UI 进程会停止 Web 服务；Web 异常退出也会使 UI 进程
 报错退出，以便总入口发现问题。
 
 ```bash
-cmake -S . -B build -DPURE_NAV_UI_VISUAL=ON
+cmake -S . -B build -DPURE_NAV_UI_VISUAL=OFF
 cmake --build build --target pure_nav_ui_process pure_nav_navigation_process -j4
 bin/pure_nav_ui_process --check-config
 bin/pure_nav_ui_process --config config/ui.yaml
 ```
 
-普通构建默认开启 Pangolin，需先按仓库现有流程安装到
+普通构建默认关闭 Pangolin。如需本地窗口，用 `-DPURE_NAV_UI_VISUAL=ON`
+构建，并将 `config/ui.yaml` 的 `visual.enabled` 改为 `true`；需先安装 Pangolin 到
 `build/thirdparty/install`，或设置 `Pangolin_DIR`。各独立验证模式默认关闭图形
 构建，可显式传入 `-DPURE_NAV_UI_VISUAL=ON`。Web 依赖 Python 3 与 PyYAML（参数表单解析），
-无 npm、外部字体或 CDN 资源。没有桌面时可以单独关闭 `ui.yaml` 中的
-`visual.enabled`；正常运行配置默认两端都为 `true`。
+无 npm、外部字体或 CDN 资源。默认 `visual.enabled: false`、`web.enabled: true`，适合无桌面的机器人主机。
 
 总入口 `config/pure_nav.yaml` 默认启用 UI 进程，运行 `bin/pure_nav` 即可一同
 启动。首次访问时打开 `http://<导航主机的局域网IP>:8080`，地址和端口在
@@ -31,17 +32,35 @@ bin/pure_nav_ui_process --config config/ui.yaml
 
 - Pangolin：三维点云、车体完整姿态坐标轴、全局路径、局部轨迹，鼠标旋转、
   平移、缩放，图层切换、车辆跟随、暂停显示和相机复位。
-- Web：俯视地图、位姿/航向/速度/会话/规划状态、行驶轨迹，缩放、平移、
+- Web：默认三维轨道视图，WebGL 深度测试点云／真实立方体体素、按高度着色、
+  完整四元数车体三轴；显示位姿/航向/速度/会话/规划状态、行驶轨迹，缩放、平移、
   图层开关、适应地图、跟随、暂停、两点测距及当前 JSON 快照下载。
 - 两端独立控制显示，不影响导航线程。不同坐标系的地图/路径隐藏；无效、
   过期的规划不绘制。Web 行驶轨迹最多 5000 点，切换会话或参考系时清空。
 - 传输失败和数据超过 3 秒未更新会明确提示；最后一帧保留供查看。
   离线回放的传感器单调时间可能与当前主机不一致，显示过期不代表回放失败。
 
+## 高频局域网调试
+
+浏览器默认以 20 Hz 请求快照，可切换为 10/5 Hz；每次请求完成后扣除耗时再等待，
+不叠加并发请求或堆积旧帧。显示的 Hz 按不同 `published_ms` 的新帧实测，
+不是浏览器绘制 FPS；导航发布目标为 20 Hz，仿真每两个 20 ms tick 发布一次
+（25 Hz）。实际频率受地图大小、序列化、网络和设备性能影响。
+
+WebGL 批量绘制点云和体素；相同地图消息头/分辨率/点数复用 GPU 缓冲，
+地图内容变化时发布者必须更新消息头。相机交互通过 `requestAnimationFrame`
+合并绘制，独立于网络请求。浏览器不支持 WebGL 时回退 Canvas。大于 1 KiB 的
+响应在客户端支持时启用 gzip level 1，减小局域网传输量。仍使用有界 JSON
+快照（地图最多 20000 点），并非原始雷达全量流或完整 ROS/RViz 插件系统。
+
+无需联网加载 CDN 或前端依赖。启动后在其他设备访问
+`http://<导航主机的局域网IP>:8080`。重用旧 CMake 构建目录时务必显式指定
+`-DPURE_NAV_UI_VISUAL=OFF`，因为 CMake 会保留旧缓存值。
+
 ## 快照协议
 
 `navigation.yaml` 的 `debug_snapshot` 指向输出文件，路径相对配置文件，留空
-可关闭输出。UI 的 `snapshot` 必须指向同一文件。导航进程独立线程以 5 Hz
+可关闭输出。UI 的 `snapshot` 必须指向同一文件。导航进程独立线程以 20 Hz
 发布，退出前再发布最终帧；输出错误只记录告警，不使导航退出。
 
 版本 1 JSON 包含 `published_ms`（Unix 毫秒）、`state_age_ms`（发布时定位年龄）、
@@ -54,7 +73,7 @@ Pangolin 拒绝该帧。地图最多 20000 点，每条规划最多 2000 点，�
 
 发布时使用同目录唯一临时文件再原子替换，客户端不会读取到半帧。
 每个输出文件只允许一个导航发布者。Web 读取固定路径，提供
-`GET /api/snapshot`、`/`、`/app.js`、`/style.css`，快照未就绪或无效时返回 503，
+`GET /api/snapshot`、`/`、`/app.js`、`/scene.js`、`/style.css`，快照未就绪或无效时返回 503，
 不暴露文件浏览或路径选择。目标写入接口见下文；快照读取上限为 8 MiB。
 
 ```bash
@@ -79,7 +98,7 @@ python3 src/ui/test/test_process.py build/ui/bin/pure_nav_ui_process
 ## 俯视选点与三维地图
 
 选择“俯视 · 选点导航”，启用“选点 / 拖动设航向”，按下选择位置，拖动设置
-航向，松开后发送；也可在数值框输入 XYZ 和角度。取消任务会提交 Hold，导航
+航向，松开后点击“发送目标”；也可在数值框输入 XYZ 和角度。取消任务会提交 Hold，导航
 接收后清空路径并停车。页面显示排队、已接收和规划状态；HTTP 202 只表示进入
 信箱。导航任务的几何可达性由规划器和地形防护判断，不根据地图像素放行。
 
@@ -87,7 +106,8 @@ python3 src/ui/test/test_process.py build/ui/bin/pure_nav_ui_process
 有效先验地图和完整设备后端。默认遥控建图保持只读。无硬件可运行
 `bash scripts/runSimulation.sh` 验证完整 Web 选点链路（详见仿真说明）。
 
-“地图显示”可切换三维视角及点云／占据体素，三维拖动旋转、滑块改变俯仰。
+“地图显示”可切换三维视角及点云／占据体素，三维左键拖动改变方位和俯仰，右键或 Shift 拖动平移，滚轮缩放；
+也可用滑块改变俯仰和点大小。
 点云来自 SLAM；体素来自 ROG-Map，使用真实三维中心坐标和分辨率，最多抽样
 20000 个已占据格。未知格和空闲格不绘制；没有占据输入时显示空图层。
 选点限于俯视视角，地图切换不更改导航使用的地图或参考系。

@@ -10,13 +10,7 @@ add_library(pure_nav_ui_snapshot STATIC debug_snapshot.cpp)
 target_include_directories(pure_nav_ui_snapshot PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(pure_nav_ui_snapshot PUBLIC pure_nav_core)
 
-set(_visual_default ON)
-if(PURE_NAV_APP_ONLY OR PURE_NAV_SIMULATION_ONLY OR PURE_NAV_DRIVER_ONLY
-   OR PURE_NAV_SLAM_ONLY OR PURE_NAV_MOTION_ONLY OR PURE_NAV_STANDALONE)
-    set(_visual_default OFF)
-endif()
-option(PURE_NAV_UI_VISUAL "构建 Pangolin 本地调试视图" ${_visual_default})
-unset(_visual_default)
+option(PURE_NAV_UI_VISUAL "构建 Pangolin 本地调试视图" OFF)
 if(PURE_NAV_UI_VISUAL)
     find_package(Pangolin REQUIRED CONFIG HINTS
         "${PROJECT_SOURCE_DIR}/build/thirdparty/install/lib/cmake/Pangolin")

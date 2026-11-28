@@ -294,7 +294,7 @@ int main(int argc, char** argv) {
     pure::app::WorkerGroup debug_workers;
     if (!config.debug_snapshot.empty()) {
       debug_workers.launch([&] {
-        pure::app::runPeriodic(5, debug_workers.stopFlag(),
+        pure::app::runPeriodic(20, debug_workers.stopFlag(),
                                [&](auto, double) { publish_debug(); });
       });
     }

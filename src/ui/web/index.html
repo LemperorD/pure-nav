@@ -2,19 +2,20 @@
 <html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pure Nav · 导航调试</title><link rel="stylesheet" href="/style.css"></head>
 <body>
-<header><div class="brand"><b>PURE<span>NAV</span></b><span>导航调试工作台</span></div><div id="connection" role="status">等待导航数据</div></header>
+<header><div class="brand"><b>PURE<span>NAV</span></b><span>Web RViz · 局域网调试</span></div><div id="connection" role="status">等待导航数据</div></header>
 <main>
 <section class="workspace">
-  <div class="toolbar"><div><h1>导航空间</h1><p id="viewHint">俯视投影 · 单位 m · 滚轮缩放 / 拖动平移</p></div><div class="actions"><button id="fit">适应地图</button><button id="follow" aria-pressed="false">跟随车辆</button><button id="pause" aria-pressed="false">暂停显示</button></div></div>
-  <div class="viewport"><canvas id="map" aria-label="交互式导航地图，拖动平移，滚轮缩放，开启测距后点击两点" tabindex="0"></canvas><div id="empty">等待导航快照<p>启动导航进程后，地图与位姿将自动显示。</p></div><div id="coordinates">X — / Y —</div><div id="scale">比例尺 —</div></div>
-  <footer><span id="frame">参考系 —</span><span id="count">0 个地图点</span><span>全局路径 <i class="global"></i> 局部轨迹 <i class="local"></i></span></footer>
+  <div class="toolbar"><div><h1>导航空间</h1><p id="viewHint">三维视图 · 左键旋转 / 右键平移 / 滚轮缩放</p></div><div class="actions"><button id="fit">适应地图</button><button id="follow" aria-pressed="false">跟随车辆</button><button id="pause" aria-pressed="false">暂停显示</button></div></div>
+  <div class="viewport"><canvas id="scene" aria-hidden="true"></canvas><canvas id="map" aria-label="交互式导航地图，拖动平移，滚轮缩放，开启测距后点击两点" tabindex="0"></canvas><div id="empty">等待导航快照<p>启动导航进程后，地图与位姿将自动显示。</p></div><div id="coordinates">X — / Y —</div><div id="scale">比例尺 —</div></div>
+  <footer><span id="renderStats">GPU 初始化</span><span id="frame">参考系 —</span><span id="count">0 个地图点</span><span>全局路径 <i class="global"></i> 局部轨迹 <i class="local"></i></span></footer>
 </section>
 <aside>
   <section><div class="section-head"><h2>运行状态</h2><span id="mode">—</span></div><dl><div><dt>定位</dt><dd id="localization">—</dd></div><div><dt>位置 XYZ / m</dt><dd id="position">—</dd></div><div><dt>航向 / °</dt><dd id="yaw">—</dd></div><div><dt>速度 / m·s⁻¹</dt><dd id="speed">—</dd></div><div><dt>会话</dt><dd id="session">—</dd></div><div><dt>帧序号</dt><dd id="sequence">—</dd></div><div><dt>数据年龄</dt><dd id="age">—</dd></div><div><dt>全局 / 局部规划</dt><dd id="planning">—</dd></div></dl></section>
-  <section><h2>地图显示</h2><div class="selectors"><label>视角<select id="view"><option value="top">俯视 · 选点导航</option><option value="3d">三维 · 拖动旋转</option></select></label><label>地图<select id="mapType"><option value="points">点云</option><option value="occupancy">三维占据体素</option></select></label><label>俯仰<input id="elevation" type="range" min="10" max="85" value="45"></label></div><div class="layers"><label><input id="points" type="checkbox" checked> 点云地图</label><label><input id="trail" type="checkbox" checked> 行驶轨迹</label><label><input id="global" type="checkbox" checked> 全局路径</label><label><input id="local" type="checkbox" checked> 局部轨迹</label><label><input id="grid" type="checkbox" checked> 坐标网格</label></div></section>
+  <section><h2>Displays · 显示图层</h2><div class="selectors"><label>视角<select id="view"><option value="top">俯视 · 选点导航</option><option value="3d" selected>三维 · 拖动旋转</option></select></label><label>地图<select id="mapType"><option value="points">点云</option><option value="occupancy">三维占据体素</option></select></label><label>点大小<input id="pointSize" type="range" min="1" max="8" value="3"></label><label>刷新<select id="refresh"><option value="50">20 Hz</option><option value="100">10 Hz</option><option value="200">5 Hz</option></select></label><label>俯仰<input id="elevation" type="range" min="10" max="85" value="45"></label></div><div class="layers"><label><input id="points" type="checkbox" checked> 点云地图</label><label><input id="trail" type="checkbox" checked> 行驶轨迹</label><label><input id="global" type="checkbox" checked> 全局路径</label><label><input id="local" type="checkbox" checked> 局部轨迹</label><label><input id="grid" type="checkbox" checked> 坐标网格</label></div></section>
   <section><h2>导航目标</h2><div class="tools"><button id="pickGoal" aria-pressed="false">选点 / 拖动设航向</button><button id="sendGoal">发送目标</button><button id="cancelGoal">取消任务并停车</button></div><div class="goal-fields"><label>X / m<input id="goalX" type="number" step="0.1" value="0"></label><label>Y / m<input id="goalY" type="number" step="0.1" value="0"></label><label>Z / m<input id="goalZ" type="number" step="0.1" value="0"></label><label>航向 / °<input id="goalYaw" type="number" step="1" value="0"></label></div><p id="goalStatus" role="status">等待自主导航状态。</p></section>
   <section><h2>调试工具</h2><p><a href="/parameters">打开参数调试</a></p><div class="tools"><button id="measure" aria-pressed="false">两点测距</button><button id="clear">清除测距</button><button id="export">导出当前快照</button></div><p id="measurement">开启测距后在地图上选择两个点。</p><p class="note">暂停仅冻结本页显示。测距与视图操作保留在当前浏览器中。</p></section>
 </aside>
 </main>
+<script src="/scene.js"></script>
 <script src="/app.js"></script>
 </body></html>

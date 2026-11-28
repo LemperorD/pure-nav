@@ -1,6 +1,16 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const canvas = $('map'), ctx = canvas.getContext('2d');
+let scene = null;
+try { scene = new MapScene($('scene')); } catch { /* Canvas fallback for older devices. */ }
+let actualHz = 0, rateCount = 0, rateStart = performance.now(), lastPublished = null;
+let drawPending = false;
+function draw() {
+  if (drawPending) return;
+  if (typeof requestAnimationFrame !== 'function') { render(); return; }
+  drawPending = true;
+  requestAnimationFrame(() => { drawPending = false; render(); });
+}
 const frames = ['未知', 'Map', 'Odom', 'Base', 'Lidar', 'Camera', 'Gimbal'];
 const states = ['初始化', '正常跟踪', '定位退化', '定位丢失'];
 const plans = ['未就绪', '可用', '已到达', '不可达', '不安全'];
@@ -62,12 +72,16 @@ function fit() {
   if (finite(data.state.position)) points.push(data.state.position);
   if (!points.length) return;
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (const p of points) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]); }
-  center = [(minX + maxX) / 2, (minY + maxY) / 2];
-  zoom = Math.max(.01, Math.min(2000, (width - 100) / Math.max(2, maxX - minX), (height - 100) / Math.max(2, maxY - minY)));
+  for (const p of points) { minX = Math.min(minX,p[0]); maxX = Math.max(maxX,p[0]); minY = Math.min(minY,p[1]); maxY = Math.max(maxY,p[1]); }
+  center = [(minX+maxX)/2,(minY+maxY)/2];
+  let extentX = 1, extentY = 1;
+  for (const p of points) {
+    const q = project(p); extentX = Math.max(extentX,Math.abs(q[0])); extentY = Math.max(extentY,Math.abs(q[1]));
+  }
+  zoom = Math.max(.01, Math.min(2000,(width-100)/(2*extentX),(height-100)/(2*extentY)));
   hasFit = true; draw();
 }
-function draw() {
+function render() {
   ctx.clearRect(0, 0, width, height);
   if (follow && data && finite(data.state.position)) center = data.state.position.slice(0, 2);
   const step = 10 ** Math.ceil(Math.log10(65 / zoom));
@@ -83,9 +97,24 @@ function draw() {
     ctx.stroke();
   }
   $('scale').textContent = `${is3d() ? '比例参考' : '网格'} ${step.toPrecision(1)} m`;
+  if (is3d() && $('grid').checked) {
+    const span = Math.max(width, height) / zoom;
+    const z = 0;
+    for (let x = Math.ceil((center[0]-span/2)/step)*step; x <= center[0]+span/2; x += step)
+      line([[x,center[1]-span/2,z],[x,center[1]+span/2,z]], '#263447', 1);
+    for (let y = Math.ceil((center[1]-span/2)/step)*step; y <= center[1]+span/2; y += step)
+      line([[center[0]-span/2,y,z],[center[0]+span/2,y,z]], '#263447', 1);
+  }
   if (!data) return;
   const layer = selectedLayer();
-  if ($('points').checked && layer?.frame === data.state.frame) {
+  const gpu = scene?.draw(layer, {width,height,dpr:devicePixelRatio || 1,
+    center:[...center,data.state.position?.[2] || 0],zoom,azimuth,
+    elevation:Number($('elevation').value || 45)*Math.PI/180,top:!is3d(),
+    visible:$('points').checked && layer?.frame === data.state.frame,
+    voxel:$('mapType').value === 'occupancy',pointSize:Number($('pointSize').value || 3)});
+  $('renderStats').textContent = `${gpu ? 'WebGL' : 'Canvas'} · ${actualHz.toFixed(1)} Hz 数据`;
+
+  if (!gpu && $('points').checked && layer?.frame === data.state.frame) {
     ctx.fillStyle = '#5c86b7';
     const points = layer.points.filter(finite);
     if (is3d()) points.sort((a,b) => project(a)[2] - project(b)[2]);
@@ -100,6 +129,14 @@ function draw() {
   if ($('global').checked && routeValid(data.global_route)) line(data.global_route.points, '#eeaf53', 3);
   if ($('local').checked && routeValid(data.trajectory)) line(data.trajectory.points, '#42e2c1', 3);
   if (finite(data.state.position)) {
+    const position = data.state.position, q = data.state.orientation;
+    if (Array.isArray(q) && q.length === 4 && q.every(Number.isFinite)) {
+      const [x,y,z,w] = q;
+      const axes = [[1-2*(y*y+z*z),2*(x*y+w*z),2*(x*z-w*y)],
+        [2*(x*y-w*z),1-2*(x*x+z*z),2*(y*z+w*x)],
+        [2*(x*z+w*y),2*(y*z-w*x),1-2*(x*x+y*y)]];
+      axes.forEach((axis,i) => line([position,position.map((v,k)=>v+axis[k])],['#f16e6e','#67df96','#6a9fff'][i],3));
+    }
     const [x, y] = screen(data.state.position);
     const angle=heading(data.state.orientation), p=data.state.position;
     const ahead=screen([p[0]+Math.cos(angle),p[1]+Math.sin(angle),p[2]]);
@@ -121,14 +158,19 @@ function setConnection() {
   const age = data ? data.age_ms + performance.now() - receivedAt : Infinity;
   const inputAge = data ? data.state_age_ms + age : Infinity;
   const stale = age > 3000 || inputAge > 3000 || data?.stale;
-  $('connection').textContent = paused ? '显示已暂停' : networkError || (stale ? '数据已过期' : '实时连接 · 5 Hz');
+  $('connection').textContent = paused ? '显示已暂停' : networkError || (stale ? '数据已过期' : `实时连接 · ${actualHz.toFixed(1)} Hz`);
   $('connection').classList.toggle('live', !paused && !networkError && !stale);
   $('age').textContent = data ? `${(Math.max(age, inputAge) / 1000).toFixed(1)} s${paused ? ' · 已冻结' : ''}` : '—';
 }
 function update(next) {
   const key = `${next.state.session}/${next.state.frame}`;
   if (identity !== key) { history = []; marks = []; hasFit = false; lastSequence = ''; identity = key; selectedGoal=null; goalIdentity=''; pendingTask=''; $('measurement').textContent = '开启测距后在地图上选择两个点。'; }
-  data = next; receivedAt = performance.now();
+  if (next.published_ms !== lastPublished) {
+    rateCount++; lastPublished = next.published_ms;
+  }
+  const now = performance.now();
+  if (now-rateStart >= 1000) { actualHz=rateCount*1000/(now-rateStart); rateCount=0; rateStart=now; }
+  data = next; receivedAt = now;
   if (next.state.sequence !== lastSequence) {
     if (finite(next.state.position) && next.state.status === 1) history.push([...next.state.position]);
     if (history.length > 5000) history.shift();
@@ -155,6 +197,7 @@ function update(next) {
   if (!hasFit) fit(); else draw();
 }
 async function poll() {
+  const started = performance.now();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 2500);
   try {
@@ -165,7 +208,7 @@ async function poll() {
     if (!paused) update(next);
   } catch (error) { networkError = error.name === 'AbortError' ? '读取超时，请检查网络和导航进程' : error.message || '服务连接中断'; }
   finally { clearTimeout(timeout); }
-  setConnection(); setTimeout(poll, 200);
+  setConnection(); setTimeout(poll, Math.max(0, Number($('refresh').value || 50) - (performance.now()-started)));
 }
 new ResizeObserver(() => {
   const box = canvas.getBoundingClientRect(), dpr = devicePixelRatio || 1;
@@ -177,13 +220,14 @@ new ResizeObserver(() => {
 canvas.addEventListener('wheel', event => {
   event.preventDefault(); const box = canvas.getBoundingClientRect(), x = event.clientX - box.left, y = event.clientY - box.top;
   const before = world(x, y); zoom = Math.max(.01, Math.min(2000, zoom * Math.exp(-event.deltaY * .001)));
-  const after = world(x, y); center[0] += before[0] - after[0]; center[1] += before[1] - after[1];
+  const after = world(x, y);
+  if (!is3d()) { center[0] += before[0] - after[0]; center[1] += before[1] - after[1]; }
   follow = false; $('follow').setAttribute('aria-pressed', 'false'); draw();
 }, {passive: false});
 canvas.addEventListener('pointerdown', event => {
   const box=canvas.getBoundingClientRect();
   const start=world(event.clientX-box.left,event.clientY-box.top);
-  drag = {x: event.clientX, y: event.clientY, center: [...center], start, azimuth, moved: false};
+  drag = {x: event.clientX, y: event.clientY, center: [...center], start, azimuth, elevation:Number($('elevation').value || 45), pan:event.button===2 || event.shiftKey, moved: false};
   if (pickingGoal && !is3d() && data) {
     selectedGoal={x:start[0],y:start[1],z:finite(data.state.position)?data.state.position[2]:0,yaw:0};
     goalIdentity=identity; fillGoal(); draw();
@@ -191,13 +235,23 @@ canvas.addEventListener('pointerdown', event => {
 });
 canvas.addEventListener('pointermove', event => {
   const box = canvas.getBoundingClientRect(), p = world(event.clientX - box.left, event.clientY - box.top);
-  $('coordinates').textContent = `X ${p[0].toFixed(2)} / Y ${p[1].toFixed(2)} m`;
+  $('coordinates').textContent = is3d() ? '三维轨道视图 · 选点请切换俯视' : `X ${p[0].toFixed(2)} / Y ${p[1].toFixed(2)} m`;
   if (drag && pickingGoal && !is3d() && selectedGoal) {
     const dx=p[0]-drag.start[0], dy=p[1]-drag.start[1];
     if (Math.hypot(dx,dy)>.01) selectedGoal.yaw=Math.atan2(dy,dx);
     fillGoal(); draw();
   } else if (drag && is3d()) {
-    azimuth=drag.azimuth+(event.clientX-drag.x)*.008; draw();
+    if (drag.pan) {
+      const dx = -(event.clientX-drag.x)/zoom;
+      const dy = (event.clientY-drag.y)/zoom/Math.sin(Number($('elevation').value)*Math.PI/180);
+      center = [drag.center[0]+Math.cos(azimuth)*dx+Math.sin(azimuth)*dy,
+        drag.center[1]-Math.sin(azimuth)*dx+Math.cos(azimuth)*dy];
+      follow=false; $('follow').setAttribute('aria-pressed','false');
+    } else {
+      azimuth=drag.azimuth+(event.clientX-drag.x)*.008;
+      $('elevation').value=Math.max(10,Math.min(85,drag.elevation+(event.clientY-drag.y)*.3));
+    }
+    draw();
   } else if (drag && !measuring) {
     follow = false; $('follow').setAttribute('aria-pressed', 'false');
     center = [drag.center[0] - (event.clientX - drag.x) / zoom, drag.center[1] + (event.clientY - drag.y) / zoom]; draw();
@@ -256,6 +310,8 @@ async function sendGoal(action) {
   } catch(error) { $('goalStatus').textContent=`发送失败：${error.message}`; }
 }
 $('sendGoal').onclick=()=>sendGoal('go'); $('cancelGoal').onclick=()=>sendGoal('cancel');
-$('view').onchange=()=>{$('viewHint').textContent=is3d()?'三维视图 · 单位 m · 拖动旋转 / 滚轮缩放':'俯视投影 · 单位 m · 滚轮缩放 / 拖动平移'; pickingGoal=false; measuring=false; $('pickGoal').setAttribute('aria-pressed','false'); $('measure').setAttribute('aria-pressed','false'); draw();};
+$('view').onchange=()=>{$('viewHint').textContent=is3d()?'三维视图 · 左键旋转 / 右键平移 / 滚轮缩放':'俯视投影 · 单位 m · 滚轮缩放 / 拖动平移'; pickingGoal=false; measuring=false; $('pickGoal').setAttribute('aria-pressed','false'); $('measure').setAttribute('aria-pressed','false'); draw();};
 $('mapType').onchange=()=>{hasFit=false; fit(); draw();};
 $('elevation').oninput=draw;
+$('pointSize').oninput=draw;
+canvas.addEventListener('contextmenu', event => event.preventDefault());
