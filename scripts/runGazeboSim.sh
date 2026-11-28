@@ -3,6 +3,8 @@
 export QT_QPA_PLATFORM=xcb
 set -Eeuo pipefail
 SIM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Make the migrated model and mesh resources available to the server and GUI.
+source "$SIM_ROOT/scripts/guganavResources.sh"
 SIM_GUI=0
 if [[ "${1:-}" == "--gui" ]]; then
   SIM_GUI=1

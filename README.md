@@ -50,3 +50,10 @@ Navigation 的算法区与接入层布局见 [导航目录说明](src/navigation
 [Web 选点与三维地图](src/ui/README.md)、[Gazebo 自主仿真](src/simulation/README.md)。
 仿真快速启动：`bash scripts/runSimulation.sh`（需启用 Classic SDK 构建）。
 完整导航接口：[Markdown](assets/docs/NAVIGATION_API.md) / [离线 HTML](assets/docs/NAVIGATION_API.html)。
+
+## 仿真资源
+
+从旧导航仓库迁入的场地、机器人、传感器、二维地图及点云统一存放于
+[`assets/guganav`](assets/guganav/README.md)。可用
+`python3 scripts/guganavAssets.py --extract` 离线校验并还原全部点云。
+资源来源、搜索路径和原生仿真适配范围见目录说明。

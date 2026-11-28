@@ -150,3 +150,15 @@ ctest --test-dir build -R gazebosim_contracts --output-on-failure
 仿真内到达，误差约 0.0954 m。中央障碍后方 `(4, 0)` 尚未通过：MPC 在
 约 `(0.913, 1.606)` 处全局规划返回 `kUnsafe` 并停车，25 s 后距目标
 3.48 m；PID 对比同样未到达。该结果仅证明基础闭环可运行，绕障规划仍需排查。
+
+## 迁入的 guganav 资源
+
+场地、机器人和传感器模型、贴图、二维地图及点云归档集中在
+[`assets/guganav`](../../assets/guganav/README.md)。该目录包含来源清单与许可证，
+不再引用主目录中的旧仓库。运行 `python3 scripts/guganavAssets.py --extract`
+可离线校验并还原点云；`source scripts/guganavResources.sh` 设置模型搜索路径，
+`runGazeboSim.sh` 自动加载该环境。
+
+这些是原始静态资源，世界保留上游 Ignition 插件，整车描述仍为 xmacro。
+当前原生 Gazebo Sim 感知只适配盒体/平面，尚未适配这些网格场地；因此默认
+运行测试场不变，不能将迁移完成解释为完整旧仿真运行时已移植。

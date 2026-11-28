@@ -1,0 +1,1077 @@
+{
+  "repository": "https://github.com/LemperorD/guganav",
+  "commit": "4efd9182307130172eac85ebf367ea7eb639b4e3",
+  "files": [
+    {
+      "path": "models/rmuc_2024/meshes/rmuc_2024.stl",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmuc_2024/meshes/rmuc_2024.stl",
+      "sha256": "e5c0dd8ec6599eec10cf6c6ac8ecce784635294d295d98292c14c29b4a75f9ab",
+      "size": 852784
+    },
+    {
+      "path": "models/rmuc_2024/model.config",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmuc_2024/model.config",
+      "sha256": "b32f4d56873b3e4d6a39714936518633fc1e1d02fb7f3ceb89679efc6fc7a89c",
+      "size": 238
+    },
+    {
+      "path": "models/rmuc_2024/model.sdf",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmuc_2024/model.sdf",
+      "sha256": "ce49e2ccccf48e1e14f8e108428e69e37d4d37fadd3fd7407f7dc30e65c14a2b",
+      "size": 2219
+    },
+    {
+      "path": "models/rmuc_2025/meshes/rmuc_2025.stl",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmuc_2025/meshes/rmuc_2025.stl",
+      "sha256": "cb73b46fe01de83308f05430e895d6d963215a78fbfc5b7e320218f064514556",
+      "size": 5711784
+    },
+    {
+      "path": "models/rmuc_2025/model.config",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmuc_2025/model.config",
+      "sha256": "17bfe1a3be6c6b5b1e72f8c28d663eb72994441c6403228b1065f311482cd2fc",
+      "size": 269
+    },
+    {
+      "path": "models/rmuc_2025/model.sdf",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmuc_2025/model.sdf",
+      "sha256": "f1f8a6c34912b16a1da315f4b66d955d5e841e3b6aaefba540bfb7c540fc1ec7",
+      "size": 898
+    },
+    {
+      "path": "models/rmuc_2026/meshes/rmuc_2026.stl",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmuc_2026/meshes/rmuc_2026.stl",
+      "sha256": "5652a54926ced2c9849bfd01508f8c688e53c8d2fc31755fe015b745fd438acf",
+      "size": 6305134
+    },
+    {
+      "path": "models/rmuc_2026/model.config",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmuc_2026/model.config",
+      "sha256": "085cdd260e76029f0aad29df58033af3a8090007f486c29b6a10db8a6c5a1453",
+      "size": 269
+    },
+    {
+      "path": "models/rmuc_2026/model.sdf",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmuc_2026/model.sdf",
+      "sha256": "4e6bc2fc0e4af83054991594c52b8d80faf591cc16beecd0a2e400aeb9e63997",
+      "size": 900
+    },
+    {
+      "path": "models/rmul_2024/meshes/rmul_2024.stl",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2024/meshes/rmul_2024.stl",
+      "sha256": "3a7e4dfd2c91bdd01f867355ef3e0f62ca20cfef5fdbcbbcc51ebf26e58f1b53",
+      "size": 22184184
+    },
+    {
+      "path": "models/rmul_2024/model.config",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2024/model.config",
+      "sha256": "6df9d7065012bc5e1556b9496e9e2fddce4c3f36a431a36ae5066a3800eaa642",
+      "size": 238
+    },
+    {
+      "path": "models/rmul_2024/model.sdf",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2024/model.sdf",
+      "sha256": "657c8abf2f3f17aac3509fd708f10c5eec60b1681268f68d8ee3c9bb3f492fcc",
+      "size": 2258
+    },
+    {
+      "path": "models/rmul_2025/meshes/rmul_2025.dae",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2025/meshes/rmul_2025.dae",
+      "sha256": "fa55f208d689f620361b70474db7a0a88e6735874a4d4ada24cd268dcf507bb0",
+      "size": 3168425
+    },
+    {
+      "path": "models/rmul_2025/meshes/rmul_2025.jpg",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2025/meshes/rmul_2025.jpg",
+      "sha256": "d622fa99ad73f50270cb13ca716a1792508d57b366b40786ef2dfda677161f34",
+      "size": 200182
+    },
+    {
+      "path": "models/rmul_2025/model.config",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2025/model.config",
+      "sha256": "af890cf18f12c11b6f6a46e680dec34518ffb386bcaf86a4c174380e44e176ae",
+      "size": 269
+    },
+    {
+      "path": "models/rmul_2025/model.sdf",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2025/model.sdf",
+      "sha256": "b0cb9c3155e612f109d22a5c8ad6a3a045e33e4dfe6d9bdac33ed1652b4aaf7b",
+      "size": 722
+    },
+    {
+      "path": "models/rmul_2026/meshes/rmul_2026.stl",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2026/meshes/rmul_2026.stl",
+      "sha256": "a2900e8df69c7609d61c72fce330a8a451696a004b0cd20f0b256eb84fb42efd",
+      "size": 4684
+    },
+    {
+      "path": "models/rmul_2026/model.config",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2026/model.config",
+      "sha256": "f81cdbf592759f589040e2065edaf4b896c7f4f4496c32f28ed81ae2ceda1d94",
+      "size": 269
+    },
+    {
+      "path": "models/rmul_2026/model.sdf",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2026/model.sdf",
+      "sha256": "b9c436c5e4f320da218e9e3a9e5797d65818c55ee8599e132a94cc58c3a2b931",
+      "size": 898
+    },
+    {
+      "path": "models/rmul_2027/meshes/rmul_2027.stl",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2027/meshes/rmul_2027.stl",
+      "sha256": "8c1014db0daeed8dca0a0537cfecb925360884278c0a7a76db169936d4b4d5c6",
+      "size": 256984
+    },
+    {
+      "path": "models/rmul_2027/model.config",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2027/model.config",
+      "sha256": "90a10cc28876e895daf808bf09e7a37580be2ec61769d608b7495a37cd5c03ff",
+      "size": 269
+    },
+    {
+      "path": "models/rmul_2027/model.sdf",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2027/model.sdf",
+      "sha256": "60c4ca1fc12445efc61bac9290884637adf124bd76fc0ffa669fd6c0840af354",
+      "size": 901
+    },
+    {
+      "path": "models/room_207/meshes/room_207.stl",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/room_207/meshes/room_207.stl",
+      "sha256": "56dca478f054b3b6b7bcff7352e5e82298b389a1f80765b17aa4365509828d8f",
+      "size": 12684
+    },
+    {
+      "path": "models/room_207/model.config",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/room_207/model.config",
+      "sha256": "79912726652289b7006e303d341e9120756e44bd3f57beab9435e36b84ad1e7d",
+      "size": 268
+    },
+    {
+      "path": "models/room_207/model.sdf",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/room_207/model.sdf",
+      "sha256": "08846f80ea186908d4d9a015f9dd6709ad124530a3725ceab75b976bcf65e0a6",
+      "size": 896
+    },
+    {
+      "path": "models/rm21_armor_module/materials/textures/large_base.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/materials/textures/large_base.png",
+      "sha256": "44adf492415b9b1709ba8e80d49c5e468377e769f0291655f9445e697d8fe164",
+      "size": 100967
+    },
+    {
+      "path": "models/rm21_armor_module/materials/textures/large_num1.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/materials/textures/large_num1.png",
+      "sha256": "5367789ce1cc41432ebf9215f0d9fc8bc0b4e5c50b1e45b07b9f7939a7ec3b3b",
+      "size": 61389
+    },
+    {
+      "path": "models/rm21_armor_module/materials/textures/large_num3.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/materials/textures/large_num3.png",
+      "sha256": "c41df8fa6183a89db5eaed097768f55b045947ce62da49981612d1d094060f28",
+      "size": 117413
+    },
+    {
+      "path": "models/rm21_armor_module/materials/textures/large_num4.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/materials/textures/large_num4.png",
+      "sha256": "30e188a91f80df1bbcbd27e9c93b1040d5db1dbca02f1ebda933a3af9632a430",
+      "size": 70909
+    },
+    {
+      "path": "models/rm21_armor_module/materials/textures/large_num5.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/materials/textures/large_num5.png",
+      "sha256": "c44eb2abb01f55feee922cf04883ac2561f7b8e19346bd66b0b5d66746b49f46",
+      "size": 102686
+    },
+    {
+      "path": "models/rm21_armor_module/materials/textures/large_sentry.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/materials/textures/large_sentry.png",
+      "sha256": "06ded518dc1b7538ad1fc016d6454fef48ad64a035f926fa46eff74f1f99fbf4",
+      "size": 119862
+    },
+    {
+      "path": "models/rm21_armor_module/materials/textures/small_base.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/materials/textures/small_base.png",
+      "sha256": "fce92b204c855e3965e89085c0985c6e8b42a460788df91ba934af410dcf7a85",
+      "size": 47822
+    },
+    {
+      "path": "models/rm21_armor_module/materials/textures/small_num1.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/materials/textures/small_num1.png",
+      "sha256": "0db2646c246c5dc53d3a6714955141c187f31bc25d164cee3aede3027de27f51",
+      "size": 37362
+    },
+    {
+      "path": "models/rm21_armor_module/materials/textures/small_num2.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/materials/textures/small_num2.png",
+      "sha256": "3569478a93b2bff6690ef7178ad18e98edb9c57a7deff2e69be0e268163f7ecc",
+      "size": 48450
+    },
+    {
+      "path": "models/rm21_armor_module/materials/textures/small_num3.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/materials/textures/small_num3.png",
+      "sha256": "c287ab71856d5754ed310ff50a61f64ec3478014bc02b32c2c5534d22362a649",
+      "size": 52941
+    },
+    {
+      "path": "models/rm21_armor_module/materials/textures/small_num4.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/materials/textures/small_num4.png",
+      "sha256": "f24a838cacf6dd5245afec11f5b96ec3beaf677d4da082792d08daad821fa68d",
+      "size": 39189
+    },
+    {
+      "path": "models/rm21_armor_module/materials/textures/small_num5.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/materials/textures/small_num5.png",
+      "sha256": "5d2449834367fa27c8bbdbc9affefa1d104ebb8ec71693083915683e2c885a0c",
+      "size": 55170
+    },
+    {
+      "path": "models/rm21_armor_module/materials/textures/small_outpost.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/materials/textures/small_outpost.png",
+      "sha256": "4d23698e894643af097c2a22ad93d850f52366eaccf4cc041f7e2a3d4b33508d",
+      "size": 41207
+    },
+    {
+      "path": "models/rm21_armor_module/meshes/armor_support_frame.stl",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/meshes/armor_support_frame.stl",
+      "sha256": "91e7eca537bdb26ab4b8d74576540ab8af80a01f5aba5be36ea60bedd88671be",
+      "size": 298584
+    },
+    {
+      "path": "models/rm21_armor_module/meshes/large_armor.stl",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/meshes/large_armor.stl",
+      "sha256": "a36d472cd460704d7799756750f7be02a9138dab8424afeef3a54d21f4abef74",
+      "size": 410384
+    },
+    {
+      "path": "models/rm21_armor_module/meshes/large_armor_light_bar.stl",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/meshes/large_armor_light_bar.stl",
+      "sha256": "c76cd19e24fd54361dcf10a23a7d66d1df9f9c118affec655f6e17882c82424b",
+      "size": 32184
+    },
+    {
+      "path": "models/rm21_armor_module/meshes/large_armor_screw.stl",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/meshes/large_armor_screw.stl",
+      "sha256": "d57420d085d62cad8ab73e3a794ea62c542ee1086fa8e7c7d70b4e805749b055",
+      "size": 39684
+    },
+    {
+      "path": "models/rm21_armor_module/meshes/large_armor_target.stl",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/meshes/large_armor_target.stl",
+      "sha256": "fbd5803d40a9d252f30253102eb36ed31416929d82f6dc9f9803fef0ca6bbff9",
+      "size": 95384
+    },
+    {
+      "path": "models/rm21_armor_module/meshes/small_armor.dae",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/meshes/small_armor.dae",
+      "sha256": "6d71c6ebc5e74b7cc6a85a498f7cd27a40262f0faa602204b8f0131d20766281",
+      "size": 278536
+    },
+    {
+      "path": "models/rm21_armor_module/meshes/small_armor_light_bar.dae",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/meshes/small_armor_light_bar.dae",
+      "sha256": "6c9b2744fa90004461d1ee10d6db1756af90f061cd1ceaba26e8b57416de564c",
+      "size": 47078
+    },
+    {
+      "path": "models/rm21_armor_module/meshes/small_armor_target.dae",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/meshes/small_armor_target.dae",
+      "sha256": "b200d40639c5d82eb0c370f8306662d532cb233cb9e421fad52fffd438ae1d29",
+      "size": 64406
+    },
+    {
+      "path": "models/rm21_armor_module/model.config",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/model.config",
+      "sha256": "f7478ee7c375065bc8a3c6ada6673a600c0fdcd57c26aa308052dbab663c599a",
+      "size": 324
+    },
+    {
+      "path": "models/rm21_armor_module/model.sdf",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/model.sdf",
+      "sha256": "aaddf18bd0f4eaba9420feaa7c3ae6f4518215763422bc16691d168a45b78df4",
+      "size": 11996
+    },
+    {
+      "path": "models/rm21_armor_module/model.sdf.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/model.sdf.xmacro",
+      "sha256": "485672a7fdee1cc5a20a879c199213fd46e06b39e041853a92528bb82a96f7e1",
+      "size": 1458
+    },
+    {
+      "path": "models/rm21_armor_module/rm21_armor_module.def.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/rm21_armor_module.def.xmacro",
+      "sha256": "76ada05a40569bb097374f36c4ce2545da985edc438ce66cc26bafdb74811071",
+      "size": 10100
+    },
+    {
+      "path": "models/rm21_armor_module/thumbnails/rm21_armor_module.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/thumbnails/rm21_armor_module.png",
+      "sha256": "474793edff571d1bd8c21b8dadca5b85804887cfc61d9ae1330652fa9c05fb2f",
+      "size": 159201
+    },
+    {
+      "path": "models/rm21_light_indicator_module/meshes/light_indicator_bar.dae",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_light_indicator_module/meshes/light_indicator_bar.dae",
+      "sha256": "8f866efe154f31b2d0b8659fd2c57a1e4e846859d9c04e9123b4b74d209fe179",
+      "size": 34909
+    },
+    {
+      "path": "models/rm21_light_indicator_module/meshes/light_indicator_holder.dae",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_light_indicator_module/meshes/light_indicator_holder.dae",
+      "sha256": "b0da4d386c824547e0e90400d148e1c72f730572e8b51207b238d1eddc6e07c0",
+      "size": 561636
+    },
+    {
+      "path": "models/rm21_light_indicator_module/model.config",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_light_indicator_module/model.config",
+      "sha256": "c4a7a0d2c6abc4a1e2e169fadf69abcd95dff6f5e03ff0a7374b927790d4a2e4",
+      "size": 344
+    },
+    {
+      "path": "models/rm21_light_indicator_module/model.sdf",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_light_indicator_module/model.sdf",
+      "sha256": "0bdd07db132b3a8adf0101e217960ab2d12408b257b2f24b214eea12920450a4",
+      "size": 2641
+    },
+    {
+      "path": "models/rm21_light_indicator_module/model.sdf.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_light_indicator_module/model.sdf.xmacro",
+      "sha256": "598ae5bc9fb354174f2b56a96c34a70e50348ddcf99f88cd99be8da55ca68adc",
+      "size": 1040
+    },
+    {
+      "path": "models/rm21_light_indicator_module/rm21_light_indicator_module.def.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_light_indicator_module/rm21_light_indicator_module.def.xmacro",
+      "sha256": "900c2981218b05bc890f1ead66f279ce5aabcc5ac78297d4f53fc3510e353cc7",
+      "size": 1903
+    },
+    {
+      "path": "models/rm21_light_indicator_module/thumbnails/rm21_light_indicator_module.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_light_indicator_module/thumbnails/rm21_light_indicator_module.png",
+      "sha256": "1630d1b61bf44cc0c8daca5a10f6feedd704aed75691769fefa4ef9eb55f9658",
+      "size": 55692
+    },
+    {
+      "path": "models/rm21_speed_monitor_module/meshes/speed_monitor_17mm.dae",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_speed_monitor_module/meshes/speed_monitor_17mm.dae",
+      "sha256": "b8be1e0b7833621a106e990ade95bb55e9c455ae905207f7f49fb26b80bf53b1",
+      "size": 606025
+    },
+    {
+      "path": "models/rm21_speed_monitor_module/meshes/speed_monitor_17mm_light_bar.dae",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_speed_monitor_module/meshes/speed_monitor_17mm_light_bar.dae",
+      "sha256": "2e350008682cdcd29996657437201ea2c7e0ffeba5bf69187395d8f9293ba7ee",
+      "size": 43191
+    },
+    {
+      "path": "models/rm21_speed_monitor_module/meshes/speed_monitor_42mm.stl",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_speed_monitor_module/meshes/speed_monitor_42mm.stl",
+      "sha256": "c375648dc0ec18799a204edf12ecf2c2c829e12b6c1754324669ba0ff4896f14",
+      "size": 430884
+    },
+    {
+      "path": "models/rm21_speed_monitor_module/meshes/speed_monitor_42mm_light_bar.stl",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_speed_monitor_module/meshes/speed_monitor_42mm_light_bar.stl",
+      "sha256": "80bc80922d87cf1ea417bfab6fc5d7dbf0224542158dd0eb39af7411f9eb84cf",
+      "size": 45484
+    },
+    {
+      "path": "models/rm21_speed_monitor_module/model.config",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_speed_monitor_module/model.config",
+      "sha256": "7cd7f9d53953858795dae873f2387b7620632f701ecc039d37fe52d00e1e485b",
+      "size": 340
+    },
+    {
+      "path": "models/rm21_speed_monitor_module/model.sdf",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_speed_monitor_module/model.sdf",
+      "sha256": "5ea02ea92a1bc52200b9f65726291955d302f0fd3fa93f8bdffe6c000d4a8f3d",
+      "size": 4014
+    },
+    {
+      "path": "models/rm21_speed_monitor_module/model.sdf.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_speed_monitor_module/model.sdf.xmacro",
+      "sha256": "a465ac56ceccb664284b9f57511ca589c5b489c723e3d66df8241d9e156dfcd8",
+      "size": 1146
+    },
+    {
+      "path": "models/rm21_speed_monitor_module/rm21_speed_monitor_module.def.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_speed_monitor_module/rm21_speed_monitor_module.def.xmacro",
+      "sha256": "5bbe9c2179aa9ddeedd91bb1b2cd0d62ee0ac999a813d8ce4c4199faf51fcc47",
+      "size": 3534
+    },
+    {
+      "path": "models/rm21_speed_monitor_module/thumbnails/rm21_speed_monitor_module.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_speed_monitor_module/thumbnails/rm21_speed_monitor_module.png",
+      "sha256": "d96f3a6b59d41943407a06223d6172cd54addf16deeaae20136079384b1f6e12",
+      "size": 63364
+    },
+    {
+      "path": "models/rm21_video_transmitter_module/meshes/video_transmitter.stl",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_video_transmitter_module/meshes/video_transmitter.stl",
+      "sha256": "c61bc4ea418f41925d18856d08b4efa7abe62e6a87328911720837a29714d3af",
+      "size": 654784
+    },
+    {
+      "path": "models/rm21_video_transmitter_module/meshes/video_transmitter_glass.stl",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_video_transmitter_module/meshes/video_transmitter_glass.stl",
+      "sha256": "8f574402f6a2265bca5de3e4f8e697837b2ccbb936d8cb64adfb552d379cd2e7",
+      "size": 1484
+    },
+    {
+      "path": "models/rm21_video_transmitter_module/model.config",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_video_transmitter_module/model.config",
+      "sha256": "c7bd95700677f09185e5cb491e0054c073219a8e9990884e643c199478858f27",
+      "size": 348
+    },
+    {
+      "path": "models/rm21_video_transmitter_module/model.sdf",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_video_transmitter_module/model.sdf",
+      "sha256": "495624e99366055f9c28a98aefa4df767c43573f43d273b4f9d14984f81f1643",
+      "size": 3043
+    },
+    {
+      "path": "models/rm21_video_transmitter_module/model.sdf.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_video_transmitter_module/model.sdf.xmacro",
+      "sha256": "d31ba4f4711f7f6ebf97c5c4aec34a66f4ce9148ecd4859775fd21fe18583a1d",
+      "size": 1060
+    },
+    {
+      "path": "models/rm21_video_transmitter_module/rm21_video_transmitter_module.def.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_video_transmitter_module/rm21_video_transmitter_module.def.xmacro",
+      "sha256": "5481658c6051c42169549ddc4373471a1c9fc9811bf66ccf3ed90411a96c3bb8",
+      "size": 2420
+    },
+    {
+      "path": "models/rm21_video_transmitter_module/thumbnails/rm21_video_transmitter_module.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_video_transmitter_module/thumbnails/rm21_video_transmitter_module.png",
+      "sha256": "66a0356ff0c07afd2fc2e7dbe5a456f2ded829438c1a93e60a830c07cdd10a8c",
+      "size": 112266
+    },
+    {
+      "path": "models/rm22_armor_module/materials/textures/ua_num1_0.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_armor_module/materials/textures/ua_num1_0.png",
+      "sha256": "b82e4f8c599ada8b93b3cdf95d1abdd8e1e7842c709e9b6184e2f06b540ebf75",
+      "size": 103789
+    },
+    {
+      "path": "models/rm22_armor_module/materials/textures/ua_num1_1.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_armor_module/materials/textures/ua_num1_1.png",
+      "sha256": "8fb97466096f53d80caa49af56d444abfbfc761acfb29a6d668c877a9cd3c9b9",
+      "size": 88919
+    },
+    {
+      "path": "models/rm22_armor_module/materials/textures/ua_num1_2.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_armor_module/materials/textures/ua_num1_2.png",
+      "sha256": "80215cbf6e9dbec732dbd4ce91b5f226c0f9646a20686a0bad92c0f5c7c1e5d2",
+      "size": 103974
+    },
+    {
+      "path": "models/rm22_armor_module/materials/textures/ua_num1_3.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_armor_module/materials/textures/ua_num1_3.png",
+      "sha256": "3ee4e03b9bf1fe6ca73205964868d94e86186a9c7fdae9ad2736b8ebf173a499",
+      "size": 87002
+    },
+    {
+      "path": "models/rm22_armor_module/materials/textures/ua_num2_0.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_armor_module/materials/textures/ua_num2_0.png",
+      "sha256": "e431c9c9707505d206eecce613bb727df9eb418facdfe05b49753687cf8a0f67",
+      "size": 101473
+    },
+    {
+      "path": "models/rm22_armor_module/materials/textures/ua_num2_1.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_armor_module/materials/textures/ua_num2_1.png",
+      "sha256": "eedf9ae3731384d00c31f227966ce51afc8177df700dfcceb5aff9c4715e940a",
+      "size": 91004
+    },
+    {
+      "path": "models/rm22_armor_module/materials/textures/ua_num2_2.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_armor_module/materials/textures/ua_num2_2.png",
+      "sha256": "b13216ea7a51a11160e9dc70d111583efbad09b73f4426df0a07bcbad49f297a",
+      "size": 103621
+    },
+    {
+      "path": "models/rm22_armor_module/materials/textures/ua_num2_3.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_armor_module/materials/textures/ua_num2_3.png",
+      "sha256": "322f9b22693faa5ea27e19192f057c77371cbeb1938fbe95168fa68caf263cd4",
+      "size": 103031
+    },
+    {
+      "path": "models/rm22_armor_module/model.config",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_armor_module/model.config",
+      "sha256": "1b3e5859f2f89ed33072fe9d070623104c99fbff34cc9c8deaa27ea88109ffe7",
+      "size": 324
+    },
+    {
+      "path": "models/rm22_armor_module/model.sdf",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_armor_module/model.sdf",
+      "sha256": "914feec4b3752ad484093e99f1ca1d563b7f009f1d1f3dbfac7291c6c11ff873",
+      "size": 12280
+    },
+    {
+      "path": "models/rm22_armor_module/model.sdf.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_armor_module/model.sdf.xmacro",
+      "sha256": "dd5e7d03578e5b076bc4a5a67a947496c60bbdaf28b41dafb0d6d62a0971bd87",
+      "size": 1466
+    },
+    {
+      "path": "models/rm22_armor_module/rm22_armor_module.def.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_armor_module/rm22_armor_module.def.xmacro",
+      "sha256": "19b937c8b95c2d9adbb7a8b11a3b03527b217f17f9ad7d6c1840258ea1e97f48",
+      "size": 11447
+    },
+    {
+      "path": "models/rm22_armor_module/thumbnails/rm22_armor_module.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_armor_module/thumbnails/rm22_armor_module.png",
+      "sha256": "9f6843e194c934208bf52782558ed8f70f340b70aa0bea2542b48dfdae706052",
+      "size": 181726
+    },
+    {
+      "path": "models/rm22_light_indicator_module/model.config",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_light_indicator_module/model.config",
+      "sha256": "5968eb94e499c795fd8db7a965342894f138ed518304c267800d979b996d8006",
+      "size": 344
+    },
+    {
+      "path": "models/rm22_light_indicator_module/model.sdf",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_light_indicator_module/model.sdf",
+      "sha256": "17a14791858ff79fceee4dbd898c82e6e11ccf94038ca0cee6f9f923a8e1c334",
+      "size": 2641
+    },
+    {
+      "path": "models/rm22_light_indicator_module/model.sdf.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_light_indicator_module/model.sdf.xmacro",
+      "sha256": "74131f32361ec66c3cb20c5300fe1b5d9821969c58fd46defd83b109a6b1f199",
+      "size": 1040
+    },
+    {
+      "path": "models/rm22_light_indicator_module/rm22_light_indicator_module.def.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_light_indicator_module/rm22_light_indicator_module.def.xmacro",
+      "sha256": "1d648c03a574c6911338115ad50b131677b56247dcb1808068d3bcb479a8bdc0",
+      "size": 183
+    },
+    {
+      "path": "models/rm22_speed_monitor_module/model.config",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_speed_monitor_module/model.config",
+      "sha256": "e49a4a425dd496fc4f9beeddf397d38cbb7cd376dee2c6cd42b51276c000d235",
+      "size": 340
+    },
+    {
+      "path": "models/rm22_speed_monitor_module/model.sdf",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_speed_monitor_module/model.sdf",
+      "sha256": "d6dced9ffd747466c06c6a67ff0b457258416b74abcec4a46b005c845d0a2ac3",
+      "size": 4014
+    },
+    {
+      "path": "models/rm22_speed_monitor_module/model.sdf.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_speed_monitor_module/model.sdf.xmacro",
+      "sha256": "aac744337ce71c9d70d0bf8a1dadaf9d9f088ee2be95161bb5c8b2c695ef8dba",
+      "size": 1146
+    },
+    {
+      "path": "models/rm22_speed_monitor_module/rm22_speed_monitor_module.def.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_speed_monitor_module/rm22_speed_monitor_module.def.xmacro",
+      "sha256": "0f6ef529a753bc0d9399dceb63b4625c095de6c588e8afffc2220c352aa4c29d",
+      "size": 179
+    },
+    {
+      "path": "models/rm22_video_transmitter_module/model.config",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_video_transmitter_module/model.config",
+      "sha256": "d2f4559aa706d52a712ef6fc85e2a9352cf3b60179c6bd3d1a4aeccea95cd91d",
+      "size": 348
+    },
+    {
+      "path": "models/rm22_video_transmitter_module/model.sdf",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_video_transmitter_module/model.sdf",
+      "sha256": "3de813183be6733cdaba44a9bc8f8e58a88236a166b38778397386dc5129d887",
+      "size": 3043
+    },
+    {
+      "path": "models/rm22_video_transmitter_module/model.sdf.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_video_transmitter_module/model.sdf.xmacro",
+      "sha256": "ae57e8c5b5acdfd80433034fa408ec2d7f9feca464c0d8ad63ea093d4c6e96ea",
+      "size": 1060
+    },
+    {
+      "path": "models/rm22_video_transmitter_module/rm22_video_transmitter_module.def.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_video_transmitter_module/rm22_video_transmitter_module.def.xmacro",
+      "sha256": "55d41cc494530c74c0b698e6bc1259956a195e71220b82d6f2315bfe01afc669",
+      "size": 188
+    },
+    {
+      "path": "models/rm25_example_robot/model.config",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm25_example_robot/model.config",
+      "sha256": "c1f57c2bc0e9a7d1aa6279f16879cc0c51532537b7ba84b89e7a4744df758345",
+      "size": 338
+    },
+    {
+      "path": "models/rm25_example_robot/model.sdf",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm25_example_robot/model.sdf",
+      "sha256": "d755ac80c7a16fb9460aefef31db0076d00b31142b001302daa8e7d0269a60a2",
+      "size": 30163
+    },
+    {
+      "path": "models/rm25_example_robot/model.sdf.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm25_example_robot/model.sdf.xmacro",
+      "sha256": "9b64ff228c441e51e34deb806113dd7cc0d55463d10477c751cd6f34cdfe5278",
+      "size": 3491
+    },
+    {
+      "path": "models/rm25_example_robot/rm25_example_robot.def.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm25_example_robot/rm25_example_robot.def.xmacro",
+      "sha256": "c30ff6e9e8483d0f33ce63ce5bd5848ee2f930b5562e1b2b5410c9a7acfb3439",
+      "size": 8633
+    },
+    {
+      "path": "models/rm_projectile_17mm/model.config",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm_projectile_17mm/model.config",
+      "sha256": "38b8b6c41ded90fd7c6bbeecb9d2cbce6a7cd66d53c82fbe4ee3306194c1b085",
+      "size": 416
+    },
+    {
+      "path": "models/rm_projectile_17mm/model.sdf",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm_projectile_17mm/model.sdf",
+      "sha256": "5282ec017d0634ab63def0bac203496dd9b3f03152e6e91f90205b948ee7557e",
+      "size": 1185
+    },
+    {
+      "path": "models/rm_projectile_17mm/model.sdf.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm_projectile_17mm/model.sdf.xmacro",
+      "sha256": "a62bdf5b26235cea1d2bf7a6cc691bfe178ca0c56523911626306cf587bdc6a2",
+      "size": 390
+    },
+    {
+      "path": "models/rm_projectile_17mm/rm_projectile.def.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm_projectile_17mm/rm_projectile.def.xmacro",
+      "sha256": "5d434fb7629c671730eebcd0062403face818866a02ce1b04c68209990df78ea",
+      "size": 805
+    },
+    {
+      "path": "models/rm_projectile_42mm/model.config",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm_projectile_42mm/model.config",
+      "sha256": "1ca2f89db513de6329109139f88bd68dbede7bc25e56b9517afe88e7fcdaa559",
+      "size": 416
+    },
+    {
+      "path": "models/rm_projectile_42mm/model.sdf",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm_projectile_42mm/model.sdf",
+      "sha256": "c521988dfcaea7072607cf59fb155a0fe3e5222c9c9b09e02bfdfe5bd868ba16",
+      "size": 1149
+    },
+    {
+      "path": "models/rm_projectile_42mm/model.sdf.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm_projectile_42mm/model.sdf.xmacro",
+      "sha256": "b6bba61866bb545fe457be9b51eaab68ae51ec2ebec017b6d3aca1540056984e",
+      "size": 388
+    },
+    {
+      "path": "models/rmua19_standard_robot/chassis_wheel.def.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rmua19_standard_robot/chassis_wheel.def.xmacro",
+      "sha256": "6de2ad221eb71a33bbe6bfeff8958a0c0c64f3083279c59224254e88a75191b9",
+      "size": 3461
+    },
+    {
+      "path": "models/rmua19_standard_robot/meshes/chassis_base.dae",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rmua19_standard_robot/meshes/chassis_base.dae",
+      "sha256": "d1fa9c4f494cff948a93c55545f2b6776ac9ffe7062726a33762e2d20f89e91c",
+      "size": 7223696
+    },
+    {
+      "path": "models/rmua19_standard_robot/meshes/gimbal_pitch.dae",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rmua19_standard_robot/meshes/gimbal_pitch.dae",
+      "sha256": "aeebb35556aef965265850a4e99151c064f2f50fb94957b25c39eba415f83697",
+      "size": 1634822
+    },
+    {
+      "path": "models/rmua19_standard_robot/meshes/gimbal_yaw.dae",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rmua19_standard_robot/meshes/gimbal_yaw.dae",
+      "sha256": "6b9ee0f0d3348f65304943f8556d41c5eb588c169d9efb1377e20c877e4535f3",
+      "size": 1311493
+    },
+    {
+      "path": "models/rmua19_standard_robot/meshes/wheel_left.dae",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rmua19_standard_robot/meshes/wheel_left.dae",
+      "sha256": "3c808b73919d7eef7a2c41a458a13087945bc47a9436ac3fdebdc28a1559cafc",
+      "size": 1301802
+    },
+    {
+      "path": "models/rmua19_standard_robot/meshes/wheel_right.dae",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rmua19_standard_robot/meshes/wheel_right.dae",
+      "sha256": "28cf73283bd75dd5f716eef3949ad384283c672fdfa5dd560dde687576e73590",
+      "size": 1299614
+    },
+    {
+      "path": "models/rmua19_standard_robot/model.config",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rmua19_standard_robot/model.config",
+      "sha256": "155d8cb090831eb0a592011f46b03081473c204ddd239aff7a6aa18df364c821",
+      "size": 444
+    },
+    {
+      "path": "models/rmua19_standard_robot/model.sdf",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rmua19_standard_robot/model.sdf",
+      "sha256": "a1acf35a369d2cec69a69de960e5553676bc3037bdae2de7374aa11c54416b97",
+      "size": 28851
+    },
+    {
+      "path": "models/rmua19_standard_robot/model.sdf.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rmua19_standard_robot/model.sdf.xmacro",
+      "sha256": "ebdbe20cd52aeb8d3fd49f84fe58dd9a8d152c84a1a04a81dd2dabad18e527cc",
+      "size": 3016
+    },
+    {
+      "path": "models/rmua19_standard_robot/rmua19_standard_robot.def.xmacro",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rmua19_standard_robot/rmua19_standard_robot.def.xmacro",
+      "sha256": "c7948121dee815894d152910c43858e85504f7d752a1cdfae4962002326f65c7",
+      "size": 6742
+    },
+    {
+      "path": "models/rmua19_standard_robot/thumbnails/rmua19_standard_robot.png",
+      "source": "src/guga_sim/rmoss_gz_resources/resource/models/rmua19_standard_robot/thumbnails/rmua19_standard_robot.png",
+      "sha256": "61dce79d97ab3dce125797e6efe4721c23a8857e11ebf4f544b6e470d5d4c658",
+      "size": 379414
+    },
+    {
+      "path": "models/industrial_camera/meshes/industrial_camera.dae",
+      "source": "src/guga_description/resource/models/industrial_camera/meshes/industrial_camera.dae",
+      "sha256": "d5730e29977e447affcba79662e717f5a887edefc461b9b8b16837018164558b",
+      "size": 459924
+    },
+    {
+      "path": "models/industrial_camera/model.config",
+      "source": "src/guga_description/resource/models/industrial_camera/model.config",
+      "sha256": "15a037743d3ad9acd12de28d0758d4a080be0c7aa234ccb6c86ecb8dbe2a6fed",
+      "size": 417
+    },
+    {
+      "path": "models/industrial_camera/model.sdf",
+      "source": "src/guga_description/resource/models/industrial_camera/model.sdf",
+      "sha256": "2c0862e3835bd7a07e868f82dd18e7018016e4115f71f5c608919b6a272ac7c2",
+      "size": 2899
+    },
+    {
+      "path": "models/industrial_camera/model.sdf.xmacro",
+      "source": "src/guga_description/resource/models/industrial_camera/model.sdf.xmacro",
+      "sha256": "3833e0855972598bf986a7372cc98ebe77ab96a349adaa700340c0061a4d3543",
+      "size": 3206
+    },
+    {
+      "path": "models/mid360/meshes/mid360.dae",
+      "source": "src/guga_description/resource/models/mid360/meshes/mid360.dae",
+      "sha256": "95cb64c32cca351123b6069ce45e12c6be543ac1ad6a1949037dbab41192ceac",
+      "size": 3216357
+    },
+    {
+      "path": "models/mid360/model.config",
+      "source": "src/guga_description/resource/models/mid360/model.config",
+      "sha256": "59f8f8d58bd84c1ec28ea95910849023347130c906e2b3de99fa820420c8992b",
+      "size": 294
+    },
+    {
+      "path": "models/mid360/model.sdf",
+      "source": "src/guga_description/resource/models/mid360/model.sdf",
+      "sha256": "394aa3c4a1f822a912cdd78f1fdb90b5128f6f09ea54808f1db965bdb49ff98d",
+      "size": 2907
+    },
+    {
+      "path": "models/mid360/model.sdf.xmacro",
+      "source": "src/guga_description/resource/models/mid360/model.sdf.xmacro",
+      "sha256": "290ca5fbe3d7de753d4388cd30b7218d5cddb3fce56bcb9f46fa1f4813807605",
+      "size": 3154
+    },
+    {
+      "path": "models/rplidar_a2/meshes/rplidar_a2.dae",
+      "source": "src/guga_description/resource/models/rplidar_a2/meshes/rplidar_a2.dae",
+      "sha256": "bf7403c84312bb6bae61aca899d3193cdbda3991646457cd14a23b80ec96781a",
+      "size": 1351795
+    },
+    {
+      "path": "models/rplidar_a2/model.config",
+      "source": "src/guga_description/resource/models/rplidar_a2/model.config",
+      "sha256": "76afb4eb5c52c4962c330509efda783505525d3e7e2905d8a4ec7b813fa19d94",
+      "size": 301
+    },
+    {
+      "path": "models/rplidar_a2/model.sdf",
+      "source": "src/guga_description/resource/models/rplidar_a2/model.sdf",
+      "sha256": "553eb16758bd1931ce09e44c46ee736c36ba5ca8bbdf9772025624a6883b2e89",
+      "size": 2913
+    },
+    {
+      "path": "models/rplidar_a2/model.sdf.xmacro",
+      "source": "src/guga_description/resource/models/rplidar_a2/model.sdf.xmacro",
+      "sha256": "717dff2b751cc337c5a56bd00134de453d8d1d80a39919beb7254d33f8a933e3",
+      "size": 2944
+    },
+    {
+      "path": "robots/buaa2026_sentry_robot.sdf.xmacro",
+      "source": "src/guga_description/resource/xmacro/buaa2026_sentry_robot.sdf.xmacro",
+      "sha256": "14cf3ad5f4b4ebe0956143e0f8fb1b0efa73bd5e855aabda170c9b9b016295c1",
+      "size": 4528
+    },
+    {
+      "path": "robots/pb2025_infantry_robot.sdf.xmacro",
+      "source": "src/guga_description/resource/xmacro/pb2025_infantry_robot.sdf.xmacro",
+      "sha256": "0cc2e9d792600a46c7138ba9867ae2ca41631a839da7d7c4e3680c49db9698d7",
+      "size": 4044
+    },
+    {
+      "path": "robots/pb2025_sentry_robot.sdf.xmacro",
+      "source": "src/guga_description/resource/xmacro/pb2025_sentry_robot.sdf.xmacro",
+      "sha256": "e06c01b8487c4cb64a25d01eb04d3f518a42373f5ab456fe940dbc823b7659cc",
+      "size": 4212
+    },
+    {
+      "path": "robots/simulation_robot.sdf.xmacro",
+      "source": "src/guga_description/resource/xmacro/simulation_robot.sdf.xmacro",
+      "sha256": "c812e6b555791bb740953a52db3d22ebb1a604e8e2f448781132885bef20701b",
+      "size": 4373
+    },
+    {
+      "path": "worlds/empty_world.sdf",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/worlds/empty_world.sdf",
+      "sha256": "291f0c230e7011c56edfab0e479eeef25d14c13ec8e73e7d54e8d0de7bc7f75f",
+      "size": 2739
+    },
+    {
+      "path": "worlds/rmuc_2024_world.sdf",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/worlds/rmuc_2024_world.sdf",
+      "sha256": "e048746769286a97bcc88563c25408a491a2b0c5a4aae4bd40f50da7c5db1a0a",
+      "size": 2346
+    },
+    {
+      "path": "worlds/rmuc_2025_world.sdf",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/worlds/rmuc_2025_world.sdf",
+      "sha256": "b9cf6b84ad65adc8ac4089d5a318f02654ebb89fe247a42c4836ff8e9961d681",
+      "size": 1703
+    },
+    {
+      "path": "worlds/rmuc_2026_world.sdf",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/worlds/rmuc_2026_world.sdf",
+      "sha256": "7002c021eec5b19c5b0b2f2965d3a7650a0ee5e331c50ac056dea7f194976ef9",
+      "size": 1703
+    },
+    {
+      "path": "worlds/rmul_2024_world.sdf",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/worlds/rmul_2024_world.sdf",
+      "sha256": "44ba94a0608b13a3b80b0df8feb80af50e8ec2f0f6392190abb952c6a31cd8c7",
+      "size": 4316
+    },
+    {
+      "path": "worlds/rmul_2025_world.sdf",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/worlds/rmul_2025_world.sdf",
+      "sha256": "44186d3f6ea7b65cfe1a199ccce4e8f921993e55292a54b97d38a57ae27cd090",
+      "size": 1702
+    },
+    {
+      "path": "worlds/rmul_2026_world.sdf",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/worlds/rmul_2026_world.sdf",
+      "sha256": "c456136b70a61bdb612e8803d190daf1ce5018bd8937ef6073fccf7b50f8882b",
+      "size": 1703
+    },
+    {
+      "path": "worlds/rmul_2027_world.sdf",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/worlds/rmul_2027_world.sdf",
+      "sha256": "bfd8064b023cfb257f17b22c2d1428087690f927f77503d2578ce7ab6fccd805",
+      "size": 1703
+    },
+    {
+      "path": "worlds/room_207_world.sdf",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/worlds/room_207_world.sdf",
+      "sha256": "c8030bdbefcde783dfada3926b2d6ce2dc4af13b5fa8cc0c7ae5802c9a1b5449",
+      "size": 1696
+    },
+    {
+      "path": "gui/gui.config",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/ign/gui.config",
+      "sha256": "1d69b5a7a1bb5b216054335c522502f0da517a9308da11d59c6b6ec507ef2255",
+      "size": 72688
+    },
+    {
+      "path": "maps/floor2.pgm",
+      "source": "src/guga_bringup/map/simulation/floor2.pgm",
+      "sha256": "d29a7d5aa19a0f2d85b9cb3f8dcb35ae8bb262e371a1a15fe5b1bed06e125d36",
+      "size": 167137
+    },
+    {
+      "path": "maps/floor2.yaml",
+      "source": "src/guga_bringup/map/simulation/floor2.yaml",
+      "sha256": "7170e804a6723e676a264d1931f19adc38eff27347a6d4c7c087c58b6be3188e",
+      "size": 124
+    },
+    {
+      "path": "maps/rmuc_2024.pgm",
+      "source": "src/guga_bringup/map/simulation/rmuc_2024.pgm",
+      "sha256": "f0a74724e80bca206fafa11418a6154ef9d6697a86e06e8e247afe2773056d1c",
+      "size": 173692
+    },
+    {
+      "path": "maps/rmuc_2024.yaml",
+      "source": "src/guga_bringup/map/simulation/rmuc_2024.yaml",
+      "sha256": "d7350a8ef68e5968f60821b266dd005e4f5583a5444c31c31e26ae013139c097",
+      "size": 128
+    },
+    {
+      "path": "maps/rmuc_2025.pgm",
+      "source": "src/guga_bringup/map/simulation/rmuc_2025.pgm",
+      "sha256": "8574dc0f1309dcc4eda06ad22d7ae3b44e6af2f346768b28fb8642cc5f7f0be2",
+      "size": 188953
+    },
+    {
+      "path": "maps/rmuc_2025.yaml",
+      "source": "src/guga_bringup/map/simulation/rmuc_2025.yaml",
+      "sha256": "f2dcccc21ed21f21efad18f76240e1adb058d31e86380add37ebc786e21d5e05",
+      "size": 128
+    },
+    {
+      "path": "maps/rmuc_2026.pgm",
+      "source": "src/guga_bringup/map/simulation/rmuc_2026.pgm",
+      "sha256": "266e8a2f2459ea54fa3451c68f942f9ea4d7e5b0b108b50c28b582e8d742ca40",
+      "size": 4336452
+    },
+    {
+      "path": "maps/rmuc_2026.yaml",
+      "source": "src/guga_bringup/map/simulation/rmuc_2026.yaml",
+      "sha256": "bff5e5600a640a0945a30b4f0e4bf23c6ce870322366ee6cab4eec59f895becc",
+      "size": 127
+    },
+    {
+      "path": "maps/rmul_2024.pgm",
+      "source": "src/guga_bringup/map/simulation/rmul_2024.pgm",
+      "sha256": "33c4ffc85622b562d5504fb57e9d8795c61f8d124f680e47751510ff2c494937",
+      "size": 57135
+    },
+    {
+      "path": "maps/rmul_2024.yaml",
+      "source": "src/guga_bringup/map/simulation/rmul_2024.yaml",
+      "sha256": "6d8feb557e82277d7ed82ee0cc67910997821f856146ad7b92ead9ac5b2d706e",
+      "size": 128
+    },
+    {
+      "path": "maps/rmul_2025.pgm",
+      "source": "src/guga_bringup/map/simulation/rmul_2025.pgm",
+      "sha256": "34e78e055515574655f978e5ed8bc26e6b84a88cf4a247f87dea2ecb9b540757",
+      "size": 39265
+    },
+    {
+      "path": "maps/rmul_2025.yaml",
+      "source": "src/guga_bringup/map/simulation/rmul_2025.yaml",
+      "sha256": "7dfe5e7ed8199793786e3307cd49a0a41f44a25c2d089afa1ba690a57bf2d6c5",
+      "size": 130
+    },
+    {
+      "path": "maps/rmul_2026.pgm",
+      "source": "src/guga_bringup/map/simulation/rmul_2026.pgm",
+      "sha256": "acac1d2e81f18045c827911a39d43e44df45f7d1037272727d2cff61e17788c0",
+      "size": 47256
+    },
+    {
+      "path": "maps/rmul_2026.yaml",
+      "source": "src/guga_bringup/map/simulation/rmul_2026.yaml",
+      "sha256": "6718453bee50daa95adb96990faaacce6a4094987b91dbeb1ca29378a6e8d090",
+      "size": 126
+    },
+    {
+      "path": "maps/rmul_2027.pgm",
+      "source": "src/guga_bringup/map/simulation/rmul_2027.pgm",
+      "sha256": "0b3e84e4171172245c70880432d4f6274576a3d3aaee1e98bf2caf154e2be711",
+      "size": 43784
+    },
+    {
+      "path": "maps/rmul_2027.yaml",
+      "source": "src/guga_bringup/map/simulation/rmul_2027.yaml",
+      "sha256": "d7db9afefa7a22066f57f394982f1715dd13728f1e3ea56e0292c0a77b3f86dd",
+      "size": 125
+    },
+    {
+      "path": "maps/room_207.pgm",
+      "source": "src/guga_bringup/map/simulation/room_207.pgm",
+      "sha256": "9dbc705f7ee90792be6a9ac9cdb67d14ab389af265f1d37dcd1a80682b3891b7",
+      "size": 41775
+    },
+    {
+      "path": "maps/room_207.yaml",
+      "source": "src/guga_bringup/map/simulation/room_207.yaml",
+      "sha256": "a13434f17c6f70d113863d77526895a3e43360871d1f07f7ae4b0b8ca253ad6f",
+      "size": 124
+    },
+    {
+      "path": "pointclouds/rmuc_2025.pcd",
+      "source": "src/guga_bringup/pcd/simulation/rmuc_2025.pcd",
+      "sha256": "5e1bda92eacc6bc338b278a7032dfa49cc1a8eb1d1fee83d09d1d726750d717d",
+      "size": 121206237,
+      "storage": "git-lfs-source",
+      "archive": "pointclouds/rmuc_2025.pcd.gz",
+      "archive_sha256": "a3a11ee43898ba7113f3df018f9ec8ec299e890e95a34b6d8dd6e43527cca749"
+    },
+    {
+      "path": "pointclouds/rmuc_2026.pcd",
+      "source": "src/guga_bringup/pcd/simulation/rmuc_2026.pcd",
+      "sha256": "210d0939e56d2ac847e84817dc7bc99902b0d3d9dfdee540d9b7da71d5953e10",
+      "size": 282519,
+      "storage": "git-lfs-source",
+      "archive": "pointclouds/rmuc_2026.pcd.gz",
+      "archive_sha256": "e606bd5a755ea7a0d270ade31187b75b6df9b0f82a91e4d64e2167d47e733d58"
+    },
+    {
+      "path": "pointclouds/rmul_2025.pcd",
+      "source": "src/guga_bringup/pcd/simulation/rmul_2025.pcd",
+      "sha256": "eb0be44330349c855f7647e6a2016340115e8b7d43dd03831cce14cb09d46e1e",
+      "size": 6519867,
+      "storage": "git-lfs-source",
+      "archive": "pointclouds/rmul_2025.pcd.gz",
+      "archive_sha256": "c1316f7659be44c7bded87fb049cf4b712b892f1ee14d248fd51d0be02202314"
+    },
+    {
+      "path": "pointclouds/rmul_2026.pcd",
+      "source": "src/guga_bringup/pcd/simulation/rmul_2026.pcd",
+      "sha256": "83203a6b062553204a9df4362dee2f324113b03acd28a1839a4a80404b08223c",
+      "size": 24995901,
+      "storage": "git-lfs-source",
+      "archive": "pointclouds/rmul_2026.pcd.gz",
+      "archive_sha256": "3df987d76e054f433491421005c54157f3327f64d09107f00e1b36afc5a3f13d"
+    },
+    {
+      "path": "pointclouds/rmul_2027.pcd",
+      "source": "src/guga_bringup/pcd/simulation/rmul_2027.pcd",
+      "sha256": "afe30b13dc10ef249e13c199fbd96b98dc89ce2c7151b580d9b963463df972a3",
+      "size": 64634493,
+      "storage": "git-lfs-source",
+      "archive": "pointclouds/rmul_2027.pcd.gz",
+      "archive_sha256": "2e0ac1656480751639a10762a50d03dd5f8e074dbfb7066504a530a57f0d7866"
+    },
+    {
+      "path": "licenses/guganav.LICENSE",
+      "source": "LICENSE",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "size": 11357
+    },
+    {
+      "path": "licenses/rmu_gazebo_simulator.LICENSE",
+      "source": "src/guga_sim/rmu_gazebo_simulator/LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "size": 11358
+    },
+    {
+      "path": "licenses/rmoss_gz_resources.LICENSE",
+      "source": "src/guga_sim/rmoss_gz_resources/LICENSE",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "size": 11357
+    },
+    {
+      "path": "licenses/guga_description.package.xml",
+      "source": "src/guga_description/package.xml",
+      "sha256": "6c947135df8bd382f856a5f9e9540ebd0107d2d37517e93d44c9b9e0dda69ae1",
+      "size": 790
+    },
+    {
+      "path": "reference/spawn_poses.yaml",
+      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/config/gz_world.yaml",
+      "sha256": "d260c1743806d0813abb02f0c951c3435ea2a6cc92b2a5be428a527295b85c78",
+      "size": 2408
+    },
+    {
+      "path": "reference/robot_description.yaml",
+      "source": "src/guga_description/params/robot_description.yaml",
+      "sha256": "fe47136d7057cf3e0772f18bf041a05a433fe2120315dbfcbe09c6b7afe354e9",
+      "size": 250
+    }
+  ]
+}
