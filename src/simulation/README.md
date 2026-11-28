@@ -1,141 +1,214 @@
-# 仿真模块
+# guganav 仿真迁移与原生 C++ 控制
 
-默认使用 guganav 原有的世界和机器人资源，在 Gazebo Sim 8（Harmonic）中运行，
-由 pure-nav 自己的 JPS/B 样条、MPC/全向 PID、ROG-Map 和 Web 目标接口完成闭环。
-不依赖旧仓库、ROS、Nav2、原先的点云先验或二维地图加载流程。
+默认世界仍为用户原先使用的 **RMUL 2026**。本模块保留原世界、机器人、传感器和
+坐标参数，使用 Gazebo Sim 8（Harmonic）原生 C++ Server/System；不引入原 ROS
+导航栈，不复制其先验点云、二维地图或 costmap 加载逻辑。
 
-## 原 guganav 的组织与实际默认值
+## 原 guganav 的完整仿真链路
 
-核对来源为迁入版本 `4efd9182307130172eac85ebf367ea7eb639b4e3`：
+核对版本为 `4efd9182307130172eac85ebf367ea7eb639b4e3`，源目录
+`guga_sim/rmu_gazebo_simulator`、`guga_description` 和 `guga_sim/rmoss_gazebo`。
+迁入资源及许可证见 [`assets/guganav`](../../assets/guganav/README.md)。
 
-- `guga_bringup/launch/simulation_launch.py`：导航侧入口，默认 `world=rmuc_2025`、
-  `namespace=red_standard_robot1`，组织导航、传感器转换和可视化；它本身没有启动物理世界。
-- `guga_sim/rmu_gazebo_simulator/.../launch/bringup_sim.launch.py`：物理仿真总入口，
-  读取 `config/gz_world.yaml`，当前默认 `rmul_2026`，分别启动世界、生成机器人和裁判系统。
-- `gazebo.launch.py`：Gazebo Fortress / gz version 6、物理/传感器系统和 GUI，
-  并桥接 `/clock`。单独调用此低层文件时默认世界是 `rmul_2024`，总入口会覆盖它。
-- `spawn_robots.launch.py`：实际固定展开 `simulation_robot.sdf.xmacro`，
-  按世界配置生成红蓝两台车，设置名字、颜色和位姿；另外生成 URDF，启动
-  robot_state_publisher、底盘节点及 ros_gz_bridge。物理侧删除整车 visual
-  和 LightBarController 以减少 GPU 雷达自遮挡，碰撞、惯量和传感器保留。
-- `guga_description/launch/robot_description_launch.py`：可按 `robot_name`
-  选择其他整车描述；其默认值也是 `simulation_robot`。资源目录中存在四种描述，
-  不代表物理总入口同时使用四种车。
+1. `scripts/simulation.sh` 同时组织 Gazebo 与导航；这个脚本默认 RMUL 2025，
+   用户显式选择 RMUL 2026 时将选择传到两侧。单独调用 `bringup_sim.launch.py`
+   时，`gz_world.yaml` 的默认值是 RMUL 2026；导航 launch 单独调用默认 RMUC 2025。
+   三个入口的默认值不同，不能仅从其中一个推断实际运行场地。
+2. `bringup_sim.launch.py` 分别包含 `gazebo.launch.py`、`spawn_robots.launch.py`
+   和裁判系统。`gazebo.launch.py` 运行 Fortress / gz version 6，加载世界和指定
+   GUI 配置，并桥接仿真时钟。世界中的 Physics、SceneBroadcaster、UserCommands、
+   Sensors、Imu 系统分别负责物理、场景同步、实体服务、渲染传感器和惯性传感器。
+3. `spawn_robots.launch.py` 实际固定展开 `simulation_robot.sdf.xmacro`，按
+   [`spawn_poses.yaml`](../../assets/guganav/reference/spawn_poses.yaml) 生成红蓝两台车。
+   同一描述还转换成 URDF 供 robot_state_publisher / RViz 使用，URDF 不是 Gazebo
+   的物理模型。原物理生成路径会删除全部机器人 visual 及 LightBarController，
+   用来避免 GPU 雷达扫到本车；碰撞、惯量和 sensor 保留。
+4. 底盘并非直接接受云台话题。ROS `ChassisController` 接收 `cmd_vel` 后关闭
+   FOLLOW_GIMBAL，将底盘坐标系速度发到 `/<robot>/cmd_vel`。
+   `MecanumDrive2` 显式查找 `chassis`，计算速度误差并施加世界系力/力矩。
+   原代码虽然查询四个轮关节，却没有实现四轮逆运动学或逐轮力控制；相关代码是 TODO。
+5. 云台走另一条链路：`GimbalController` 接收云台角度目标，使用 IMU/编码器反馈，
+   输出到 `/model/<robot>/joint/gimbal_yaw_joint/cmd_vel` 和 pitch 对应话题。
+   Gazebo JointController 执行各自关节速度。原世界角度稳定和底盘跟随云台是额外
+   控制模式，不能把它们混进普通导航 `vx/vy/wz` 命令。
+6. MID360 的 GPU 雷达由 Sensors/Ogre2 生成扫描及点云，IMU 由 Imu 系统生成；
+   相机同样依赖 Sensors。`ros_gz_bridge` 将原生消息桥接到 ROS；后面的传感器转换
+   和 ROS 导航接入属于原应用层，本项目不移植其地图使用流程。
 
-对应的原始出生位姿已保存为
-[`spawn_poses.yaml`](../../assets/guganav/reference/spawn_poses.yaml)。
-本项目沿用物理总入口的默认组合：**RMUL 2026 + simulation_robot + 红方**，
-出生点 `(-4.8, 3.5, 0.55)`，yaw 为 0；蓝方为 `(4.8, -3.5, 0.55)`，yaw 为 3.14。
-当前每次运行一台受控车，`--team` 选择相应原始出生点。
+## 机器人、场地与安装关系
 
-## 机器人和世界清单
+四种整车都引用 `rm25_example_robot` 宏，通过 RMUA19 底盘/轮子网格、云台、RM21
+装甲/裁判模块和传感器组合而成；PB/BUAA 名称主要对应安装参数，并非四套独立 CAD。
+资源里还有 RM22 裁判模块、弹丸等辅助模型，不是额外的导航机器人。
 
-四种整车都通过 `rm25_example_robot` 宏组合相同的示例麦克纳姆底盘、轮组、
-云台、装甲板及裁判模块。PB/BUAA 名称主要对应安装参数，未提供独立的整车 CAD。
-这些组件还会引用 `rmua19_standard_robot` 的底盘/轮子网格与 RM21 裁判模块。
-资源中另有 RM22 裁判模块、17/42 mm 弹丸等辅助模型，它们不是额外的导航机器人。
-
-| 整车描述 | chassis / yaw / pitch 高度参数（m） | 原描述中的传感器 |
+| 整车 | chassis / yaw / pitch 高度参数（m） | 实例化的传感器 |
 | --- | --- | --- |
-| `simulation_robot` | 0.076 / 0.1376 / 0.16 | RPLIDAR A2、MID360（含 IMU）、工业相机、底盘 IMU |
-| `pb2025_infantry_robot` | 0.1 / 0.054 / 0.263 | 工业相机、底盘 IMU；虽然 include MID360 宏，未实例化雷达 |
-| `pb2025_sentry_robot` | 0.077 / 0.026 / 0.355 | MID360（含 IMU）、工业相机、底盘 IMU |
-| `buaa2026_sentry_robot` | 0.079 / 0.054 / 0.355 | MID360（含 IMU）、工业相机、底盘 IMU |
+| simulation_robot | 0.076 / 0.1376 / 0.16 | A2、MID360+IMU、相机、底盘/云台 IMU |
+| pb2025_infantry_robot | 0.1 / 0.054 / 0.263 | 相机、底盘/云台 IMU；未实例化 MID360 |
+| pb2025_sentry_robot | 0.077 / 0.026 / 0.355 | MID360+IMU、相机、底盘/云台 IMU |
+| buaa2026_sentry_robot | 0.079 / 0.054 / 0.355 | MID360+IMU、相机、底盘/云台 IMU |
 
-世界共 9 个：`rmul_2024`、`rmul_2025`、`rmul_2026`、`rmul_2027`、
-`rmuc_2024`、`rmuc_2025`、`rmuc_2026`、`room_207`、`empty`。
-前 8 个世界分别包含同名 STL 场地，保留模型内的坐标偏移和缩放；
-`empty` 为原空白平面世界，没有原始出生点配置，本项目使用 `(0, 0, 0.2)`。
+世界共九个：RMUL 2024–2027、RMUC 2024–2026、room_207、empty。
+**RMUL 2025 是带 JPG 贴图的 DAE**；其余有场地的世界使用 STL 加 SDF 材质。
+RMUL 2024 还包含 0.001 缩放和 link 旋转，不能按原顶点的坐标直接取景或射线查询。
+empty 是原平面世界。本项目每次生成一台受控车，`--team red|blue` 选择原出生点；
+不包含原两车裁判系统。默认红方出生点为 `(-4.8, 3.5, 0.55)`、yaw=0，
+蓝方为 `(4.8, -3.5, 0.55)`、yaw=3.14；empty 使用本项目补充的 `(0,0,0.2)`。
 
-## 构建与启动
+## 材质异常：证据、修正与残余差异
+
+原文件迁入后哈希相同，不足以证明渲染相同。实际对照发现，RMUL 2026 原 STL
+法向量长度约为 0.06～117，使用的是未归一化的面法向量。Fortress 与 Harmonic
+对这些输入的处理结果不同：Harmonic 的地面出现明显三角面明暗块。
+只归一化法向量、保持全部顶点和三角形不变，即可消除这类大幅外观变化。
+
+[`prepareGuganavVisuals.py`](../../scripts/prepareGuganavVisuals.py) 为 STL 生成视觉副本：
+
+- 原 `assets/guganav` 不写入，碰撞仍使用原 URI、原顶点与原缩放。
+- 仅视觉 STL 的 12 字节法向量字段归一化，三角形顶点和属性字节保持不变。
+- 派生文件位于被 Git 忽略的 `assets/simulation/pure_nav_visuals/`，按源哈希缓存。
+  正常构建和启动都会准备缓存，无需额外下载资源或提交重复的大网格。
+- DAE 的材质、UV、JPG 路径保持原样；不通过改变颜色拟合法向量错误。
+- 2024 资源中的 Classic `Gazebo/Grey` 材质脚本和默认 shader 不能直接加载到
+  Harmonic，派生模型使用源文件已有的显式颜色；2024 内置插件文件名也转换为 Sim 8。
+
+实际分别运行本机 Fortress 6、Harmonic 8，使用相同世界、相机、Ogre2、环境光和
+背景采集 640×480 图像；相机取景使用真实网格包围盒、缩放与姿态。为比较材质，
+场地固定不动；旧 2024 传感器的 Ogre1 改用原 GUI 所使用的 Ogre2。
+指标是**整幅 RGB 图像**相对 Fortress 的平均绝对差（0～255，含背景），不代表
+所有相机角度或逐材质的误差。测试环境为本机离屏 EGL，不是用户桌面窗口截图。
+
+| 世界 | Harmonic 原视觉 | 法向量兼容后 |
+| --- | ---: | ---: |
+| empty | 7.16 | 7.16 |
+| RMUC 2024 | 8.23 | 8.23 |
+| RMUC 2025 | 1.39 | 1.39 |
+| RMUC 2026 | 24.54 | 2.36 |
+| RMUL 2024 | 8.19 | 8.19 |
+| RMUL 2025 | 1.27 | 1.27 |
+| RMUL 2026 | 20.86 | 2.06 |
+| RMUL 2027 | 17.86 | 2.30 |
+| room_207 | 16.67 | 2.22 |
+
+因此不能说所有差异都来自法向量，也不能说现在已经像素级一致。2024 场地、empty
+仍有残余明暗差；尚未对这些残差逐像素归因，也没有通过调色隐藏它们。
+[完整对照图](../../assets/docs/simulation_render/all_worlds_comparison.png)、
+[原始指标](../../assets/docs/simulation_render/render_comparison.json) 可用于复核。
+
+![RMUL 2026：Fortress / Harmonic 修正前 / 修正后](../../assets/docs/simulation_render/rmul_2026_comparison.png)
+
+## MID360 与 GUI 恢复
+
+此前简化版生成器删除了所有 sensor，也没有启动 Sensors/Imu；CPU 真值扫描并不是
+Gazebo 中的 MID360。这会导致 GUI 中找不到雷达，也没有真实 GPU/IMU/相机话题。
+现在派生模型保留原传感器，修正原 noise 的 SDF 层级，并添加 MID360 外壳 visual。
+原宏有意不画该外壳以防自遮挡；当前以 visibility flags/mask 保留 GUI 可见性、
+排除本车雷达自回波。这个可见性位分配面向当前单车场景，多车需分别分配。
+
+原仿 MID360 是 **1875×32、20 Hz、0.1–40 m** 的 GPU angular scan，纵向角约
+-7°～52°，并非真实 Livox 非重复扫描轨迹。原 IMU 200 Hz、相机 1920×1080 / 30 Hz
+保留。GUI 模式启动 Ogre2 Sensors，另有 Imu 系统，并暴露：
+
+- `/model/red_standard_robot1/mid360/scan`：LaserScan。
+- 同一前缀的 `/scan/points`：PointCloudPacked。
+- `/model/red_standard_robot1/mid360/imu`：IMU。
+- 相机沿用 `world/.../link/front_industrial_camera/sensor/.../image` 原生路径。
+
+`--gui` 自动启用 `--render-sensors`。Entity tree 中展开机器人 → `front_mid360`
+可找到 `front_mid360_lidar` 和 IMU；右侧新增 **MID360 / Visualize Lidar** 面板，
+选择对应 `/mid360/scan` 话题显示扫描。
+GUI 配置显式沿用原 Ogre2、环境光 0.4 和背景 0.8，转换为 Harmonic 的配置标签。
+
+启用渲染且存在 MID360 时，`GazeboSim::lidar()` 订阅真实 LaserScan，使用消息内的
+世界位姿和角度采样转换为本项目 Map 点云。回调通过独立、共享生命周期的收件箱传递
+数据，不访问 ECM。没有扫描或扫描超过 0.3 s 时返回 incomplete，不冒充真雷达生成
+替代数据。CPU 模式才保留静态 BVH 瞬时真值扫描；无 MID360 的 PB 步兵使用虚拟挂载。
+IMU/相机原生话题已恢复，但尚未作为本项目实机 LIO 设备输入；仿真导航仍使用真值定位。
+
+## 新的纯 C++ 底盘和云台控制
+
+[`RobotControl`](robot_control.hpp) 是挂入原生 Server 的 C++ System，
+[`GazeboSim`](gazebo_sim.hpp) 将导航命令直接传入它，不经过 ROS、自定义 Fortress
+二进制插件或默认 canonical link 猜测。
+
+模型派生时将 `base_footprint` 和 `gimbal_*_odom` 辅助 link 改为语义 frame，去掉
+无意串入物理链的空刚体/被动自由 yaw 关节。实际物理关节仍是四个轮关节与云台 yaw/pitch。
+显式指定 `canonical_link=chassis`，将 chassis 高度写为 link 语义位姿；原始模型不修改。
+
+底盘控制和反馈都明确绑定 `chassis_link: chassis`，导航位姿读取该 link；足底高度
+由 `base_height_m` 扣除，simulation_robot 为 0.076 m。速度输入为底盘系 vx/vy/wz，
+拒绝 z 速度与 roll/pitch 角速度。先把物理世界速度旋转回底盘系，再计算驱动力：
+
+`wrench = clamp(Kp * velocity_error + integral)`，并将力/力矩旋转回世界系施加于底盘。
+
+| 通道 | Kp（沿用原量级） | Ki | 输出上限 | 积分上限 |
+| --- | ---: | ---: | ---: | ---: |
+| vx | 100 | 100 | ±100 N | ±50 N |
+| vy | 500 | 2000 | ±200 N | ±100 N |
+| wz | 200 | 100 | ±100 N·m | ±20 N·m |
+
+原 P-only 横向环在当前轮胎碰撞模型下，`vy=-0.1` 的稳态速度约为 `-0.02 m/s`。
+有界积分补偿这项摩擦误差，饱和时阻止继续积累；过零/停车时清除对应旧积分。
+示例双轴命令在 1.5 s 样本中测得 vx≈0.270、vy≈-0.099 m/s，目标为 0.25/-0.1；
+仍有瞬态，不能把单个样本当成所有速度工况的精度保证。制动通过力环减速，不瞬移清零速度。
+
+云台通过独立 `setGimbal(yaw,pitch)` 接口接收**相对底盘**角度，pitch 按实际关节
+上下限约束，关节速度伺服增益 8、上限 3 rad/s；底盘命令不写云台关节。
+原 ROS 的世界姿态稳定、FOLLOW_GIMBAL、射击、裁判电源/灯条等功能未隐式移植。
+轮子仍是原圆柱碰撞/被动滚动模型；这套控制沿用原底盘施力抽象，不是麦轮滚子动力学。
+
+独立程序 [`pure_nav_sim_robot`](../app/sim_robot.cpp) 由默认项目构建产生，可同时
+输入底盘速度和云台角度，输出实际刚体、云台及施力 CSV。它创建自己的物理实例：
 
 ```bash
-bash scripts/autoBuild.sh project --tests -D PURE_NAV_WITH_GAZEBO_SIM=ON
-bash scripts/runSimulation.sh
-# 两个脚本指向同一入口；可在任何参数位置指定 --gui
-bash scripts/runGazeboSim.sh --world rmuc_2025 --robot pb2025_sentry_robot --team blue --gui
+GZ_PARTITION=pure_nav_robot_demo bin/pure_nav_sim_robot \
+  --vx 0.25 --vy -0.1 --gimbal-yaw 0.5 --gimbal-pitch 0.2 \
+  --duration 1.5 --fast --output /tmp/robot-control.csv
 ```
 
-访问 [本机 Web 调试界面](http://127.0.0.1:8080) 选点或输入目标；坐标沿用所选原世界，
-RMUC 2025 等场地的坐标并不以 `(0,0)` 为中心。Ctrl+C 回收仿真、Web 和可选 GUI。
-`PURE_NAV_SIM_HOST`、`PURE_NAV_SIM_PORT` 控制 Web 监听，默认 `127.0.0.1:8080`。
-快照固定为 `run/navigation.json`，不要同时启动写入此文件的实机导航。
-
-默认配置为 [`config/simulation.yaml`](../../config/simulation.yaml)，
-`simulation_gazebosim.yaml` 保留为相同场景的兼容配置。默认世界已经提交；
-切换场景时脚本用 `prepareGuganavSimulation.py` 生成 `run/guganav/simulation.sdf`
-和 YAML，只需 Python 3 + PyYAML。也可显式提供 `--config FILE`，不能同时指定场景选择参数。
+## 构建、启动与验证
 
 ```bash
-# 仅生成场景，然后直接运行底层程序（相对 world 路径按 YAML 所在目录解析）
-python3 scripts/prepareGuganavSimulation.py --world rmul_2025 --robot buaa2026_sentry_robot
-bin/pure_nav_sim_navigation --config run/guganav/simulation.yaml --duration 10
+bash scripts/autoBuild.sh project -D PURE_NAV_WITH_GAZEBO_SIM=ON
+bash scripts/autoBuild.sh project --tests
+bash scripts/runSimulation.sh --world rmul_2026 --gui
+# 可切换整车及原出生点
+bash scripts/runSimulation.sh --world rmuc_2025 --robot pb2025_sentry_robot --team blue --gui
+```
 
-# 默认原场地中的有界到达检查
+Web 访问 [本机调试页面](http://127.0.0.1:8080)，选点按钮自动切到俯视。
+坐标沿用所选原世界，部分 RMUC 并不以零为中心。Ctrl+C 回收物理、Web 和 GUI。
+`PURE_NAV_SIM_HOST/PORT` 控制监听；不要同时启动写入 `run/navigation.json` 的多个实例。
+当前脚本在任一子进程退出后统一清理，因此关闭 GUI 也会结束这次仿真。
+
+默认 `config/simulation.yaml`，兼容配置 `simulation_gazebosim.yaml` 使用相同世界。
+`--config` 不能与场景选择参数同时指定。`prepareGuganavSimulation.py` 生成选定场景，
+只需 Python 3 + PyYAML；重新展开整车另需原工程使用的 xmacro 包。
+
+```bash
+python3 scripts/prepareGuganavSimulation.py --expand-robots --output /tmp/simulation.yaml
 bin/pure_nav_sim_navigation --goal -3.8 3.5 --duration 10 --fast \
-  --require-arrival --snapshot /tmp/pure-nav-guganav.json
-
-# 只推进物理或只检查配置
-bin/pure_nav_simulation_cli --steps 1000 --fast
-bin/pure_nav_sim_navigation --check-config
+  --require-arrival --snapshot /tmp/pure-nav-sim.json
+ctest --test-dir build --output-on-failure
+# 默认构建就有的实际 GPU/IMU/相机诊断；需要可用 Ogre2/EGL
+GZ_PARTITION=pure_nav_sensor_check bin/test/test_gazebo_sensors
 ```
 
-`--fast` 需要有界 `--duration`，禁用 Web 控制；时间戳以主机单调时钟为起点，
-之后按物理时间推进。实时模式按物理 1 kHz、控制 50 Hz、局部规划 10 Hz、
-场景查询/全局规划 5 Hz、快照 25 Hz 调度。可用 `--controller omni_pid` 对比控制器。
-退出发布 Lost / accepts_goals=false 终帧。
+验收覆盖完整项目构建、51 项 CTest，含默认场地到达、真实 HTTP 目标/取消停车、
+横向速度补偿、底盘转向与云台独立目标、模型重置、9 个世界/4 种整车/蓝方加载，
+以及 72 种场景组合和视觉 STL 字节隔离检查。原 176 份资源及引用校验通过。
 
-## 资源适配与边界
+GPU 诊断另行实际运行：收到 GPU 扫描、IMU、1920×1080 相机帧，并将约 53444 个
+真实回波转成 Map 点。另一次启用真实 GPU 扫描的 8 s 目标测试到达，位移约 0.919 m，
+最终目标距离约 0.081 m；包括初始化的墙钟耗时约 11.63 s，仅为本机一次实测。
+诊断中出现过一次未留下栈的启动 SIGSEGV；随后 GDB、两次
+独立运行及共享回调生命周期加固后的运行通过，暂未确认该次崩溃原因。
+本机 Mesa/EGL 还报告硬件设备不支持的告警，不能据短时测试承诺桌面 GUI 长时间稳定。
+需要运行自动渲染测试时可显式开启 `PURE_NAV_TEST_RENDERING=ON`；默认 CTest 不依赖 GPU。
 
-原资源位于 [`assets/guganav`](../../assets/guganav/README.md)，不修改其内容和来源清单。
-`assets/simulation/robots/*.sdf` 是由四份原始 xmacro 展开的派生文件，保留 link、joint、
-惯量、碰撞及 visual；为原生后端移除旧插件和 sensor。需要重新展开时使用原工程同类
-`xmacro` Python 包执行：
+CPU 真值地形仍在静态碰撞包围盒内以 0.2 m 采样，单轴最多 1024 格；高差 >0.08 m、
+连续坡度 >0.15 rad、未知区域阻塞，多层通道保守处理。这是本项目的真值适配，
+不是原地图使用流程，也不能验证真实 LIO、地形估计、噪声建模或麦轮动力学精度。
 
-```bash
-python3 scripts/prepareGuganavSimulation.py --expand-robots \
-  --output assets/simulation/rmul_2026.yaml
-# 生成的 YAML 可作临时校验；正式默认配置位于 config/。
-```
-
-世界生成器保留原环境、光照、重力，将场地 include 展开为嵌套模型，并替换为 Harmonic 原生物理、
-命令及场景广播插件，物理步长固定 0.001 s。机器人在创建世界时一并插入。
-2024 原场地的 dynamic 配置改为 static，避免场地自身下落并使其参与静态扫描；
-删除不再可用的 Classic 材质脚本和默认 shader，保留已有的颜色参数。
-程序自动注册本仓库模型搜索路径，GUI 由脚本加载相同环境。
-
-当前控制仍是直接施加车体系速度的理想全向底盘，接触、重力由 Gazebo 计算；
-未移植 `MecanumDrive2`、LightBarController、ProjectileShooter、裁判节点及 ROS 桥接。
-因此不能据此验证电机、麦轮摩擦、射击或裁判系统行为。
-定位来自物理模型真值；`base_height_m` 是模型原点到导航足底参考点的偏移。
-原整车使用 base_footprint，配置为 0；旧盒式测试模型使用 0.15 m。
-
-扫描和地形直接查询静态碰撞几何。查询递归解析嵌套模型、语义相对位姿、STL 网格
-与缩放，构建三角形 BVH；另支持有限平面和盒体，忽略所有动态模型以排除本车。
-扫描使用配置 `lidar_link` 的物理位姿；PB 步兵没有 MID360，使用模型上方 0.35 m
-的虚拟扫描挂载。扫描模式仍为本项目的 360 × 16 通道、-30° 至 15°、0.4–20 m，
-不复现原 GPU MID360 的扫描线、噪声、畸变、IMU 或相机图像，不能验证 LIO 精度。
-
-地形真值以 0.2 m 在静态场地包围盒内采样，避免旧固定区域遗漏正坐标的 RMUC 场地；
-单轴最多 1024 格。相对当前足底高差超过 0.08 m、连续表面坡度超过 0.15 rad
-和未知区域阻塞。坡度不跨墙体高度突变求差，障碍仍由本项目足迹检查处理。
-俯视最高表面查询对桥下、多层通道保守阻塞，尚不支持动态障碍感知。
-这些是仿真真值适配，不是原导航地图使用流程，也不能替代实机感知。
-
-## 验证与保留的 Classic 后端
-
-```bash
-ctest --test-dir build -R 'simulation|gazebosim|guganav|sim_navigation' --output-on-failure
-```
-
-测试覆盖网格缩放/嵌套语义位姿/双面交点/有限线段，默认原场地的物理推进、扫描、
-地面高度、重置和导航到达，以及全部 9 个世界、4 种机器人、蓝方出生点的加载与扫描。
-后者还检查全部 72 个世界 × 机器人 × 队伍配置组合；加载冒烟不代表每张地图都已完成导航到达验收。
-Gazebo 运行需要本机网络接口和本地套接字；GUI 渲染需要桌面环境。
-
-Classic 11 工厂及最小盒体 fixture 仍保留，以便兼容和合约测试：显式配置
-`config/simulation_classic.yaml`，构建时开启 `PURE_NAV_WITH_GAZEBO_CLASSIC=ON`。
-它不是默认仿真入口。原 arena 世界及其配置已移除。
-工厂接口仍为 `ISimulation / ISimulationFactory / SimulationFactory<Product>`；
-`init → start → step → stop` 在同一线程调用，`init` 可重置世界。
-两个 SDK 开关默认 OFF，方便没有仿真 SDK 的机器构建；未启用的后端在初始化时明确报错。
+Classic 11 工厂和 `config/simulation_classic.yaml` 最小 fixture 保留用于兼容；
+原 arena 已删除。两个 SDK 开关默认 OFF，未启用的后端在初始化时明确报错。

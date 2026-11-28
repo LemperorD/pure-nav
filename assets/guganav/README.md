@@ -57,8 +57,10 @@ source scripts/guganavResources.sh
 迁入文件保留原始 Ignition/Fortress 插件及 xmacro；运行时不直接加载旧插件，
 而是使用 `scripts/prepareGuganavSimulation.py` 和 `assets/simulation/robots/`
 派生出 Harmonic 世界。原生 `GazeboSim` 已支持这些静态网格场地的碰撞射线查询。
-原描述的整车几何、惯量、关节及安装关系用于物理仿真；驱动控制和扫描仍由本项目
-原生真值适配提供，不包含旧裁判、自定义灯条/发射插件、ROS 桥接或真实传感器时序。
+原描述的整车几何、惯量和安装关系用于物理仿真；派生模型将空辅助 link 改为语义 frame，
+显式绑定 chassis，并由原生 C++ 底盘速度环和独立云台伺服控制。GUI 模式恢复原 GPU MID360、
+IMU 和相机话题，真实扫描可转换成本项目 Map 点云；不包含旧裁判、灯条/发射插件或 ROS 桥接。
+视觉 STL 单独生成单位法向量缓存以兼容 Harmonic，碰撞和本目录原文件不变。
 原 PCD/PGM/YAML 保留为资源，不接入当前仿真导航流程。
 `reference/` 的出生位姿被场景生成器读取，机器人描述 ROS 参数仅作来源参考。
 

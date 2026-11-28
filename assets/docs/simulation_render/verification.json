@@ -1,0 +1,56 @@
+{
+  "gpu_navigation": {
+    "steps": 8000,
+    "valid_commands": 400,
+    "displacement_m": 0.919347,
+    "goal_distance_m": 0.080653,
+    "arrived": true,
+    "position": [
+      -3.88065,
+      3.5,
+      0.575802
+    ]
+  },
+  "gpu_navigation_wall_s": 11.63,
+  "sensor_check": {
+    "gpu_scans": 3,
+    "valid_returns": 53444,
+    "native_map_points": 53444,
+    "imu_messages": 22,
+    "camera_frames": 4,
+    "image_size": [
+      1920,
+      1080
+    ]
+  },
+  "control_command": {
+    "vx": 0.25,
+    "vy": -0.1,
+    "gimbal_yaw": 0.5,
+    "gimbal_pitch": 0.2
+  },
+  "control_sample": {
+    "time_s": 2.482,
+    "x": -4.44424,
+    "y": 3.3722,
+    "z": 0.575801,
+    "chassis_yaw": 0.0024555,
+    "gimbal_yaw": 0.499996,
+    "gimbal_pitch": 0.199999,
+    "vx": 0.269677,
+    "vy": -0.0992606,
+    "wz": -0.000216433,
+    "force_x": -0.452072,
+    "force_y": -39.563,
+    "torque_z": -0.2023
+  },
+  "regression": {
+    "tests": 51,
+    "failures": 0
+  },
+  "limitations": [
+    "Residual cross-version rendering differences remain.",
+    "One startup SIGSEGV was not reproduced; cause unconfirmed.",
+    "Desktop GUI long-running stability was not verified."
+  ]
+}

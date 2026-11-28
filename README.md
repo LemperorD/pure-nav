@@ -63,3 +63,5 @@ bash scripts/runSimulation.sh --world rmuc_2025 --robot pb2025_sentry_robot --te
 原世界、机器人和传感器资源集中存放于 [`assets/guganav`](assets/guganav/README.md)，
 四种整车、九个世界及原启动逻辑见 [仿真说明](src/simulation/README.md)。
 原导航的点云先验和二维地图加载流程不接入本项目导航栈。
+GUI 模式包含 GPU MID360、IMU、相机与雷达显示面板；底盘/云台由独立原生 C++ 控制，
+材质兼容分析和 Fortress/Harmonic 实际渲染对照见 [仿真说明](src/simulation/README.md)。

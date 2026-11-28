@@ -242,15 +242,17 @@ ISimulation 产品接口：init/getFreq/backend/start/stop/running/setVelocity/s
 
 | API | 行为 |
 | --- | --- |
-| setVelocity(linear,angular) | 持续车体系速度，有限值；理想全向执行，不模拟电机控制器 |
+| setVelocity(linear,angular) | 持续底盘系 vx/vy/wz；有界 PI 力/力矩速度环，不直接改云台关节 |
 | step() | 调用线程同步推进一个物理时间步，返回 SimulationState |
 | state() const | 真值三维位姿、世界系线速度/角速度及仿真秒数；不可直接当主机时间 |
-| GazeboSim::lidar(header) const | 静态碰撞网格 BVH 射线，360×16 瞬时 Map 点云；0.4–20 m；优先采用 lidar_link 物理位姿 |
+| GazeboSim::lidar(header) const | 启用渲染时使用真实 MID360 GPU LaserScan 转换 Map 点云；CPU 模式使用静态碰撞 BVH 真值扫描 |
 | GazeboSim::terrainTruth(header) const | 原场地碰撞包围盒内的 0.2 m 地形真值，单轴最多 1024 格 |
 
 默认 `config/simulation.yaml` 使用原 guganav 的 RMUL 2026 + simulation_robot 红方，
 不加载原导航的 PCD 或二维地图。`base_height_m` 配置模型原点到足底的偏移，
-`lidar_link` 可指定扫描挂载 link；PB 步兵没有 MID360，使用虚拟扫描挂载。
+`lidar_link` 指定扫描挂载，`chassis_link` 明确绑定底盘刚体；PB 步兵没有 MID360，使用虚拟扫描挂载。
+`--gui` 自动启用 `--render-sensors`；`setGimbal(yaw,pitch)` 提供独立云台相对角度控制，
+`controlState()` 返回底盘/云台物理反馈。独立程序 `pure_nav_sim_robot` 支持控制诊断与 CSV。
 完整模型清单、源启动关系、适配范围见 [仿真说明](../../src/simulation/README.md)。
 
 ```bash
@@ -1456,7 +1458,7 @@ namespace pure::core {
   /// @brief 仿真真值，时间独立于主机时钟，不可直接作导航消息时间戳。
   struct SimulationState {
     double time_s{0};  ///< 仿真世界时间，s。
-    Pose3D pose;       ///< 模型在世界系中的位姿。
+    Pose3D pose;  ///< 受控刚体在世界系中的位姿；Gazebo Sim 为 chassis link。
     Vec3d linear_velocity{Vec3d::Zero()};   ///< 世界系速度，m/s。
     Vec3d angular_velocity{Vec3d::Zero()};  ///< 世界系角速度，rad/s。
   };
@@ -1518,6 +1520,9 @@ namespace pure::simulation {
     double step_size_s{0.001};              ///< 物理步长，单位秒。
     std::string backend{"gazebo_classic"};  ///< gazebo_classic 或 gazebosim。
     double base_height_m{.15};  ///< 模型原点到足底的垂直距离，单位 m。
+    std::string chassis_link{
+        "chassis"};              ///< 受控底盘 link 名，不隐式选取云台。
+    bool render_sensors{false};  ///< 启用 GPU 雷达/相机，需要 Ogre2 渲染环境。
     std::string lidar_link;  ///< Gazebo Sim 扫描原点 link；空时使用虚拟挂载。
   };
 
@@ -1534,6 +1539,9 @@ namespace pure::simulation {
   /// @brief 当前构建是否包含 Gazebo Sim SDK。
   bool gazeboSimAvailable() noexcept;
   bool gazeboClassicAvailable() noexcept;
+  /// @brief 从已校验的配置快照创建原生仿真工厂。
+  std::unique_ptr<core::ISimulationFactory> makeFactory(
+      const SimulationConfig& config);
   std::unique_ptr<core::ISimulationFactory> makeFactory(
       const std::filesystem::path& path = defaultConfigPath());
 }  // namespace pure::simulation
@@ -1597,10 +1605,19 @@ namespace pure::simulation {
 #include "simulation.hpp"
 
 namespace pure::simulation {
+  /// @brief 独立于导航状态的底盘/云台物理反馈，用于控制诊断。
+  struct RobotControlState {
+    std::string chassis_link;    ///< 实际受控 link 名。
+    std::string canonical_link;  ///< 模型 canonical link 名，仅用于诊断。
+    double gimbal_yaw_rad{0};    ///< 云台相对底盘的 yaw 关节角，rad。
+    double gimbal_pitch_rad{0};  ///< 云台 pitch 关节角，rad。
+    core::Vec3d chassis_force{core::Vec3d::Zero()};  ///< 底盘坐标系驱动力，N。
+    double chassis_torque_nm{0};  ///< 底盘 yaw 驱动力矩，N·m。
+  };
   /**
    * @brief 进程内 Gazebo Sim 8 同步仿真产品，所有方法由同一线程串行调用。
    * @note
-   * 直接施加模型速度，不模拟电机/轮胎控制器；感知支持静态网格、盒体和平面。
+   * 底盘速度环对指定 chassis link 施力，云台独立关节伺服。
    */
   class GazeboSim final : public core::ISimulation {
   public:
@@ -1626,6 +1643,11 @@ namespace pure::simulation {
     /// @brief 设置车体系速度目标，单位 m/s、rad/s；拒绝非有限值。
     void setVelocity(const core::Vec3d& linear,
                      const core::Vec3d& angular) override;
+
+    /// @brief 设置独立云台相对角度目标，单位 rad；pitch 限制为模型关节范围。
+    void setGimbal(double yaw_rad, double pitch_rad);
+    /// @brief 返回底盘/云台最近物理反馈；初始化前抛 logic_error。
+    RobotControlState controlState() const;
 
     /**
      * @brief 用静态 SDF 碰撞几何射线生成瞬时三维雷达扫描，坐标为世界 Map 系。
