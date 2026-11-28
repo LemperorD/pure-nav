@@ -251,7 +251,7 @@ namespace pure::simulation {
     g.valid_until_ns = header.stamp_ns + 500000000;
     g.cells.resize(g.width * g.height);
 #ifdef PURE_NAV_HAS_GAZEBO_CLASSIC
-    const double ground = truth.pose.position.z() - .15;
+    const double ground = truth.pose.position.z() - impl_->config.base_height_m;
     const auto bbox = impl_->model->BoundingBox();
     for (std::size_t y = 0; y < g.height; ++y) {
       for (std::size_t x = 0; x < g.width; ++x) {

@@ -33,10 +33,13 @@ with tempfile.TemporaryDirectory() as directory:
                     valid.replace('gazebo_classic', 'unknown'),
                     valid.replace('0.001', '.nan'),
                     valid.replace('empty.world', 'missing.world'),
-                    valid.replace('model: robot', 'model: ""')):
+                    valid.replace('model: robot', 'model: ""'),
+                    valid + 'base_height_m: -.1\n',
+                    valid + 'base_height_m: .nan\n'):
         config.write_text(invalid)
         run(["--config", str(config), "--check-config"], False)
+    output = run(["--config", sys.argv[2], "--check-config"], True)
     if "gazebo_classic_available=0" in output:
-        assert "backend unavailable" in run(["--steps", "1", "--fast"], False)
+        assert "backend unavailable" in run(["--config", sys.argv[2], "--steps", "1", "--fast"], False)
     else:
-        assert "steps=10" in run(["--steps", "10", "--fast"], True)
+        assert "steps=10" in run(["--config", sys.argv[2], "--steps", "10", "--fast"], True)

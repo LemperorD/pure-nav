@@ -35,7 +35,7 @@ def until(callback, seconds=8):
 with tempfile.TemporaryDirectory(prefix='pure-nav-web-sim-') as directory:
     snapshot = Path(directory) / 'nav.json'
     log = (Path(directory) / 'sim.log').open('w+')
-    process = subprocess.Popen([sys.argv[1], '--snapshot', str(snapshot), '--duration', '25'], stdout=log, stderr=log)
+    process = subprocess.Popen([sys.argv[1], '--config', str(root / 'config/simulation_classic.yaml'), '--snapshot', str(snapshot), '--duration', '25'], stdout=log, stderr=log)
     server = ThreadingHTTPServer(('127.0.0.1', 0), partial(web.Handler, snapshot=snapshot))
     worker = threading.Thread(target=server.serve_forever)
     worker.start()
@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-web-sim-') as directory:
     try:
         first = until(ready)
         origin = first['state']['position']
-        def submit(action, x=4):
+        def submit(action, x=1):
             body = dict(action=action, x=x, y=0, z=0, yaw=0,
                         frame=first['state']['frame'], session=first['state']['session'])
             with urlopen(Request(base + '/api/goal', data=json.dumps(body).encode(),

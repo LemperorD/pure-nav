@@ -2,6 +2,8 @@
 
 #include <cmath>
 #include <limits>
+
+#include "scene_ray.hpp"
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
 #include <gz/sim/Link.hh>
 #include <gz/sim/Model.hh>
@@ -15,6 +17,7 @@
 #include <sdf/Collision.hh>
 #include <sdf/Link.hh>
 #include <sdf/Model.hh>
+#include <sdf/ParserConfig.hh>
 #include <sdf/Physics.hh>
 #include <sdf/Plane.hh>
 #include <sdf/Root.hh>
@@ -29,63 +32,8 @@ namespace pure::simulation {
     core::SimulationState truth;
     core::Vec3d linear = core::Vec3d::Zero(), angular = core::Vec3d::Zero();
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
-    // Analytical intersections with static collision boxes and horizontal
-    // planes. Deliberately truth-assisted; no GPU or asynchronous sensor
-    // transport.
-    struct Ray {
-      struct Shape {
-        gz::math::Pose3d pose;
-        gz::math::Vector3d half;
-        bool plane;
-      };
-      std::vector<Shape> shapes;
-      gz::math::Vector3d a, b;
-      void SetPoints(gz::math::Vector3d x, gz::math::Vector3d y) {
-        a = x;
-        b = y;
-      }
-      void GetIntersection(double& distance, std::string& entity) {
-        distance = (b - a).Length();
-        entity.clear();
-        for (const auto& s : shapes) {
-          auto o = s.pose.Rot().RotateVectorReverse(a - s.pose.Pos());
-          auto d = s.pose.Rot().RotateVectorReverse((b - a).Normalized());
-          double lo = 0, hi = distance;
-          if (s.plane) {
-            if (std::abs(d.Z()) < 1e-12) {
-              continue;
-            }
-            lo = -o.Z() / d.Z();
-            if (lo < 0 || lo > hi) {
-              continue;
-            }
-          } else {
-            bool hit = true;
-            for (int i = 0; i < 3; ++i) {
-              if (std::abs(d[i]) < 1e-12) {
-                if (std::abs(o[i]) > s.half[i]) {
-                  hit = false;
-                }
-                continue;
-              }
-              double x = (-s.half[i] - o[i]) / d[i],
-                     y = (s.half[i] - o[i]) / d[i];
-              if (x > y) {
-                std::swap(x, y);
-              }
-              lo = std::max(lo, x);
-              hi = std::min(hi, y);
-            }
-            if (!hit || lo > hi) {
-              continue;
-            }
-          }
-          distance = lo;
-          entity = "static_collision";
-        }
-      }
-    };
-    std::unique_ptr<Ray> ray;
+    std::unique_ptr<SceneRay> ray;
+    gz::math::Pose3d sensor_pose;
     gz::math::Pose3d pose;
     gz::sim::Entity entity = gz::sim::kNullEntity;
     struct Bridge : gz::sim::System,
@@ -123,6 +71,14 @@ namespace pure::simulation {
         }
         p->pose = gz::sim::worldPose(p->entity, ecm);
         auto& t = p->truth;
+        p->sensor_pose = p->pose * gz::math::Pose3d(0, 0, .35, 0, 0, 0);
+        if (!p->config.lidar_link.empty()) {
+          const auto sensor = gz::sim::Model(p->entity).LinkByName(
+              ecm, p->config.lidar_link);
+          if (sensor != gz::sim::kNullEntity) {
+            p->sensor_pose = gz::sim::worldPose(sensor, ecm);
+          }
+        }
         const auto& q = p->pose.Rot();
         const auto& pos = p->pose.Pos();
         t.time_s = std::chrono::duration<double>(info.simTime).count();
@@ -161,10 +117,16 @@ namespace pure::simulation {
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
     impl_->server.reset();
     impl_->entity = gz::sim::kNullEntity;
+    gz::sim::addResourcePaths({PURE_NAV_GUGANAV_MODELS});
+    sdf::ParserConfig parser;
+    parser.AddURIPath("model://", PURE_NAV_GUGANAV_MODELS);
+    parser.SetStoreResolvedURIs(true);
     sdf::Root root;
-    auto errors = root.Load(impl_->config.world.string());
+    auto errors = root.Load(impl_->config.world.string(), parser);
     if (!errors.empty() || !root.WorldByIndex(0)) {
-      throw std::runtime_error("invalid Gazebo Sim SDF");
+      throw std::runtime_error(
+          "invalid Gazebo Sim SDF: "
+          + (errors.empty() ? "no world" : errors.front().Message()));
     }
     const auto* world = root.WorldByIndex(0);
     if (!world->PhysicsByIndex(0)
@@ -174,28 +136,12 @@ namespace pure::simulation {
       throw std::invalid_argument(
           "SDF max_step_size must match simulation config");
     }
-    impl_->ray = std::make_unique<Impl::Ray>();
-    for (uint64_t i = 0; i < world->ModelCount(); ++i) {
-      auto* m = world->ModelByIndex(i);
-      if (!m->Static()) {
-        continue;
-      }
-      for (uint64_t j = 0; j < m->LinkCount(); ++j) {
-        auto* l = m->LinkByIndex(j);
-        for (uint64_t k = 0; k < l->CollisionCount(); ++k) {
-          auto* c = l->CollisionByIndex(k);
-          auto* g = c->Geom();
-          if (!g->BoxShape() && !g->PlaneShape()) {
-            throw std::runtime_error(
-                "truth rays support only static boxes/planes");
-          }
-          impl_->ray->shapes.push_back(
-              {m->RawPose() * l->RawPose() * c->RawPose(),
-               g->BoxShape() ? g->BoxShape()->Size() * .5
-                             : gz::math::Vector3d::Zero,
-               g->PlaneShape() != nullptr});
-        }
-      }
+    impl_->ray = std::make_unique<SceneRay>(*world);
+    const auto* model = world->ModelByName(impl_->config.model);
+    if (!model
+        || (!impl_->config.lidar_link.empty()
+            && !model->LinkByName(impl_->config.lidar_link))) {
+      throw std::runtime_error("simulation model or lidar link not found");
     }
     gz::sim::ServerConfig cfg;
     cfg.SetSdfFile(impl_->config.world.string());
@@ -271,8 +217,8 @@ namespace pure::simulation {
     scan.end_ns = header.stamp_ns;
     scan.complete = true;
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
-    const auto pose = impl_->pose;
-    const auto origin = pose.Pos() + pose.Rot().RotateVector({0, 0, .35});
+    const auto pose = impl_->sensor_pose;
+    const auto origin = pose.Pos();
     constexpr double range = 20.;
     const double pi = std::acos(-1.);
     for (int row = 0; row < 16; ++row) {
@@ -315,30 +261,39 @@ namespace pure::simulation {
     g.width = 80;
     g.height = 80;
     g.origin = {-8, -8};
+#ifdef PURE_NAV_HAS_GAZEBO_SIM
+    // Derive coverage from physical collision bounds, including positive-origin
+    // RMUC fields. Imported navigation maps are never consulted.
+    const auto minimum = impl_->ray->minimum();
+    const auto maximum = impl_->ray->maximum();
+    g.origin = {std::floor(minimum.X() / .2) * .2,
+                std::floor(minimum.Y() / .2) * .2};
+    g.width = static_cast<std::size_t>(
+        std::ceil((maximum.X() - g.origin.x) / .2));
+    g.height = static_cast<std::size_t>(
+        std::ceil((maximum.Y() - g.origin.y) / .2));
+    if (g.width == 0 || g.height == 0 || g.width > 1024 || g.height > 1024) {
+      throw std::runtime_error("static scene exceeds terrain sampling bounds");
+    }
+#endif
     g.resolution_m = .2;
     g.valid_until_ns = header.stamp_ns + 500000000;
     g.cells.resize(g.width * g.height);
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
-    const double ground = truth.pose.position.z() - .15;
+    const double ground = truth.pose.position.z() - impl_->config.base_height_m;
+    const double ray_top = maximum.Z() + 1;
+    const double ray_bottom = minimum.Z() - 1;
 
     for (std::size_t y = 0; y < g.height; ++y) {
       for (std::size_t x = 0; x < g.width; ++x) {
         const double wx = g.origin.x + (x + .5) * g.resolution_m;
         const double wy = g.origin.y + (y + .5) * g.resolution_m;
         auto& cell = g.cells[y * g.width + x];
-        impl_->ray->SetPoints({wx, wy, 3}, {wx, wy, -2});
-        double distance = 5;
+        impl_->ray->SetPoints({wx, wy, ray_top}, {wx, wy, ray_bottom});
+        double distance = ray_top - ray_bottom;
         std::string entity;
         impl_->ray->GetIntersection(distance, entity);
-        double top = 3 - distance;
-        // Self-returns are not environmental obstacles. Query below the body's
-        // lower bound, upward from below, to retain the floor even in contact.
-        if (entity.find(impl_->config.model + "::") == 0) {
-          const double end = ground + .005;
-          impl_->ray->SetPoints({wx, wy, -2}, {wx, wy, end});
-          impl_->ray->GetIntersection(distance, entity);
-          top = -2 + distance;
-        }
+        const double top = ray_top - distance;
         if (entity.empty() || !std::isfinite(top)) {
           continue;
         }
@@ -360,19 +315,30 @@ namespace pure::simulation {
                               : core::Traversability::kBlocked;
       }
     }
-    // Neighbor slopes reject edges and tilted surfaces instead of assuming a
-    // single top hit proves that the full support patch is flat.
+    // Estimate slope only across continuous support surfaces. Differencing a
+    // floor against the top of an adjacent wall invents a slope on the floor
+    // and blocks the original spawn points before footprint checking runs.
     for (std::size_t y = 1; y + 1 < g.height; ++y) {
       for (std::size_t x = 1; x + 1 < g.width; ++x) {
         auto& cell = g.cells[y * g.width + x];
-        const double dx = (g.at(x + 1, y).ground_z - g.at(x - 1, y).ground_z)
-                        / (.4);
-        const double dy = (g.at(x, y + 1).ground_z - g.at(x, y - 1).ground_z)
-                        / (.4);
-        if (!std::isfinite(dx) || !std::isfinite(dy)) {
-          cell.traversal = core::Traversability::kBlocked;
+        if (cell.traversal != core::Traversability::kTraversable) {
           continue;
         }
+        auto derivative = [&](const auto& before, const auto& after) {
+          const bool a = std::isfinite(before.ground_z)
+                      && std::abs(before.ground_z - cell.ground_z) <= .08;
+          const bool b = std::isfinite(after.ground_z)
+                      && std::abs(after.ground_z - cell.ground_z) <= .08;
+          if (a && b) {
+            return (after.ground_z - before.ground_z) / (.4);
+          }
+          if (a) {
+            return (cell.ground_z - before.ground_z) / (.2);
+          }
+          return b ? (after.ground_z - cell.ground_z) / (.2) : 0.;
+        };
+        const double dx = derivative(g.at(x - 1, y), g.at(x + 1, y));
+        const double dy = derivative(g.at(x, y - 1), g.at(x, y + 1));
         cell.normal = core::Vec3d(-dx, -dy, 1).normalized();
         cell.slope_rad = std::atan(std::hypot(dx, dy));
         if (cell.slope_rad > .15) {

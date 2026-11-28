@@ -1,5 +1,7 @@
 version: 1
 backend: gazebosim
-world: ../assets/simulation/arena_gazebosim.sdf
-model: robot
+world: ../assets/simulation/rmul_2026.sdf
+model: red_standard_robot1
 step_size_s: 0.001
+base_height_m: 0.0
+lidar_link: front_mid360

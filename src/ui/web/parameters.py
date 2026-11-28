@@ -34,8 +34,7 @@ CONFIGS = {
     "gimbal": ("自瞄云台解算", "src/auto_aim/autoaim_common/solver/backends/gimbal/config.yaml", "solver:gimbal"),
     "processes": ("进程总入口", "config/pure_nav.yaml", "processes"),
     "ui": ("调试界面", "config/ui.yaml", "ui"),
-    "simulation": ("默认仿真", "config/simulation.yaml", "simulation"),
-    "simulation_arena": ("竞技场仿真", "config/simulation_arena.yaml", "simulation"),
+    "simulation": ("guganav 场景仿真", "config/simulation.yaml", "simulation"),
 }
 
 

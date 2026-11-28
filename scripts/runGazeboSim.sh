@@ -6,10 +6,29 @@ SIM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Make the migrated model and mesh resources available to the server and GUI.
 source "$SIM_ROOT/scripts/guganavResources.sh"
 SIM_GUI=0
-if [[ "${1:-}" == "--gui" ]]; then
-  SIM_GUI=1
-  shift
+SIM_SELECTION=()
+SIM_NAV_ARGS=()
+SIM_CONFIG="$SIM_ROOT/config/simulation.yaml"
+SIM_CUSTOM_CONFIG=0
+while (( $# )); do
+  case "$1" in
+    --gui) SIM_GUI=1; shift ;;
+    --world|--robot|--team)
+      [[ $# -ge 2 ]] || { echo "$1 缺少参数" >&2; exit 1; }
+      SIM_SELECTION+=("$1" "$2"); shift 2 ;;
+    --config)
+      [[ $# -ge 2 ]] || { echo '--config 缺少参数' >&2; exit 1; }
+      SIM_CONFIG="$2"; SIM_CUSTOM_CONFIG=1; shift 2 ;;
+    *) SIM_NAV_ARGS+=("$1"); shift ;;
+  esac
+done
+if (( ${#SIM_SELECTION[@]} )); then
+  if (( SIM_CUSTOM_CONFIG )); then
+    echo '--config 不能与 --world/--robot/--team 同时使用' >&2; exit 1
+  fi
+  SIM_CONFIG="$(python3 "$SIM_ROOT/scripts/prepareGuganavSimulation.py" "${SIM_SELECTION[@]}")"
 fi
+set -- "${SIM_NAV_ARGS[@]}"
 if [[ ! -x "$SIM_ROOT/bin/pure_nav_sim_navigation" ]]; then
   echo '先运行: bash scripts/autoBuild.sh project -D PURE_NAV_WITH_GAZEBO_SIM=ON' >&2
   exit 1
@@ -36,7 +55,7 @@ for arg in "$@"; do
     exit 1
   fi
 done
-"$SIM_ROOT/bin/pure_nav_sim_navigation" --config "$SIM_ROOT/config/simulation_gazebosim.yaml" --snapshot "$SIM_ROOT/run/navigation.json" "$@" &
+"$SIM_ROOT/bin/pure_nav_sim_navigation" --config "$SIM_CONFIG" --snapshot "$SIM_ROOT/run/navigation.json" "$@" &
 SIM_CHILDREN+=("$!")
 python3 "$SIM_ROOT/src/ui/web/server.py" --snapshot "$SIM_ROOT/run/navigation.json" \
   --host "${PURE_NAV_SIM_HOST:-127.0.0.1}" --port "${PURE_NAV_SIM_PORT:-8080}" &

@@ -46,7 +46,7 @@ namespace {
 int main(int argc, char** argv) {
   using namespace pure;
   try {
-    std::filesystem::path config = PURE_NAV_SIM_ARENA_CONFIG;
+    std::filesystem::path config = PURE_NAV_SIM_NAVIGATION_CONFIG;
     std::filesystem::path snapshot = PURE_NAV_SIM_SNAPSHOT;
     std::string controller_name = "mpc";
     double duration = 0;
@@ -179,7 +179,8 @@ int main(int argc, char** argv) {
     goal.task = has_goal ? core::NavigationTask::kGoTo
                          : core::NavigationTask::kHold;
     goal.target.position = target;
-    goal.target.position.z() = simulation.state().pose.position.z() - .15;
+    goal.target.position.z() = simulation.state().pose.position.z()
+                             - sim_config.base_height_m;
     goal.position_tolerance_m = .12;
     goal.heading_tolerance_rad = .12;
     app::GoalMailbox mailbox;
@@ -208,7 +209,7 @@ int main(int argc, char** argv) {
       state.state = core::LocalizationState::kTracking;
       state.valid_until_ns = now + 300000000;
       state.pose = truth.pose;
-      state.pose.position.z() -= .15;
+      state.pose.position.z() -= sim_config.base_height_m;
       state.linear_velocity = truth.linear_velocity;
       state.angular_velocity = truth.pose.orientation.conjugate()
                              * truth.angular_velocity;
@@ -307,7 +308,7 @@ int main(int argc, char** argv) {
         fast ? clock_origin + static_cast<core::Timestamp>(tick) * 20000000
              : nowNs();
     state.pose = final.pose;
-    state.pose.position.z() -= .15;
+    state.pose.position.z() -= sim_config.base_height_m;
     state.state = core::LocalizationState::kLost;
     state.valid_until_ns = 0;
     ui::writeDebugSnapshot(snapshot, state, cloud, {}, {},

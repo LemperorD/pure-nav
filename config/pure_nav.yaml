@@ -18,6 +18,6 @@ processes:
     executable: pure_nav_ui_process
     config: ui.yaml
   - name: simulation
-    enabled: false  # use_sim=true 时启用，构建时需开启 PURE_NAV_WITH_GAZEBO_CLASSIC
+    enabled: false  # use_sim=true 时启用，构建时需开启 PURE_NAV_WITH_GAZEBO_SIM
     executable: pure_nav_simulation_cli
     config: simulation.yaml

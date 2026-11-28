@@ -19,6 +19,10 @@ namespace pure::simulation {
     if (config.model.empty()) {
       throw std::invalid_argument("simulation model must not be empty");
     }
+    if (!std::isfinite(config.base_height_m) || config.base_height_m < 0
+        || config.base_height_m > 2) {
+      throw std::invalid_argument("base_height_m must be in [0, 2]");
+    }
     if (!std::isfinite(config.step_size_s) || config.step_size_s < 1e-6
         || config.step_size_s > 0.1) {
       throw std::invalid_argument("step_size_s must be in [1e-6, 0.1]");
@@ -28,7 +32,9 @@ namespace pure::simulation {
   GazeboClassicConfig loadConfig(const std::filesystem::path& path) {
     namespace cfg = common::config;
     const auto root = cfg::load(path);
-    cfg::keys(root, {"version", "backend", "world", "model", "step_size_s"},
+    cfg::keys(root,
+              {"version", "backend", "world", "model", "step_size_s",
+               "base_height_m", "lidar_link"},
               "simulation");
     cfg::version(root);
     const auto backend = cfg::value<std::string>(root, "backend");
@@ -40,6 +46,12 @@ namespace pure::simulation {
     config.world = cfg::resolve(path, cfg::value<std::string>(root, "world"));
     config.model = cfg::value<std::string>(root, "model");
     config.step_size_s = cfg::number(root, "step_size_s");
+    if (root["base_height_m"]) {
+      config.base_height_m = cfg::number(root, "base_height_m", true);
+    }
+    if (root["lidar_link"]) {
+      config.lidar_link = cfg::value<std::string>(root, "lidar_link");
+    }
     validateConfig(config);
     return config;
   }

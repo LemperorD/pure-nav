@@ -20,9 +20,9 @@ namespace {
     using namespace pure::simulation;
     static_assert(
         std::is_base_of_v<pure::core::IFactory, GazeboClassicFactory>);
-    const auto config = loadConfig();
+    const auto config = loadConfig(PURE_NAV_CLASSIC_CONFIG);
     CHECK(config.world.is_absolute());
-    auto factory = makeFactory();
+    auto factory = makeFactory(PURE_NAV_CLASSIC_CONFIG);
     auto first = factory->createTypedProduct();
     auto second = factory->createProduct();
     CHECK(first.get() != second.get());

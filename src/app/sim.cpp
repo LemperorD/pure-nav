@@ -9,7 +9,9 @@
 
 namespace {
   volatile std::sig_atomic_t stopping = 0;
-  void onSignal(int) { stopping = 1; }
+  void onSignal(int) {
+    stopping = 1;
+  }
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -34,10 +36,10 @@ int main(int argc, char** argv) {
         fast = true;
       } else if (arg == "--steps" && i + 1 < argc) {
         const std::string value(argv[++i]);
-        const auto parsed =
-            std::from_chars(value.data(), value.data() + value.size(), steps);
-        if (parsed.ec != std::errc{} ||
-            parsed.ptr != value.data() + value.size() || steps == 0) {
+        const auto parsed = std::from_chars(value.data(),
+                                            value.data() + value.size(), steps);
+        if (parsed.ec != std::errc{}
+            || parsed.ptr != value.data() + value.size() || steps == 0) {
           throw std::invalid_argument("--steps requires a positive integer");
         }
       } else {
@@ -47,7 +49,9 @@ int main(int argc, char** argv) {
     auto factory = pure::simulation::makeFactory(path);
     if (check) {
       std::cout << "simulation config valid; gazebo_classic_available="
-                << pure::simulation::gazeboClassicAvailable() << '\n';
+                << pure::simulation::gazeboClassicAvailable()
+                << "; gazebosim_available="
+                << pure::simulation::gazeboSimAvailable() << '\n';
       return 0;
     }
     std::signal(SIGINT, onSignal);
@@ -56,7 +60,7 @@ int main(int argc, char** argv) {
     simulation->init();
     simulation->start();
     PN_LOG_INFO("simulation",
-                "started Gazebo Classic; frequency=", simulation->getFreq());
+                "started simulation; frequency=", simulation->getFreq());
     const auto period =
         std::chrono::duration_cast<std::chrono::steady_clock::duration>(
             std::chrono::duration<double>(1.0 / simulation->getFreq()));
