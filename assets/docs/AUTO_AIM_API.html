@@ -1,0 +1,844 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pure Nav · 自瞄 API 参考</title><style>
+:root{font-family:system-ui,"Noto Sans SC",sans-serif;color:#172c40;background:#f0f4f8;line-height:1.75}
+body{margin:0}header{position:sticky;top:0;background:#102c40;color:#fff;padding:12px 4vw;display:flex;gap:24px;align-items:center;z-index:2}header a{color:#86e3cc}header input{font:inherit;padding:8px 12px;min-width:260px;border:0;border-radius:6px}main{max-width:1200px;padding:32px 4vw;margin:auto;background:white}h1,h2,h3{line-height:1.4;scroll-margin-top:90px}h2{margin-top:48px;border-top:1px solid #cbd8e2;padding-top:24px}h3{overflow-wrap:anywhere}a{color:#087e88}pre{background:#102536;color:#d7e6f0;padding:20px;overflow:auto;border-radius:8px;font-size:.85rem;line-height:1.65}code{font-family:ui-monospace,monospace}p code,td code{background:#edf2f5;padding:2px 5px}table{border-collapse:collapse;width:100%;font-size:.9rem;display:block;overflow:auto}td,th{padding:10px 14px;border:1px solid #ccd8e3;text-align:left}th{background:#e7f3f2}tr:nth-child(even){background:#f6f9fb}#results{font-size:.8rem;color:#b4d1df}mark{background:#ffdf7d}footer{padding:30px;text-align:center}@media(max-width:650px){header{flex-wrap:wrap;gap:8px}header input{min-width:180px}main{padding:16px}}@media print{header{position:static}header input,#results{display:none}main{padding:0}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#111;background:#f4f4f4}h2{break-before:auto}table{display:table}}
+</style></head><body><header><b>PURE NAV · 自瞄 API</b><a href="AUTO_AIM_API.md">Markdown</a><input aria-label="搜索 API" placeholder="搜索方法、字段、配置…"><span id="results" role="status">输入至少两个字符</span></header><main><nav aria-label="章节目录"><h2>目录</h2><ul><li><a href="#1">1. 数据与调用约定</a></li><li><a href="#2">2. 产品与工厂</a></li><li><a href="#3-idetector">3. 检测 IDetector</a></li><li><a href="#4-itracker">4. 跟踪 ITracker</a></li><li><a href="#5-iaimsolver">5. 解算 IAimSolver</a></li><li><a href="#6">6. 设备后端</a></li><li><a href="#7">7. 进程与命令行</a></li><li><a href="#8">8. 接入与验证索引</a></li><li><a href="#9">9. 精确声明附录</a></li></ul></nav><h1 id="api">自瞄 API 参考</h1>
+<p>适用范围：本仓库 C++17 原生自瞄接口、进程配置与设备后端。
+接口以源代码声明为准；第三方检测/跟踪算法内部接口不属于稳定公共入口。
+本文件和同目录 <code>AUTO_AIM_API.html</code> 一起维护，后者可离线搜索和打印。</p>
+<h2 id="1">1. 数据与调用约定</h2>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>约定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>距离、速度、角度</td>
+<td>m、m/s、rad、rad/s；不在接口边界使用度</td>
+</tr>
+<tr>
+<td>时间</td>
+<td><code>Timestamp=int64_t</code>，主机单调纳秒</td>
+</tr>
+<tr>
+<td>姿态</td>
+<td>Eigen <code>Quaterniond(w,x,y,z)</code> 构造；<code>Pose3D::orientation</code> 将局部坐标旋转到消息头参考系</td>
+</tr>
+<tr>
+<td>参考系</td>
+<td><code>Frame</code>：Unknown=0、Map=1、Odom=2、Base=3、Lidar=4、Camera=5、Gimbal=6</td>
+</tr>
+<tr>
+<td>消息身份</td>
+<td><code>DataHeader.stamp_ns</code>、<code>sequence</code>、<code>session</code>、<code>frame</code>；来源重启更换 session</td>
+</tr>
+<tr>
+<td>有效期</td>
+<td><code>valid_until_ns</code> 不能代替来源时间检查；过期目标/无效观察者不输出角度</td>
+</tr>
+<tr>
+<td>所有权</td>
+<td>工厂 <code>unique_ptr</code> 转移产品；图像 <code>pixels</code> 由输入拥有数据</td>
+</tr>
+<tr>
+<td>并发</td>
+<td>每个可变产品由单线程独占；进程顺序执行 detect→track→solve</td>
+</tr>
+<tr>
+<td>初始化与失败</td>
+<td>先 <code>init()</code> 再算法调用；未初始化抛异常；坏的运行输入返回 <code>kInvalid</code>/<code>kLost</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>DataStatus</code>：Unavailable=0、Valid=1、Stale=2、Invalid=3。
+<code>TrackingState</code>：Lost=0、Acquiring=1、Tracking=2、Predicting=3。
+<code>PixelFormat</code>：Unknown=0、Mono8=1、Bgr8=2、Rgb8=3。
+<code>AutoAimModule</code>：Detector=0、Tracker=1、Solver=2。</p>
+<h2 id="2">2. 产品与工厂</h2>
+<p>声明：<code>src/core/factory/abstract.hpp</code>、<code>src/core/factory/autoaim_factory.hpp</code>。</p>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>IProduct::init()</td>
+<td>装配线程初始化/重置，不启动业务线程</td>
+</tr>
+<tr>
+<td>IProduct::getFreq()</td>
+<td>建议 Hz；算法返回 0 表示事件触发</td>
+</tr>
+<tr>
+<td>IFactory::createProduct()</td>
+<td>创建独立未初始化产品，返回 unique_ptr；不返回空指针</td>
+</tr>
+<tr>
+<td><code>ITypedFactory&lt;T&gt;::createTypedProduct()</code></td>
+<td>保留产品族类型的创建入口</td>
+</tr>
+<tr>
+<td><code>ConcreteFactory&lt;Product,Factory&gt;::create()</code></td>
+<td>创建具体类型，可注入构造回调</td>
+</tr>
+<tr>
+<td>IAutoAimProduct::module()</td>
+<td>Detector=0、Tracker=1、Solver=2</td>
+</tr>
+<tr>
+<td><code>AutoAimFactory&lt;Product&gt;</code></td>
+<td>ConcreteFactory 的自瞄族别名</td>
+</tr>
+</tbody>
+</table>
+<p>自瞄算法工厂返回 <code>unique_ptr&lt;IAutoAimFactory&gt;</code>。产品公共类型是
+<code>IAutoAimProduct</code>，调用者检查 <code>dynamic_cast&lt;IDetector/ITracker/IAimSolver*&gt;</code> 后
+转交所有权。工厂创建时校验并保存 YAML 快照，之后修改文件不影响已创建工厂。
+每次 <code>createTypedProduct()</code> 创建独立状态。</p>
+<pre><code class="language-cpp">#include &quot;autoaim_common/detector.hpp&quot;
+
+auto factory = pure::autoaim::makeDetectorFactoryFor(&quot;color_detector&quot;);
+auto product = factory-&gt;createTypedProduct();
+auto&amp; detector = dynamic_cast&lt;pure::core::IDetector&amp;&gt;(*product);
+product-&gt;init();
+auto frame = detector.detect(image);  // 空但有效的检测与推理失败分开。
+</code></pre>
+<h2 id="3-idetector">3. 检测 IDetector</h2>
+<p>入口：<code>src/auto_aim/autoaim_common/detector.hpp</code>；链接 <code>pure_nav_auto_aim</code>。</p>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>参数与返回</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>pure::autoaim::defaultDetectorConfigPath(algorithm="color_detector")</td>
+<td>模块绝对参数路径</td>
+</tr>
+<tr>
+<td>pure::autoaim::makeDetectorFactoryFor(algorithm)</td>
+<td>按名称选择后端，自动定位内部参数</td>
+</tr>
+<tr>
+<td>pure::autoaim::makeDetectorFactory(config_path=default)</td>
+<td>校验内部参数并创建工厂</td>
+</tr>
+<tr>
+<td>IDetector::detect(image)</td>
+<td>单帧图像 → DetectionFrame；保留原图时间、序号、会话与相机坐标系</td>
+</tr>
+</tbody>
+</table>
+<p><code>color_detector</code> 将像素按目标颜色欧氏距离阈值化后提取四邻域连通域，输出
+外接框与质心关键点，置信度为框内前景占比。支持 <code>kRgb8</code>/<code>kBgr8</code>/<code>kMono8</code>；
+未知格式、尺寸或行跨度非法返回 <code>kInvalid</code>。参数位于
+<code>autoaim_common/detector/backends/color_detector/config.yaml</code>（目标颜色、容差、
+最小面积、最大检测数、频率）。</p>
+<h2 id="4-itracker">4. 跟踪 ITracker</h2>
+<p>入口：<code>src/auto_aim/autoaim_common/tracker.hpp</code>。</p>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>参数与返回</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>pure::autoaim::defaultTrackerConfigPath(algorithm="constant_velocity")</td>
+<td>模块绝对参数路径</td>
+</tr>
+<tr>
+<td>pure::autoaim::makeTrackerFactoryFor(algorithm)</td>
+<td>按名称选择后端</td>
+</tr>
+<tr>
+<td>pure::autoaim::makeTrackerFactory(config_path=default)</td>
+<td>校验参数并创建工厂</td>
+</tr>
+<tr>
+<td>ITracker::track(input, detections)</td>
+<td>原图+标定+同步观察者与同帧检测 → TargetState</td>
+</tr>
+</tbody>
+</table>
+<p><code>constant_velocity</code> 用针孔模型与 <code>target_size_m</code> 从检测框恢复相机系深度，经
+<code>camera_in_gimbal</code>、云台角度与 <code>base_pose</code> 变换到观察者参考系后做六维恒速
+卡尔曼滤波。无观测在 <code>max_prediction_s</code> 内预测（<code>kPredicting</code>），超期 <code>kLost</code>；
+预测与观测距离超过 <code>gate_distance_m</code> 视为目标跳变并更换 <code>track_id</code>。目标朝向
+未知，输出四元数为单位。参数位于
+<code>autoaim_common/tracker/backends/constant_velocity/config.yaml</code>。</p>
+<h2 id="5-iaimsolver">5. 解算 IAimSolver</h2>
+<p>入口：<code>src/auto_aim/autoaim_common/solver.hpp</code>。</p>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>参数与返回</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>pure::autoaim::defaultSolverConfigPath(algorithm="gimbal")</td>
+<td>模块绝对参数路径</td>
+</tr>
+<tr>
+<td>pure::autoaim::makeSolverFactoryFor(algorithm)</td>
+<td>按名称选择后端</td>
+</tr>
+<tr>
+<td>pure::autoaim::makeSolverFactory(config_path=default)</td>
+<td>校验参数并创建工厂</td>
+</tr>
+<tr>
+<td>IAimSolver::solve(target, observer, now_ns)</td>
+<td>三维目标+观察者 → AimSolution</td>
+</tr>
+</tbody>
+</table>
+<p><code>gimbal</code> 将参考系目标位置经 <code>base_pose</code> 逆变换到车体系，扣除 <code>gimbal_offset_m</code>
+后解出 yaw（绕 +z）与 pitch（绕 +y、向上为正）。目标 <code>kLost</code>、观察者无效、
+目标过期或参考系不一致时返回 <code>kInvalid</code>。参数位于
+<code>autoaim_common/solver/backends/gimbal/config.yaml</code>。</p>
+<h2 id="6">6. 设备后端</h2>
+<p>入口：<code>src/auto_aim/autoaim_common/runtime/autoaim_backend.hpp</code>。</p>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AutoAimBackend::next(input)</td>
+<td>同步输入，填充 <code>AutoAimInput</code>；返回 Waiting/Ready/Finished</td>
+</tr>
+<tr>
+<td>AutoAimBackend::publish(solution)</td>
+<td>有界云台角度输出</td>
+</tr>
+<tr>
+<td>pure::app::loadAutoAimBackend(library_path, config_path)</td>
+<td>载入动态库并绑定销毁，后端释放后才卸载</td>
+</tr>
+</tbody>
+</table>
+<p>后端动态库导出 <code>pure_nav_create_autoaim_backend(const char*)</code> 与
+<code>pure_nav_destroy_autoaim_backend(AutoAimBackend*)</code> 两个 C 接口。这是 C++ ABI
+边界，不是稳定 C 插件协议；结构变更须重新编译后端。<code>next</code> 有界返回，所有
+回调使用同一单调时钟。</p>
+<h2 id="7">7. 进程与命令行</h2>
+<p>进程 <code>pure_nav_auto_aim_process</code>（<code>src/app/auto_aim.cpp</code>）读取
+<code>config/autoaim.yaml</code> 的 <code>algorithms.detector/predictor/gimbal</code> 三项算法名，
+创建三个产品后单线程顺序执行 <code>next → detect → track → solve → publish</code>。</p>
+<pre><code class="language-bash">bin/pure_nav_auto_aim_process --check-config
+bin/pure_nav_auto_aim_process --config config/autoaim.yaml --backend /path/to/lib.so
+</code></pre>
+<p><code>config/autoaim.yaml</code> 只填写算法名；参数由各模块从自身目录读取。无后端时
+进程报错退出，因为图像、标定与同步观察者状态只能由设备适配层提供。
+进程与 UI 共用 <code>runtime/autoaim_config.hpp</code> 中的 <code>loadAutoAimConfig(path)</code>，
+读取算法名称，并相对 YAML 所在目录解析设备库路径；配置校验不加载动态库。
+运行流程见 <a href="../../src/auto_aim/autoaim_common/README.md">自瞄接入层说明</a>。</p>
+<h2 id="8">8. 接入与验证索引</h2>
+<table>
+<thead>
+<tr>
+<th>功能</th>
+<th>测试/说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>工厂类型与参数拒绝</td>
+<td>autoaim_contracts</td>
+</tr>
+<tr>
+<td>进程配置校验及 UI 一致性</td>
+<td>app_autoaim_config、app_autoaim_config_validation</td>
+</tr>
+<tr>
+<td>颜色检测、卡尔曼、几何解算边界</td>
+<td>autoaim_contracts 内各用例</td>
+</tr>
+<tr>
+<td>构建</td>
+<td><a href="BUILD.md">BUILD</a>、<a href="CONFIGURATION.md">参数体系</a></td>
+</tr>
+</tbody>
+</table>
+<p>实际执行默认完整 <code>bash scripts/autoBuild.sh project</code>，测试构建用 <code>--tests</code>，
+再运行 <code>ctest --test-dir build --output-on-failure</code>。单元测试不能替代真机
+检测精度与云台标定验证。</p>
+<h2 id="9">9. 精确声明附录</h2>
+<p>运行 <code>python3 scripts/generateAutoAimApi.py</code> 可重新生成下面的公共头文件附录
+及离线 HTML（文档生成脚本需要 <code>python3-markdown</code>，运行程序不依赖它）。
+附录完整保留声明和 Doxygen；内部实现头、第三方代码不属于公共自瞄接口。</p>
+<!-- API_HEADERS_BEGIN -->
+
+<h3 id="srccoredatatype_aliashpp">src/core/data/type_alias.hpp</h3>
+<pre><code class="language-cpp">#pragma once
+
+#include &lt;Eigen/Core&gt;
+#include &lt;Eigen/Geometry&gt;
+#include &lt;cstdint&gt;
+
+namespace pure::core {
+  using Mat3f = Eigen::Matrix3f;           ///&lt; 三阶浮点矩阵。
+  using Vec3f = Eigen::Vector3f;           ///&lt; 三维浮点向量。
+  using Vec3d = Eigen::Vector3d;           ///&lt; 三维双精度向量。
+  using Quaterniond = Eigen::Quaterniond;  ///&lt; 姿态四元数，使用前须归一化。
+  using Timestamp = std::int64_t;          ///&lt; 本机单调时钟时间，单位 ns。
+
+  /// @brief 数据坐标系；变换由应用层提供，禁止仅改标识冒充变换。
+  enum class Frame : std::uint8_t {
+    kUnknown,
+    kMap,
+    kOdom,
+    kBase,
+    kLidar,
+    kCamera,
+    kGimbal
+  };
+  /// @brief 一次观测的身份；时间 0 合法，业务字段显式表达有效性。
+  struct DataHeader {
+    Timestamp stamp_ns{0};         ///&lt; 采样时刻，不是处理完成时刻。
+    std::uint64_t sequence{0};     ///&lt; 会话内递增序号。
+    std::uint64_t session{0};      ///&lt; 来源重启后更换的会话号。
+    Frame frame{Frame::kUnknown};  ///&lt; 数据坐标系。
+  };
+  /// @brief 三维位姿；orientation 将局部坐标旋转到消息头参考系。
+  struct Pose3D {
+    Vec3d position{Vec3d::Zero()};                     ///&lt; 位置，m。
+    Quaterniond orientation{Quaterniond::Identity()};  ///&lt; 单位四元数。
+  };
+  /// @brief 数据健康状态；有效期限由调度方按单调时钟检查。
+  enum class DataStatus : std::uint8_t {
+    kUnavailable,
+    kValid,
+    kStale,
+    kInvalid
+  };
+}  // namespace pure::core
+</code></pre>
+<h3 id="srccoredataautoaim_dshpp">src/core/data/autoaim_ds.hpp</h3>
+<pre><code class="language-cpp">#pragma once
+
+#include &lt;vector&gt;
+
+#include &quot;data/type_alias.hpp&quot;
+
+namespace pure::core {
+  /// @brief 相机像素布局；应用层负责厂商缓冲转换。
+  enum class PixelFormat : std::uint8_t { kUnknown, kMono8, kBgr8, kRgb8 };
+  /// @brief 拥有像素数据的图像；不借用已经归还的相机缓冲。
+  struct Image {
+    DataHeader header;  ///&lt; 曝光中点时刻，坐标系为相机。
+    std::uint32_t width{0}, height{0}, stride_bytes{0};  ///&lt; 图像尺寸及行跨度。
+    PixelFormat format{PixelFormat::kUnknown};           ///&lt; 像素格式。
+    std::vector&lt;std::uint8_t&gt; pixels;  ///&lt; 至少 stride_bytes * height 字节。
+  };
+  /// @brief 图像中的矩形区域，以左上角为原点。
+  struct ImageRect {
+    double x{0}, y{0}, width{0}, height{0};  ///&lt; 像素单位。
+  };
+  /// @brief 图像关键点，用于目标几何与位姿估计。
+  struct ImagePoint {
+    double x{0}, y{0};  ///&lt; 像素坐标，顺序由检测模型契约定义。
+  };
+  /// @brief 一次比赛目标检测，尚不代表已经获得三维位置。
+  struct DetectResult {
+    ImageRect bounding_box;  ///&lt; 图像框。
+    double confidence{0};    ///&lt; [0,1]。
+    int class_id{-1};        ///&lt; 模型类别，-1 表示未知。
+    std::vector&lt;ImagePoint&gt;
+        keypoints;  ///&lt; 可选几何关键点，缺失时估计器应降级。
+  };
+  using DetectResults = std::vector&lt;DetectResult&gt;;  ///&lt; 单帧检测集合。
+  /// @brief 带来源与状态的单帧检测，空结果可表示有效的未检出。
+  struct DetectionFrame {
+    DataHeader header;  ///&lt; 原图时刻、序号和相机坐标系。
+    DataStatus status{DataStatus::kUnavailable};  ///&lt; 检测是否成功执行。
+    DetectResults detections;                     ///&lt; 检测集合。
+  };
+  /// @brief 云台反馈，角度方向为右手系，零位与外参由标定定义。
+  struct GimbalState {
+    DataHeader header;                            ///&lt; 反馈时刻，参考系为车体。
+    double pitch{0}, yaw{0}, roll{0};             ///&lt; rad。
+    double pitch_rate_rps{0}, yaw_rate_rps{0};    ///&lt; rad/s。
+    DataStatus status{DataStatus::kUnavailable};  ///&lt; 是否有效。
+  };
+  /// @brief 已标定的相机参数，矩阵和畸变模型由估计器解释。
+  struct CameraModel {
+    bool calibrated{false};  ///&lt; 是否完成本相机标定。
+    Eigen::Matrix3d intrinsics{Eigen::Matrix3d::Identity()};  ///&lt; 像素内参。
+    std::vector&lt;double&gt; distortion;  ///&lt; 模型约定的畸变系数。
+    Pose3D camera_in_gimbal;         ///&lt; 相机到云台的外参。
+  };
+  /// @brief 目标跟踪状态。
+  enum class TrackingState : std::uint8_t {
+    kLost,
+    kAcquiring,
+    kTracking,
+    kPredicting
+  };
+  /// @brief 同步后的观察者状态，防止历史图像配上最新位姿。
+  struct ObserverState {
+    DataHeader header;   ///&lt; 参考系与曝光时刻。
+    Pose3D base_pose;    ///&lt; 车体在参考系中的姿态，含坡面俯仰横滚。
+    GimbalState gimbal;  ///&lt; 插值到曝光时刻的云台反馈。
+    DataStatus status{DataStatus::kUnavailable};  ///&lt; 同步是否有效。
+  };
+  /// @brief 三维目标状态，用于比赛目标观测和云台跟随。
+  struct TargetState {
+    DataHeader header;                             ///&lt; 估计时间和位置参考系。
+    std::uint64_t track_id{0};                     ///&lt; 会话内跟踪标识。
+    Pose3D pose;                                   ///&lt; 目标位姿。
+    Vec3d velocity{Vec3d::Zero()};                 ///&lt; 同一参考系速度，m/s。
+    TrackingState tracking{TrackingState::kLost};  ///&lt; 跟踪状态。
+    double confidence{0};                          ///&lt; [0,1]。
+    Timestamp valid_until_ns{0};                   ///&lt; 预测有效期限。
+  };
+  /// @brief 单帧自瞄输入快照，标定与同步由应用层提供。
+  struct AutoAimInput {
+    Image image;             ///&lt; 当前图像。
+    CameraModel camera;      ///&lt; 对应相机标定。
+    ObserverState observer;  ///&lt; 曝光时刻的姿态和云台反馈。
+  };
+  /// @brief 云台跟随解算结果，不代表驱动已经执行。
+  struct AimSolution {
+    DataHeader header;                ///&lt; 生成时刻，相对车体的云台角度。
+    std::uint64_t track_id{0};        ///&lt; 对应目标。
+    double yaw_rad{0}, pitch_rad{0};  ///&lt; 标定零位下的目标角度。
+    Timestamp valid_until_ns{0};      ///&lt; 解算有效期限。
+    DataStatus status{DataStatus::kUnavailable};  ///&lt; 有效性。
+  };
+}  // namespace pure::core
+</code></pre>
+<h3 id="srccorefactoryabstracthpp">src/core/factory/abstract.hpp</h3>
+<pre><code class="language-cpp">#pragma once
+
+#include &lt;functional&gt;
+#include &lt;memory&gt;
+#include &lt;stdexcept&gt;
+#include &lt;type_traits&gt;
+#include &lt;utility&gt;
+
+namespace pure::core {
+
+/// @brief 产品生命周期；初始化由装配线程串行调用。
+class IProduct {
+public:
+  /// @brief 释放产品资源。
+  virtual ~IProduct() = default;
+
+  /// @brief 初始化或重置产品；失败抛异常，不启动业务线程。
+  virtual void init() = 0;
+
+  /// @brief 频率，单位 Hz；算法返回建议调度频率，驱动返回实测输出频率。
+  /// @note 算法返回 0 表示事件触发，驱动返回 0 表示尚无频率数据。
+  virtual double getFreq() const noexcept = 0;
+};
+
+/// @brief 创建独立算法实例，所有权交给装配层。
+class IFactory {
+public:
+  /// @brief 释放工厂配置。
+  virtual ~IFactory() = default;
+
+  /// @brief 创建非空产品；失败抛异常，调用方随后调用 init。
+  virtual std::unique_ptr&lt;IProduct&gt; createProduct() const = 0;
+};
+
+/// @brief 保留产品类别的工厂接口。
+/// @tparam Product 导航、自瞄或驱动产品基类。
+template &lt;typename Product&gt;
+class ITypedFactory : public IFactory {
+public:
+  using ProductType = Product;  ///&lt; 允许创建的产品类别。
+  /// @brief 创建类型明确的非空实例；失败抛异常。
+  virtual std::unique_ptr&lt;Product&gt; createTypedProduct() const = 0;
+  /// @brief 向通用装配层返回产品，拒绝空结果。
+  std::unique_ptr&lt;IProduct&gt; createProduct() const final {
+    auto product = createTypedProduct();
+    if (!product) {
+      throw std::runtime_error(&quot;factory returned an empty product&quot;);
+    }
+    return product;
+  }
+};
+
+/// @brief 使用默认构造或注入的回调创建具体算法。
+/// @tparam Product 非抽象的具体算法类。
+/// @tparam Factory 导航或自瞄工厂接口。
+template &lt;typename Product, typename Factory&gt;
+class ConcreteFactory final : public Factory {
+  static_assert(std::is_base_of_v&lt;typename Factory::ProductType, Product&gt;,
+                &quot;product does not belong to this factory family&quot;);
+  static_assert(!std::is_abstract_v&lt;Product&gt;, &quot;product must be concrete&quot;);
+
+public:
+  using Creator = std::function&lt;std::unique_ptr&lt;Product&gt;()&gt;;  ///&lt; 构造回调。
+  /// @brief 使用产品的默认构造函数。
+  ConcreteFactory()
+      : ConcreteFactory([] { return std::make_unique&lt;Product&gt;(); }) {
+  }
+  /// @brief 注入配置或依赖，捕获的数据须保持有效。
+  /// @param creator 每次创建新实例的回调；空回调抛 invalid_argument。
+  explicit ConcreteFactory(Creator creator) : creator_(std::move(creator)) {
+    if (!creator_) {
+      throw std::invalid_argument(&quot;factory creator is empty&quot;);
+    }
+  }
+  /// @brief 创建具体类型实例，直接调用其算法接口；空结果抛 runtime_error。
+  std::unique_ptr&lt;Product&gt; create() const {
+    auto product = creator_();
+    if (!product) {
+      throw std::runtime_error(&quot;factory creator returned an empty product&quot;);
+    }
+    return product;
+  }
+  /// @brief 向类型化装配层返回未初始化的独立实例。
+  std::unique_ptr&lt;typename Factory::ProductType&gt; createTypedProduct()
+      const final {
+    return create();
+  }
+
+private:
+  Creator creator_;
+};
+
+}  // namespace pure::core
+</code></pre>
+<h3 id="srccorefactoryautoaim_factoryhpp">src/core/factory/autoaim_factory.hpp</h3>
+<pre><code class="language-cpp">#pragma once
+
+#include &quot;factory/abstract.hpp&quot;
+#include &quot;data/autoaim_ds.hpp&quot;
+
+namespace pure::core {
+  /// @brief 自瞄算法模块类别。
+  enum class AutoAimModule : std::uint8_t { kDetector, kTracker, kSolver };
+  /// @brief 自瞄产品公共接口，不负责相机采集或串口收发。
+  class IAutoAimProduct : public IProduct {
+  public:
+    /// @brief 返回模块类别。
+    virtual AutoAimModule module() const noexcept = 0;
+  };
+  /// @brief 自瞄工厂接口，只接受自瞄产品。
+  class IAutoAimFactory : public ITypedFactory&lt;IAutoAimProduct&gt; {};
+  /// @brief 使用具体算法或构造回调创建自瞄产品。
+  /// @tparam Product 具体自瞄产品类。
+  template &lt;typename Product&gt;
+  using AutoAimFactory = ConcreteFactory&lt;Product, IAutoAimFactory&gt;;
+  /// @brief 从图像中检测比赛目标，推理结果保留原图身份。
+  class IDetector : public IAutoAimProduct {
+  public:
+    /// @brief 返回检测模块类别。
+    AutoAimModule module() const noexcept final {
+      return AutoAimModule::kDetector;
+    }
+    /// @brief 处理单帧图像；有效的空检测与推理失败必须区分。
+    /// @param image 拥有数据且像素布局明确的输入。
+    virtual DetectionFrame detect(const Image&amp; image) = 0;
+  };
+  /// @brief 结合标定和同步姿态估计三维目标并保持跟踪身份。
+  class ITracker : public IAutoAimProduct {
+  public:
+    /// @brief 返回跟踪模块类别。
+    AutoAimModule module() const noexcept final {
+      return AutoAimModule::kTracker;
+    }
+    /// @brief 更新三维估计；无观测时只能在有效期限内预测。
+    /// @param input 原图、标定及曝光时刻的观察者状态。
+    /// @param detections 与原图时间、会话、序号一致的检测。
+    virtual TargetState track(const AutoAimInput&amp; input,
+                              const DetectionFrame&amp; detections) = 0;
+  };
+  /// @brief 使用三维目标和当前车体姿态解算云台跟随角度。
+  class IAimSolver : public IAutoAimProduct {
+  public:
+    /// @brief 返回解算模块类别。
+    AutoAimModule module() const noexcept final {
+      return AutoAimModule::kSolver;
+    }
+    /// @brief 解算跟随角度，过期目标或无效姿态返回无效结果。
+    /// @param target 具有明确参考系的目标估计。
+    /// @param observer 当前观察者状态，包含坡面姿态。
+    /// @param now_ns 当前单调时钟时间。
+    virtual AimSolution solve(const TargetState&amp; target,
+                              const ObserverState&amp; observer,
+                              Timestamp now_ns) = 0;
+  };
+}  // namespace pure::core
+</code></pre>
+<h3 id="srcauto_aimautoaim_commondetectorhpp">src/auto_aim/autoaim_common/detector.hpp</h3>
+<pre><code class="language-cpp">#pragma once
+
+#include &lt;filesystem&gt;
+#include &lt;string&gt;
+
+#include &quot;factory/autoaim_factory.hpp&quot;
+
+namespace pure::autoaim {
+
+  /// @brief 返回检测模块内部参数路径，不依赖启动目录。
+  /// @param algorithm 已支持的检测算法名称。
+  std::filesystem::path defaultDetectorConfigPath(
+      const std::string&amp; algorithm = &quot;color_detector&quot;);
+
+  /// @brief 按名称选择检测算法，由模块定位自己的内部参数。
+  /// @param algorithm 已支持的检测算法名称。
+  std::unique_ptr&lt;core::IAutoAimFactory&gt; makeDetectorFactoryFor(
+      const std::string&amp; algorithm);
+
+  /// @brief 校验参数并创建持有只读配置快照的检测工厂。
+  /// @param config_path 检测算法内部参数文件。
+  std::unique_ptr&lt;core::IAutoAimFactory&gt; makeDetectorFactory(
+      const std::filesystem::path&amp; config_path = defaultDetectorConfigPath());
+
+}  // namespace pure::autoaim
+</code></pre>
+<h3 id="srcauto_aimautoaim_commontrackerhpp">src/auto_aim/autoaim_common/tracker.hpp</h3>
+<pre><code class="language-cpp">#pragma once
+
+#include &lt;filesystem&gt;
+#include &lt;string&gt;
+
+#include &quot;factory/autoaim_factory.hpp&quot;
+
+namespace pure::autoaim {
+
+  /// @brief 返回跟踪模块内部参数路径，不依赖启动目录。
+  /// @param algorithm 已支持的跟踪算法名称。
+  std::filesystem::path defaultTrackerConfigPath(
+      const std::string&amp; algorithm = &quot;constant_velocity&quot;);
+
+  /// @brief 按名称选择跟踪算法，由模块定位自己的内部参数。
+  /// @param algorithm 已支持的跟踪算法名称。
+  std::unique_ptr&lt;core::IAutoAimFactory&gt; makeTrackerFactoryFor(
+      const std::string&amp; algorithm);
+
+  /// @brief 校验参数并创建持有只读配置快照的跟踪工厂。
+  /// @param config_path 跟踪算法内部参数文件。
+  std::unique_ptr&lt;core::IAutoAimFactory&gt; makeTrackerFactory(
+      const std::filesystem::path&amp; config_path = defaultTrackerConfigPath());
+
+}  // namespace pure::autoaim
+</code></pre>
+<h3 id="srcauto_aimautoaim_commonsolverhpp">src/auto_aim/autoaim_common/solver.hpp</h3>
+<pre><code class="language-cpp">#pragma once
+
+#include &lt;filesystem&gt;
+#include &lt;string&gt;
+
+#include &quot;factory/autoaim_factory.hpp&quot;
+
+namespace pure::autoaim {
+
+  /// @brief 返回解算模块内部参数路径，不依赖启动目录。
+  /// @param algorithm 已支持的解算算法名称。
+  std::filesystem::path defaultSolverConfigPath(
+      const std::string&amp; algorithm = &quot;gimbal&quot;);
+
+  /// @brief 按名称选择解算算法，由模块定位自己的内部参数。
+  /// @param algorithm 已支持的解算算法名称。
+  std::unique_ptr&lt;core::IAutoAimFactory&gt; makeSolverFactoryFor(
+      const std::string&amp; algorithm);
+
+  /// @brief 校验参数并创建持有只读配置快照的解算工厂。
+  /// @param config_path 解算算法内部参数文件。
+  std::unique_ptr&lt;core::IAutoAimFactory&gt; makeSolverFactory(
+      const std::filesystem::path&amp; config_path = defaultSolverConfigPath());
+
+}  // namespace pure::autoaim
+</code></pre>
+<h3 id="srcauto_aimautoaim_commonruntimeautoaim_backendhpp">src/auto_aim/autoaim_common/runtime/autoaim_backend.hpp</h3>
+<pre><code class="language-cpp">#pragma once
+
+#include &lt;filesystem&gt;
+#include &lt;functional&gt;
+#include &lt;memory&gt;
+
+#include &quot;factory/autoaim_factory.hpp&quot;
+
+namespace pure::app {
+
+  /// @brief 后端取帧结果；暂时无数据与输入结束必须明确区分。
+  enum class AutoAimInputStatus { kWaiting, kReady, kFinished };
+
+  /// @brief 自瞄设备适配表，不要求后端继承应用层基类。
+  /// @note next 有界返回；publish 为有界云台角度输出，使用同一单调时钟。
+  struct AutoAimBackend {
+    std::function&lt;AutoAimInputStatus(core::AutoAimInput&amp;)&gt;
+        next;  ///&lt; 同步输入，包含图像、标定与同步观察者状态。
+    std::function&lt;void(const core::AimSolution&amp;)&gt; publish;  ///&lt; 云台角度输出。
+  };
+
+  using CreateAutoAimBackend = AutoAimBackend* (*)(const char*);
+  using DestroyAutoAimBackend = void (*)(AutoAimBackend*);
+  using AutoAimBackendHandle =
+      std::unique_ptr&lt;AutoAimBackend, std::function&lt;void(AutoAimBackend*)&gt;&gt;;
+
+  /// @brief 载入后端并绑定销毁逻辑，后端释放后才卸载动态库。
+  /// @param library_path 导出 pure_nav_create_autoaim_backend 与
+  ///        pure_nav_destroy_autoaim_backend 的动态库。
+  /// @param config_path 交给后端读取的自瞄配置。
+  /// @return 持有设备适配表和动态库生命周期的句柄。
+  /// @note 后端需使用相同编译器/C++ ABI 重编译；销毁函数不得抛异常。
+  AutoAimBackendHandle loadAutoAimBackend(
+      const std::filesystem::path&amp; library_path,
+      const std::filesystem::path&amp; config_path);
+
+}  // namespace pure::app
+</code></pre>
+<h3 id="srcauto_aimautoaim_commonruntimeautoaim_confighpp">src/auto_aim/autoaim_common/runtime/autoaim_config.hpp</h3>
+<pre><code class="language-cpp">#pragma once
+
+#include &lt;filesystem&gt;
+#include &lt;string&gt;
+
+namespace pure::app {
+
+  /** @brief 自瞄进程的算法选择与设备后端配置。 */
+  struct AutoAimConfig {
+    std::string detector_algorithm;   ///&lt; 检测算法名。
+    std::string predictor_algorithm;  ///&lt; 跟踪算法名。
+    std::string gimbal_algorithm;     ///&lt; 解算算法名。
+    std::filesystem::path backend;    ///&lt; 相对配置文件解析的绝对路径，可为空。
+  };
+
+  /**
+   * @brief 读取自瞄进程配置，供进程入口与 UI 校验器共用。
+   * @param[in] path 进程 YAML 文件路径。
+   * @return 算法名称与已解析的设备后端路径。
+   * @throws std::invalid_argument 配置结构、版本或字段不合法。
+   * @note 算法名与内部参数由对应工厂校验；此函数不加载设备动态库。
+   */
+  AutoAimConfig loadAutoAimConfig(const std::filesystem::path&amp; path);
+
+}  // namespace pure::app
+</code></pre>
+<h3 id="srcauto_aimdetectorcolor_detectorhpp">src/auto_aim/detector/color_detector.hpp</h3>
+<pre><code class="language-cpp">#pragma once
+
+#include &lt;array&gt;
+#include &lt;cstddef&gt;
+#include &lt;cstdint&gt;
+#include &lt;vector&gt;
+
+namespace pure::autoaim::detector {
+
+  /// @brief 颜色连通域检测参数。
+  struct Options {
+    std::array&lt;double, 3&gt; target_rgb{
+        {0, 0, 255}
+    };               ///&lt; 目标 RGB，0-255。
+    double tolerance{80};           ///&lt; 颜色欧氏距离阈值，0-255*sqrt(3)。
+    std::size_t min_area{16};       ///&lt; 连通域最小像素数，用于滤除噪点。
+    std::size_t max_detections{8};  ///&lt; 最多输出检测数。
+  };
+
+  /// @brief 一个连通域的检测结果，坐标单位为像素。
+  struct Detection {
+    double x{0}, y{0};                ///&lt; 外接框左上角。
+    double width{0}, height{0};       ///&lt; 外接框尺寸。
+    double center_x{0}, center_y{0};  ///&lt; 面积质心。
+    double confidence{0};             ///&lt; 框内前景占比，即紧凑度。
+  };
+
+  /// @brief 从 RGB 三通道像素分割颜色连通域。
+  /// @param[in] rgb 连续 RGB 像素，每像素 3 字节，行跨度 stride_bytes。
+  /// @param[in] width 图像宽，像素；height 图像高，像素。
+  /// @param[in] stride_bytes 每行字节数，必须不小于 width*3。
+  /// @param[in] options 已校验的检测参数。
+  /// @return 按面积降序、面积不低于 min_area 的检测，最多 max_detections 个。
+  std::vector&lt;Detection&gt; detect(const std::uint8_t* rgb, std::size_t width,
+                                std::size_t height, std::size_t stride_bytes,
+                                const Options&amp; options);
+
+}  // namespace pure::autoaim::detector
+</code></pre>
+<h3 id="srcauto_aimpredictorconstant_velocityhpp">src/auto_aim/predictor/constant_velocity.hpp</h3>
+<pre><code class="language-cpp">#pragma once
+
+#include &lt;Eigen/Core&gt;
+
+namespace pure::autoaim::predictor {
+
+  /// @brief 用针孔模型与目标已知尺寸恢复相机系三维位置。
+  /// @param[in] fx,fy,cx,cy 相机内参，fx/fy 为正。
+  /// @param[in] width_px,height_px 检测框宽高，像素。
+  /// @param[in] u,v 检测框中心，像素。
+  /// @param[in] target_width,target_height 目标实际宽高，m，为正。
+  /// @param[out] point 相机系三维位置（光轴 +z、向右 +x、向下 +y）。
+  /// @return 能否恢复有限正深度。
+  bool triangulate(double fx, double fy, double cx, double cy, double width_px,
+                   double height_px, double u, double v, double target_width,
+                   double target_height, Eigen::Vector3d&amp; point);
+
+  /// @brief 六维恒速卡尔曼滤波器，状态为位置与速度。
+  /// @note 位置与速度处于同一参考系；单目标单测线程使用，不承诺线程安全。
+  class Filter {
+  public:
+    /// @brief 持有噪声参数，初始为未初始化状态。
+    /// @param[in] process_noise 加速度过程噪声，m/s²。
+    /// @param[in] measurement_noise 位置测量噪声，m。
+    Filter(double process_noise, double measurement_noise);
+
+    /// @brief 以观测位置重置滤波，速度置零，协方差取先验。
+    void reset(const Eigen::Vector3d&amp; position);
+
+    /// @brief 按恒速模型外推 dt 秒；未初始化时不产生状态。
+    void predict(double dt);
+
+    /// @brief 用位置观测执行卡尔曼量测更新。
+    void update(const Eigen::Vector3d&amp; position);
+
+    /// @brief 当前位置估计。
+    Eigen::Vector3d position() const;
+
+    /// @brief 当前速度估计。
+    Eigen::Vector3d velocity() const;
+
+    /// @brief 是否已初始化（完成过 reset 或首次观测）。
+    bool initialized() const noexcept;
+
+  private:
+    double process_noise_;
+    double measurement_noise_;
+    bool initialized_{false};
+    Eigen::Matrix&lt;double, 6, 1&gt; state_;
+    Eigen::Matrix&lt;double, 6, 6&gt; covariance_;
+  };
+
+}  // namespace pure::autoaim::predictor
+</code></pre>
+<h3 id="srcauto_aimgimbalgimbal_solverhpp">src/auto_aim/gimbal/gimbal_solver.hpp</h3>
+<pre><code class="language-cpp">#pragma once
+
+#include &lt;Eigen/Core&gt;
+
+namespace pure::autoaim::gimbal {
+
+  /// @brief 由云台原点到目标的向量解算跟随角度。
+  /// @param[in] delta 目标相对云台原点的位置，m。
+  /// @param[out] yaw_rad 绕 +z 的偏航角，rad。
+  /// @param[out] pitch_rad 绕 +y 的俯仰角，向上为正，rad。
+  /// @return 水平距离为零或角度非有限时返回 false。
+  bool solve(const Eigen::Vector3d&amp; delta, double&amp; yaw_rad, double&amp; pitch_rad);
+
+}  // namespace pure::autoaim::gimbal
+</code></pre></main><footer>由公共头文件生成 · 离线可用 · 浏览器可打印 PDF</footer><script>
+const input=document.querySelector('input'), results=document.querySelector('#results');
+let marks=[];
+input.addEventListener('input',()=>{for(const mark of marks){mark.replaceWith(document.createTextNode(mark.textContent));}marks=[];document.querySelector('main').normalize();const text=input.value.trim();if(text.length<2){results.textContent='输入至少两个字符';return;}const walker=document.createTreeWalker(document.querySelector('main'),NodeFilter.SHOW_TEXT);const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);for(const node of nodes){const value=node.textContent;let start=0,at;const fragment=document.createDocumentFragment();while((at=value.toLowerCase().indexOf(text.toLowerCase(),start))>=0){fragment.append(value.slice(start,at));const mark=document.createElement('mark');mark.textContent=value.slice(at,at+text.length);fragment.append(mark);marks.push(mark);start=at+text.length;}if(start){fragment.append(value.slice(start));node.replaceWith(fragment);}}results.textContent=marks.length+' 处匹配';});
+input.addEventListener('keydown',e=>{if(e.key==='Enter'&&marks.length)marks[0].scrollIntoView({block:'center'});});
+</script></body></html>
