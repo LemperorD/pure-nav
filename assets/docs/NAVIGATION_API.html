@@ -2,7 +2,7 @@
 :root{font-family:system-ui,"Noto Sans SC",sans-serif;color:#172c40;background:#f0f4f8;line-height:1.75}
 body{margin:0}header{position:sticky;top:0;background:#102c40;color:#fff;padding:12px 4vw;display:flex;gap:24px;align-items:center;z-index:2}header a{color:#86e3cc}header input{font:inherit;padding:8px 12px;min-width:260px;border:0;border-radius:6px}main{max-width:1200px;padding:32px 4vw;margin:auto;background:white}h1,h2,h3{line-height:1.4;scroll-margin-top:90px}h2{margin-top:48px;border-top:1px solid #cbd8e2;padding-top:24px}h3{overflow-wrap:anywhere}a{color:#087e88}pre{background:#102536;color:#d7e6f0;padding:20px;overflow:auto;border-radius:8px;font-size:.85rem;line-height:1.65}code{font-family:ui-monospace,monospace}p code,td code{background:#edf2f5;padding:2px 5px}table{border-collapse:collapse;width:100%;font-size:.9rem;display:block;overflow:auto}td,th{padding:10px 14px;border:1px solid #ccd8e3;text-align:left}th{background:#e7f3f2}tr:nth-child(even){background:#f6f9fb}#results{font-size:.8rem;color:#b4d1df}mark{background:#ffdf7d}footer{padding:30px;text-align:center}@media(max-width:650px){header{flex-wrap:wrap;gap:8px}header input{min-width:180px}main{padding:16px}}@media print{header{position:static}header input,#results{display:none}main{padding:0}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#111;background:#f4f4f4}h2{break-before:auto}table{display:table}}
 </style></head><body><header><b>PURE NAV · API</b><a href="NAVIGATION_API.md">Markdown</a><input aria-label="搜索 API" placeholder="搜索方法、字段、配置…"><span id="results" role="status">输入至少两个字符</span></header><main><nav aria-label="章节目录"><h2>目录</h2><ul><li><a href="#1">1. 数据与调用约定</a></li><li><a href="#2">2. 产品与工厂</a></li><li><a href="#3-slam">3. SLAM</a></li><li><a href="#4">4. 地形与三维占据</a></li><li><a href="#5">5. 全局与局部规划</a></li><li><a href="#6-mpc">6. 控制与 MPC</a></li><li><a href="#7-runtime">7. Runtime 与设备后端</a></li><li><a href="#8">8. 地图文件与调试快照</a></li><li><a href="#9-web-http">9. Web HTTP 与目标信箱</a></li><li><a href="#10-api">10. 仿真 API 与命令行</a></li><li><a href="#11">11. 接入与验证索引</a></li><li><a href="#12">12. 精确声明附录</a></li></ul></nav><h1 id="api">导航 API 参考</h1>
-<p>适用范围：本仓库 C++17 原生导航接口、进程配置、调试 HTTP、Gazebo Classic 仿真。
+<p>适用范围：本仓库 C++17 原生导航接口、进程配置、调试 HTTP、Gazebo Sim / Classic 仿真。
 接口以源代码声明为准；第三方算法内部接口不属于稳定公共入口。
 本文件和同目录 <code>NAVIGATION_API.html</code> 一起维护，后者可离线搜索和打印。</p>
 <h2 id="1">1. 数据与调用约定</h2>
@@ -443,9 +443,9 @@ GoalMailbox::poll(path,state,wall_ms,now_ns) 只由决策线程调用：启动�
 服务面向可信局域网，没有账号认证；跨来源保护不能代替身份鉴别。</p>
 <h2 id="10-api">10. 仿真 API 与命令行</h2>
 <p><code>pure::simulation::makeFactory(config_path)</code>、loadConfig、defaultConfigPath、
-validateConfig、gazeboClassicAvailable 位于 <code>src/simulation/simulation.hpp</code>。
+validateConfig、gazeboSimAvailable、gazeboClassicAvailable 位于 <code>src/simulation/simulation.hpp</code>。
 ISimulation 产品接口：init/getFreq/backend/start/stop/running/setVelocity/step/state。
-GazeboClassic 每进程仅允许一个服务器，全部接口在同一线程串行调用。</p>
+所有物理调用在同一线程串行执行；Classic 每进程仅允许一个服务器。</p>
 <table>
 <thead>
 <tr>
@@ -456,7 +456,7 @@ GazeboClassic 每进程仅允许一个服务器，全部接口在同一线程串
 <tbody>
 <tr>
 <td>setVelocity(linear,angular)</td>
-<td>持续车体系速度，有限值；每步旋转到世界系施加</td>
+<td>持续车体系速度，有限值；理想全向执行，不模拟电机控制器</td>
 </tr>
 <tr>
 <td>step()</td>
@@ -467,28 +467,31 @@ GazeboClassic 每进程仅允许一个服务器，全部接口在同一线程串
 <td>真值三维位姿、世界系线速度/角速度及仿真秒数；不可直接当主机时间</td>
 </tr>
 <tr>
-<td>lidar(header) const</td>
-<td>CPU 物理射线，360×16 瞬时 Map 点云；距离 0.4–20 m；雷达在模型中心上方 0.35 m</td>
+<td>GazeboSim::lidar(header) const</td>
+<td>静态碰撞网格 BVH 射线，360×16 瞬时 Map 点云；0.4–20 m；优先采用 lidar_link 物理位姿</td>
 </tr>
 <tr>
-<td>terrainTruth(header) const</td>
-<td>固定 [-8,8)²、0.2 m 地形真值；只供平地仿真验证</td>
+<td>GazeboSim::terrainTruth(header) const</td>
+<td>原场地碰撞包围盒内的 0.2 m 地形真值，单轴最多 1024 格</td>
 </tr>
 </tbody>
 </table>
-<p><code>PURE_NAV_WITH_GAZEBO_CLASSIC=ON</code> 要求 SDK 11；未启用可检查配置，init 明确报错。
-<code>pure_nav_simulation_cli --steps N --fast</code> 为基础物理入口。
-<code>pure_nav_sim_navigation</code> 接入物理场、JPS/B 样条、MPC、ROG-Map、目标信箱和快照：</p>
-<pre><code class="language-bash">bash scripts/autoBuild.sh project --tests -D PURE_NAV_WITH_GAZEBO_CLASSIC=ON
+<p>默认 <code>config/simulation.yaml</code> 使用原 guganav 的 RMUL 2026 + simulation_robot 红方，
+不加载原导航的 PCD 或二维地图。<code>base_height_m</code> 配置模型原点到足底的偏移，
+<code>lidar_link</code> 可指定扫描挂载 link；PB 步兵没有 MID360，使用虚拟扫描挂载。
+完整模型清单、源启动关系、适配范围见 <a href="../../src/simulation/README.md">仿真说明</a>。</p>
+<pre><code class="language-bash">bash scripts/autoBuild.sh project --tests -D PURE_NAV_WITH_GAZEBO_SIM=ON
 bash scripts/runSimulation.sh
-# 可选 --gui 启动 gzclient；命令行直接运行可做确定时长验收：
-GAZEBO_MASTER_URI=http://127.0.0.1:11367 bin/pure_nav_sim_navigation \
-  --goal 4 0 --duration 22 --fast --require-arrival --snapshot /tmp/sim.json
+bash scripts/runSimulation.sh --world rmuc_2025 --robot pb2025_sentry_robot --team blue --gui
+bin/pure_nav_sim_navigation --goal -3.8 3.5 --duration 10 --fast \
+  --require-arrival --snapshot /tmp/sim.json
 </code></pre>
-<p>支持 --config、--snapshot、--controller、--goal X Y、--duration、--fast、--trace、
+<p>二进制支持 --config、--snapshot、--controller、--goal X Y、--duration、--fast、--trace、
 --require-arrival、--check-config；fast 必须有时长且禁止 Web 目标。
-真值定位输出在底盘足底参考点（模型中心下方 0.15 m），并非真实 SLAM 输出。
-仿真雷达来自物理射线；地形来自场景真值，未验证实车传感器估计或轮胎动力学。</p>
+<code>pure_nav_simulation_cli --steps N --fast</code> 为基础物理入口。
+保留 Classic 11 工厂及 <code>config/simulation_classic.yaml</code> 最小 fixture；
+两个后端须分别启用对应 SDK，未启用的后端在 init 明确报错。
+定位、地形和扫描使用仿真真值；未验证真实 LIO、动态障碍感知、麦轮/电机动力学或旧裁判插件。</p>
 <h2 id="11">11. 接入与验证索引</h2>
 <table>
 <thead>
@@ -511,7 +514,11 @@ GAZEBO_MASTER_URI=http://127.0.0.1:11367 bin/pure_nav_sim_navigation \
 <td>ui_snapshot、ui_web、ui_web_client、goal_command</td>
 </tr>
 <tr>
-<td>Classic 物理与闭环</td>
+<td>原场地网格与闭环</td>
+<td>simulation_mesh_rays、gazebosim_contracts、gazebosim_navigation_arrival、guganav_asset_scenarios</td>
+</tr>
+<tr>
+<td>Classic 兼容测试</td>
 <td>simulation_contracts、app_simulation、sim_navigation_config、sim_navigation_arrival、sim_web_navigation</td>
 </tr>
 <tr>
@@ -1657,15 +1664,16 @@ namespace pure::core {
 <h3 id="srccorefactorysimulation_factoryhpp">src/core/factory/simulation_factory.hpp</h3>
 <pre><code class="language-cpp">#pragma once
 
-#include &quot;factory/abstract.hpp&quot;
 #include &quot;data/simulation_ds.hpp&quot;
+#include &quot;factory/abstract.hpp&quot;
 
 namespace pure::core {
-  enum class SimulationBackend : std::uint8_t { kGazeboClassic };
+  /// @brief 同步仿真产品的物理引擎后端。
+  enum class SimulationBackend : std::uint8_t { kGazeboClassic, kGazeboSim };
 
   /// @brief 同步仿真产品，所有方法由同一装配/调度线程串行调用。
   class ISimulation : public IProduct {
-   public:
+  public:
     virtual SimulationBackend backend() const noexcept = 0;
     /// @brief init 加载并重置世界；start 允许推进，重复调用保持运行。
     virtual void start() = 0;
@@ -1695,17 +1703,28 @@ namespace pure::core {
 #include &quot;factory/simulation_factory.hpp&quot;
 
 namespace pure::simulation {
-  struct GazeboClassicConfig {
-    std::filesystem::path world;
-    std::string model{&quot;robot&quot;};
-    double step_size_s{0.001};
+  /// @brief 两种 Gazebo 后端共用的同步仿真配置。
+  struct SimulationConfig {
+    std::filesystem::path world;            ///&lt; 解析后的世界 SDF 文件路径。
+    std::string model{&quot;robot&quot;};             ///&lt; 被控制的模型名称。
+    double step_size_s{0.001};              ///&lt; 物理步长，单位秒。
+    std::string backend{&quot;gazebo_classic&quot;};  ///&lt; gazebo_classic 或 gazebosim。
+    double base_height_m{.15};  ///&lt; 模型原点到足底的垂直距离，单位 m。
+    std::string lidar_link;  ///&lt; Gazebo Sim 扫描原点 link；空时使用虚拟挂载。
   };
 
+  using GazeboClassicConfig = SimulationConfig;
+  using GazeboSimConfig = SimulationConfig;
+
+  /// @brief 默认原场地 Gazebo Sim 配置的绝对路径。
   std::filesystem::path defaultConfigPath();
   /// @brief 严格校验配置及世界文件路径，不初始化 Gazebo。
   GazeboClassicConfig loadConfig(
       const std::filesystem::path&amp; path = defaultConfigPath());
+  /// @brief 校验世界文件、模型名、步长和足底偏移；不加载物理世界。
   void validateConfig(const GazeboClassicConfig&amp; config);
+  /// @brief 当前构建是否包含 Gazebo Sim SDK。
+  bool gazeboSimAvailable() noexcept;
   bool gazeboClassicAvailable() noexcept;
   std::unique_ptr&lt;core::ISimulationFactory&gt; makeFactory(
       const std::filesystem::path&amp; path = defaultConfigPath());
@@ -1755,6 +1774,67 @@ namespace pure::simulation {
     std::unique_ptr&lt;Impl&gt; impl_;
   };
   using GazeboClassicFactory = core::SimulationFactory&lt;GazeboClassic&gt;;
+}  // namespace pure::simulation
+</code></pre>
+<h3 id="srcsimulationgazebo_simhpp">src/simulation/gazebo_sim.hpp</h3>
+<pre><code class="language-cpp">#pragma once
+
+#include &quot;data/nav_ds.hpp&quot;
+#include &quot;simulation.hpp&quot;
+
+namespace pure::simulation {
+  /**
+   * @brief 进程内 Gazebo Sim 8 同步仿真产品，所有方法由同一线程串行调用。
+   * @note
+   * 直接施加模型速度，不模拟电机/轮胎控制器；感知支持静态网格、盒体和平面。
+   */
+  class GazeboSim final : public core::ISimulation {
+  public:
+    /// @brief 保存并校验配置，init 前不加载世界。
+    explicit GazeboSim(GazeboSimConfig config);
+    ~GazeboSim() override;
+    /// @brief 加载或重置世界，推进一步创建实体；缺少 SDK 或不支持的几何抛异常。
+    void init() override;
+    /// @brief 物理推进频率，单位 Hz。
+    double getFreq() const noexcept override;
+    /// @brief 返回 Gazebo Sim 后端类型。
+    core::SimulationBackend backend() const noexcept override;
+    /// @brief 允许同步推进；须先 init。
+    void start() override;
+    /// @brief 停止推进并清除速度目标，可重复调用。
+    void stop() noexcept override;
+    /// @brief 是否允许调用 step。
+    bool running() const noexcept override;
+    /// @brief 推进一步并读取真值；未启动时抛 logic_error。
+    core::SimulationState step() override;
+    /// @brief 读取最近真值；未初始化时抛 logic_error。
+    core::SimulationState state() const override;
+    /// @brief 设置车体系速度目标，单位 m/s、rad/s；拒绝非有限值。
+    void setVelocity(const core::Vec3d&amp; linear,
+                     const core::Vec3d&amp; angular) override;
+
+    /**
+     * @brief 用静态 SDF 碰撞几何射线生成瞬时三维雷达扫描，坐标为世界 Map 系。
+     * @param header 主机单调时间和会话，frame 必须为 Map。
+     * @note 360 方位 × 16 俯仰通道，0.4–20 m；优先使用配置 lidar_link
+     * 的物理位姿，未指定时挂载在 base 上方 0.35 m。
+     *       无滚动扫描畸变或随机噪声，仅仿真线程调用。
+     */
+    core::PointCloudMap lidar(const core::DataHeader&amp; header) const;
+    /**
+     * @brief 在场地碰撞包围盒内用竖直射线查询 0.2 m 地形真值。
+     * @param header 主机时间、会话和 Map 参考系。
+     * @note 覆盖范围由物理几何确定，单轴最多 1024 格；高差 &gt;0.08 m、坡度 &gt;0.15
+     * rad 或未知均阻塞。 明确属于仿真真值适配，不能替代实车地形估计。
+     */
+    core::TerrainMap terrainTruth(const core::DataHeader&amp; header) const;
+
+  private:
+    struct Impl;
+    std::unique_ptr&lt;Impl&gt; impl_;
+  };
+  /// @brief 为每次创建提供独立 Gazebo Sim 产品的类型化工厂。
+  using GazeboSimFactory = core::SimulationFactory&lt;GazeboSim&gt;;
 }  // namespace pure::simulation
 </code></pre></main><footer>由公共头文件生成 · 离线可用 · 浏览器可打印 PDF</footer><script>
 const input=document.querySelector('input'), results=document.querySelector('#results');

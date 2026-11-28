@@ -21,6 +21,7 @@ HEADERS = [
     'src/navigation/controller/mpc_controller/mpc.hpp', 'src/ui/debug_snapshot.hpp',
     'src/core/data/simulation_ds.hpp', 'src/core/factory/simulation_factory.hpp',
     'src/simulation/simulation.hpp', 'src/simulation/gazebo_classic.hpp',
+    'src/simulation/gazebo_sim.hpp',
 ]
 MARK = '<!-- API_HEADERS_BEGIN -->'
 source = DOC.read_text().split(MARK)[0] + MARK + '\n'

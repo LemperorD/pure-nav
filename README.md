@@ -49,12 +49,17 @@ Navigation 的算法区与接入层布局见 [导航目录说明](src/navigation
 
 20261124 计划新增：[MPC 控制](src/navigation/nav_common/controller/README.md)、
 [Web 选点与三维地图](src/ui/README.md)、[Gazebo 自主仿真](src/simulation/README.md)。
-仿真快速启动：`bash scripts/runSimulation.sh`（需启用 Classic SDK 构建）。
+仿真快速启动：`bash scripts/runSimulation.sh`（需启用 `PURE_NAV_WITH_GAZEBO_SIM=ON` 构建）。
 完整导航接口：[Markdown](assets/docs/NAVIGATION_API.md) / [离线 HTML](assets/docs/NAVIGATION_API.html)。
 
 ## 仿真资源
 
-从旧导航仓库迁入的场地、机器人、传感器、二维地图及点云统一存放于
-[`assets/guganav`](assets/guganav/README.md)。可用
-`python3 scripts/guganavAssets.py --extract` 离线校验并还原全部点云。
-资源来源、搜索路径和原生仿真适配范围见目录说明。
+默认仿真使用原 guganav 的 RMUL 2026 世界和 simulation_robot。可直接切换资源：
+
+```bash
+bash scripts/runSimulation.sh --world rmuc_2025 --robot pb2025_sentry_robot --team blue --gui
+```
+
+原世界、机器人和传感器资源集中存放于 [`assets/guganav`](assets/guganav/README.md)，
+四种整车、九个世界及原启动逻辑见 [仿真说明](src/simulation/README.md)。
+原导航的点云先验和二维地图加载流程不接入本项目导航栈。

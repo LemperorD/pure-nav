@@ -1,6 +1,6 @@
 # 导航 API 参考
 
-适用范围：本仓库 C++17 原生导航接口、进程配置、调试 HTTP、Gazebo Classic 仿真。
+适用范围：本仓库 C++17 原生导航接口、进程配置、调试 HTTP、Gazebo Sim / Classic 仿真。
 接口以源代码声明为准；第三方算法内部接口不属于稳定公共入口。
 本文件和同目录 `NAVIGATION_API.html` 一起维护，后者可离线搜索和打印。
 
@@ -236,34 +236,37 @@ GoalMailbox::poll(path,state,wall_ms,now_ns) 只由决策线程调用：启动�
 ## 10. 仿真 API 与命令行
 
 `pure::simulation::makeFactory(config_path)`、loadConfig、defaultConfigPath、
-validateConfig、gazeboClassicAvailable 位于 `src/simulation/simulation.hpp`。
+validateConfig、gazeboSimAvailable、gazeboClassicAvailable 位于 `src/simulation/simulation.hpp`。
 ISimulation 产品接口：init/getFreq/backend/start/stop/running/setVelocity/step/state。
-GazeboClassic 每进程仅允许一个服务器，全部接口在同一线程串行调用。
+所有物理调用在同一线程串行执行；Classic 每进程仅允许一个服务器。
 
 | API | 行为 |
 | --- | --- |
-| setVelocity(linear,angular) | 持续车体系速度，有限值；每步旋转到世界系施加 |
+| setVelocity(linear,angular) | 持续车体系速度，有限值；理想全向执行，不模拟电机控制器 |
 | step() | 调用线程同步推进一个物理时间步，返回 SimulationState |
 | state() const | 真值三维位姿、世界系线速度/角速度及仿真秒数；不可直接当主机时间 |
-| lidar(header) const | CPU 物理射线，360×16 瞬时 Map 点云；距离 0.4–20 m；雷达在模型中心上方 0.35 m |
-| terrainTruth(header) const | 固定 [-8,8)²、0.2 m 地形真值；只供平地仿真验证 |
+| GazeboSim::lidar(header) const | 静态碰撞网格 BVH 射线，360×16 瞬时 Map 点云；0.4–20 m；优先采用 lidar_link 物理位姿 |
+| GazeboSim::terrainTruth(header) const | 原场地碰撞包围盒内的 0.2 m 地形真值，单轴最多 1024 格 |
 
-`PURE_NAV_WITH_GAZEBO_CLASSIC=ON` 要求 SDK 11；未启用可检查配置，init 明确报错。
-`pure_nav_simulation_cli --steps N --fast` 为基础物理入口。
-`pure_nav_sim_navigation` 接入物理场、JPS/B 样条、MPC、ROG-Map、目标信箱和快照：
+默认 `config/simulation.yaml` 使用原 guganav 的 RMUL 2026 + simulation_robot 红方，
+不加载原导航的 PCD 或二维地图。`base_height_m` 配置模型原点到足底的偏移，
+`lidar_link` 可指定扫描挂载 link；PB 步兵没有 MID360，使用虚拟扫描挂载。
+完整模型清单、源启动关系、适配范围见 [仿真说明](../../src/simulation/README.md)。
 
 ```bash
-bash scripts/autoBuild.sh project --tests -D PURE_NAV_WITH_GAZEBO_CLASSIC=ON
+bash scripts/autoBuild.sh project --tests -D PURE_NAV_WITH_GAZEBO_SIM=ON
 bash scripts/runSimulation.sh
-# 可选 --gui 启动 gzclient；命令行直接运行可做确定时长验收：
-GAZEBO_MASTER_URI=http://127.0.0.1:11367 bin/pure_nav_sim_navigation \
-  --goal 4 0 --duration 22 --fast --require-arrival --snapshot /tmp/sim.json
+bash scripts/runSimulation.sh --world rmuc_2025 --robot pb2025_sentry_robot --team blue --gui
+bin/pure_nav_sim_navigation --goal -3.8 3.5 --duration 10 --fast \
+  --require-arrival --snapshot /tmp/sim.json
 ```
 
-支持 --config、--snapshot、--controller、--goal X Y、--duration、--fast、--trace、
+二进制支持 --config、--snapshot、--controller、--goal X Y、--duration、--fast、--trace、
 --require-arrival、--check-config；fast 必须有时长且禁止 Web 目标。
-真值定位输出在底盘足底参考点（模型中心下方 0.15 m），并非真实 SLAM 输出。
-仿真雷达来自物理射线；地形来自场景真值，未验证实车传感器估计或轮胎动力学。
+`pure_nav_simulation_cli --steps N --fast` 为基础物理入口。
+保留 Classic 11 工厂及 `config/simulation_classic.yaml` 最小 fixture；
+两个后端须分别启用对应 SDK，未启用的后端在 init 明确报错。
+定位、地形和扫描使用仿真真值；未验证真实 LIO、动态障碍感知、麦轮/电机动力学或旧裁判插件。
 
 ## 11. 接入与验证索引
 
@@ -272,7 +275,8 @@ GAZEBO_MASTER_URI=http://127.0.0.1:11367 bin/pure_nav_sim_navigation \
 | 工厂、路径、PID/MPC 合同 | motion_factories、nav_jps、nav_pid、mpc_tracking |
 | 占据与运行时 | rog_map、rog_map_runtime、app_runtime、app_backend |
 | Web 与任务 | ui_snapshot、ui_web、ui_web_client、goal_command |
-| Classic 物理与闭环 | simulation_contracts、app_simulation、sim_navigation_config、sim_navigation_arrival、sim_web_navigation |
+| 原场地网格与闭环 | simulation_mesh_rays、gazebosim_contracts、gazebosim_navigation_arrival、guganav_asset_scenarios |
+| Classic 兼容测试 | simulation_contracts、app_simulation、sim_navigation_config、sim_navigation_arrival、sim_web_navigation |
 | 实机验证 | [Point-LIO 测试](POINTLIO_LIVE_TEST.md)、[线程拓扑](NAVIGATION_THREAD_TOPOLOGY.md) |
 | 构建 | [BUILD](BUILD.md)、[参数体系](CONFIGURATION.md) |
 
@@ -1465,15 +1469,16 @@ namespace pure::core {
 ```cpp
 #pragma once
 
-#include "factory/abstract.hpp"
 #include "data/simulation_ds.hpp"
+#include "factory/abstract.hpp"
 
 namespace pure::core {
-  enum class SimulationBackend : std::uint8_t { kGazeboClassic };
+  /// @brief 同步仿真产品的物理引擎后端。
+  enum class SimulationBackend : std::uint8_t { kGazeboClassic, kGazeboSim };
 
   /// @brief 同步仿真产品，所有方法由同一装配/调度线程串行调用。
   class ISimulation : public IProduct {
-   public:
+  public:
     virtual SimulationBackend backend() const noexcept = 0;
     /// @brief init 加载并重置世界；start 允许推进，重复调用保持运行。
     virtual void start() = 0;
@@ -1506,17 +1511,28 @@ namespace pure::core {
 #include "factory/simulation_factory.hpp"
 
 namespace pure::simulation {
-  struct GazeboClassicConfig {
-    std::filesystem::path world;
-    std::string model{"robot"};
-    double step_size_s{0.001};
+  /// @brief 两种 Gazebo 后端共用的同步仿真配置。
+  struct SimulationConfig {
+    std::filesystem::path world;            ///< 解析后的世界 SDF 文件路径。
+    std::string model{"robot"};             ///< 被控制的模型名称。
+    double step_size_s{0.001};              ///< 物理步长，单位秒。
+    std::string backend{"gazebo_classic"};  ///< gazebo_classic 或 gazebosim。
+    double base_height_m{.15};  ///< 模型原点到足底的垂直距离，单位 m。
+    std::string lidar_link;  ///< Gazebo Sim 扫描原点 link；空时使用虚拟挂载。
   };
 
+  using GazeboClassicConfig = SimulationConfig;
+  using GazeboSimConfig = SimulationConfig;
+
+  /// @brief 默认原场地 Gazebo Sim 配置的绝对路径。
   std::filesystem::path defaultConfigPath();
   /// @brief 严格校验配置及世界文件路径，不初始化 Gazebo。
   GazeboClassicConfig loadConfig(
       const std::filesystem::path& path = defaultConfigPath());
+  /// @brief 校验世界文件、模型名、步长和足底偏移；不加载物理世界。
   void validateConfig(const GazeboClassicConfig& config);
+  /// @brief 当前构建是否包含 Gazebo Sim SDK。
+  bool gazeboSimAvailable() noexcept;
   bool gazeboClassicAvailable() noexcept;
   std::unique_ptr<core::ISimulationFactory> makeFactory(
       const std::filesystem::path& path = defaultConfigPath());
@@ -1569,5 +1585,69 @@ namespace pure::simulation {
     std::unique_ptr<Impl> impl_;
   };
   using GazeboClassicFactory = core::SimulationFactory<GazeboClassic>;
+}  // namespace pure::simulation
+```
+
+### src/simulation/gazebo_sim.hpp
+
+```cpp
+#pragma once
+
+#include "data/nav_ds.hpp"
+#include "simulation.hpp"
+
+namespace pure::simulation {
+  /**
+   * @brief 进程内 Gazebo Sim 8 同步仿真产品，所有方法由同一线程串行调用。
+   * @note
+   * 直接施加模型速度，不模拟电机/轮胎控制器；感知支持静态网格、盒体和平面。
+   */
+  class GazeboSim final : public core::ISimulation {
+  public:
+    /// @brief 保存并校验配置，init 前不加载世界。
+    explicit GazeboSim(GazeboSimConfig config);
+    ~GazeboSim() override;
+    /// @brief 加载或重置世界，推进一步创建实体；缺少 SDK 或不支持的几何抛异常。
+    void init() override;
+    /// @brief 物理推进频率，单位 Hz。
+    double getFreq() const noexcept override;
+    /// @brief 返回 Gazebo Sim 后端类型。
+    core::SimulationBackend backend() const noexcept override;
+    /// @brief 允许同步推进；须先 init。
+    void start() override;
+    /// @brief 停止推进并清除速度目标，可重复调用。
+    void stop() noexcept override;
+    /// @brief 是否允许调用 step。
+    bool running() const noexcept override;
+    /// @brief 推进一步并读取真值；未启动时抛 logic_error。
+    core::SimulationState step() override;
+    /// @brief 读取最近真值；未初始化时抛 logic_error。
+    core::SimulationState state() const override;
+    /// @brief 设置车体系速度目标，单位 m/s、rad/s；拒绝非有限值。
+    void setVelocity(const core::Vec3d& linear,
+                     const core::Vec3d& angular) override;
+
+    /**
+     * @brief 用静态 SDF 碰撞几何射线生成瞬时三维雷达扫描，坐标为世界 Map 系。
+     * @param header 主机单调时间和会话，frame 必须为 Map。
+     * @note 360 方位 × 16 俯仰通道，0.4–20 m；优先使用配置 lidar_link
+     * 的物理位姿，未指定时挂载在 base 上方 0.35 m。
+     *       无滚动扫描畸变或随机噪声，仅仿真线程调用。
+     */
+    core::PointCloudMap lidar(const core::DataHeader& header) const;
+    /**
+     * @brief 在场地碰撞包围盒内用竖直射线查询 0.2 m 地形真值。
+     * @param header 主机时间、会话和 Map 参考系。
+     * @note 覆盖范围由物理几何确定，单轴最多 1024 格；高差 >0.08 m、坡度 >0.15
+     * rad 或未知均阻塞。 明确属于仿真真值适配，不能替代实车地形估计。
+     */
+    core::TerrainMap terrainTruth(const core::DataHeader& header) const;
+
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+  };
+  /// @brief 为每次创建提供独立 Gazebo Sim 产品的类型化工厂。
+  using GazeboSimFactory = core::SimulationFactory<GazeboSim>;
 }  // namespace pure::simulation
 ```

@@ -20,7 +20,8 @@
 `manifest.json` 记录逐文件来源、原始大小和 SHA-256。除点云无损压缩外，
 迁入文件保持原字节内容，地图分辨率、原点、模型坐标和贴图相对路径均未改变。
 `model://` 统一解析到本目录 `models/`，二维地图的 `image` 仍相对 YAML 文件。
-旧的 `assets/maps/` 与原生测试场 `assets/simulation/` 保持原用途。
+`assets/maps/` 保持原用途；`assets/simulation/` 存放供原生后端使用的派生场景和展开整车，
+其来源、适配和启动方式见 [仿真说明](../../src/simulation/README.md)。
 
 ## 点云离线还原与校验
 
@@ -49,15 +50,17 @@ source scripts/guganavResources.sh
 # IGN_GAZEBO_RESOURCE_PATH、GAZEBO_MODEL_PATH；保留已有路径。
 ```
 
-`runGazeboSim.sh` 自动加载此环境，当前默认世界仍为原生测试场。
-迁入的 SDF 保留上游 Ignition/Fortress 插件名；整车 xmacro 需要原
-`sdformat_tools` 展开，以及对应的底盘、灯条和发射器插件。
-资源迁入不等于这些 ROS/插件运行时已移植。
+`runSimulation.sh` / `runGazeboSim.sh` 自动加载此环境，默认运行原 RMUL 2026
+世界及 simulation_robot。可通过 `--world`、`--robot`、`--team` 切换原场地、整车
+和出生点，具体清单见 [原仿真逻辑与运行说明](../../src/simulation/README.md)。
 
-当前原生 `GazeboSim` 的感知真值适配仅支持静态盒体和平面，不能直接将这些
-复杂网格世界用于导航闭环。接入场地之前还需适配网格碰撞感知、机器人生成及
-插件版本；不可只改 `simulation_gazebosim.yaml` 的 `world` 路径。
-`reference/` 配置仅保留参考，不是 pure-nav 的运行配置。
+迁入文件保留原始 Ignition/Fortress 插件及 xmacro；运行时不直接加载旧插件，
+而是使用 `scripts/prepareGuganavSimulation.py` 和 `assets/simulation/robots/`
+派生出 Harmonic 世界。原生 `GazeboSim` 已支持这些静态网格场地的碰撞射线查询。
+原描述的整车几何、惯量、关节及安装关系用于物理仿真；驱动控制和扫描仍由本项目
+原生真值适配提供，不包含旧裁判、自定义灯条/发射插件、ROS 桥接或真实传感器时序。
+原 PCD/PGM/YAML 保留为资源，不接入当前仿真导航流程。
+`reference/` 的出生位姿被场景生成器读取，机器人描述 ROS 参数仅作来源参考。
 
 ## 来源与许可
 
