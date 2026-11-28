@@ -175,7 +175,7 @@ function goalUnavailableReason() {
 }
 function update(next) {
   const key = `${next.state.session}/${next.state.frame}`;
-  if (identity !== key) { history = []; marks = []; hasFit = false; lastSequence = ''; identity = key; selectedGoal=null; goalIdentity=''; pendingTask=''; $('measurement').textContent = '开启测距后在地图上选择两个点。'; }
+  if (identity !== key) { history = []; marks = []; hasFit = false; lastSequence = ''; identity = key; selectedGoal=null; goalIdentity=''; pendingTask=''; setGoalPicking(false); $('measurement').textContent = '开启测距后在地图上选择两个点。'; }
   if (next.published_ms !== lastPublished) {
     rateCount++; lastPublished = next.published_ms;
   }
@@ -270,6 +270,10 @@ canvas.addEventListener('pointermove', event => {
   }
 });
 canvas.addEventListener('pointerup', event => {
+  if (drag && pickingGoal && selectedGoal && !is3d()) {
+    setGoalPicking(false);
+    $('goalStatus').textContent = `已选择目标 (${selectedGoal.x.toFixed(2)}, ${selectedGoal.y.toFixed(2)})，请点击发送目标。`;
+  }
   if (drag && measuring && !is3d() && data && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) {
     const box = canvas.getBoundingClientRect(); if (marks.length === 2) marks = [];
     marks.push(world(event.clientX - box.left, event.clientY - box.top));
@@ -281,7 +285,7 @@ canvas.addEventListener('pointercancel', () => { drag = null; });
 $('fit').onclick = fit;
 $('follow').onclick = () => { follow = !follow; $('follow').setAttribute('aria-pressed', String(follow)); draw(); };
 $('pause').onclick = () => { paused = !paused; $('pause').setAttribute('aria-pressed', String(paused)); $('pause').textContent = paused ? '恢复显示' : '暂停显示'; setConnection(); };
-$('measure').onclick = () => { pickingGoal=false; $('pickGoal').setAttribute('aria-pressed','false'); measuring = !measuring; $('measure').setAttribute('aria-pressed', String(measuring)); };
+$('measure').onclick = () => { setGoalPicking(false); measuring = !measuring; $('measure').setAttribute('aria-pressed', String(measuring)); };
 $('clear').onclick = () => { marks = []; $('measurement').textContent = '开启测距后在地图上选择两个点。'; draw(); };
 for (const id of ['points', 'trail', 'global', 'local', 'grid']) $(id).onchange = draw;
 $('export').onclick = () => {
@@ -295,15 +299,34 @@ function fillGoal() {
   for (const [id,key] of [['goalX','x'],['goalY','y'],['goalZ','z']]) $(id).value=selectedGoal[key].toFixed(3);
   $('goalYaw').value=(selectedGoal.yaw*180/Math.PI).toFixed(1);
 }
-$('pickGoal').onclick=()=>{
-  if (is3d()) { $('goalStatus').textContent='请切换俯视视角再选点。'; return; }
-  pickingGoal=!pickingGoal; measuring=false; $('measure').setAttribute('aria-pressed','false');
-  $('pickGoal').setAttribute('aria-pressed',String(pickingGoal));
-  $('goalStatus').textContent='按下选择位置，拖动设置航向，松开后点击发送目标。';
+function setGoalPicking(enabled) {
+  pickingGoal = enabled;
+  $('pickGoal').setAttribute('aria-pressed', String(enabled));
+  $('pickGoal').textContent = enabled ? '正在选点 · 点击退出' : '选点 / 拖动设航向';
+  canvas.classList.toggle('goal-picking', enabled);
+  $('viewHint').textContent = enabled
+    ? '选点模式 · 在地图上按下选择位置，拖动设置航向'
+    : is3d() ? '三维视图 · 左键旋转 / 右键平移 / 滚轮缩放'
+    : '俯视投影 · 单位 m · 滚轮缩放 / 拖动平移';
+}
+function startGoalPicking() {
+  $('view').value = 'top';
+  measuring = false; $('measure').setAttribute('aria-pressed', 'false');
+  selectedGoal = null; goalIdentity = ''; pendingTask = '';
+  setGoalPicking(true);
+  $('goalStatus').textContent = '在地图上按下选择位置，拖动设置航向，松开后点击发送目标。';
+  draw();
+}
+$('pickGoal').onclick = () => {
+  if (pickingGoal) {
+    setGoalPicking(false);
+    $('goalStatus').textContent = '已退出选点模式。';
+  } else startGoalPicking();
 };
 for (const id of ['goalX','goalY','goalZ','goalYaw']) $(id).oninput=()=>{
   selectedGoal={x:Number($('goalX').value),y:Number($('goalY').value),z:Number($('goalZ').value),yaw:Number($('goalYaw').value)*Math.PI/180};
-  goalIdentity=identity; draw();
+  goalIdentity=identity; pendingTask=''; setGoalPicking(false);
+  $('goalStatus').textContent='目标已更新，请点击发送目标。'; draw();
 };
 async function sendGoal(action) {
   const unavailable = goalUnavailableReason();
@@ -311,7 +334,7 @@ async function sendGoal(action) {
     $('goalStatus').textContent = `无法发送：${unavailable}`; return;
   }
   if (action==='go' && (!selectedGoal || goalIdentity !== identity)) {
-    $('goalStatus').textContent='请先选择当前会话的目标点。'; return;
+    startGoalPicking(); return;
   }
   const target=action==='cancel'?{x:0,y:0,z:0,yaw:0}:selectedGoal;
   try {
@@ -322,7 +345,7 @@ async function sendGoal(action) {
   } catch(error) { $('goalStatus').textContent=`发送失败：${error.message}`; }
 }
 $('sendGoal').onclick=()=>sendGoal('go'); $('cancelGoal').onclick=()=>sendGoal('cancel');
-$('view').onchange=()=>{$('viewHint').textContent=is3d()?'三维视图 · 左键旋转 / 右键平移 / 滚轮缩放':'俯视投影 · 单位 m · 滚轮缩放 / 拖动平移'; pickingGoal=false; measuring=false; $('pickGoal').setAttribute('aria-pressed','false'); $('measure').setAttribute('aria-pressed','false'); draw();};
+$('view').onchange=()=>{setGoalPicking(false); measuring=false; $('measure').setAttribute('aria-pressed','false'); draw();};
 $('mapType').onchange=()=>{hasFit=false; fit(); draw();};
 $('elevation').oninput=draw;
 $('pointSize').oninput=draw;

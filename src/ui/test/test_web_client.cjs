@@ -53,6 +53,12 @@ element('view').value='3d'; element('elevation').value='45'; element('mapType').
 vm.runInContext('update(snapshot)',context);
 assert.equal(vm.runInContext('selectedLayer().resolution_m',context),.2);
 assert.notEqual(vm.runInContext('screen([0,0,0])[1]',context),vm.runInContext('screen([0,0,1])[1]',context));
+// The default 3D view must enter a usable picking mode with one click.
+element('pickGoal').onclick();
+assert.equal(element('view').value,'top');
+assert.equal(vm.runInContext('pickingGoal',context),true);
+assert.match(element('pickGoal').textContent,/正在选点/);
+assert.match(element('viewHint').textContent,/选点模式/);
 // Dragging a goal changes heading, not the camera; the selected pose belongs
 // to the current localization session and is cleared by a session change.
 element('view').value='top'; element('mapType').value='points';
@@ -62,6 +68,8 @@ handlers.get('map:pointerdown')({clientX:400,clientY:250,pointerId:1});
 handlers.get('map:pointermove')({clientX:460,clientY:250,pointerId:1});
 handlers.get('map:pointerup')({clientX:460,clientY:250,pointerId:1});
 assert.equal(vm.runInContext('selectedGoal.yaw',context),0);
+assert.equal(vm.runInContext('pickingGoal',context),false);
+assert.match(element('goalStatus').textContent,/已选择目标/);
 assert.equal(vm.runInContext('JSON.stringify(center)',context),originalCenter);
 assert.equal(vm.runInContext('goalIdentity',context),'1/1');
 let submitted;
@@ -91,8 +99,18 @@ async function goalRequests() {
   assert.equal(submitted,null,'stale snapshots cannot submit navigation goals');
   vm.runInContext('data.stale=false;data.accepts_goals=false;update(data)',context);
   assert.match(element('goalStatus').textContent,/只读模式/);
+  vm.runInContext('data.accepts_goals=true;data.state.status=1;data.goal={task_id:"123",status:"accepted"};selectedGoal=null;pendingTask="123"',context);
+  element('view').value='3d';
+  await vm.runInContext('sendGoal("go")',context);
+  assert.equal(submitted,null,'sending without a point must enter picking, not submit a default coordinate');
+  assert.equal(element('view').value,'top');
+  assert.equal(vm.runInContext('pickingGoal',context),true);
+  const instructions=element('goalStatus').textContent;
+  vm.runInContext('update(data)',context);
+  assert.equal(element('goalStatus').textContent,instructions,'live task status must not erase picking instructions');
   vm.runInContext('snapshot.state.session="2";update(snapshot)',context);
   assert.equal(vm.runInContext('selectedGoal',context),null);
+  assert.equal(vm.runInContext('pickingGoal',context),false);
   console.log('3D occupancy, drag heading, goal/cancel requests and session reset passed');
 }
 goalRequests().catch(error=>{console.error(error);process.exitCode=1;});
