@@ -1,0 +1,5 @@
+version: 1
+backend: gazebosim
+world: ../assets/simulation/arena_gazebosim.sdf
+model: robot
+step_size_s: 0.001

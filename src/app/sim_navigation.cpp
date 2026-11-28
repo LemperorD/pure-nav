@@ -8,6 +8,7 @@
 
 #include "debug_snapshot.hpp"
 #include "gazebo_classic.hpp"
+#include "gazebo_sim.hpp"
 #include "nav_common/controller.hpp"
 #include "nav_common/perception/rog_map.hpp"
 #include "nav_common/planner.hpp"
@@ -128,10 +129,26 @@ int main(int argc, char** argv) {
     if (check) {
       std::cout << "simulation navigation config valid; truth localization and "
                    "terrain; gazebo="
-                << simulation::gazeboClassicAvailable() << '\n';
+                << (sim_config.backend == "gazebosim"
+                        ? simulation::gazeboSimAvailable()
+                        : simulation::gazeboClassicAvailable())
+                << '\n';
       return 0;
     }
-    simulation::GazeboClassic simulation(sim_config);
+    auto product = simulation::makeFactory(config)->createTypedProduct();
+    auto& simulation = *product;
+    auto scan = [&](const core::DataHeader& h) {
+      if (auto* sim = dynamic_cast<simulation::GazeboSim*>(product.get())) {
+        return sim->lidar(h);
+      }
+      return dynamic_cast<simulation::GazeboClassic&>(*product).lidar(h);
+    };
+    auto terrainTruth = [&](const core::DataHeader& h) {
+      if (auto* sim = dynamic_cast<simulation::GazeboSim*>(product.get())) {
+        return sim->terrainTruth(h);
+      }
+      return dynamic_cast<simulation::GazeboClassic&>(*product).terrainTruth(h);
+    };
     simulation.init();
     simulation.start();
     // Let the rigid body settle onto its actual support before sampling truth.
@@ -198,8 +215,8 @@ int main(int argc, char** argv) {
       goal.header = state.header;
       goal.valid_until_ns = now + 500000000;
       if (tick % 10 == 0) {
-        terrain = simulation.terrainTruth(state.header);
-        cloud = simulation.lidar(state.header);
+        terrain = terrainTruth(state.header);
+        cloud = scan(state.header);
         core::TerrainInput input;
         input.state = state;
         input.robot = robot;
@@ -267,7 +284,7 @@ int main(int argc, char** argv) {
       }
       simulation.setVelocity(linear, angular);
       arrived = local.status == core::PlanStatus::kArrived;
-      if (tick % 10 == 0) {
+      if (tick % 2 == 0) {
         ui::writeDebugSnapshot(snapshot, state, cloud, global, local,
                                {occupancy, goal, !fast, goal_status});
       }

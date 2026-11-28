@@ -48,6 +48,15 @@ if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav
         PURE_NAV_SIM_SNAPSHOT="${PROJECT_SOURCE_DIR}/run/navigation.json")
     if(PURE_NAV_BUILD_TESTS)
         add_test(NAME sim_navigation_config COMMAND pure_nav_sim_navigation --check-config)
+        if(PURE_NAV_WITH_GAZEBO_SIM)
+            add_test(NAME gazebosim_navigation_arrival COMMAND pure_nav_sim_navigation
+                --config "${PROJECT_SOURCE_DIR}/config/simulation_gazebosim.yaml"
+                --goal -2 0 --duration 15 --fast --require-arrival
+                --snapshot "${CMAKE_CURRENT_BINARY_DIR}/test_gazebosim_navigation.json")
+            set_tests_properties(gazebosim_navigation_arrival PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
+            add_test(NAME gazebosim_navigation_config COMMAND pure_nav_sim_navigation
+                --config "${PROJECT_SOURCE_DIR}/config/simulation_gazebosim.yaml" --check-config)
+        endif()
         if(PURE_NAV_WITH_GAZEBO_CLASSIC)
             add_test(NAME sim_navigation_arrival COMMAND pure_nav_sim_navigation --goal 4 0 --duration 22 --fast --require-arrival
                 --snapshot "${CMAKE_CURRENT_BINARY_DIR}/test_sim_navigation.json")

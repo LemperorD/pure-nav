@@ -110,10 +110,43 @@ ctest --test-dir build -R 'sim_navigation|sim_web_navigation' --output-on-failur
 
 `--fast` 必须指定 duration，禁用 Web 控制；消息时间锚定主机单调时钟后按物理步推进，
 避免 CPU 负载或日志改变轨迹插值。实时模式使用实际主机时间。
-实时调度固定物理 1 kHz、控制 50 Hz、局部规划 10 Hz、场景感知/全局规划及
-快照 5 Hz。所有 Classic 调用在同一线程。退出发布 Lost/accepts_goals=false
+实时调度固定物理 1 kHz、控制 50 Hz、局部规划 10 Hz、场景感知/全局规划
+5 Hz、快照 25 Hz。所有 Classic 调用在同一线程。退出发布 Lost/accepts_goals=false
 终帧，避免服务在过期宽限期接受已停止仿真的目标。
 
 `sim_navigation_arrival` 在有中央障碍的场景检查真实物理到达；
 `sim_web_navigation` 通过 HTTP 发送目标、验证移动、取消与实际停止，再检查退出。
 这两项要求本机 socket；当前测试不验证 gzclient GUI 渲染。
+
+## Gazebo Sim（独立后端）
+
+保留 Classic 后端，新增 `GazeboSimFactory` / `GazeboSim`，配置 backend 为
+`gazebosim`。当前支持本机 Gazebo Sim 8（Harmonic），使用原生 Server/System
+同步推进，不依赖 ROS。API 参见 [Gazebo Sim Server](https://gazebosim.org/api/sim/8/classgz_1_1sim_1_1Server.html)。
+
+```bash
+cmake -S . -B build -DPURE_NAV_WITH_GAZEBO_SIM=ON -DPURE_NAV_WITH_GAZEBO_CLASSIC=OFF
+cmake --build build --target pure_nav_sim_navigation test_gazebo_sim -j4
+bash scripts/runGazeboSim.sh
+# 附加 Gazebo Sim GUI：bash scripts/runGazeboSim.sh --gui
+# 有界导航测试：
+bin/pure_nav_sim_navigation --config config/simulation_gazebosim.yaml \
+  --goal 4 0 --duration 25 --fast --require-arrival --snapshot /tmp/pure-nav-gazebosim.json
+ctest --test-dir build -R gazebosim_contracts --output-on-failure
+```
+
+`PURE_NAV_WITH_GAZEBO_CLASSIC=OFF` 仅关闭该构建目录的 Classic SDK 链接，
+没有删除 Classic 代码；两个选项也可同时启用。Gazebo Sim 场景独立保存于
+`assets/simulation/arena_gazebosim.sdf`，物理时间步须与 YAML 一致。
+初始化推进一步以创建物理实体，因此初始时间为 0.001 s。
+
+定位使用物理模型真值，地形和瞬时三维扫描使用静态 SDF 碰撞盒与平面的
+解析射线；当前测试场所有环境碰撞均为此类型。不包含动态障碍扫描、GPU
+雷达、噪声、畸变或 IMU，不能用来验证 SLAM。速度直接施加在底盘 link 系，
+地面接触由 Gazebo Sim 物理引擎处理。当前真值适配限于此内联场景，不支持
+嵌套模型、语义相对位姿或其他形状；扩展世界时需同步扩展感知适配。
+
+本机验证结果：Gazebo Sim 合约断言 11 项通过；目标 `(-2, 0)` 在 15 s
+仿真内到达，误差约 0.0954 m。中央障碍后方 `(4, 0)` 尚未通过：MPC 在
+约 `(0.913, 1.606)` 处全局规划返回 `kUnsafe` 并停车，25 s 后距目标
+3.48 m；PID 对比同样未到达。该结果仅证明基础闭环可运行，绕障规划仍需排查。

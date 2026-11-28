@@ -1,14 +1,15 @@
 #pragma once
 
-#include "factory/abstract.hpp"
 #include "data/simulation_ds.hpp"
+#include "factory/abstract.hpp"
 
 namespace pure::core {
-  enum class SimulationBackend : std::uint8_t { kGazeboClassic };
+  /// @brief 同步仿真产品的物理引擎后端。
+  enum class SimulationBackend : std::uint8_t { kGazeboClassic, kGazeboSim };
 
   /// @brief 同步仿真产品，所有方法由同一装配/调度线程串行调用。
   class ISimulation : public IProduct {
-   public:
+  public:
     virtual SimulationBackend backend() const noexcept = 0;
     /// @brief init 加载并重置世界；start 允许推进，重复调用保持运行。
     virtual void start() = 0;

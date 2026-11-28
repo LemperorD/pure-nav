@@ -2,6 +2,7 @@
 
 #include "config/yaml.hpp"
 #include "gazebo_classic.hpp"
+#include "gazebo_sim.hpp"
 #include "simulation.hpp"
 
 namespace pure::simulation {
@@ -10,16 +11,16 @@ namespace pure::simulation {
   }
 
   void validateConfig(const GazeboClassicConfig& config) {
-    if (config.world.empty() ||
-        !std::filesystem::is_regular_file(config.world)) {
-      throw std::invalid_argument("simulation world unavailable: " +
-                                  config.world.string());
+    if (config.world.empty()
+        || !std::filesystem::is_regular_file(config.world)) {
+      throw std::invalid_argument("simulation world unavailable: "
+                                  + config.world.string());
     }
     if (config.model.empty()) {
       throw std::invalid_argument("simulation model must not be empty");
     }
-    if (!std::isfinite(config.step_size_s) || config.step_size_s < 1e-6 ||
-        config.step_size_s > 0.1) {
+    if (!std::isfinite(config.step_size_s) || config.step_size_s < 1e-6
+        || config.step_size_s > 0.1) {
       throw std::invalid_argument("step_size_s must be in [1e-6, 0.1]");
     }
   }
@@ -30,10 +31,12 @@ namespace pure::simulation {
     cfg::keys(root, {"version", "backend", "world", "model", "step_size_s"},
               "simulation");
     cfg::version(root);
-    if (cfg::value<std::string>(root, "backend") != "gazebo_classic") {
+    const auto backend = cfg::value<std::string>(root, "backend");
+    if (backend != "gazebo_classic" && backend != "gazebosim") {
       throw std::invalid_argument("unsupported simulation backend");
     }
     GazeboClassicConfig config;
+    config.backend = backend;
     config.world = cfg::resolve(path, cfg::value<std::string>(root, "world"));
     config.model = cfg::value<std::string>(root, "model");
     config.step_size_s = cfg::number(root, "step_size_s");
@@ -44,6 +47,10 @@ namespace pure::simulation {
   std::unique_ptr<core::ISimulationFactory> makeFactory(
       const std::filesystem::path& path) {
     const auto config = loadConfig(path);
+    if (config.backend == "gazebosim") {
+      return std::make_unique<GazeboSimFactory>(
+          [config] { return std::make_unique<GazeboSim>(config); });
+    }
     return std::make_unique<GazeboClassicFactory>(
         [config] { return std::make_unique<GazeboClassic>(config); });
   }
