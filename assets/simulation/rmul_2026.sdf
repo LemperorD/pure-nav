@@ -22,7 +22,7 @@
       <model name="rmul_2026">
         <static>true</static>
         <link name="body">
-          <pose frame="">-6 4.5 0.0 0 0 0</pose>
+          <pose>-6 4.5 0.0 0 0 0</pose>
           <self_collide>0</self_collide>
           <kinematic>0</kinematic>
           <gravity>1</gravity>
@@ -34,7 +34,7 @@
             </material>
             <geometry>
               <mesh>
-                <uri>model://rmul_2026/meshes/rmul_2026.stl</uri>
+                <uri>model://pure_nav_visuals/rmul_2026/meshes/rmul_2026.stl</uri>
                 <scale>1 1 1</scale>
               </mesh>
             </geometry>
@@ -53,18 +53,16 @@
     <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics" />
     <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands" />
     <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster" />
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu" />
     <physics name="default" type="ignored">
       <max_step_size>0.001</max_step_size>
       <real_time_factor>1</real_time_factor>
     </physics>
-    <model name="red_standard_robot1">
+    <model name="red_standard_robot1" canonical_link="chassis">
       <pose>-4.8 3.5 0.55 0 0 0.0</pose>
-      <link name="base_footprint" />
-      <joint name="base_to_chassis" type="fixed">
-        <pose>0 0 0.076 0 0 0</pose>
-        <parent>base_footprint</parent>
-        <child>chassis</child>
-      </joint>
       <link name="chassis">
         <inertial>
           <pose>0 0 0.055 0 0 0</pose>
@@ -84,6 +82,7 @@
               <uri>model://rmua19_standard_robot/meshes/chassis_base.dae</uri>
             </mesh>
           </geometry>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <collision name="chassis_base_collision">
           <pose>0 0 0.045 0 0 0</pose>
@@ -109,6 +108,11 @@
             </box>
           </geometry>
         </collision>
+        <sensor name="chassis_imu" type="imu">
+          <always_on>1</always_on>
+          <update_rate>200</update_rate>
+        </sensor>
+        <pose relative_to="__model__">0 0 0.076 0 0 0</pose>
       </link>
       <joint name="front_left_wheel_joint" type="revolute">
         <pose relative_to="chassis">0.207 0.194 0 0 0 0</pose>
@@ -144,6 +148,7 @@
               <uri>model://rmua19_standard_robot/meshes/wheel_left.dae</uri>
             </mesh>
           </geometry>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <collision name="front_left_wheel_collision">
           <pose>0 0 0 1.5707 0 0</pose>
@@ -197,6 +202,7 @@
               <uri>model://rmua19_standard_robot/meshes/wheel_right.dae</uri>
             </mesh>
           </geometry>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <collision name="front_right_wheel_collision">
           <pose>0 0 0 1.5707 0 0</pose>
@@ -250,6 +256,7 @@
               <uri>model://rmua19_standard_robot/meshes/wheel_right.dae</uri>
             </mesh>
           </geometry>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <collision name="rear_left_wheel_collision">
           <pose>0 0 0 1.5707 0 0</pose>
@@ -303,6 +310,7 @@
               <uri>model://rmua19_standard_robot/meshes/wheel_left.dae</uri>
             </mesh>
           </geometry>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <collision name="rear_right_wheel_collision">
           <pose>0 0 0 1.5707 0 0</pose>
@@ -322,43 +330,9 @@
           </surface>
         </collision>
       </link>
-      <joint name="gimbal_yaw_odom_joint" type="revolute">
-        <pose relative_to="chassis">0 0 0.1376 0 0 0</pose>
-        <parent>chassis</parent>
-        <child>gimbal_yaw_odom</child>
-        <axis>
-          <xyz>0 0 1</xyz>
-          <limit>
-            <effort>100</effort>
-            <velocity>50</velocity>
-            <lower>-1.79769e+308</lower>
-            <upper>1.79769e+308</upper>
-          </limit>
-        </axis>
-      </joint>
-      <link name="gimbal_yaw_odom">
-        <pose relative_to="gimbal_yaw_odom_joint">0 0 0 0 0 0</pose>
-      </link>
-      <joint name="gimbal_pitch_odom_joint" type="fixed">
-        <pose relative_to="gimbal_yaw_odom">0 0 0.16 0 0 0</pose>
-        <parent>gimbal_yaw_odom</parent>
-        <child>gimbal_pitch_odom</child>
-        <axis>
-          <xyz>0 1 0</xyz>
-          <limit>
-            <effort>100</effort>
-            <velocity>50</velocity>
-            <lower>-0.785</lower>
-            <upper>0.5652</upper>
-          </limit>
-        </axis>
-      </joint>
-      <link name="gimbal_pitch_odom">
-        <pose relative_to="gimbal_pitch_odom_joint">0 0 0 0 0 0</pose>
-      </link>
       <joint name="gimbal_yaw_joint" type="revolute">
         <pose relative_to="gimbal_pitch_odom">0 0 -0.16 0 0 0</pose>
-        <parent>gimbal_pitch_odom</parent>
+        <parent>chassis</parent>
         <child>gimbal_yaw</child>
         <axis>
           <xyz>0 0 1</xyz>
@@ -391,6 +365,7 @@
               <scale>1 1 1.0</scale>
             </mesh>
           </geometry>
+          <visibility_flags>2</visibility_flags>
         </visual>
       </link>
       <joint name="gimbal_pitch_joint" type="revolute">
@@ -427,7 +402,12 @@
               <uri>model://rmua19_standard_robot/meshes/gimbal_pitch.dae</uri>
             </mesh>
           </geometry>
+          <visibility_flags>2</visibility_flags>
         </visual>
+        <sensor name="gimbal_imu" type="imu">
+          <always_on>1</always_on>
+          <update_rate>200</update_rate>
+        </sensor>
       </link>
       <joint name="armor_support_frame_0_joint" type="fixed">
         <pose relative_to="chassis">0.197 0 0.061 0 0 0</pose>
@@ -451,7 +431,7 @@
         <visual name="visual">
           <geometry>
             <mesh>
-              <uri>model://rm21_armor_module/meshes/armor_support_frame.stl</uri>
+              <uri>model://pure_nav_visuals/rm21_armor_module/meshes/armor_support_frame.stl</uri>
             </mesh>
           </geometry>
           <material>
@@ -459,6 +439,7 @@
             <diffuse>0.05 0.05 0.05</diffuse>
             <specular>0.6 0.6 0.6</specular>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <collision name="collision">
           <pose>0.015 0 0 0 0 0</pose>
@@ -499,6 +480,7 @@
             <diffuse>0.05 0.05 0.05</diffuse>
             <specular>0.6 0.6 0.6</specular>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <visual name="target_visual">
           <geometry>
@@ -511,6 +493,7 @@
             <diffuse>0.05 0.05 0.05</diffuse>
             <specular>0.6 0.6 0.6</specular>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <visual name="light_bar_visual">
           <geometry>
@@ -524,6 +507,7 @@
             <emissive>1.0 1.0 1.0</emissive>
             <specular>0.5 0.5 0.5</specular>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <visual name="sticker_visual">
           <pose>0.014 0 0.0625 1.5708 0 1.5708</pose>
@@ -543,6 +527,7 @@
               </metal>
             </pbr>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <collision name="collision">
           <pose>0 0 0.0625 0 0 0</pose>
@@ -583,7 +568,7 @@
         <visual name="visual">
           <geometry>
             <mesh>
-              <uri>model://rm21_armor_module/meshes/armor_support_frame.stl</uri>
+              <uri>model://pure_nav_visuals/rm21_armor_module/meshes/armor_support_frame.stl</uri>
             </mesh>
           </geometry>
           <material>
@@ -591,6 +576,7 @@
             <diffuse>0.05 0.05 0.05</diffuse>
             <specular>0.6 0.6 0.6</specular>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <collision name="collision">
           <pose>0.015 0 0 0 0 0</pose>
@@ -631,6 +617,7 @@
             <diffuse>0.05 0.05 0.05</diffuse>
             <specular>0.6 0.6 0.6</specular>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <visual name="target_visual">
           <geometry>
@@ -643,6 +630,7 @@
             <diffuse>0.05 0.05 0.05</diffuse>
             <specular>0.6 0.6 0.6</specular>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <visual name="light_bar_visual">
           <geometry>
@@ -656,6 +644,7 @@
             <emissive>1.0 1.0 1.0</emissive>
             <specular>0.5 0.5 0.5</specular>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <visual name="sticker_visual">
           <pose>0.014 0 0.0625 1.5708 0 1.5708</pose>
@@ -675,6 +664,7 @@
               </metal>
             </pbr>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <collision name="collision">
           <pose>0 0 0.0625 0 0 0</pose>
@@ -715,7 +705,7 @@
         <visual name="visual">
           <geometry>
             <mesh>
-              <uri>model://rm21_armor_module/meshes/armor_support_frame.stl</uri>
+              <uri>model://pure_nav_visuals/rm21_armor_module/meshes/armor_support_frame.stl</uri>
             </mesh>
           </geometry>
           <material>
@@ -723,6 +713,7 @@
             <diffuse>0.05 0.05 0.05</diffuse>
             <specular>0.6 0.6 0.6</specular>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <collision name="collision">
           <pose>0.015 0 0 0 0 0</pose>
@@ -763,6 +754,7 @@
             <diffuse>0.05 0.05 0.05</diffuse>
             <specular>0.6 0.6 0.6</specular>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <visual name="target_visual">
           <geometry>
@@ -775,6 +767,7 @@
             <diffuse>0.05 0.05 0.05</diffuse>
             <specular>0.6 0.6 0.6</specular>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <visual name="light_bar_visual">
           <geometry>
@@ -788,6 +781,7 @@
             <emissive>1.0 1.0 1.0</emissive>
             <specular>0.5 0.5 0.5</specular>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <visual name="sticker_visual">
           <pose>0.014 0 0.0625 1.5708 0 1.5708</pose>
@@ -807,6 +801,7 @@
               </metal>
             </pbr>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <collision name="collision">
           <pose>0 0 0.0625 0 0 0</pose>
@@ -847,7 +842,7 @@
         <visual name="visual">
           <geometry>
             <mesh>
-              <uri>model://rm21_armor_module/meshes/armor_support_frame.stl</uri>
+              <uri>model://pure_nav_visuals/rm21_armor_module/meshes/armor_support_frame.stl</uri>
             </mesh>
           </geometry>
           <material>
@@ -855,6 +850,7 @@
             <diffuse>0.05 0.05 0.05</diffuse>
             <specular>0.6 0.6 0.6</specular>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <collision name="collision">
           <pose>0.015 0 0 0 0 0</pose>
@@ -895,6 +891,7 @@
             <diffuse>0.05 0.05 0.05</diffuse>
             <specular>0.6 0.6 0.6</specular>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <visual name="target_visual">
           <geometry>
@@ -907,6 +904,7 @@
             <diffuse>0.05 0.05 0.05</diffuse>
             <specular>0.6 0.6 0.6</specular>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <visual name="light_bar_visual">
           <geometry>
@@ -920,6 +918,7 @@
             <emissive>1.0 1.0 1.0</emissive>
             <specular>0.5 0.5 0.5</specular>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <visual name="sticker_visual">
           <pose>0.014 0 0.0625 1.5708 0 1.5708</pose>
@@ -939,6 +938,7 @@
               </metal>
             </pbr>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <collision name="collision">
           <pose>0 0 0.0625 0 0 0</pose>
@@ -987,6 +987,7 @@
             <diffuse>0.05 0.05 0.05</diffuse>
             <specular>0.6 0.6 0.6</specular>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <visual name="light_bar_visual">
           <geometry>
@@ -999,6 +1000,7 @@
             <diffuse>1.0 1.0 1.0</diffuse>
             <specular>0.5 0.5 0.5</specular>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
       </link>
       <joint name="speed_monitor_joint" type="fixed">
@@ -1031,6 +1033,7 @@
             <diffuse>0.05 0.05 0.05</diffuse>
             <specular>0.6 0.6 0.6</specular>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <visual name="light_bar_visual">
           <geometry>
@@ -1043,6 +1046,7 @@
             <diffuse>1.0 1.0 1.0</diffuse>
             <specular>0.5 0.5 0.5</specular>
           </material>
+          <visibility_flags>2</visibility_flags>
         </visual>
       </link>
       <joint name="front_rplidar_a2_joint" type="fixed">
@@ -1070,6 +1074,7 @@
               <uri>model://rplidar_a2/meshes/rplidar_a2.dae</uri>
             </mesh>
           </geometry>
+          <visibility_flags>2</visibility_flags>
         </visual>
         <collision name="collision">
           <pose>0 0 0.02 0 0 0</pose>
@@ -1080,6 +1085,32 @@
             </cylinder>
           </geometry>
         </collision>
+        <sensor name="front_rplidar_a2" type="gpu_lidar">
+          <pose>0 0 0.03 0 0 0</pose>
+          <always_on>true</always_on>
+          <visualize>true</visualize>
+          <update_rate>10.0</update_rate>
+          <ray>
+            <scan>
+              <horizontal>
+                <samples>400.0</samples>
+                <resolution>1.0</resolution>
+                <min_angle>0</min_angle>
+                <max_angle>6.28000020980835</max_angle>
+              </horizontal>
+            </scan>
+            <range>
+              <min>0.15</min>
+              <max>12.0</max>
+            </range>
+            <noise>
+              <type>gaussian</type>
+              <mean>0.0</mean>
+              <stddev>0.01</stddev>
+            </noise>
+            <visibility_mask>4294967293</visibility_mask>
+          </ray>
+        </sensor>
       </link>
       <joint name="front_livox_joint" type="fixed">
         <pose relative_to="chassis">0.225 0 0.107 -0.17453292519943295 0 -1.5707963267948966</pose>
@@ -1100,6 +1131,53 @@
             <izz>4.000000000000001e-06</izz>
           </inertia>
         </inertial>
+        <sensor name="front_mid360_imu" type="imu">
+          <pose>0.011 0.02329 -0.04412 0 0 0</pose>
+          <always_on>1</always_on>
+          <update_rate>200</update_rate>
+          <visualize>true</visualize>
+          <topic>/model/red_standard_robot1/mid360/imu</topic>
+        </sensor>
+        <sensor name="front_mid360_lidar" type="gpu_lidar">
+          <pose>0 0 0 0 0 0</pose>
+          <always_on>true</always_on>
+          <visualize>true</visualize>
+          <update_rate>20.0</update_rate>
+          <ray>
+            <scan>
+              <horizontal>
+                <samples>1875.0</samples>
+                <resolution>1.0</resolution>
+                <min_angle>0</min_angle>
+                <max_angle>6.2831852</max_angle>
+              </horizontal>
+              <vertical>
+                <samples>32</samples>
+                <min_angle>-0.12217304764</min_angle>
+                <max_angle>0.90757121104</max_angle>
+              </vertical>
+            </scan>
+            <range>
+              <min>0.1</min>
+              <max>40.0</max>
+            </range>
+            <noise>
+              <type>gaussian</type>
+              <mean>0.0</mean>
+              <stddev>0.01</stddev>
+            </noise>
+            <visibility_mask>4294967293</visibility_mask>
+          </ray>
+          <topic>/model/red_standard_robot1/mid360/scan</topic>
+        </sensor>
+        <visual name="mid360_housing">
+          <geometry>
+            <mesh>
+              <uri>model://mid360/meshes/mid360.dae</uri>
+            </mesh>
+          </geometry>
+          <visibility_flags>2</visibility_flags>
+        </visual>
       </link>
       <joint name="front_industrial_camera_joint" type="fixed">
         <pose relative_to="gimbal_pitch">0.1 0 0.045 0 0 0</pose>
@@ -1126,7 +1204,24 @@
               <uri>model://industrial_camera/meshes/industrial_camera.dae</uri>
             </mesh>
           </geometry>
+          <visibility_flags>2</visibility_flags>
         </visual>
+        <sensor name="front_industrial_camera" type="camera">
+          <always_on>1</always_on>
+          <update_rate>30.0</update_rate>
+          <camera>
+            <optical_frame_id>front_industrial_camera_optical_frame</optical_frame_id>
+            <horizontal_fov>1.0</horizontal_fov>
+            <image>
+              <width>1920.0</width>
+              <height>1080.0</height>
+            </image>
+            <clip>
+              <near>0.1</near>
+              <far>100</far>
+            </clip>
+          </camera>
+        </sensor>
       </link>
       <joint name="front_industrial_camera_optical_joint" type="fixed">
         <pose relative_to="front_industrial_camera">0 0 0 -1.5707963267948966 0 -1.5707963267948966</pose>
@@ -1136,6 +1231,15 @@
       <link name="front_industrial_camera_optical_frame">
         <pose relative_to="front_industrial_camera_optical_joint">0 0 0 0 0 0</pose>
       </link>
+      <frame name="base_footprint" attached_to="chassis">
+        <pose relative_to="__model__">0 0 0 0 0 0</pose>
+      </frame>
+      <frame name="gimbal_yaw_odom" attached_to="chassis">
+        <pose relative_to="chassis">0 0 0.1376 0 0 0</pose>
+      </frame>
+      <frame name="gimbal_pitch_odom" attached_to="gimbal_yaw_odom">
+        <pose relative_to="gimbal_yaw_odom">0 0 0.16 0 0 0</pose>
+      </frame>
     </model>
   </world>
 </sdf>

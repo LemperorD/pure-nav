@@ -50,7 +50,7 @@ int main(int argc, char** argv) {
     std::filesystem::path snapshot = PURE_NAV_SIM_SNAPSHOT;
     std::string controller_name = "mpc";
     double duration = 0;
-    bool trace = false;
+    bool trace = false, render_sensors = false;
     bool fast = false, check = false, require_arrival = false, has_goal = false;
     core::Vec3d target = core::Vec3d::Zero();
     for (int i = 1; i < argc; ++i) {
@@ -60,8 +60,13 @@ int main(int argc, char** argv) {
             << "Usage: pure_nav_sim_navigation [--config simulation.yaml] "
                "[--snapshot FILE] "
                "[--controller mpc|omni_pid] [--goal X Y] [--duration SECONDS] "
-               "[--fast] [--trace] [--require-arrival] [--check-config]\n";
+               "[--fast] [--trace] [--render-sensors] [--require-arrival] "
+               "[--check-config]\n";
         return 0;
+      }
+      if (arg == "--render-sensors") {
+        render_sensors = true;
+        continue;
       }
       if (arg == "--trace") {
         trace = true;
@@ -108,7 +113,8 @@ int main(int argc, char** argv) {
           "invalid goal/duration; fast requires bounded duration; "
           "require-arrival requires goal");
     }
-    const auto sim_config = simulation::loadConfig(config);
+    auto sim_config = simulation::loadConfig(config);
+    sim_config.render_sensors = sim_config.render_sensors || render_sensors;
     for (const auto& output :
          {snapshot, std::filesystem::path(snapshot.string() + ".goal.json")}) {
       for (const auto& source : {config, sim_config.world}) {
@@ -135,7 +141,7 @@ int main(int argc, char** argv) {
                 << '\n';
       return 0;
     }
-    auto product = simulation::makeFactory(config)->createTypedProduct();
+    auto product = simulation::makeFactory(sim_config)->createTypedProduct();
     auto& simulation = *product;
     auto scan = [&](const core::DataHeader& h) {
       if (auto* sim = dynamic_cast<simulation::GazeboSim*>(product.get())) {
@@ -152,7 +158,7 @@ int main(int argc, char** argv) {
     simulation.init();
     simulation.start();
     // Let the rigid body settle onto its actual support before sampling truth.
-    for (int i = 0; i < 250; ++i) {
+    for (int i = 0; i < 1000; ++i) {
       simulation.step();
     }
     core::RobotCapability robot;

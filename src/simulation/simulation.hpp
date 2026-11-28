@@ -13,6 +13,9 @@ namespace pure::simulation {
     double step_size_s{0.001};              ///< 物理步长，单位秒。
     std::string backend{"gazebo_classic"};  ///< gazebo_classic 或 gazebosim。
     double base_height_m{.15};  ///< 模型原点到足底的垂直距离，单位 m。
+    std::string chassis_link{
+        "chassis"};              ///< 受控底盘 link 名，不隐式选取云台。
+    bool render_sensors{false};  ///< 启用 GPU 雷达/相机，需要 Ogre2 渲染环境。
     std::string lidar_link;  ///< Gazebo Sim 扫描原点 link；空时使用虚拟挂载。
   };
 
@@ -29,6 +32,9 @@ namespace pure::simulation {
   /// @brief 当前构建是否包含 Gazebo Sim SDK。
   bool gazeboSimAvailable() noexcept;
   bool gazeboClassicAvailable() noexcept;
+  /// @brief 从已校验的配置快照创建原生仿真工厂。
+  std::unique_ptr<core::ISimulationFactory> makeFactory(
+      const SimulationConfig& config);
   std::unique_ptr<core::ISimulationFactory> makeFactory(
       const std::filesystem::path& path = defaultConfigPath());
 }  // namespace pure::simulation

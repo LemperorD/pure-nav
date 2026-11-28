@@ -10,6 +10,7 @@ import xml.etree.ElementTree as ET
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / 'scripts'))
 spec = importlib.util.spec_from_file_location('prepare_sim', ROOT / 'scripts/prepareGuganavSimulation.py')
 prepare = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(prepare)
@@ -28,7 +29,10 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-guganav-') as directory:
                 sdf = ET.parse(path.with_suffix('.sdf')).getroot()
                 model = sdf.find(f"world/model[@name='{team}_standard_robot1']")
                 assert model is not None and model.findall('joint')
-                assert model.find('.//sensor') is None
+                assert model.find('.//sensor') is not None
+                assert model.get('canonical_link') == 'chassis'
+                assert model.find("link[@name='base_footprint']") is None
+                assert model.find("frame[@name='base_footprint']") is not None
                 assert all(p.get('name', '').startswith('gz::sim::') for p in sdf.findall('.//plugin'))
     # Each world plus all alternative robots, including a rotated blue spawn.
     cases = [(world, 'simulation_robot', 'red') for world in prepare.WORLD_NAMES]

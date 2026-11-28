@@ -1,5 +1,5 @@
 option(PURE_NAV_WITH_GAZEBO_CLASSIC "启用 Gazebo Classic 11 后端（需要开发库）" OFF)
-add_library(pure_nav_simulation STATIC factory.cpp gazebo_classic.cpp gazebo_sim.cpp scene_ray.cpp)
+add_library(pure_nav_simulation STATIC factory.cpp gazebo_classic.cpp gazebo_sim.cpp scene_ray.cpp robot_control.cpp)
 target_include_directories(pure_nav_simulation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(pure_nav_simulation PUBLIC pure_nav_core PRIVATE pure_nav_config)
 target_compile_definitions(pure_nav_simulation PRIVATE
@@ -26,8 +26,14 @@ endif()
 option(PURE_NAV_WITH_GAZEBO_SIM "启用 Gazebo Sim 8 Harmonic" OFF)
 if(PURE_NAV_WITH_GAZEBO_SIM)
     find_package(gz-sim8 REQUIRED)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_custom_target(pure_nav_sim_resources ALL
+        COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/scripts/prepareGuganavVisuals.py
+        COMMENT "Preparing original visual meshes with unit normals")
+    add_dependencies(pure_nav_simulation pure_nav_sim_resources)
     target_compile_definitions(pure_nav_simulation PRIVATE PURE_NAV_HAS_GAZEBO_SIM=1
-        PURE_NAV_GUGANAV_MODELS="${PROJECT_SOURCE_DIR}/assets/guganav/models")
+        PURE_NAV_GUGANAV_MODELS="${PROJECT_SOURCE_DIR}/assets/guganav/models"
+        PURE_NAV_SIM_RESOURCES="${PROJECT_SOURCE_DIR}/assets/simulation")
     find_package(gz-common5 REQUIRED COMPONENTS graphics)
     target_link_libraries(pure_nav_simulation PRIVATE gz-sim8::gz-sim8 gz-common5::gz-common5-graphics)
 endif()
@@ -46,4 +52,19 @@ if(PURE_NAV_WITH_GAZEBO_SIM AND PURE_NAV_BUILD_TESTS)
     target_compile_definitions(test_scene_ray PRIVATE PURE_NAV_HAS_GAZEBO_SIM=1
         PURE_NAV_RAY_MESH="${CMAKE_CURRENT_SOURCE_DIR}/test/square.stl")
     add_test(NAME simulation_mesh_rays COMMAND test_scene_ray)
+endif()
+if(PURE_NAV_WITH_GAZEBO_SIM)
+    # Manual rendering diagnostic is built by the normal project build.
+    add_executable(test_gazebo_sensors test/test_gazebo_sensors.cpp)
+    target_link_libraries(test_gazebo_sensors PRIVATE pure_nav_simulation gz-sim8::gz-sim8)
+    option(PURE_NAV_TEST_RENDERING "运行需要 Ogre2/EGL 的传感器测试" OFF)
+    if(PURE_NAV_BUILD_TESTS AND PURE_NAV_TEST_RENDERING)
+        add_test(NAME gazebosim_rendering_sensors COMMAND test_gazebo_sensors)
+        set_tests_properties(gazebosim_rendering_sensors PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
+    endif()
+endif()
+if(PURE_NAV_BUILD_TESTS)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME simulation_visual_normals COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/test/test_guganav_visuals.py)
 endif()

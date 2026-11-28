@@ -69,7 +69,13 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-web-sim-') as directory:
             value = read()
             return value if value['goal']['task_id'] == task and value['goal']['status'] == 'cancelled' else None
         stopped = until(cancelled)
-        # Wait for several distinct physics snapshots, not a stale duplicate.
+        # A force-controlled chassis brakes physically instead of teleporting
+        # velocity to zero. Check bounded settling, then sustained actual stop.
+        sequence = int(stopped['state']['sequence'])
+        def settled():
+            value = read()
+            return value if int(value['state']['sequence']) > sequence + 20 and math.hypot(*value['state']['velocity'][:2]) < .02 else None
+        stopped = until(settled, 3)
         sequence = int(stopped['state']['sequence'])
         def advanced():
             value = read()

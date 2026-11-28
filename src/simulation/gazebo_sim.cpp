@@ -2,9 +2,13 @@
 
 #include <cmath>
 #include <limits>
+#include <mutex>
 
+#include "robot_control.hpp"
 #include "scene_ray.hpp"
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
+#include <gz/msgs/laserscan.pb.h>
+
 #include <gz/sim/Link.hh>
 #include <gz/sim/Model.hh>
 #include <gz/sim/Server.hh>
@@ -13,6 +17,7 @@
 #include <gz/sim/Util.hh>
 #include <gz/sim/components/Model.hh>
 #include <gz/sim/components/Name.hh>
+#include <gz/transport/Node.hh>
 #include <sdf/Box.hh>
 #include <sdf/Collision.hh>
 #include <sdf/Link.hh>
@@ -28,73 +33,17 @@ namespace pure::simulation {
     explicit Impl(GazeboSimConfig c) : config(std::move(c)) {
     }
     GazeboSimConfig config;
-    bool active = false, initialized = false, commanded = false;
-    core::SimulationState truth;
-    core::Vec3d linear = core::Vec3d::Zero(), angular = core::Vec3d::Zero();
+    bool active = false, initialized = false;
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
     std::unique_ptr<SceneRay> ray;
-    gz::math::Pose3d sensor_pose;
-    gz::math::Pose3d pose;
-    gz::sim::Entity entity = gz::sim::kNullEntity;
-    struct Bridge : gz::sim::System,
-                    gz::sim::ISystemPreUpdate,
-                    gz::sim::ISystemPostUpdate {
-      Impl* p;
-      explicit Bridge(Impl* x) : p(x) {
-      }
-      void PreUpdate(const gz::sim::UpdateInfo&,
-                     gz::sim::EntityComponentManager& ecm) override {
-        if (p->entity == gz::sim::kNullEntity) {
-          p->entity = ecm.EntityByComponents(
-              gz::sim::components::Model(),
-              gz::sim::components::Name(p->config.model));
-        }
-        if (p->entity == gz::sim::kNullEntity) {
-          return;
-        }
-        gz::sim::Model model(p->entity);
-        gz::sim::Link link(model.CanonicalLink(ecm));
-        link.EnableVelocityChecks(ecm);
-        if (p->commanded) {
-          link.SetLinearVelocity(
-              ecm,
-              gz::math::Vector3d(p->linear.x(), p->linear.y(), p->linear.z()));
-          link.SetAngularVelocity(
-              ecm, gz::math::Vector3d(p->angular.x(), p->angular.y(),
-                                      p->angular.z()));
-        }
-      }
-      void PostUpdate(const gz::sim::UpdateInfo& info,
-                      const gz::sim::EntityComponentManager& ecm) override {
-        if (p->entity == gz::sim::kNullEntity) {
-          return;
-        }
-        p->pose = gz::sim::worldPose(p->entity, ecm);
-        auto& t = p->truth;
-        p->sensor_pose = p->pose * gz::math::Pose3d(0, 0, .35, 0, 0, 0);
-        if (!p->config.lidar_link.empty()) {
-          const auto sensor = gz::sim::Model(p->entity).LinkByName(
-              ecm, p->config.lidar_link);
-          if (sensor != gz::sim::kNullEntity) {
-            p->sensor_pose = gz::sim::worldPose(sensor, ecm);
-          }
-        }
-        const auto& q = p->pose.Rot();
-        const auto& pos = p->pose.Pos();
-        t.time_s = std::chrono::duration<double>(info.simTime).count();
-        t.pose.position = {pos.X(), pos.Y(), pos.Z()};
-        t.pose.orientation = core::Quaterniond(q.W(), q.X(), q.Y(), q.Z());
-        gz::sim::Link link(gz::sim::Model(p->entity).CanonicalLink(ecm));
-        if (auto v = link.WorldLinearVelocity(ecm)) {
-          t.linear_velocity = {v->X(), v->Y(), v->Z()};
-        }
-        if (auto v = link.WorldAngularVelocity(ecm)) {
-          t.angular_velocity = {v->X(), v->Y(), v->Z()};
-        }
-      }
-    };
-    std::shared_ptr<Bridge> bridge;
+    std::shared_ptr<RobotControl> bridge;
     std::unique_ptr<gz::sim::Server> server;
+    struct ScanInbox {
+      std::mutex mutex;
+      std::shared_ptr<const gz::msgs::LaserScan> latest;
+    };
+    std::shared_ptr<ScanInbox> scan_inbox = std::make_shared<ScanInbox>();
+    std::unique_ptr<gz::transport::Node> sensor_node;
 #endif
   };
   bool gazeboSimAvailable() noexcept {
@@ -115,11 +64,14 @@ namespace pure::simulation {
     stop();
     impl_->initialized = false;
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
+    impl_->sensor_node.reset();
     impl_->server.reset();
-    impl_->entity = gz::sim::kNullEntity;
-    gz::sim::addResourcePaths({PURE_NAV_GUGANAV_MODELS});
+    impl_->scan_inbox = std::make_shared<Impl::ScanInbox>();
+    gz::sim::addResourcePaths(
+        {PURE_NAV_GUGANAV_MODELS, PURE_NAV_SIM_RESOURCES});
     sdf::ParserConfig parser;
     parser.AddURIPath("model://", PURE_NAV_GUGANAV_MODELS);
+    parser.AddURIPath("model://", PURE_NAV_SIM_RESOURCES);
     parser.SetStoreResolvedURIs(true);
     sdf::Root root;
     auto errors = root.Load(impl_->config.world.string(), parser);
@@ -138,21 +90,48 @@ namespace pure::simulation {
     }
     impl_->ray = std::make_unique<SceneRay>(*world);
     const auto* model = world->ModelByName(impl_->config.model);
-    if (!model
+    if (!model || !model->LinkByName(impl_->config.chassis_link)
         || (!impl_->config.lidar_link.empty()
             && !model->LinkByName(impl_->config.lidar_link))) {
       throw std::runtime_error("simulation model or lidar link not found");
     }
     gz::sim::ServerConfig cfg;
-    cfg.SetSdfFile(impl_->config.world.string());
+    // Keep sensors in the model even for CPU-only runs. Rendering is optional
+    // and controlled explicitly, so CI does not silently create an OpenGL GPU.
+    auto runtime_sdf = root.ToElement();
+    if (!impl_->config.render_sensors) {
+      const auto runtime_world = runtime_sdf->GetElement("world");
+      std::vector<sdf::ElementPtr> rendering;
+      for (auto plugin = runtime_world->GetElement("plugin"); plugin;
+           plugin = plugin->GetNextElement("plugin")) {
+        if (plugin->Get<std::string>("name") == "gz::sim::systems::Sensors") {
+          rendering.push_back(plugin);
+        }
+      }
+      for (const auto& plugin : rendering) {
+        runtime_world->RemoveChild(plugin);
+      }
+    }
+    cfg.SetSdfString(runtime_sdf->ToString(""));
+    cfg.SetHeadlessRendering(impl_->config.render_sensors);
+    if (impl_->config.render_sensors && !impl_->config.lidar_link.empty()) {
+      impl_->sensor_node = std::make_unique<gz::transport::Node>();
+      impl_->sensor_node->Subscribe<gz::msgs::LaserScan>(
+          "/model/" + impl_->config.model + "/mid360/scan",
+          [inbox = impl_->scan_inbox](const gz::msgs::LaserScan& scan) {
+            auto message = std::make_shared<gz::msgs::LaserScan>(scan);
+            std::lock_guard<std::mutex> lock(inbox->mutex);
+            inbox->latest = std::move(message);
+          });
+    }
     cfg.SetUpdateRate(1e9);
     impl_->server = std::make_unique<gz::sim::Server>(cfg);
-    impl_->bridge = std::make_shared<Impl::Bridge>(impl_.get());
+    impl_->bridge = std::make_shared<RobotControl>(impl_->config);
     if (!impl_->server->AddSystem(impl_->bridge).value_or(false)
         || !impl_->server->Run(true, 1, false)) {
       throw std::runtime_error("Gazebo Sim initialization failed");
     }
-    if (impl_->entity == gz::sim::kNullEntity) {
+    if (!impl_->bridge->ready()) {
       throw std::runtime_error("simulation model not found");
     }
     impl_->initialized = true;
@@ -174,9 +153,11 @@ namespace pure::simulation {
   }
   void GazeboSim::stop() noexcept {
     impl_->active = false;
-    impl_->commanded = false;
-    impl_->linear.setZero();
-    impl_->angular.setZero();
+#ifdef PURE_NAV_HAS_GAZEBO_SIM
+    if (impl_->bridge) {
+      impl_->bridge->velocity(core::Vec3d::Zero(), core::Vec3d::Zero());
+    }
+#endif
   }
   bool GazeboSim::running() const noexcept {
     return impl_->active;
@@ -186,15 +167,41 @@ namespace pure::simulation {
     if (!v.allFinite() || !w.allFinite()) {
       throw std::invalid_argument("velocity must be finite");
     }
-    impl_->linear = v;
-    impl_->angular = w;
-    impl_->commanded = true;
+    if (std::abs(v.z()) > 1e-9 || std::abs(w.x()) > 1e-9
+        || std::abs(w.y()) > 1e-9) {
+      throw std::invalid_argument(
+          "chassis control accepts vx, vy and yaw rate only");
+    }
+#ifdef PURE_NAV_HAS_GAZEBO_SIM
+    impl_->bridge->velocity(v, w);
+#endif
+  }
+  void GazeboSim::setGimbal(double yaw_rad, double pitch_rad) {
+    (void)state();
+    if (!std::isfinite(yaw_rad) || !std::isfinite(pitch_rad)) {
+      throw std::invalid_argument("gimbal target must be finite");
+    }
+#ifdef PURE_NAV_HAS_GAZEBO_SIM
+    impl_->bridge->gimbal(yaw_rad, pitch_rad);
+#endif
+  }
+  RobotControlState GazeboSim::controlState() const {
+    (void)state();
+#ifdef PURE_NAV_HAS_GAZEBO_SIM
+    return impl_->bridge->feedback();
+#else
+    return {};
+#endif
   }
   core::SimulationState GazeboSim::state() const {
     if (!impl_->initialized) {
       throw std::logic_error("simulation is not initialized");
     }
-    return impl_->truth;
+#ifdef PURE_NAV_HAS_GAZEBO_SIM
+    return impl_->bridge->truth();
+#else
+    return {};
+#endif
   }
   core::SimulationState GazeboSim::step() {
     if (!running()) {
@@ -217,7 +224,79 @@ namespace pure::simulation {
     scan.end_ns = header.stamp_ns;
     scan.complete = true;
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
-    const auto pose = impl_->sensor_pose;
+    if (impl_->config.render_sensors && !impl_->config.lidar_link.empty()) {
+      std::shared_ptr<const gz::msgs::LaserScan> message;
+      {
+        std::lock_guard<std::mutex> lock(impl_->scan_inbox->mutex);
+        message = impl_->scan_inbox->latest;
+      }
+      // Rendering callbacks are asynchronous. Never replace a missing or stale
+      // GPU scan with synthetic rays while claiming to use the real MID360.
+      scan.complete = false;
+      if (!message) {
+        return scan;
+      }
+      const auto& m = *message;
+      const double time = m.header().stamp().sec()
+                        + m.header().stamp().nsec() * 1e-9;
+      const auto count = static_cast<std::uint64_t>(m.count())
+                       * m.vertical_count();
+      if (count == 0 || count > 1000000
+          || count != static_cast<std::uint64_t>(m.ranges_size())
+          || time > state().time_s + .01 || state().time_s - time > .3) {
+        return scan;
+      }
+      if (!std::isfinite(m.angle_min()) || !std::isfinite(m.angle_step())
+          || !std::isfinite(m.vertical_angle_min())
+          || !std::isfinite(m.vertical_angle_step())
+          || !std::isfinite(m.range_min()) || !std::isfinite(m.range_max())
+          || m.range_min() < 0 || m.range_max() <= m.range_min()) {
+        return scan;
+      }
+      const auto& world = m.world_pose();
+      const core::Quaterniond rotation(
+          world.orientation().w(), world.orientation().x(),
+          world.orientation().y(), world.orientation().z());
+      const core::Vec3d origin(world.position().x(), world.position().y(),
+                               world.position().z());
+      if (!rotation.coeffs().allFinite() || std::abs(rotation.norm() - 1) > 1e-4
+          || !origin.allFinite()) {
+        return scan;
+      }
+      scan.points.reserve(count);
+      for (uint32_t row = 0; row < m.vertical_count(); ++row) {
+        const double elevation = m.vertical_angle_min()
+                               + row * m.vertical_angle_step();
+        for (uint32_t col = 0; col < m.count(); ++col) {
+          const auto index = row * m.count() + col;
+          const double range = m.ranges(index);
+          if (!std::isfinite(range) || range < m.range_min()
+              || range >= m.range_max()) {
+            continue;
+          }
+          const double angle = m.angle_min() + col * m.angle_step();
+          const core::Vec3d point =
+              origin
+              + rotation
+                    * core::Vec3d(range * std::cos(elevation) * std::cos(angle),
+                                  range * std::cos(elevation) * std::sin(angle),
+                                  range * std::sin(elevation));
+          core::LidarPoint p;
+          p.position = point.cast<float>();
+          p.intensity = index < static_cast<uint32_t>(m.intensities_size())
+                          ? static_cast<float>(m.intensities(index))
+                          : 1.f;
+          scan.points.push_back(p);
+        }
+      }
+      scan.complete = true;
+      return scan;
+    }
+    const auto sensor = impl_->bridge->sensorPose();
+    const auto& q = sensor.orientation;
+    const auto& p = sensor.position;
+    const gz::math::Pose3d pose({p.x(), p.y(), p.z()},
+                                {q.w(), q.x(), q.y(), q.z()});
     const auto origin = pose.Pos();
     constexpr double range = 20.;
     const double pi = std::acos(-1.);

@@ -11,6 +11,13 @@ namespace pure::simulation {
   }
 
   void validateConfig(const GazeboClassicConfig& config) {
+    if (config.backend != "gazebo_classic" && config.backend != "gazebosim") {
+      throw std::invalid_argument("unsupported simulation backend");
+    }
+    if (config.backend == "gazebosim" && config.chassis_link.empty()) {
+      throw std::invalid_argument(
+          "Gazebo Sim requires an explicit chassis link");
+    }
     if (config.world.empty()
         || !std::filesystem::is_regular_file(config.world)) {
       throw std::invalid_argument("simulation world unavailable: "
@@ -34,7 +41,7 @@ namespace pure::simulation {
     const auto root = cfg::load(path);
     cfg::keys(root,
               {"version", "backend", "world", "model", "step_size_s",
-               "base_height_m", "lidar_link"},
+               "base_height_m", "lidar_link", "chassis_link", "render_sensors"},
               "simulation");
     cfg::version(root);
     const auto backend = cfg::value<std::string>(root, "backend");
@@ -52,13 +59,23 @@ namespace pure::simulation {
     if (root["lidar_link"]) {
       config.lidar_link = cfg::value<std::string>(root, "lidar_link");
     }
+    if (root["chassis_link"]) {
+      config.chassis_link = cfg::value<std::string>(root, "chassis_link");
+    }
+    if (root["render_sensors"]) {
+      config.render_sensors = cfg::value<bool>(root, "render_sensors");
+    }
     validateConfig(config);
     return config;
   }
 
   std::unique_ptr<core::ISimulationFactory> makeFactory(
       const std::filesystem::path& path) {
-    const auto config = loadConfig(path);
+    return makeFactory(loadConfig(path));
+  }
+  std::unique_ptr<core::ISimulationFactory> makeFactory(
+      const SimulationConfig& config) {
+    validateConfig(config);
     if (config.backend == "gazebosim") {
       return std::make_unique<GazeboSimFactory>(
           [config] { return std::make_unique<GazeboSim>(config); });

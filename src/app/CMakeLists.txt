@@ -28,6 +28,8 @@ if(TARGET pure_nav_slam)
 endif()
 
 if(TARGET pure_nav_simulation)
+    add_executable(pure_nav_sim_robot sim_robot.cpp)
+    target_link_libraries(pure_nav_sim_robot PRIVATE pure_nav_simulation Threads::Threads)
     add_executable(pure_nav_simulation_cli sim.cpp)
     target_link_libraries(pure_nav_simulation_cli PRIVATE pure_nav_simulation pure_nav_log Threads::Threads)
     if(PURE_NAV_BUILD_TESTS)

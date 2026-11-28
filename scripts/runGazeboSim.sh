@@ -5,6 +5,7 @@ set -Eeuo pipefail
 SIM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Make the migrated model and mesh resources available to the server and GUI.
 source "$SIM_ROOT/scripts/guganavResources.sh"
+python3 "$SIM_ROOT/scripts/prepareGuganavVisuals.py"
 SIM_GUI=0
 SIM_SELECTION=()
 SIM_NAV_ARGS=()
@@ -28,6 +29,7 @@ if (( ${#SIM_SELECTION[@]} )); then
   fi
   SIM_CONFIG="$(python3 "$SIM_ROOT/scripts/prepareGuganavSimulation.py" "${SIM_SELECTION[@]}")"
 fi
+if (( SIM_GUI )); then SIM_NAV_ARGS+=("--render-sensors"); fi
 set -- "${SIM_NAV_ARGS[@]}"
 if [[ ! -x "$SIM_ROOT/bin/pure_nav_sim_navigation" ]]; then
   echo '先运行: bash scripts/autoBuild.sh project -D PURE_NAV_WITH_GAZEBO_SIM=ON' >&2
@@ -61,7 +63,7 @@ python3 "$SIM_ROOT/src/ui/web/server.py" --snapshot "$SIM_ROOT/run/navigation.js
   --host "${PURE_NAV_SIM_HOST:-127.0.0.1}" --port "${PURE_NAV_SIM_PORT:-8080}" &
 SIM_CHILDREN+=("$!")
 if (( SIM_GUI )); then
-  gz sim -g &
+  gz sim -g --gui-config "$SIM_ROOT/assets/simulation/gui.config" &
   SIM_CHILDREN+=("$!")
 fi
 wait -n "${SIM_CHILDREN[@]}"

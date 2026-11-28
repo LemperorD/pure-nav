@@ -4,10 +4,19 @@
 #include "simulation.hpp"
 
 namespace pure::simulation {
+  /// @brief 独立于导航状态的底盘/云台物理反馈，用于控制诊断。
+  struct RobotControlState {
+    std::string chassis_link;    ///< 实际受控 link 名。
+    std::string canonical_link;  ///< 模型 canonical link 名，仅用于诊断。
+    double gimbal_yaw_rad{0};    ///< 云台相对底盘的 yaw 关节角，rad。
+    double gimbal_pitch_rad{0};  ///< 云台 pitch 关节角，rad。
+    core::Vec3d chassis_force{core::Vec3d::Zero()};  ///< 底盘坐标系驱动力，N。
+    double chassis_torque_nm{0};  ///< 底盘 yaw 驱动力矩，N·m。
+  };
   /**
    * @brief 进程内 Gazebo Sim 8 同步仿真产品，所有方法由同一线程串行调用。
    * @note
-   * 直接施加模型速度，不模拟电机/轮胎控制器；感知支持静态网格、盒体和平面。
+   * 底盘速度环对指定 chassis link 施力，云台独立关节伺服。
    */
   class GazeboSim final : public core::ISimulation {
   public:
@@ -33,6 +42,11 @@ namespace pure::simulation {
     /// @brief 设置车体系速度目标，单位 m/s、rad/s；拒绝非有限值。
     void setVelocity(const core::Vec3d& linear,
                      const core::Vec3d& angular) override;
+
+    /// @brief 设置独立云台相对角度目标，单位 rad；pitch 限制为模型关节范围。
+    void setGimbal(double yaw_rad, double pitch_rad);
+    /// @brief 返回底盘/云台最近物理反馈；初始化前抛 logic_error。
+    RobotControlState controlState() const;
 
     /**
      * @brief 用静态 SDF 碰撞几何射线生成瞬时三维雷达扫描，坐标为世界 Map 系。

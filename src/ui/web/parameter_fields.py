@@ -59,6 +59,8 @@ LABELS = {
     'executable': '可执行程序', 'config': '配置文件', 'args': '启动参数',
     'snapshot': '导航快照', 'host': '监听地址', 'port': '监听端口',
     'world': '仿真世界', 'model': '机器人模型', 'step_size_s': '仿真步长',
+    'chassis_link': '受控底盘刚体', 'lidar_link': '雷达挂载刚体',
+    'base_height_m': '底盘原点到足底高度', 'render_sensors': '启用 GPU 仿真传感器',
     'detector': '检测算法', 'predictor': '跟踪算法', 'gimbal': '云台解算算法',
     'target_rgb': '目标颜色 RGB', 'target_size_m': '目标实际尺寸',
     'max_prediction_s': '最大预测时长', 'process_noise': '过程噪声',
