@@ -14,6 +14,7 @@ add_subdirectory(navigation/nav_common/perception)
 add_subdirectory(navigation/nav_common/planner)
 add_subdirectory(navigation/nav_common/controller)
 add_subdirectory(navigation)
+add_subdirectory(auto_aim)
 add_subdirectory(simulation)
 add_subdirectory(app)
 

@@ -63,7 +63,7 @@ class ParameterTest(unittest.TestCase):
     def test_catalog_and_native_validation(self):
         code, data = self.request('/api/parameters')
         self.assertEqual(code, 200)
-        self.assertEqual(len(data['files']), 17)
+        self.assertEqual(len(data['files']), len(CONFIGS))
         for key in CONFIGS:
             with self.subTest(key=key):
                 body = self.store.read(key)

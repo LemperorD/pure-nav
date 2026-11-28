@@ -59,6 +59,12 @@ LABELS = {
     'executable': '可执行程序', 'config': '配置文件', 'args': '启动参数',
     'snapshot': '导航快照', 'host': '监听地址', 'port': '监听端口',
     'world': '仿真世界', 'model': '机器人模型', 'step_size_s': '仿真步长',
+    'detector': '检测算法', 'predictor': '跟踪算法', 'gimbal': '云台解算算法',
+    'target_rgb': '目标颜色 RGB', 'target_size_m': '目标实际尺寸',
+    'max_prediction_s': '最大预测时长', 'process_noise': '过程噪声',
+    'measurement_noise': '测量噪声', 'gate_distance_m': '关联门限',
+    'min_confidence': '最低置信度', 'min_area': '最小连通域面积',
+    'max_detections': '最大检测数', 'gimbal_offset_m': '云台安装偏移',
 }
 GROUPS = {
     'algorithms': '算法选择', 'scheduling': '调度频率', 'input': '雷达输入',
@@ -74,6 +80,9 @@ OPTIONS = {
     'slam': [('pointlio', 'Point-LIO'), ('superlio', 'Super-LIO'), ('fasterlio', 'Faster-LIO')],
     'planner': [('jps', 'JPS'), ('jps_bspline', 'JPS B-Spline')],
     'controller': [('omni_pid', '全向 PID'), ('mpc', 'MPC')],
+    'detector': [('color_detector', '颜色阈值检测')],
+    'predictor': [('constant_velocity', '恒速卡尔曼跟踪')],
+    'gimbal': [('gimbal', '几何云台解算')],
     'transport': [('usb', 'USB'), ('gige', 'GigE')],
     'white_balance': [(-1, '保留当前设置'), (0, '关闭'), (1, '连续'), (2, '单次')],
     'baud': [(v, str(v)) for v in (9600, 19200, 38400, 57600, 115200, 230400)],

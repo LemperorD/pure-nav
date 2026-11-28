@@ -78,11 +78,23 @@ if(TARGET pure_nav_driver)
         PURE_NAV_DRIVER_CONFIG="${PROJECT_SOURCE_DIR}/config/driver.yaml")
 endif()
 
+if(TARGET pure_nav_auto_aim)
+    add_executable(pure_nav_auto_aim_process auto_aim.cpp)
+    target_link_libraries(pure_nav_auto_aim_process PRIVATE
+        pure_nav_auto_aim pure_nav_config pure_nav_log)
+    target_compile_definitions(pure_nav_auto_aim_process PRIVATE
+        PURE_NAV_AUTOAIM_CONFIG="${PROJECT_SOURCE_DIR}/config/autoaim.yaml")
+    if(PURE_NAV_BUILD_TESTS)
+        add_test(NAME app_autoaim_config COMMAND pure_nav_auto_aim_process --check-config)
+    endif()
+endif()
+
 # 参数网页复用真实模块加载器；默认完整构建产出，无需启用测试。
 if(TARGET pure_nav_slam AND TARGET pure_nav_driver)
     add_executable(pure_nav_config_check ../ui/config_check.cpp app_common/process_supervisor.cpp)
     target_link_libraries(pure_nav_config_check PRIVATE pure_nav_app_common pure_nav_driver
-        pure_nav_runtime pure_nav_slam pure_nav_planner pure_nav_controller pure_nav_log)
+        pure_nav_runtime pure_nav_slam pure_nav_planner pure_nav_controller
+        pure_nav_auto_aim pure_nav_log)
     if(TARGET pure_nav_simulation)
         target_link_libraries(pure_nav_config_check PRIVATE pure_nav_simulation)
         target_compile_definitions(pure_nav_config_check PRIVATE PURE_NAV_CONFIG_SIMULATION=1)
@@ -91,6 +103,10 @@ if(TARGET pure_nav_slam AND TARGET pure_nav_driver)
         add_test(NAME ui_parameters COMMAND ${Python3_EXECUTABLE}
             ${PROJECT_SOURCE_DIR}/src/ui/test/test_parameters.py $<TARGET_FILE:pure_nav_config_check>)
         set_tests_properties(ui_parameters PROPERTIES TIMEOUT 60)
+        add_test(NAME app_autoaim_config_validation COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/app_common/test/test_autoaim_config.py
+            $<TARGET_FILE:pure_nav_auto_aim_process> $<TARGET_FILE:pure_nav_config_check>)
+        set_tests_properties(app_autoaim_config_validation PROPERTIES TIMEOUT 30)
     endif()
 endif()
 

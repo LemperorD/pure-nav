@@ -4,6 +4,10 @@
 
 #include "app_common/driver_config.hpp"
 #include "app_common/process_supervisor.hpp"
+#include "autoaim_common/detector.hpp"
+#include "autoaim_common/runtime/autoaim_config.hpp"
+#include "autoaim_common/solver.hpp"
+#include "autoaim_common/tracker.hpp"
 #include "config/yaml.hpp"
 #include "nav_common/controller.hpp"
 #include "nav_common/perception/rog_map.hpp"
@@ -53,18 +57,33 @@ int main(int argc, char** argv) {
       pure::driver::loadSerialConfig(path);
     } else if (kind == "rog_map") {
       pure::perception::RogMap checked(path);
+    } else if (kind == "autoaim") {
+      const auto config = pure::app::loadAutoAimConfig(path);
+      pure::autoaim::makeDetectorFactoryFor(config.detector_algorithm);
+      pure::autoaim::makeTrackerFactoryFor(config.predictor_algorithm);
+      pure::autoaim::makeSolverFactoryFor(config.gimbal_algorithm);
     } else if (kind.rfind("slam:", 0) == 0 || kind.rfind("planner:", 0) == 0
-               || kind.rfind("controller:", 0) == 0) {
+               || kind.rfind("controller:", 0) == 0
+               || kind.rfind("detector:", 0) == 0
+               || kind.rfind("tracker:", 0) == 0
+               || kind.rfind("solver:", 0) == 0) {
       const auto split = kind.find(':');
       if (root["algorithm"].as<std::string>() != kind.substr(split + 1)) {
         throw std::invalid_argument("algorithm must match its module file");
       }
-      if (kind.substr(0, split) == "slam") {
+      const auto module = kind.substr(0, split);
+      if (module == "slam") {
         pure::slam::makeFactory(path);
-      } else if (kind.substr(0, split) == "planner") {
+      } else if (module == "planner") {
         pure::planner::makeFactory(path);
-      } else {
+      } else if (module == "controller") {
         pure::controller::makeFactory(path);
+      } else if (module == "detector") {
+        pure::autoaim::makeDetectorFactory(path);
+      } else if (module == "tracker") {
+        pure::autoaim::makeTrackerFactory(path);
+      } else {
+        pure::autoaim::makeSolverFactory(path);
       }
 #ifdef PURE_NAV_CONFIG_SIMULATION
     } else if (kind == "simulation") {

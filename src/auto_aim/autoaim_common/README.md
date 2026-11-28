@@ -1,0 +1,95 @@
+# 自瞄公共接入层
+
+算法原目录（`../detector`、`../predictor`、`../gimbal`）负责算法内核本身；
+本目录负责把它们接入 core 与自瞄进程。公共头文件直接位于本目录，通过
+`autoaim_common/模块名.hpp` 引用；工厂命名空间为 `pure::autoaim`，库名为
+`pure_nav_auto_aim`。
+
+| 文件/目录 | 职责 |
+|---|---|
+| `detector.hpp` | 检测工厂公共声明 |
+| `tracker.hpp` | 跟踪工厂公共声明 |
+| `solver.hpp` | 解算工厂公共声明 |
+| `factory_detail.hpp` | 三个工厂共用的序列读取与频率校验 |
+| `detector/`、`tracker/`、`solver/` | `factory.cpp` 读取参数、创建工厂；`product.hpp/.cpp` 实现 core 产品；`backends/` 保存配置 |
+| `runtime/` | 进程配置加载、设备后端回调表与动态库加载 |
+| `test/` | 接口合同测试 |
+
+```cpp
+#include "autoaim_common/detector.hpp"
+
+auto factory = pure::autoaim::makeDetectorFactoryFor("color_detector");
+auto product = factory->createTypedProduct();
+auto* detector = dynamic_cast<pure::core::IDetector*>(product.get());
+detector->init();
+auto frame = detector->detect(image);
+```
+
+链接 `pure_nav_auto_aim` 获得公共头与 core 接口。工厂创建时校验并保存配置
+快照，每次 `createTypedProduct()` 返回独立、未初始化的产品；`makeFactory(path)`
+保留供模块单独调试与测试。
+
+## 产品与算法
+
+| 模块 | 算法 | 内核（算法区） | 产品（本目录） | 参数 |
+|---|---|---|---|---|
+| 检测 `IDetector` | `color_detector` | `detector/` 颜色连通域分割 | `detector/product.cpp` | `detector/backends/color_detector/config.yaml` |
+| 跟踪 `ITracker` | `constant_velocity` | `predictor/` 恒速卡尔曼 + 针孔三角化 | `tracker/product.cpp` | `tracker/backends/constant_velocity/config.yaml` |
+| 解算 `IAimSolver` | `gimbal` | `gimbal/` yaw/pitch 几何解算 | `solver/product.cpp` | `solver/backends/gimbal/config.yaml` |
+
+内核只依赖 Eigen 与标准库，不依赖 core 接口；产品类负责格式转换、坐标变换
+与状态机，把内核包装成 `IDetector/ITracker/IAimSolver`。三个实现均为纯 C++、
+无 OpenCV/第三方依赖的原型闭环，用于验证接口、进程与数据流；实车需替换为
+带几何结构约束的检测器、多目标关联弹道跟踪器和含枪管/云台零位标定的解算器。
+
+## 数据流
+
+```text
+Image → IDetector → DetectionFrame
+AutoAimInput(图像+标定+同步观察者) + DetectionFrame → ITracker → TargetState
+TargetState + ObserverState → IAimSolver → AimSolution
+```
+
+检测空但有效（`DataStatus::kValid` + 空 detections）与推理失败（`kInvalid`）
+严格区分。跟踪器在无观测时于 `max_prediction_s` 内预测，超期返回 `kLost`。
+解算器对丢失、过期目标或无效观察者返回 `DataStatus::kInvalid` 的空解。
+
+## 坐标约定
+
+- 相机系：针孔模型，光轴向前为 +z、向右 +x、向下 +y；目标三维位置由检测框
+  尺寸与 `target_size_m` 按针孔反投影恢复。
+- 跟踪输出在观察者消息头参考系，速度同系，m/s；目标朝向未知，四元数为单位。
+- 解算输入目标与观察者须处于同一参考系。输出 `AimSolution.header.frame`
+  为 `kBase`，yaw 绕 +z、pitch 绕 +y（向上为正），单位 rad。
+- 云台相对 base 仅有旋转叠加（yaw/pitch/roll），安装平移未在
+  `GimbalState` 中表达，`gimbal_offset_m` 仅补偿平移；实车按标定扩展外参。
+
+## 进程与设备后端
+
+进程入口为 `src/app/auto_aim.cpp`（`pure_nav_auto_aim_process`），读取
+`config/autoaim.yaml` 的 `algorithms` 三项算法名。输入输出由 `backend` 动态库
+提供，导出 `pure_nav_create_autoaim_backend` / `pure_nav_destroy_autoaim_backend`
+两个 C 接口，回调结构见 `runtime/autoaim_backend.hpp`。单线程顺序执行
+`next → detect → track → solve → publish`。
+
+进程与 UI 通过 `runtime/autoaim_config.hpp` 的 `loadAutoAimConfig()` 共用配置
+结构和校验规则；设备库路径相对 YAML 所在目录解析。配置加载只读取算法名与
+后端路径，算法名称及内部参数由工厂校验，校验配置时不加载设备动态库。
+
+```bash
+bin/pure_nav_auto_aim_process --check-config
+bin/pure_nav_auto_aim_process --config config/autoaim.yaml --backend /path/to/lib.so
+```
+
+无后端时进程报错退出，因为图像、标定与同步观察者状态只能由设备适配层提供。
+
+## 验证
+
+```bash
+bash scripts/autoBuild.sh project
+bash scripts/autoBuild.sh project --tests
+ctest --test-dir build -R 'autoaim' --output-on-failure
+```
+
+`test_autoaim` 覆盖工厂类型、参数拒绝、颜色检测边界、卡尔曼收敛、丢失/预测
+状态切换与几何解算有效性；不代表实车检测精度或云台标定验证。

@@ -1,0 +1,10 @@
+# 模块自行读取；不在进程 YAML 中配置路径。
+version: 1
+algorithm: constant_velocity
+frequency_hz: 30
+target_size_m: [0.135, 0.055]  # 目标实际宽高，m，用于恢复深度。
+max_prediction_s: 0.3          # 无观测最长预测时长。
+process_noise: 5.0             # 加速度过程噪声，m/s^2。
+measurement_noise: 0.05        # 位置测量噪声，m。
+gate_distance_m: 1.0           # 目标关联门限，m。
+min_confidence: 0.3            # 采用检测的最低置信度。

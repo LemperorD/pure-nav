@@ -36,7 +36,8 @@ ctest --test-dir build --output-on-failure
 基础依赖为 CMake ≥ 3.22、C++17、Eigen3、yaml-cpp；原生 SLAM 另需 PCL 与 Boost。
 已删除的旧定位、决策和仿真源码不再接入默认构建。
 MID360 内置 IMU 与点云的共享内存同步已接入遥控 SLAM；自主运行的地形适配、
-决策和底盘输出仍需接入实时后端；自瞄进程尚未实现。
+决策和底盘输出仍需接入实时后端；自瞄已提供颜色检测、恒速跟踪与云台解算的
+基础工厂、进程闭环和设备后端接口，见 [自瞄说明](src/auto_aim/README.md)。
 UI 进程同时运行 Pangolin 本地可视化和局域网 Web 调试客户端，见 [UI 说明](src/ui/README.md)。
 
 模块说明：[驱动](src/driver/README.md)、[SLAM](src/navigation/nav_common/slam/README.md)、

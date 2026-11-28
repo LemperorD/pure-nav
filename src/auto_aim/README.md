@@ -1,0 +1,36 @@
+# Auto Aim 目录
+
+算法实现区保留各算法仓库的源码、原配置与资源；本工程的接口转接、工厂、
+参数读取及构建装配统一放在 `autoaim_common`，与导航 `navigation/nav_common`
+的排布一致。
+
+```text
+auto_aim/
+  detector/             检测算法实现区（颜色连通域内核）
+  predictor/            跟踪算法实现区（恒速卡尔曼与针孔三角化内核）
+  gimbal/               解算算法实现区（yaw/pitch 几何解算内核）
+  autoaim_common/
+    detector.hpp        检测工厂公共声明
+    tracker.hpp         跟踪工厂公共声明
+    solver.hpp          解算工厂公共声明
+    factory_detail.hpp  参数读取与数值校验辅助
+    detector/           检测产品、工厂与后端配置
+    tracker/            跟踪产品、工厂与后端配置
+    solver/             解算产品、工厂与后端配置
+    runtime/            进程配置加载、设备后端回调表与动态库加载
+    test/               接入合同测试
+```
+
+算法内核不依赖 core 接口，只依赖 Eigen 与标准库；产品类在 `autoaim_common`
+中包装内核并实现 `IDetector/ITracker/IAimSolver`。新增真实算法时，算法源码
+放入对应类别目录，产品、core 接口实现、参数读取与构建规则放入
+`autoaim_common/<类别>/`，避免往算法目录加入本工程的 native/common 层。
+各类别的 `factory.cpp` 负责参数校验与产品创建，`product.hpp/.cpp` 负责产品
+生命周期、core 数据转换和运行状态；产品实现位于内部 `detail` 命名空间。
+
+进程通过算法名称选择产品，不提供调参文件路径。当前接入配置位于
+`autoaim_common/{detector,tracker,solver}/backends/<算法名>/config.yaml`。
+
+数据流为 `Image → IDetector → DetectionFrame → ITracker → TargetState →
+IAimSolver → AimSolution`，完整接口与坐标约定见
+[接入层说明](autoaim_common/README.md)，进程入口见 [应用目录](../app/README.md)。
