@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Classic physics + real HTTP goal/cancel + bounded shutdown integration."""
+"""Native physics + real HTTP goal/cancel + bounded shutdown integration."""
 import importlib.util
 import json
 import math
@@ -35,7 +35,8 @@ def until(callback, seconds=8):
 with tempfile.TemporaryDirectory(prefix='pure-nav-web-sim-') as directory:
     snapshot = Path(directory) / 'nav.json'
     log = (Path(directory) / 'sim.log').open('w+')
-    process = subprocess.Popen([sys.argv[1], '--config', str(root / 'config/simulation_classic.yaml'), '--snapshot', str(snapshot), '--duration', '25'], stdout=log, stderr=log)
+    config = Path(sys.argv[2]) if len(sys.argv) > 2 else root / 'config/simulation_classic.yaml'
+    process = subprocess.Popen([sys.argv[1], '--config', str(config), '--snapshot', str(snapshot), '--duration', '25'], stdout=log, stderr=log)
     server = ThreadingHTTPServer(('127.0.0.1', 0), partial(web.Handler, snapshot=snapshot))
     worker = threading.Thread(target=server.serve_forever)
     worker.start()
@@ -49,8 +50,8 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-web-sim-') as directory:
     try:
         first = until(ready)
         origin = first['state']['position']
-        def submit(action, x=1):
-            body = dict(action=action, x=x, y=0, z=0, yaw=0,
+        def submit(action):
+            body = dict(action=action, x=origin[0] + 1, y=origin[1], z=origin[2], yaw=0,
                         frame=first['state']['frame'], session=first['state']['session'])
             with urlopen(Request(base + '/api/goal', data=json.dumps(body).encode(),
                                 headers={'Content-Type': 'application/json', 'X-Pure-Nav': '1'}), timeout=2) as response:

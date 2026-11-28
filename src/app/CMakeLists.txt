@@ -56,6 +56,10 @@ if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav
             set_tests_properties(gazebosim_navigation_arrival PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
             add_test(NAME gazebosim_navigation_config COMMAND pure_nav_sim_navigation
                 --config "${PROJECT_SOURCE_DIR}/config/simulation_gazebosim.yaml" --check-config)
+            add_test(NAME gazebosim_web_navigation COMMAND ${Python3_EXECUTABLE}
+                "${PROJECT_SOURCE_DIR}/src/simulation/test/test_navigation.py"
+                $<TARGET_FILE:pure_nav_sim_navigation> "${PROJECT_SOURCE_DIR}/config/simulation.yaml")
+            set_tests_properties(gazebosim_web_navigation PROPERTIES TIMEOUT 40 RUN_SERIAL TRUE)
         endif()
         if(PURE_NAV_WITH_GAZEBO_CLASSIC)
             add_test(NAME sim_navigation_arrival COMMAND pure_nav_sim_navigation --config "${PROJECT_SOURCE_DIR}/config/simulation_classic.yaml" --goal 1 0 --duration 22 --fast --require-arrival

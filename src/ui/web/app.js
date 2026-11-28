@@ -162,6 +162,17 @@ function setConnection() {
   $('connection').classList.toggle('live', !paused && !networkError && !stale);
   $('age').textContent = data ? `${(Math.max(age, inputAge) / 1000).toFixed(1)} s${paused ? ' · 已冻结' : ''}` : '—';
 }
+function goalUnavailableReason() {
+  if (paused) return '显示已暂停，请恢复实时显示后发送目标。';
+  if (networkError) return '网页连接已断开，请检查网页服务。';
+  if (!data) return '尚未收到导航状态，请等待导航或仿真启动。';
+  if (data.goal?.status === 'stopped') return '导航或仿真已停止，请重新启动对应进程后发送目标。';
+  const age = (data.age_ms ?? 0) + (data.state_age_ms ?? 0) + performance.now() - receivedAt;
+  if (data.stale || age > 3000) return '定位数据已过期，请检查导航或仿真进程是否仍在运行。';
+  if (!data.accepts_goals) return '当前为只读模式：实机自主导航需启用 web_goals；仿真请通过 runSimulation.sh 启动。';
+  if (data.state.status !== 1) return '定位尚未就绪，暂时不能发送目标。';
+  return '';
+}
 function update(next) {
   const key = `${next.state.session}/${next.state.frame}`;
   if (identity !== key) { history = []; marks = []; hasFit = false; lastSequence = ''; identity = key; selectedGoal=null; goalIdentity=''; pendingTask=''; $('measurement').textContent = '开启测距后在地图上选择两个点。'; }
@@ -189,7 +200,8 @@ function update(next) {
   $('mode').textContent = frames[s.frame] || '未知';
   const layer = selectedLayer();
   $('count').textContent = `${(layer?.points?.length || 0).toLocaleString()} ${$('mapType').value === 'occupancy' ? '个占据体素' : '个地图点'}${layer?.frame !== s.frame ? ' · 无匹配地图' : ''}`;
-  if (!next.accepts_goals) $('goalStatus').textContent = '当前为只读模式：需要自主导航并启用 web_goals。';
+  const unavailable = goalUnavailableReason();
+  if (unavailable) $('goalStatus').textContent = unavailable;
   else if (pendingTask && next.goal?.task_id === pendingTask) {
     const status = {accepted:'已接收',cancelled:'已取消并保持停车',expired:'目标已过期',rejected:'请求被拒绝',session_changed:'会话变化，已停车'}[next.goal.status] || next.goal.status;
     $('goalStatus').textContent = `任务 ${pendingTask} · ${status} · ${plans[next.trajectory.status] || '等待规划'}`;
@@ -294,9 +306,9 @@ for (const id of ['goalX','goalY','goalZ','goalYaw']) $(id).oninput=()=>{
   goalIdentity=identity; draw();
 };
 async function sendGoal(action) {
-  if (paused || networkError || !data?.accepts_goals || data.state.status !== 1 ||
-      data.age_ms + data.state_age_ms + performance.now()-receivedAt > 3000) {
-    $('goalStatus').textContent='无法发送：显示暂停、定位过期或当前模式未启用导航。'; return;
+  const unavailable = goalUnavailableReason();
+  if (unavailable) {
+    $('goalStatus').textContent = `无法发送：${unavailable}`; return;
   }
   if (action==='go' && (!selectedGoal || goalIdentity !== identity)) {
     $('goalStatus').textContent='请先选择当前会话的目标点。'; return;

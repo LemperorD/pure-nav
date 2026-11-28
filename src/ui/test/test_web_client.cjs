@@ -79,6 +79,18 @@ async function goalRequests() {
   vm.runInContext('paused=true',context);
   await vm.runInContext('sendGoal("go")',context);
   assert.equal(submitted,null,'paused display cannot submit navigation goals');
+  vm.runInContext('paused=false;data.goal={status:"stopped"};data.accepts_goals=false;data.state.status=3;update(data)',context);
+  assert.match(element('goalStatus').textContent,/已停止/);
+  assert.doesNotMatch(element('goalStatus').textContent,/web_goals/);
+  await vm.runInContext('sendGoal("go")',context);
+  assert.equal(submitted,null,'stopped simulation cannot submit navigation goals');
+  assert.match(element('goalStatus').textContent,/已停止/);
+  vm.runInContext('data.goal={};data.accepts_goals=true;data.state.status=1;data.stale=true;update(data)',context);
+  assert.match(element('goalStatus').textContent,/已过期/);
+  await vm.runInContext('sendGoal("go")',context);
+  assert.equal(submitted,null,'stale snapshots cannot submit navigation goals');
+  vm.runInContext('data.stale=false;data.accepts_goals=false;update(data)',context);
+  assert.match(element('goalStatus').textContent,/只读模式/);
   vm.runInContext('snapshot.state.session="2";update(snapshot)',context);
   assert.equal(vm.runInContext('selectedGoal',context),null);
   console.log('3D occupancy, drag heading, goal/cancel requests and session reset passed');
