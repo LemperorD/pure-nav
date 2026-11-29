@@ -9,7 +9,8 @@
       -3.88065,
       3.5,
       0.575802
-    ]
+    ],
+    "map_frame_alignment_verified": false
   },
   "gpu_navigation_wall_s": 11.63,
   "sensor_check": {
@@ -21,7 +22,8 @@
     "image_size": [
       1920,
       1080
-    ]
+    ],
+    "map_frame_alignment_verified": false
   },
   "control_command": {
     "vx": 0.25,
@@ -45,12 +47,61 @@
     "torque_z": -0.2023
   },
   "regression": {
-    "tests": 51,
-    "failures": 0
+    "tests": 52,
+    "failures": 0,
+    "wall_s": 70.64
   },
   "limitations": [
     "Residual cross-version rendering differences remain.",
     "One startup SIGSEGV was not reproduced; cause unconfirmed.",
     "Desktop GUI long-running stability was not verified."
-  ]
+  ],
+  "coordinate_registration": {
+    "captured_scan_offline": {
+      "raw": {
+        "points": 53444,
+        "min_xyz_m": [
+          -0.5347642303,
+          -1.748786926,
+          -0.3397889137
+        ],
+        "max_xyz_m": [
+          7.531796455,
+          10.89653206,
+          6.646929741
+        ],
+        "median_mesh_distance_m": 0.17001283165000003,
+        "p95_mesh_distance_m": 2.8893057847831183,
+        "fraction_within_3cm": 0.10476386498016615
+      },
+      "corrected": {
+        "points": 53444,
+        "min_xyz_m": [
+          -5.537253974708909,
+          -4.031796478697906,
+          0.49049328033665707
+        ],
+        "max_xyz_m": [
+          6.54000269688392,
+          4.034764227242538,
+          5.513620655103294
+        ],
+        "median_mesh_distance_m": 0.004225926264882329,
+        "p95_mesh_distance_m": 0.014893266191543783,
+        "fraction_within_3cm": 0.9994573759449144
+      }
+    },
+    "moving_gpu_check": {
+      "gpu_scans": 57,
+      "imu_messages": 562,
+      "camera_frames": 85,
+      "checked_map_scans": 55,
+      "final_map_points": 51986,
+      "final_inside_field": 51986,
+      "final_floor_points": 1547,
+      "motion_m": 0.482575,
+      "rotation_rad": 0.644391
+    },
+    "spawn_or_world_geometry_changed": false
+  }
 }

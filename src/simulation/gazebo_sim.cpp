@@ -239,58 +239,17 @@ namespace pure::simulation {
       const auto& m = *message;
       const double time = m.header().stamp().sec()
                         + m.header().stamp().nsec() * 1e-9;
-      const auto count = static_cast<std::uint64_t>(m.count())
-                       * m.vertical_count();
-      if (count == 0 || count > 1000000
-          || count != static_cast<std::uint64_t>(m.ranges_size())
-          || time > state().time_s + .01 || state().time_s - time > .3) {
+      if (time > state().time_s + .01 || state().time_s - time > .3) {
         return scan;
       }
-      if (!std::isfinite(m.angle_min()) || !std::isfinite(m.angle_step())
-          || !std::isfinite(m.vertical_angle_min())
-          || !std::isfinite(m.vertical_angle_step())
-          || !std::isfinite(m.range_min()) || !std::isfinite(m.range_max())
-          || m.range_min() < 0 || m.range_max() <= m.range_min()) {
+      // Gazebo's message pose did not include the semantic model/link chain
+      // for the imported MID360. Use the physical sensor's world pose at the
+      // scan timestamp, including both chassis motion and the fixed mount.
+      const auto sensor = impl_->bridge->sensorPoseAt(time);
+      if (!sensor) {
         return scan;
       }
-      const auto& world = m.world_pose();
-      const core::Quaterniond rotation(
-          world.orientation().w(), world.orientation().x(),
-          world.orientation().y(), world.orientation().z());
-      const core::Vec3d origin(world.position().x(), world.position().y(),
-                               world.position().z());
-      if (!rotation.coeffs().allFinite() || std::abs(rotation.norm() - 1) > 1e-4
-          || !origin.allFinite()) {
-        return scan;
-      }
-      scan.points.reserve(count);
-      for (uint32_t row = 0; row < m.vertical_count(); ++row) {
-        const double elevation = m.vertical_angle_min()
-                               + row * m.vertical_angle_step();
-        for (uint32_t col = 0; col < m.count(); ++col) {
-          const auto index = row * m.count() + col;
-          const double range = m.ranges(index);
-          if (!std::isfinite(range) || range < m.range_min()
-              || range >= m.range_max()) {
-            continue;
-          }
-          const double angle = m.angle_min() + col * m.angle_step();
-          const core::Vec3d point =
-              origin
-              + rotation
-                    * core::Vec3d(range * std::cos(elevation) * std::cos(angle),
-                                  range * std::cos(elevation) * std::sin(angle),
-                                  range * std::sin(elevation));
-          core::LidarPoint p;
-          p.position = point.cast<float>();
-          p.intensity = index < static_cast<uint32_t>(m.intensities_size())
-                          ? static_cast<float>(m.intensities(index))
-                          : 1.f;
-          scan.points.push_back(p);
-        }
-      }
-      scan.complete = true;
-      return scan;
+      return projectLidarScan(m, *sensor, header);
     }
     const auto sensor = impl_->bridge->sensorPose();
     const auto& q = sensor.orientation;

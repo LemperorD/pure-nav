@@ -40,6 +40,7 @@ namespace pure::simulation {
     core::SimulationState state;
     RobotControlState feedback;
     core::Pose3D sensor_pose;
+    LidarPoseHistory sensor_history;
     void bind(gz::sim::EntityComponentManager& ecm) {
       model = ecm.EntityByComponents(gz::sim::components::Model(),
                                      gz::sim::components::Name(config.model));
@@ -120,6 +121,9 @@ namespace pure::simulation {
   core::Pose3D RobotControl::sensorPose() const {
     return impl_->sensor_pose;
   }
+  std::optional<core::Pose3D> RobotControl::sensorPoseAt(double time_s) const {
+    return impl_->sensor_history.at(time_s);
+  }
   bool RobotControl::ready() const {
     return impl_->bound;
   }
@@ -199,6 +203,7 @@ namespace pure::simulation {
     p.sensor_pose = convert(p.sensor == gz::sim::kNullEntity
                                 ? pose * gz::math::Pose3d(0, 0, .35, 0, 0, 0)
                                 : gz::sim::worldPose(p.sensor, ecm));
+    p.sensor_history.record(p.state.time_s, p.sensor_pose);
   }
 }  // namespace pure::simulation
 #endif

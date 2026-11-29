@@ -3,6 +3,7 @@
 #include <gz/sim/System.hh>
 
 #include "gazebo_sim.hpp"
+#include "lidar_projection.hpp"
 
 namespace pure::simulation {
   /**
@@ -26,6 +27,8 @@ namespace pure::simulation {
     RobotControlState feedback() const;
     /// @brief 扫描挂载的世界位姿。
     core::Pose3D sensorPose() const;
+    /// @brief 按仿真时间（s）查询雷达世界位姿，不外推异步扫描。
+    std::optional<core::Pose3D> sensorPoseAt(double time_s) const;
     /// @brief 模型、底盘和云台实体是否已绑定。
     bool ready() const;
     /// @brief 物理步之前更新底盘力和云台速度伺服。
