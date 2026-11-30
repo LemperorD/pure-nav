@@ -76,9 +76,19 @@ namespace pure::autoaim::predictor {
            && time - samples_.front().time > options_.window_s) {
       samples_.pop_front();
     }
-    // 有界内存与每帧拟合成本，保留最近最多 240 个真实量测。
+    // 保留窗口端点，并从最密集的相邻区间移除内部样本。若只弹出最旧点，
+    // 200 fps 下 240 个点仅覆盖 1.2 s，永远达不到 2 s 就绪门限。
     if (samples_.size() > 240) {
-      samples_.pop_front();
+      std::size_t remove = 1;
+      double shortest = std::numeric_limits<double>::infinity();
+      for (std::size_t i = 1; i + 1 < samples_.size(); ++i) {
+        const double span = samples_[i + 1].time - samples_[i - 1].time;
+        if (span < shortest) {
+          shortest = span;
+          remove = i;
+        }
+      }
+      samples_.erase(samples_.begin() + static_cast<std::ptrdiff_t>(remove));
     }
     fit();
     return true;

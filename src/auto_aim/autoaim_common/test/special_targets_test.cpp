@@ -118,6 +118,17 @@ namespace {
         CHECK_NEAR(motion.phase(8.1), before, 1e-12);
       }
     }
+    // 高频相机不能因存储上限而缩短时间跨度到永远无法就绪。
+    pred::RuneMotionOptions high_rate_options;
+    high_rate_options.large = true;
+    pred::RuneMotion high_rate(high_rate_options);
+    for (int step = 0; step <= 1000; ++step) {
+      const double t = step / 200.;
+      CHECK(high_rate.update(t,
+                             phaseTruth(t, true, 1) + .002 * std::sin(23 * t)));
+    }
+    CHECK(high_rate.ready());
+    CHECK_NEAR(high_rate.phase(5.1), phaseTruth(5.1, true, 1), .035);
     pred::RuneMotionOptions invalid;
     invalid.window_s = 1;
     CHECK(rejects([&] { pred::RuneMotion m(invalid); }));
