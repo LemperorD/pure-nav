@@ -26,7 +26,7 @@ target_link_libraries(pure_nav_auto_aim PUBLIC pure_nav_core
 target_compile_definitions(pure_nav_auto_aim PRIVATE
     PURE_NAV_AUTOAIM_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 
-find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc calib3d)
+find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc calib3d videoio)
 target_include_directories(pure_nav_auto_aim SYSTEM PRIVATE ${OpenCV_INCLUDE_DIRS})
 target_link_libraries(pure_nav_auto_aim PRIVATE ${OpenCV_LIBS})
 include(${PROJECT_SOURCE_DIR}/src/thirdparty/detector_runtimes.cmake)
@@ -54,3 +54,8 @@ add_executable(test_armor_inference test/armor_inference_test.cpp)
 target_include_directories(test_armor_inference PRIVATE
     ${PROJECT_SOURCE_DIR}/src/test/test_common)
 target_link_libraries(test_armor_inference PRIVATE pure_nav_auto_aim)
+
+# 离线视频检测/预测诊断随默认完整构建生成，不启动设备或解算器。
+add_executable(test_autoaim_video test/video_replay.cpp)
+target_include_directories(test_autoaim_video SYSTEM PRIVATE ${OpenCV_INCLUDE_DIRS})
+target_link_libraries(test_autoaim_video PRIVATE pure_nav_auto_aim pure_nav_config ${OpenCV_LIBS})
