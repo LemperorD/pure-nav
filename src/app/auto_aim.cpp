@@ -8,6 +8,7 @@
 #include "autoaim_common/detector.hpp"
 #include "autoaim_common/runtime/autoaim_backend.hpp"
 #include "autoaim_common/runtime/autoaim_config.hpp"
+#include "autoaim_common/runtime/parallel_predictors.hpp"
 #include "autoaim_common/solver.hpp"
 #include "autoaim_common/tracker.hpp"
 #include "log/log.hpp"
@@ -59,10 +60,18 @@ int main(int argc, char** argv) {
       std::cout << "auto aim config valid; detector="
                 << config.detector_algorithm
                 << " predictor=" << config.predictor_algorithm
-                << " gimbal=" << config.gimbal_algorithm << '\n';
+                << " gimbal=" << config.gimbal_algorithm
+                << " parallel_special_targets="
+                << config.parallel_special_targets << '\n';
       return 0;
     }
 
+    std::unique_ptr<pure::autoaim::ParallelPredictors> parallel;
+    if (config.parallel_special_targets) {
+      parallel = std::make_unique<pure::autoaim::ParallelPredictors>(
+          config.predictor_algorithm, config.rune_detector_algorithm);
+      parallel->init();
+    }
     auto detector = detector_factory->createTypedProduct();
     auto tracker = tracker_factory->createTypedProduct();
     auto solver = solver_factory->createTypedProduct();
@@ -106,12 +115,21 @@ int main(int argc, char** argv) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
         continue;
       }
+      const auto detections = detect->detect(input.image);
+      pure::core::TargetState target;
+      if (parallel) {
+        const auto targets = parallel->process(input, detections);
+        target = targets.selected(input.mode);
+        if (backend_handle->publish_targets) {
+          backend_handle->publish_targets(targets);
+        }
+      } else {
+        target = track->track(input, detections);
+      }
       const auto now_ns =
           std::chrono::duration_cast<std::chrono::nanoseconds>(
               std::chrono::steady_clock::now().time_since_epoch())
               .count();
-      const auto detections = detect->detect(input.image);
-      const auto target = track->track(input, detections);
       const auto solution = solve->solve(target, input.observer, now_ns);
       backend_handle->publish(solution);
     }

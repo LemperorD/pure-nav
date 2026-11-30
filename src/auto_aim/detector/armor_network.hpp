@@ -11,7 +11,11 @@
 namespace pure::autoaim::detector {
 
   /** @brief RobotPilots 装甲板网络输出契约，不适用于普通 YOLO 检测模型。 */
-  enum class ArmorModel { kRobotPilotsV5, kRobotPilotsV8 };
+  enum class ArmorModel {
+    kRobotPilotsV5,
+    kRobotPilotsV8,
+    kRobotPilotsRuneV8  ///< 独立五关键点符模型 [1,18,N]。
+  };
 
   /** @brief 三个推理后端共用的模型与后处理配置。 */
   struct NetworkOptions {
@@ -21,6 +25,8 @@ namespace pure::autoaim::detector {
     int input_width{640}, input_height{480};  ///< 固定 NCHW 输入，batch=1。
     double input_scale{1.0};           ///< RGB 像素乘数，须与导出模型一致。
     double confidence_threshold{0.5};  ///< (0,1)。
+    double keypoint_threshold{0.5};    ///< 符模型五点均须达到此置信度。
+    double rune_nms_distance_px{30};   ///< 原图符叶中心距离抑制门限。
     double nms_threshold{0.2};         ///< IoU 阈值，(0,1]。
     std::size_t max_detections{32};    ///< NMS 后输出上限。
     int target_color{-1};  ///< -1 保留蓝红白；0 蓝、1 红、2 白；紫色始终丢弃。
@@ -52,9 +58,10 @@ namespace pure::autoaim::detector {
     int origin_width{0}, origin_height{0};  ///< 原图尺寸，像素。
   };
 
-  /** @brief 解码后的装甲板；角点顺序为左上、左下、右下、右上。 */
+  /** @brief 解码后的目标；装甲板 LT/LB/RB/RT，符 top/left/R/right/bottom。 */
   struct ArmorDetection {
-    std::array<std::array<double, 2>, 4> points{};  ///< 原图像素坐标。
+    std::array<std::array<double, 2>, 5> points{};  ///< 原图像素坐标。
+    std::size_t point_count{4};                     ///< 装甲板 4 点；符 5 点。
     double confidence{0};                           ///< [0,1]。
     int class_id{-1}, color_id{-1};                 ///< 上游类别与颜色编号。
   };

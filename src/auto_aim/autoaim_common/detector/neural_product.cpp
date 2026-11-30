@@ -77,11 +77,16 @@ namespace pure::autoaim::detail {
                                                     options_.network);
       for (const auto& detection : detections) {
         core::DetectResult result;
+        result.kind = options_.network.model
+                           == detector::ArmorModel::kRobotPilotsRuneV8
+                        ? core::DetectionKind::kRune
+                        : core::DetectionKind::kArmor;
         result.class_id = detection.class_id;
         result.color_id = detection.color_id;
         result.confidence = detection.confidence;
         double min_x = image.width, min_y = image.height, max_x = 0, max_y = 0;
-        for (const auto& point : detection.points) {
+        for (std::size_t i = 0; i < detection.point_count; ++i) {
+          const auto& point = detection.points[i];
           result.keypoints.push_back({point[0], point[1]});
           min_x = std::min(min_x, point[0]);
           min_y = std::min(min_y, point[1]);

@@ -21,12 +21,15 @@ namespace pure::autoaim {
 
     std::unique_ptr<core::IAutoAimFactory> readNetworkFactory(
         const YAML::Node& root, const std::filesystem::path& path,
-        const std::string& algorithm) {
+        const std::string& name) {
+      const auto algorithm = name.rfind("rune_", 0) == 0 ? name.substr(5)
+                                                         : name;
       cfg::keys(root,
                 {"version", "algorithm", "frequency_hz", "model_path",
                  "model_format", "input_width", "input_height", "input_scale",
                  "confidence_threshold", "nms_threshold", "max_detections",
-                 "target_color", "device", "device_id", "num_threads"},
+                 "target_color", "device", "device_id", "num_threads",
+                 "keypoint_threshold", "rune_nms_distance_px"},
                 "network detector");
       detail::NeuralDetector::Options options;
       options.frequency_hz = cfg::number(root, "frequency_hz");
@@ -39,9 +42,19 @@ namespace pure::autoaim {
         network.model = detector::ArmorModel::kRobotPilotsV5;
       } else if (format == "robotpilots_v8") {
         network.model = detector::ArmorModel::kRobotPilotsV8;
+      } else if (format == "robotpilots_rune_v8") {
+        network.model = detector::ArmorModel::kRobotPilotsRuneV8;
       } else {
         throw std::invalid_argument("unsupported armor model_format: "
                                     + format);
+      }
+      if (root["keypoint_threshold"]) {
+        network.keypoint_threshold = cfg::number(root, "keypoint_threshold",
+                                                 true);
+      }
+      if (root["rune_nms_distance_px"]) {
+        network.rune_nms_distance_px = cfg::number(root,
+                                                   "rune_nms_distance_px");
       }
       network.input_width = cfg::value<int>(root, "input_width");
       network.input_height = cfg::value<int>(root, "input_height");
@@ -82,7 +95,9 @@ namespace pure::autoaim {
   std::filesystem::path defaultDetectorConfigPath(
       const std::string& algorithm) {
     if (algorithm != "color_detector" && algorithm != "cuda"
-        && algorithm != "onnxruntime" && algorithm != "openvino") {
+        && algorithm != "onnxruntime" && algorithm != "openvino"
+        && algorithm != "rune_onnxruntime" && algorithm != "rune_openvino"
+        && algorithm != "rune_cuda") {
       throw std::invalid_argument("unknown detector algorithm: " + algorithm);
     }
     return cfg::moduleFile(std::filesystem::path(PURE_NAV_AUTOAIM_ROOT)
@@ -109,7 +124,8 @@ namespace pure::autoaim {
         throw std::invalid_argument("unsupported detector version");
       }
       if (algorithm == "cuda" || algorithm == "onnxruntime"
-          || algorithm == "openvino") {
+          || algorithm == "openvino" || algorithm == "rune_onnxruntime"
+          || algorithm == "rune_openvino" || algorithm == "rune_cuda") {
         return readNetworkFactory(root, path, algorithm);
       }
       cfg::keys(root,

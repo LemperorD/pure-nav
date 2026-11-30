@@ -4,6 +4,7 @@
 #include "autoaim_common/factory_detail.hpp"
 #include "autoaim_common/tracker.hpp"
 #include "autoaim_common/tracker/product.hpp"
+#include "autoaim_common/tracker/special_product.hpp"
 #include "autoaim_common/tracker/vehicle_product.hpp"
 #include "config/yaml.hpp"
 
@@ -11,6 +12,90 @@ namespace pure::autoaim {
   namespace cfg = common::config;
 
   namespace {
+    std::unique_ptr<core::IAutoAimFactory> specialFactory(
+        const YAML::Node& root) {
+      cfg::keys(root,
+                {"version", "algorithm", "frequency_hz", "max_prediction_s",
+                 "min_confidence", "max_reprojection_error_px",
+                 "prediction_horizon_s", "min_tracking_frames", "armor_size_m",
+                 "outpost", "rune", "motion"},
+                "special tracker");
+      if (cfg::value<int>(root, "version") != 1) {
+        throw std::invalid_argument("unsupported special tracker version");
+      }
+      detail::SpecialTracker::Options options;
+      const auto algorithm = cfg::value<std::string>(root, "algorithm");
+      options.kind = algorithm == "outpost"
+                       ? detail::SpecialTracker::Kind::kOutpost
+                   : algorithm == "rune_small"
+                       ? detail::SpecialTracker::Kind::kSmallRune
+                       : detail::SpecialTracker::Kind::kLargeRune;
+      options.motion.large = options.kind
+                          == detail::SpecialTracker::Kind::kLargeRune;
+      options.frequency_hz = cfg::number(root, "frequency_hz");
+      options.max_prediction_s = cfg::number(root, "max_prediction_s");
+      options.min_confidence = cfg::number(root, "min_confidence", true);
+      options.max_reprojection_error_px = cfg::number(
+          root, "max_reprojection_error_px");
+      options.prediction_horizon_s = cfg::number(root, "prediction_horizon_s",
+                                                 true);
+      options.min_tracking_frames = cfg::count(root, "min_tracking_frames");
+      if (options.kind == detail::SpecialTracker::Kind::kOutpost) {
+        if (root["rune"] || root["motion"]) {
+          throw std::invalid_argument(
+              "outpost does not accept rune/motion parameters");
+        }
+        options.armor_size_m = detail::readVector2(root, "armor_size_m");
+        const auto f = root["outpost"];
+        cfg::keys(f,
+                  {"radius_m", "position_std_m", "yaw_std_rad",
+                   "center_process_std", "angular_acceleration_std",
+                   "gate_distance_m", "gate_yaw_rad", "max_speed_rps"},
+                  "special tracker.outpost");
+        options.outpost.radius_m = cfg::number(f, "radius_m");
+        options.outpost.position_std_m = cfg::number(f, "position_std_m");
+        options.outpost.yaw_std_rad = cfg::number(f, "yaw_std_rad");
+        options.outpost.center_process_std = cfg::number(f,
+                                                         "center_process_std");
+        options.outpost.angular_acceleration_std = cfg::number(
+            f, "angular_acceleration_std");
+        options.outpost.gate_distance_m = cfg::number(f, "gate_distance_m");
+        options.outpost.gate_yaw_rad = cfg::number(f, "gate_yaw_rad");
+        options.outpost.max_speed_rps = cfg::number(f, "max_speed_rps");
+      } else {
+        if (root["outpost"] || root["armor_size_m"]) {
+          throw std::invalid_argument(
+              "rune does not accept outpost parameters");
+        }
+        const auto r = root["rune"];
+        cfg::keys(r,
+                  {"radius_m", "half_width_m", "half_height_m", "center_gate_m",
+                   "radius_gate_m"},
+                  "special tracker.rune");
+        options.rune_radius_m = cfg::number(r, "radius_m");
+        options.rune_half_width_m = cfg::number(r, "half_width_m");
+        options.rune_half_height_m = cfg::number(r, "half_height_m");
+        options.center_gate_m = cfg::number(r, "center_gate_m");
+        options.radius_gate_m = cfg::number(r, "radius_gate_m");
+        const auto m = root["motion"];
+        cfg::keys(m,
+                  {"window_s", "min_span_s", "min_frequency_rps",
+                   "max_frequency_rps", "max_residual_rad", "max_speed_rps"},
+                  "special tracker.motion");
+        options.motion.window_s = cfg::number(m, "window_s");
+        options.motion.min_span_s = cfg::number(m, "min_span_s");
+        options.motion.min_frequency_rps = cfg::number(m, "min_frequency_rps");
+        options.motion.max_frequency_rps = cfg::number(m, "max_frequency_rps");
+        options.motion.max_residual_rad = cfg::number(m, "max_residual_rad");
+        options.motion.max_speed_rps = cfg::number(m, "max_speed_rps");
+      }
+      const detail::SpecialTracker validated(options);
+      return std::make_unique<core::AutoAimFactory<detail::SpecialTracker>>(
+          [options] {
+            return std::make_unique<detail::SpecialTracker>(options);
+          });
+    }
+
     std::unique_ptr<core::IAutoAimFactory> vehicleFactory(
         const YAML::Node& root) {
       cfg::keys(root,
@@ -83,7 +168,9 @@ namespace pure::autoaim {
   }  // namespace
 
   std::filesystem::path defaultTrackerConfigPath(const std::string& algorithm) {
-    if (algorithm != "constant_velocity" && algorithm != "vehicle_ekf") {
+    if (algorithm != "constant_velocity" && algorithm != "vehicle_ekf"
+        && algorithm != "outpost" && algorithm != "rune_small"
+        && algorithm != "rune_large") {
       throw std::invalid_argument("unknown tracker algorithm: " + algorithm);
     }
     return cfg::moduleFile(std::filesystem::path(PURE_NAV_AUTOAIM_ROOT)
@@ -105,6 +192,10 @@ namespace pure::autoaim {
       const std::filesystem::path& path) {
     try {
       const auto root = cfg::load(path);
+      const auto name = cfg::value<std::string>(root, "algorithm");
+      if (name == "outpost" || name == "rune_small" || name == "rune_large") {
+        return specialFactory(root);
+      }
       if (cfg::value<std::string>(root, "algorithm") == "vehicle_ekf") {
         return vehicleFactory(root);
       }

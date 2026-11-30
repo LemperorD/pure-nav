@@ -7,10 +7,12 @@ add_library(pure_nav_auto_aim STATIC
     tracker/factory.cpp
     tracker/product.cpp
     tracker/vehicle_product.cpp
+    tracker/special_product.cpp
     solver/factory.cpp
     solver/product.cpp
     runtime/autoaim_backend.cpp
     runtime/autoaim_config.cpp
+    runtime/parallel_predictors.cpp
     ../detector/color_detector.cpp
     ../detector/armor_network.cpp
     ../detector/tensorrt_engine.cpp
@@ -19,10 +21,12 @@ add_library(pure_nav_auto_aim STATIC
     ../predictor/constant_velocity.cpp
     ../predictor/vehicle_ekf.cpp
     ../predictor/armor_pose.cpp
+    ../predictor/outpost.cpp
+    ../predictor/rune_motion.cpp
     ../gimbal/gimbal_solver.cpp)
 target_include_directories(pure_nav_auto_aim PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(pure_nav_auto_aim PUBLIC pure_nav_core
-    PRIVATE pure_nav_config ${CMAKE_DL_LIBS})
+    PRIVATE pure_nav_config Threads::Threads ${CMAKE_DL_LIBS})
 target_compile_definitions(pure_nav_auto_aim PRIVATE
     PURE_NAV_AUTOAIM_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 
@@ -42,6 +46,10 @@ if(PURE_NAV_BUILD_TESTS)
         ${PROJECT_SOURCE_DIR}/src/test/test_common)
     target_link_libraries(test_armor_detector PRIVATE pure_nav_auto_aim)
     add_test(NAME autoaim_armor_detector COMMAND test_armor_detector)
+    add_executable(test_special_targets test/special_targets_test.cpp)
+    target_include_directories(test_special_targets PRIVATE ${PROJECT_SOURCE_DIR}/src/test/test_common)
+    target_link_libraries(test_special_targets PRIVATE pure_nav_auto_aim)
+    add_test(NAME autoaim_special_targets COMMAND test_special_targets)
     add_executable(test_vehicle_ekf test/vehicle_ekf_test.cpp)
     target_include_directories(test_vehicle_ekf PRIVATE
         ${PROJECT_SOURCE_DIR}/src/test/test_common)

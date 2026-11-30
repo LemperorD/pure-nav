@@ -23,3 +23,5 @@ run/
 
 # 本地检测测试视频不随源码提交。
 /assets/test_videos/
+
+/assets/models/robotpilots/rune_v8.*

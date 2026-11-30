@@ -13,7 +13,8 @@ namespace pure::autoaim::detector {
     std::array<double, 4> bounds(const ArmorDetection& detection) {
       std::array<double, 4> box{detection.points[0][0], detection.points[0][1],
                                 detection.points[0][0], detection.points[0][1]};
-      for (const auto& p : detection.points) {
+      for (std::size_t i = 0; i < detection.point_count; ++i) {
+        const auto& p = detection.points[i];
         box[0] = std::min(box[0], p[0]);
         box[1] = std::min(box[1], p[1]);
         box[2] = std::max(box[2], p[0]);
@@ -45,10 +46,17 @@ namespace pure::autoaim::detector {
         || !std::isfinite(options.confidence_threshold)
         || options.confidence_threshold <= 0
         || options.confidence_threshold >= 1
+        || (options.model == ArmorModel::kRobotPilotsRuneV8
+            && options.target_color != -1)
+        || !std::isfinite(options.keypoint_threshold)
+        || options.keypoint_threshold < 0 || options.keypoint_threshold > 1
+        || !std::isfinite(options.rune_nms_distance_px)
+        || options.rune_nms_distance_px <= 0
         || !std::isfinite(options.nms_threshold) || options.nms_threshold <= 0
         || options.nms_threshold > 1
         || (options.model != ArmorModel::kRobotPilotsV5
-            && options.model != ArmorModel::kRobotPilotsV8)) {
+            && options.model != ArmorModel::kRobotPilotsV8
+            && options.model != ArmorModel::kRobotPilotsRuneV8)) {
       throw std::invalid_argument("invalid armor network options");
     }
   }
@@ -89,9 +97,10 @@ namespace pure::autoaim::detector {
                            ArmorModel model) {
     if (shape.size() != 3 || shape[0] != 1
         || (model == ArmorModel::kRobotPilotsV5 && shape[2] != 22)
-        || (model == ArmorModel::kRobotPilotsV8 && shape[1] != 21)) {
+        || (model == ArmorModel::kRobotPilotsV8 && shape[1] != 21)
+        || (model == ArmorModel::kRobotPilotsRuneV8 && shape[1] != 18)) {
       throw std::invalid_argument(
-          "expected RobotPilots V5 [1,N,22] or V8 [1,21,N]");
+          "expected RobotPilots V5 [1,N,22], V8 [1,21,N] or rune [1,18,N]");
     }
     (void)elementCount(shape);
   }
@@ -163,6 +172,78 @@ namespace pure::autoaim::detector {
         || input.origin_width < 1 || input.origin_height < 1) {
       throw std::invalid_argument(
           "invalid network output buffer or image transform");
+    }
+    if (options.model == ArmorModel::kRobotPilotsRuneV8) {
+      const auto count = static_cast<std::size_t>(output.shape[2]);
+      std::vector<ArmorDetection> proposals;
+      for (std::size_t i = 0; i < count; ++i) {
+        const auto value = [&](int c) {
+          return double(output.values[c * count + i]);
+        };
+        ArmorDetection detection;
+        detection.class_id = 0;
+        detection.color_id = -1;  // 符模型没有颜色分支，不伪造敌我颜色。
+        detection.point_count = 5;
+        bool valid = true;
+        for (int c = 0; c < 18; ++c) {
+          valid = valid && std::isfinite(value(c));
+        }
+        if (!valid) {
+          continue;
+        }
+        for (int c = 1; c < 3; ++c) {
+          if (value(c) > value(detection.class_id)) {
+            detection.class_id = c;
+          }
+        }
+        detection.confidence = value(detection.class_id);
+        if (detection.confidence < options.confidence_threshold
+            || detection.confidence > 1) {
+          continue;
+        }
+        for (int p = 0; p < 5; ++p) {
+          const int offset = 3 + 3 * p;
+          const double x = (value(offset) - input.pad_x) / input.scale;
+          const double y = (value(offset + 1) - input.pad_y) / input.scale;
+          valid = valid && value(offset + 2) >= options.keypoint_threshold
+               && value(offset + 2) <= 1 && x >= 0 && y >= 0
+               && x < input.origin_width && y < input.origin_height;
+          detection.points[p] = {x, y};
+        }
+        if (valid) {
+          proposals.push_back(detection);
+        }
+      }
+      std::stable_sort(proposals.begin(), proposals.end(),
+                       [](const auto& a, const auto& b) {
+                         return a.confidence > b.confidence;
+                       });
+      const auto center = [](const ArmorDetection& d) {
+        std::array<double, 2> result{};
+        for (int p : {0, 1, 3, 4}) {
+          result[0] += d.points[p][0] / 4;
+          result[1] += d.points[p][1] / 4;
+        }
+        return result;
+      };
+      std::vector<ArmorDetection> result;
+      for (const auto& proposal : proposals) {
+        const auto a = center(proposal);
+        // 不以共用 R 点做 NMS，否则会把不同扇叶错误合并。
+        const bool duplicate = std::any_of(
+            result.begin(), result.end(), [&](const auto& kept) {
+              const auto b = center(kept);
+              return std::hypot(a[0] - b[0], a[1] - b[1])
+                   < options.rune_nms_distance_px;
+            });
+        if (!duplicate) {
+          result.push_back(proposal);
+        }
+        if (result.size() == options.max_detections) {
+          break;
+        }
+      }
+      return result;
     }
     const bool v5 = options.model == ArmorModel::kRobotPilotsV5;
     const std::size_t candidates = static_cast<std::size_t>(

@@ -1,0 +1,388 @@
+#include <Eigen/Eigenvalues>
+#include <Eigen/Geometry>
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <fstream>
+#include <limits>
+#include <thread>
+
+#include "autoaim_common/detector/neural_product.hpp"
+#include "autoaim_common/runtime/parallel_predictors.hpp"
+#include "autoaim_common/tracker.hpp"
+#include "autoaim_common/tracker/special_product.hpp"
+#include "predictor/outpost.hpp"
+#include "predictor/rune_motion.hpp"
+#include "test_check.hpp"
+
+namespace {
+  using namespace pure::core;
+  namespace pred = pure::autoaim::predictor;
+  namespace net = pure::autoaim::detector;
+  constexpr double kPi = 3.14159265358979323846;
+  template <typename F>
+  bool rejects(F f) {
+    try {
+      f();
+    } catch (const std::exception&) {
+      return true;
+    }
+    return false;
+  }
+  pred::ArmorObservation outpostObservation(double time, int face,
+                                            double speed) {
+    const double theta = .2 + speed * time + face * 2 * kPi / 3;
+    pred::ArmorObservation o;
+    o.position = {4 - .2765 * std::cos(theta), .3 - .2765 * std::sin(theta),
+                  .2};
+    o.yaw_rad = std::remainder(theta, 2 * kPi);
+    o.class_id = 6;
+    o.color_id = 0;
+    return o;
+  }
+  void testOutpost() {
+    for (double speed : {-2.5, 2.5, 10.0, 0.0}) {
+      pred::OutpostFilter filter;
+      filter.initialize(outpostObservation(0, 0, speed));
+      int count = 0;
+      for (int step = 1; step < 450; ++step) {
+        const double time = step / 60.;
+        filter.predict(1 / 60.);
+        std::vector<pred::ArmorObservation> values;
+        for (int face = 0; face < 3; ++face) {
+          const auto o = outpostObservation(time, face, speed);
+          if (std::cos(o.yaw_rad) > .15) {
+            values.push_back(o);
+          }
+        }
+        // 同帧重复检测与错误类别不得重复更新同面。
+        if (!values.empty()) {
+          values.push_back(values.front());
+        }
+        count += filter.update(values);
+        CHECK((filter.covariance() - filter.covariance().transpose()).norm()
+              < 1e-10);
+      }
+      CHECK(count > 300);
+      CHECK_NEAR(filter.state()[4], speed, .06);
+      CHECK((filter.state().head<3>() - Vec3d(4, .3, .2)).norm() < .01);
+      const auto future = filter.armor(1, .12);
+      CHECK((future.head<3>()
+             - outpostObservation(449 / 60. + .12, 1, speed).position)
+                .norm()
+            < .02);
+      const Eigen::SelfAdjointEigenSolver<Eigen::Matrix<double, 5, 5>> eigen(
+          filter.covariance());
+      CHECK(eigen.eigenvalues().minCoeff() > -1e-10);
+      auto wrong = outpostObservation(449 / 60., 0, speed);
+      wrong.class_id = 3;
+      filter.predict(.01);
+      CHECK(filter.update({wrong}) == 0);
+      CHECK(rejects([&] { filter.armor(3); }));
+    }
+    pred::OutpostOptions bad;
+    bad.gate_yaw_rad = 1.1;
+    CHECK(rejects([&] { pred::OutpostFilter f(bad); }));
+  }
+  double phaseTruth(double t, bool large, double sign) {
+    return .2
+         + sign
+               * (large
+                      ? 1.3 * t
+                            - .8 / 1.9 * (std::cos(1.9 * t + .4) - std::cos(.4))
+                      : 1.0472 * t);
+  }
+  void testRuneMotion() {
+    for (bool large : {false, true}) {
+      for (double sign : {-1., 1.}) {
+        pred::RuneMotionOptions options;
+        options.large = large;
+        pred::RuneMotion motion(options);
+        for (int step = 0; step <= 480; ++step) {
+          const double t = step / 60.;
+          const int blade = (step / 55) % 5;
+          const double raw = phaseTruth(t, large, sign) + blade * 2 * kPi / 5
+                           + .003 * std::sin(17 * t);
+          CHECK(motion.update(t, std::remainder(raw, 2 * kPi)));
+        }
+        CHECK(motion.ready());
+        CHECK(motion.residual() < .02);
+        CHECK_NEAR(motion.phase(8.15), phaseTruth(8.15, large, sign), .035);
+        CHECK_NEAR(
+            motion.speed(8),
+            large ? sign * (1.3 + .8 * std::sin(1.9 * 8 + .4)) : sign * 1.0472,
+            .06);
+        const double before = motion.phase(8.1);
+        CHECK(!motion.update(7, 0));
+        CHECK(!motion.update(9, 0));
+        CHECK_NEAR(motion.phase(8.1), before, 1e-12);
+      }
+    }
+    pred::RuneMotionOptions invalid;
+    invalid.window_s = 1;
+    CHECK(rejects([&] { pred::RuneMotion m(invalid); }));
+  }
+  AutoAimInput inputAt(int index) {
+    AutoAimInput input;
+    input.image.header = {1000000000LL + index * 16666667LL,
+                          static_cast<std::uint64_t>(index + 1), 1,
+                          Frame::kCamera};
+    input.image.width = 1280;
+    input.image.height = 720;
+    input.observer.header = input.image.header;
+    input.observer.header.frame = Frame::kOdom;
+    input.observer.status = DataStatus::kValid;
+    input.observer.gimbal.header = input.image.header;
+    input.observer.gimbal.header.frame = Frame::kBase;
+    input.observer.gimbal.status = DataStatus::kValid;
+    input.camera.calibrated = true;
+    input.camera.intrinsics << 900, 0, 640, 0, 900, 360, 0, 0, 1;
+    Eigen::Matrix3d r;
+    r << 0, 0, 1, -1, 0, 0, 0, -1, 0;
+    input.camera.camera_in_gimbal.orientation = r;
+    return input;
+  }
+  ImagePoint project(const AutoAimInput& input, const Vec3d& point) {
+    const auto& g = input.observer.gimbal;
+    const Quaterniond r = input.observer.base_pose.orientation
+                        * Eigen::AngleAxisd(g.yaw, Vec3d::UnitZ())
+                        * Eigen::AngleAxisd(g.pitch, Vec3d::UnitY())
+                        * Eigen::AngleAxisd(g.roll, Vec3d::UnitX());
+    const Vec3d origin = input.observer.base_pose.position
+                       + r * input.camera.camera_in_gimbal.position;
+    const Vec3d optical =
+        (r * input.camera.camera_in_gimbal.orientation).conjugate()
+        * (point - origin);
+    const Vec3d pixel = input.camera.intrinsics * optical / optical.z();
+    return {pixel.x(), pixel.y()};
+  }
+  DetectionFrame outpostFrame(const AutoAimInput& input, double time) {
+    DetectionFrame f;
+    f.header = input.image.header;
+    f.status = DataStatus::kValid;
+    const auto o = outpostObservation(time, 0, 2.5);
+    const Vec3d normal(std::cos(o.yaw_rad), std::sin(o.yaw_rad), 0);
+    const Vec3d right = normal.cross(Vec3d::UnitZ()),
+                down = normal.cross(right);
+    DetectResult d;
+    d.class_id = 6;
+    d.color_id = 0;
+    d.confidence = .95;
+    for (const auto& p : std::array<Eigen::Vector2d, 4>{
+             {{-.0675, -.0275},
+              {-.0675, .0275},
+              {.0675, .0275},
+              {.0675, -.0275}}
+    }) {
+      d.keypoints.push_back(
+          project(input, o.position + p.x() * right + p.y() * down));
+    }
+    f.detections.push_back(d);
+    return f;
+  }
+  DetectionFrame runeFrame(const AutoAimInput& input, double angle) {
+    DetectionFrame f;
+    f.header = input.image.header;
+    f.status = DataStatus::kValid;
+    const Vec3d center(5, .2, .1), normal = Vec3d::UnitX();
+    const Vec3d radial = std::cos(angle) * Vec3d::UnitZ()
+                       + std::sin(angle) * normal.cross(Vec3d::UnitZ());
+    const Vec3d down = -radial, right = down.cross(normal);
+    DetectResult d;
+    d.class_id = 0;
+    d.kind = DetectionKind::kRune;
+    d.confidence = .95;
+    for (const auto& p : std::array<Eigen::Vector2d, 5>{
+             {{0, -.85}, {-.15, -.7}, {0, 0}, {.15, -.7}, {0, -.55}}
+    }) {
+      d.keypoints.push_back(
+          project(input, center + right * p.x() + down * p.y()));
+    }
+    f.detections.push_back(d);
+    return f;
+  }
+  void testProducts() {
+    for (const std::string name : {"outpost", "rune_small", "rune_large"}) {
+      auto product =
+          pure::autoaim::makeTrackerFactoryFor(name)->createTypedProduct();
+      auto* tracker = dynamic_cast<ITracker*>(product.get());
+      auto input = inputAt(0);
+      CHECK(rejects([&] { tracker->track(input, {}); }));
+      product->init();
+      TargetState result;
+      for (int step = 0; step <= 150; ++step) {
+        input = inputAt(step);
+        input.observer.base_pose.position = {.05, -.1, .02};
+        input.observer.gimbal.yaw = .03 * std::sin(step / 60.);
+        input.observer.gimbal.pitch = .02;
+        const bool large = name == "rune_large";
+        const double t = step / 60.;
+        const double angle = phaseTruth(t, large, 1);
+        const auto frame = name == "outpost" ? outpostFrame(input, t)
+                                             : runeFrame(input, angle);
+        result = tracker->track(input, frame);
+      }
+      CHECK(result.tracking == TrackingState::kTracking);
+      if (name == "outpost") {
+        CHECK(result.outpost.has_value());
+        CHECK((result.outpost->center_position - Vec3d(4, .3, .2)).norm()
+              < .02);
+        CHECK_NEAR(result.outpost->angular_speed_rps, 2.5, .1);
+      } else {
+        CHECK(result.rune && result.rune->motion_ready);
+        CHECK((result.rune->center_position - Vec3d(5, .2, .1)).norm() < .02);
+        const double a = phaseTruth(2.6, name == "rune_large", 1);
+        const Vec3d future =
+            Vec3d(5, .2, .1)
+            + .7
+                  * (std::cos(a) * Vec3d::UnitZ()
+                     + std::sin(a) * Vec3d::UnitX().cross(Vec3d::UnitZ()));
+        CHECK((result.rune->predicted_position - future).norm() < .04);
+      }
+      const auto id = result.track_id;
+      // 重复帧、不同步检测、坏相机不能污染状态。
+      auto frame = runeFrame(input, 0);
+      CHECK(tracker->track(input, frame).tracking == TrackingState::kLost);
+      input = inputAt(151);
+      frame.header = input.image.header;
+      frame.header.sequence++;
+      CHECK(tracker->track(input, frame).tracking == TrackingState::kLost);
+      frame.header = input.image.header;
+      frame.status = DataStatus::kInvalid;
+      result = tracker->track(input, frame);
+      CHECK(result.tracking == TrackingState::kPredicting);
+      input = inputAt(180);
+      frame.header = input.image.header;
+      CHECK(tracker->track(input, frame).tracking == TrackingState::kLost);
+      input = inputAt(0);
+      input.image.header.session++;
+      frame = name == "outpost" ? outpostFrame(input, 0) : runeFrame(input, .2);
+      result = tracker->track(input, frame);
+      CHECK(result.track_id > id
+            && result.tracking == TrackingState::kAcquiring);
+      product->init();
+      input = inputAt(0);
+      if (name != "outpost") {
+        frame = runeFrame(input, .2);
+        frame.detections[0].class_id = 1;
+        CHECK(tracker->track(input, frame).tracking == TrackingState::kLost);
+        input = inputAt(1);
+        frame = runeFrame(input, .2);
+        frame.detections[0].kind = DetectionKind::kArmor;
+        CHECK(tracker->track(input, frame).tracking == TrackingState::kLost);
+      }
+    }
+  }
+  void testRuneDecoder() {
+    net::NetworkOptions options;
+    options.model_path = "fake.onnx";
+    options.model = net::ArmorModel::kRobotPilotsRuneV8;
+    net::NetworkInput input;
+    input.scale = .5;
+    input.pad_y = 10;
+    input.origin_width = 1280;
+    input.origin_height = 720;
+    net::Tensor tensor;
+    tensor.shape = {1, 18, 3};
+    tensor.values.assign(54, 0);
+    for (int i = 0; i < 3; ++i) {
+      tensor.values[i] = .9f;
+      for (int p = 0; p < 5; ++p) {
+        tensor.values[(3 + 3 * p) * 3 + i] = 50.f + p * 10 + (i == 2 ? 100 : 0);
+        tensor.values[(4 + 3 * p) * 3 + i] = 60.f + p * 10;
+        tensor.values[(5 + 3 * p) * 3 + i] = .95f;
+      }
+    }
+    auto result = net::postprocess(tensor, input, options);
+    CHECK(result.size() == 2);
+    CHECK(result[0].point_count == 5);
+    CHECK(result[0].color_id == -1);
+    CHECK_NEAR(result[0].points[0][1], 100.0, 1e-6);
+    tensor.values[5 * 3] = .1f;
+    tensor.values[5 * 3 + 1] = .1f;
+    CHECK(net::postprocess(tensor, input, options).size() == 1);
+    tensor.shape = {1, 21, 3};
+    CHECK(rejects([&] { net::postprocess(tensor, input, options); }));
+  }
+
+  class MockDetector final : public IDetector {
+  public:
+    void init() override {
+    }
+    double getFreq() const noexcept override {
+      return 100;
+    }
+    DetectionFrame detect(const Image& image) override {
+      DetectionFrame f;
+      f.header = image.header;
+      f.status = DataStatus::kValid;
+      DetectResult d;
+      d.kind = DetectionKind::kRune;
+      d.class_id = 0;
+      f.detections.push_back(d);
+      return f;
+    }
+  };
+  class MockTracker final : public ITracker {
+  public:
+    explicit MockTracker(int index) : index_(index) {
+    }
+    void init() override {
+    }
+    double getFreq() const noexcept override {
+      return 100;
+    }
+    TargetState track(const AutoAimInput& input,
+                      const DetectionFrame& frame) override {
+      if (frame.header.sequence != input.image.header.sequence) {
+        throw std::runtime_error("parallel frame identity mismatch");
+      }
+      if (index_ >= 2) {
+        if (frame.detections.at(0).kind != DetectionKind::kRune) {
+          throw std::runtime_error("parallel task domain mismatch");
+        }
+      }
+      TargetState result;
+      result.track_id = index_ + 1;
+      return result;
+    }
+
+  private:
+    int index_;
+  };
+  void testParallel() {
+    std::array<std::unique_ptr<IAutoAimProduct>, 4> trackers;
+    for (int i = 0; i < 4; ++i) {
+      trackers[i] = std::make_unique<MockTracker>(i);
+    }
+    pure::autoaim::ParallelPredictors pipeline(
+        std::move(trackers), std::make_unique<MockDetector>());
+    auto input = inputAt(0);
+    DetectionFrame frame;
+    frame.header = input.image.header;
+    CHECK(rejects([&] { pipeline.process(input, frame); }));
+    pipeline.init();
+    const auto result = pipeline.process(input, frame);
+    CHECK(result.selected(AutoAimMode::kVehicle).track_id == 1);
+    CHECK(result.selected(AutoAimMode::kOutpost).track_id
+          == ((std::uint64_t{1} << 62) | 2));
+    CHECK(result.selected(AutoAimMode::kSmallRune).track_id
+          == ((std::uint64_t{2} << 62) | 3));
+    CHECK(result.selected(AutoAimMode::kLargeRune).track_id
+          == ((std::uint64_t{3} << 62) | 4));
+    CHECK(rejects([&] { result.selected(static_cast<AutoAimMode>(255)); }));
+  }
+}  // namespace
+int main() {
+  pure_nav_test::run("outpost 120deg association, speed and covariance",
+                     testOutpost);
+  pure_nav_test::run("rune phase, CW/CCW, blade changes and sinusoid",
+                     testRuneMotion);
+  pure_nav_test::run("special target PnP, transforms and lifecycle",
+                     testProducts);
+  pure_nav_test::run("five-keypoint decoder and task identity",
+                     testRuneDecoder);
+  pure_nav_test::run("parallel same-frame dispatch and explicit selection",
+                     testParallel);
+  return pure_nav_test::summary();
+}

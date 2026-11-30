@@ -92,6 +92,7 @@ GROUPS = {
     'map_sliding': '地图滑动', 'raycasting': '射线更新', 'esdf': '距离场',
     'visual': '本地界面', 'web': '网页服务',
     'filter': '整车滤波与几何参数',
+    'special_targets': '并行目标预测', 'outpost': '前哨站运动', 'rune': '能量机关几何',
 }
 OPTIONS = {
     'mode': [('mapping', '建图'), ('navigation', '导航')],
@@ -101,9 +102,13 @@ OPTIONS = {
     'controller': [('omni_pid', '全向 PID'), ('mpc', 'MPC')],
     'detector': [('color_detector', '颜色阈值检测'), ('cuda', 'TensorRT / CUDA'),
                  ('onnxruntime', 'ONNX Runtime'), ('openvino', 'OpenVINO')],
-    'model_format': [('robotpilots_v5', 'RobotPilots V5'), ('robotpilots_v8', 'RobotPilots V8')],
+    'model_format': [('robotpilots_v5', 'RobotPilots V5'), ('robotpilots_v8', 'RobotPilots V8'),
+                     ('robotpilots_rune_v8', 'RobotPilots 五点能量机关')],
     'target_color': [(-1, '蓝、红、白'), (0, '蓝色'), (1, '红色'), (2, '白色')],
-    'predictor': [('constant_velocity', '恒速卡尔曼跟踪'), ('vehicle_ekf', '11 维整车 EKF')],
+    'predictor': [('constant_velocity', '恒速卡尔曼跟踪'), ('vehicle_ekf', '11 维整车 EKF'), ('outpost', '三板前哨站'),
+                  ('rune_small', '小能量机关'), ('rune_large', '大能量机关')],
+    'rune_detector': [('rune_onnxruntime', '能量机关 · ONNX Runtime'),
+                      ('rune_openvino', '能量机关 · OpenVINO'), ('rune_cuda', '能量机关 · TensorRT')],
     'gimbal': [('gimbal', '几何云台解算')],
     'transport': [('usb', 'USB'), ('gige', 'GigE')],
     'white_balance': [(-1, '保留当前设置'), (0, '关闭'), (1, '连续'), (2, '单次')],

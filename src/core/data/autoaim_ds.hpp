@@ -24,6 +24,8 @@ namespace pure::core {
   struct ImagePoint {
     double x{0}, y{0};  ///< 像素坐标，顺序由检测模型契约定义。
   };
+  /** @brief 模型任务域，防止符激活类别与装甲板数字类别混用。 */
+  enum class DetectionKind : std::uint8_t { kArmor, kRune };
   /// @brief 一次比赛目标检测，尚不代表已经获得三维位置。
   struct DetectResult {
     ImageRect bounding_box;  ///< 图像框。
@@ -32,6 +34,7 @@ namespace pure::core {
     int color_id{-1};        ///< -1 未知；装甲板模型为 0 蓝、1 红、2 白、3 紫。
     std::vector<ImagePoint>
         keypoints;  ///< 可选几何关键点，缺失时估计器应降级。
+    DetectionKind kind{DetectionKind::kArmor};  ///< 分类编号所属模型任务域。
   };
   using DetectResults = std::vector<DetectResult>;  ///< 单帧检测集合。
   /// @brief 带来源与状态的单帧检测，空结果可表示有效的未检出。
@@ -107,6 +110,29 @@ namespace pure::core {
     std::uint8_t observed_face_mask{0};  ///< 本帧接受量测的面，bit i 对应面 i。
     int selected_face_index{0};  ///< TargetState.pose/velocity 对应的面。
   };
+  /** @brief 三板前哨站状态，坐标、时间继承 TargetState。 */
+  struct OutpostState {
+    Vec3d center_position{Vec3d::Zero()};  ///< 固定旋转中心，m。
+    double radius_m{0}, phase_rad{0},
+        angular_speed_rps{0};  ///< 几何先验与运动。
+    Eigen::Matrix<double, 5, 5> covariance{Eigen::Matrix<double, 5, 5>::Zero()};
+    ///< [cx,cy,z,phase,omega] 协方差，不含固定半径的标定误差。
+    std::array<ArmorState, 3> armors;          ///< 当前三面，非实际检测结果。
+    std::array<Vec3d, 3> predicted_positions;  ///< horizon_s 后的三面位置，m。
+    double horizon_s{0};                       ///< 预测时长，s。
+    unsigned observed_face_mask{0};            ///< 当前真实接受量测面位图。
+    int selected_face{0};                      ///< TargetState 对应面。
+  };
+  /** @brief 能量机关状态，世界参考系中三维圆周与连续运动拟合。 */
+  struct RuneState {
+    bool large{false}, motion_ready{false};  ///< 大符标识、完整运动拟合就绪。
+    Vec3d center_position{Vec3d::Zero()};    ///< R 中心，m。
+    Vec3d plane_normal{Vec3d::UnitX()};      ///< 有向旋转轴，单位向量。
+    double radius_m{0}, phase_rad{0}, angular_speed_rps{0};  ///< 被选扇叶运动。
+    double fit_rms_rad{0};  ///< 角度域拟合误差；未就绪时可为 inf。
+    double horizon_s{0};    ///< 预测时长，s。
+    Vec3d predicted_position{Vec3d::Zero()};  ///< horizon_s 后靶心，m。
+  };
   /// @brief 三维目标状态，用于比赛目标观测和云台跟随。
   struct TargetState {
     DataHeader header;                             ///< 估计时间和位置参考系。
@@ -117,12 +143,22 @@ namespace pure::core {
     double confidence{0};                          ///< [0,1]。
     Timestamp valid_until_ns{0};                   ///< 预测有效期限。
     std::optional<VehicleState> vehicle;  ///< 整车后端的扩展输出，旧后端为空。
+    std::optional<OutpostState> outpost;  ///< 前哨站专用输出。
+    std::optional<RuneState> rune;        ///< 大小能量机关专用输出。
+  };
+  /** @brief 由设备/操作手显式选择，分类器不推断大小符工作模式。 */
+  enum class AutoAimMode : std::uint8_t {
+    kVehicle,
+    kOutpost,
+    kSmallRune,
+    kLargeRune
   };
   /// @brief 单帧自瞄输入快照，标定与同步由应用层提供。
   struct AutoAimInput {
-    Image image;             ///< 当前图像。
-    CameraModel camera;      ///< 对应相机标定。
-    ObserverState observer;  ///< 曝光时刻的姿态和云台反馈。
+    Image image;                              ///< 当前图像。
+    CameraModel camera;                       ///< 对应相机标定。
+    ObserverState observer;                   ///< 曝光时刻的姿态和云台反馈。
+    AutoAimMode mode{AutoAimMode::kVehicle};  ///< 本帧需输出的目标类型。
   };
   /// @brief 云台跟随解算结果，不代表驱动已经执行。
   struct AimSolution {

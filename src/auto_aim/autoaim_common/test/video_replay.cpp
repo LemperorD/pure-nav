@@ -107,6 +107,13 @@ namespace {
       if (root["distortion"]) {
         camera.distortion = root["distortion"].as<std::vector<double>>();
       }
+      const auto& d = camera.distortion;
+      if ((!d.empty() && d.size() != 4 && d.size() != 5 && d.size() != 8
+           && d.size() != 12 && d.size() != 14)
+          || std::any_of(d.begin(), d.end(),
+                         [](double x) { return !std::isfinite(x); })) {
+        throw std::invalid_argument("invalid camera distortion coefficients");
+      }
     }
     return camera;
   }
@@ -148,10 +155,6 @@ namespace {
 
   void drawTarget(cv::Mat& frame, const TargetState& target,
                   const CameraModel& camera, double scale) {
-    if (!target.vehicle) {
-      return;
-    }
-    const auto& vehicle = *target.vehicle;
     const auto project = [&](const Vec3d& position) -> cv::Point {
       const Vec3d optical = camera.camera_in_gimbal.orientation.conjugate()
                           * position;
@@ -172,6 +175,50 @@ namespace {
                         pixels);
       return {cvRound(pixels[0].x * scale), cvRound(pixels[0].y * scale)};
     };
+    if (target.outpost) {
+      const auto& state = *target.outpost;
+      const auto center = project(state.center_position);
+      cv::drawMarker(frame, center, {0, 255, 255}, cv::MARKER_CROSS, 15, 2);
+      for (int face = 0; face < 3; ++face) {
+        const auto point = project(state.armors[face].pose.position);
+        const cv::Scalar color = state.observed_face_mask & (1u << face)
+                                   ? cv::Scalar(0, 255, 0)
+                                   : cv::Scalar(0, 160, 255);
+        cv::line(frame, center, point, color);
+        cv::circle(frame, point, 6, color, 2);
+        cv::drawMarker(frame, project(state.predicted_positions[face]),
+                       {255, 0, 255}, cv::MARKER_TILTED_CROSS, 12, 2);
+      }
+      std::ostringstream line;
+      line << std::fixed << std::setprecision(2)
+           << "OUTPOST omega=" << state.angular_speed_rps
+           << "rad/s radius=" << state.radius_m << "m magenta=+"
+           << state.horizon_s << "s (orange=unobserved)";
+      text(frame, line.str(), 3);
+      return;
+    }
+    if (target.rune) {
+      const auto& state = *target.rune;
+      const auto center = project(state.center_position);
+      const auto point = project(target.pose.position);
+      cv::drawMarker(frame, center, {0, 255, 255}, cv::MARKER_CROSS, 15, 2);
+      cv::line(frame, center, point, {0, 255, 0});
+      cv::circle(frame, point, 7, {0, 255, 0}, 2);
+      cv::drawMarker(frame, project(state.predicted_position), {255, 0, 255},
+                     cv::MARKER_TILTED_CROSS, 15, 2);
+      std::ostringstream line;
+      line << std::fixed << std::setprecision(3)
+           << (state.large ? "LARGE RUNE" : "SMALL RUNE")
+           << " omega=" << state.angular_speed_rps
+           << " rms=" << state.fit_rms_rad << " ready=" << state.motion_ready
+           << " magenta=+" << state.horizon_s << "s";
+      text(frame, line.str(), 3);
+      return;
+    }
+    if (!target.vehicle) {
+      return;
+    }
+    const auto& vehicle = *target.vehicle;
     const auto center = project(vehicle.center_position);
     cv::drawMarker(frame, center, {0, 255, 255}, cv::MARKER_CROSS, 15, 2);
     for (int face = 0; face < 4; ++face) {
@@ -218,7 +265,9 @@ namespace {
     const auto stem = options.output / path.stem();
     std::ofstream csv(stem.string() + ".csv");
     csv << "frame,time_s,detect_valid,detections,tracking,track_id,detect_ms,"
-           "track_ms,cx,cy,cz,omega,rA,rB,dh,geometry_ready,observed_mask\n";
+           "track_ms,cx,cy,cz,omega,rA,rB,dh,geometry_ready,observed_mask,"
+           "special_kind,special_cx,special_cy,special_cz,special_omega,"
+           "motion_ready,fit_rms_rad,predicted_x,predicted_y,predicted_z\n";
     const double scale = std::min(1.0, double(options.output_width) / width);
     const cv::Size size((cvRound(width * scale) / 2) * 2,
                         (cvRound(height * scale) / 2) * 2);
@@ -325,6 +374,25 @@ namespace {
       } else {
         csv << ",,,,,,,,,";
       }
+      if (target.outpost) {
+        const auto& state = *target.outpost;
+        const auto& future = state.predicted_positions[state.selected_face];
+        csv << ",outpost," << state.center_position.x() << ','
+            << state.center_position.y() << ',' << state.center_position.z()
+            << ',' << state.angular_speed_rps << ",1,," << future.x() << ','
+            << future.y() << ',' << future.z();
+      } else if (target.rune) {
+        const auto& state = *target.rune;
+        csv << ',' << (state.large ? "rune_large" : "rune_small") << ','
+            << state.center_position.x() << ',' << state.center_position.y()
+            << ',' << state.center_position.z() << ','
+            << state.angular_speed_rps << ',' << state.motion_ready << ','
+            << state.fit_rms_rad << ',' << state.predicted_position.x() << ','
+            << state.predicted_position.y() << ','
+            << state.predicted_position.z();
+      } else {
+        csv << ",,,,,,,,,,";
+      }
       csv << '\n';
       ++processed;
       if (options.max_frames && processed >= options.max_frames) {
@@ -397,7 +465,8 @@ int main(int argc, char** argv) {
     summary << "file,width,height,source_fps,frames,invalid,detected_frames,"
                "tracking_frames,predicting_frames,geometry_ready_frames,"
                "detect_p50_ms,detect_p95_ms,track_p50_ms,track_p95_ms,"
-               "pipeline_fps,tracker,calibration,class_counts\n";
+               "pipeline_fps,tracker,calibration,class_counts,time_scale,"
+               "stride,detector\n";
     for (const auto& path : videos) {
       replay(path, options, *detector, summary);
     }

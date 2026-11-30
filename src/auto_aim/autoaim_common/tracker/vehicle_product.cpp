@@ -119,7 +119,8 @@ namespace pure::autoaim::detail {
         base.orientation * (gimbal_rotation * camera.camera_in_gimbal.position)
         + base.position;
     for (const auto& detection : detections.detections) {
-      if (detection.class_id < 0 || detection.class_id > 5
+      if (detection.kind != core::DetectionKind::kArmor
+          || detection.class_id < 0 || detection.class_id > 5
           || detection.color_id < 0 || detection.color_id > 2
           || !std::isfinite(detection.confidence)
           || detection.confidence < options_.min_confidence

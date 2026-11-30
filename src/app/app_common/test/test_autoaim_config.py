@@ -50,6 +50,20 @@ class AutoAimConfigTest(unittest.TestCase):
         self.check_config(CONFIG.replace('predictor: constant_velocity',
                                          'predictor: vehicle_ekf'), True)
 
+    def test_parallel_special_targets(self):
+        special = CONFIG + "special_targets:\n  enabled: true\n  rune_detector: rune_onnxruntime\n"
+        self.check_config(special, True)
+        self.check_config(special.replace('rune_onnxruntime', 'rune_openvino'), True)
+        self.check_config(special.replace('rune_onnxruntime', 'onnxruntime'), False)
+        self.check_config(special.replace('predictor: constant_velocity', 'predictor: outpost'), False)
+        self.check_config(special.replace('enabled: true', 'enabled: []'), False)
+        self.check_config(special.replace('enabled: true', 'enabled: false').replace(
+            'predictor: constant_velocity', 'predictor: outpost'), True)
+        self.check_config(special.replace('  enabled: true', '  unknown: true\n  enabled: true'), False)
+        for algorithm in ('outpost', 'rune_small', 'rune_large'):
+            self.check_config(CONFIG.replace('predictor: constant_velocity',
+                                             'predictor: ' + algorithm), True)
+
     def test_invalid_configs_are_rejected_by_both_entry_points(self):
         for content in [
             CONFIG.replace('version: 1', 'version: 2'),

@@ -1,9 +1,15 @@
 # 自瞄进程算法选择；只填写算法名，参数由模块从自身目录读取。
 version: 1
 algorithms:
-  detector: color_detector          # color_detector / cuda(TensorRT) / onnxruntime / openvino
-  predictor: constant_velocity      # constant_velocity 原型 / vehicle_ekf 四角点整车 EKF
+  detector: onnxruntime          # color_detector / cuda(TensorRT) / onnxruntime / openvino
+  predictor: vehicle_ekf      # constant_velocity 原型 / vehicle_ekf 四角点整车 EKF
   gimbal: gimbal                    # 几何云台解算
 # 可选设备后端动态库；提供图像、标定、同步观察者与云台输出。
 # 与导航后端互斥，导出 pure_nav_create_autoaim_backend / destroy。
 backend: ""
+
+# 四路预测始终更新，输出由设备 AutoAimInput.mode 显式选择。
+# 需 python3 scripts/fetchArmorModel.py --task rune 下载独立符模型。
+special_targets:
+  enabled: true
+  rune_detector: rune_onnxruntime

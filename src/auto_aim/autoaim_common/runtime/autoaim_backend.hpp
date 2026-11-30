@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 
+#include "autoaim_common/runtime/parallel_predictors.hpp"
 #include "factory/autoaim_factory.hpp"
 
 namespace pure::app {
@@ -17,6 +18,9 @@ namespace pure::app {
     std::function<AutoAimInputStatus(core::AutoAimInput&)>
         next;  ///< 同步输入，包含图像、标定与同步观察者状态。
     std::function<void(const core::AimSolution&)> publish;  ///< 云台角度输出。
+    std::function<void(const autoaim::ParallelTargets&)> publish_targets;
+    ///< 可选四路诊断快照回调，在进程线程调用；调用结束后引用失效。
+    /// 结构与 AutoAimInput 已扩展，设备动态库必须与本工程一同重新编译。
   };
 
   using CreateAutoAimBackend = AutoAimBackend* (*)(const char*);

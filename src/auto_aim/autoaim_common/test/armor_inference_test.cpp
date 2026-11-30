@@ -21,8 +21,10 @@ namespace {
     if (format == "v5") {
       options.network.model = detector::ArmorModel::kRobotPilotsV5;
       options.network.input_height = 640;
+    } else if (format == "rune") {
+      options.network.model = detector::ArmorModel::kRobotPilotsRuneV8;
     } else if (format != "v8") {
-      throw std::invalid_argument("format must be v5 or v8");
+      throw std::invalid_argument("format must be v5, v8 or rune");
     }
     std::unique_ptr<detail::NeuralDetector> product;
     if (backend == "cuda") {
@@ -70,13 +72,19 @@ namespace {
       CHECK(result.header.session == 10 && result.header.sequence == 20
             && result.header.stamp_ns == 30);
       for (const auto& detection : result.detections) {
-        CHECK(detection.keypoints.size() == 4);
-        CHECK(detection.class_id >= 0 && detection.class_id <= 8);
-        CHECK(detection.color_id >= 0 && detection.color_id <= 2);
+        CHECK(detection.keypoints.size() == (format == "rune" ? 5 : 4));
+        CHECK(detection.class_id >= 0
+              && detection.class_id <= (format == "rune" ? 2 : 8));
+        CHECK(format == "rune"
+                  ? detection.color_id == -1
+                  : detection.color_id >= 0 && detection.color_id <= 2);
+        CHECK(detection.kind
+              == (format == "rune" ? DetectionKind::kRune
+                                   : DetectionKind::kArmor));
         CHECK(detection.confidence >= 0.5 && detection.confidence <= 1);
       }
       std::cout << backend << " frame " << i << ": " << result.detections.size()
-                << " armors\n";
+                << " targets\n";
       if (argc == 8) {
         CHECK(!result.detections.empty());
       }
@@ -88,8 +96,9 @@ namespace {
 
 int main(int argc, char** argv) {
   if (argc != 5 && argc != 8) {
-    std::cerr << "usage: test_armor_inference backend model v5|v8 input_scale "
-                 "[image.rgb width height]\n";
+    std::cerr
+        << "usage: test_armor_inference backend model v5|v8|rune input_scale "
+           "[image.rgb width height]\n";
     return 2;
   }
   try {

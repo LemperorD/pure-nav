@@ -7,10 +7,13 @@ namespace pure::app {
 
   /** @brief 自瞄进程的算法选择与设备后端配置。 */
   struct AutoAimConfig {
-    std::string detector_algorithm;   ///< 检测算法名。
-    std::string predictor_algorithm;  ///< 跟踪算法名。
-    std::string gimbal_algorithm;     ///< 解算算法名。
-    std::filesystem::path backend;    ///< 相对配置文件解析的绝对路径，可为空。
+    std::string detector_algorithm;        ///< 检测算法名。
+    std::string predictor_algorithm;       ///< 跟踪算法名。
+    std::string gimbal_algorithm;          ///< 解算算法名。
+    bool parallel_special_targets{false};  ///< 旧配置缺省为单路，实战配置启用。
+    std::string rune_detector_algorithm{
+        "rune_onnxruntime"};        ///< 独立符检测后端。
+    std::filesystem::path backend;  ///< 相对配置文件解析的绝对路径，可为空。
   };
 
   /**
