@@ -148,10 +148,11 @@ python3 -m pip install -r src/ui/web/requirements.txt
 UI 参数使用 `pure_nav_ui_process --check-config` 检查，包括当前构建的图形能力。
 这属于静态配置校验，不能替代硬件连通性、标定精度和实际运动验证。
 
-可编辑 17 份已实现模块的 YAML，包括 `config/` 内的进程/驱动/Point-LIO/
+可编辑已实现模块的 YAML，包括 `config/` 内的进程/驱动/Point-LIO/
 ROG-Map/仿真配置，以及 `src/navigation/nav_common/` 中的其他 SLAM、规划和
 控制模块内部 `config.yaml`。页面不会迁移这些文件或新建第二套参数。
-尚未实现的 `autoaim.yaml`、上游原始配置及 Livox SDK 网络 JSON 不在白名单内。
+自瞄进程、颜色检测、TensorRT/CUDA、ONNX Runtime、OpenVINO 检测及跟踪、
+云台解算配置也在白名单内。上游原始配置及 Livox SDK 网络 JSON 不在白名单内。
 
 表单只提交改动字段，服务根据读取版本的语法树定位值，拒绝未知字段、类型错误、
 不支持的枚举和只读标识修改。定点替换保留其余字段、注释与排版；列表长度变化

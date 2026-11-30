@@ -6,7 +6,7 @@
 
 ```text
 auto_aim/
-  detector/             检测算法实现区（颜色连通域内核）
+  detector/             检测算法实现区（颜色连通域、装甲板网络和三种推理引擎）
   predictor/            跟踪算法实现区（恒速卡尔曼与针孔三角化内核）
   gimbal/               解算算法实现区（yaw/pitch 几何解算内核）
   autoaim_common/
@@ -21,7 +21,8 @@ auto_aim/
     test/               接入合同测试
 ```
 
-算法内核不依赖 core 接口，只依赖 Eigen 与标准库；产品类在 `autoaim_common`
+算法内核不依赖 core 接口；基础内核依赖 Eigen 与标准库，网络检测使用
+OpenCV 和可选推理 SDK。产品类在 `autoaim_common`
 中包装内核并实现 `IDetector/ITracker/IAimSolver`。新增真实算法时，算法源码
 放入对应类别目录，产品、core 接口实现、参数读取与构建规则放入
 `autoaim_common/<类别>/`，避免往算法目录加入本工程的 native/common 层。
@@ -34,3 +35,8 @@ auto_aim/
 数据流为 `Image → IDetector → DetectionFrame → ITracker → TargetState →
 IAimSolver → AimSolution`，完整接口与坐标约定见
 [接入层说明](autoaim_common/README.md)，进程入口见 [应用目录](../app/README.md)。
+
+新增网络检测产品 `cuda`（TensorRT 10+）、`onnxruntime`、`openvino`，共享
+RobotPilots V5/V8 装甲板四关键点预处理与解码，仍通过 `IDetector` 接入。
+设备选型、模型下载、输入范围和构建说明见
+[检测接入分析](autoaim_common/detector/README.md)。

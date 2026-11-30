@@ -8,12 +8,12 @@
 namespace pure::autoaim {
 
   /// @brief 返回跟踪模块内部参数路径，不依赖启动目录。
-  /// @param algorithm 已支持的跟踪算法名称。
+  /// @param algorithm constant_velocity 或 vehicle_ekf。
   std::filesystem::path defaultTrackerConfigPath(
       const std::string& algorithm = "constant_velocity");
 
   /// @brief 按名称选择跟踪算法，由模块定位自己的内部参数。
-  /// @param algorithm 已支持的跟踪算法名称。
+  /// @param algorithm constant_velocity 或 vehicle_ekf。
   std::unique_ptr<core::IAutoAimFactory> makeTrackerFactoryFor(
       const std::string& algorithm);
 

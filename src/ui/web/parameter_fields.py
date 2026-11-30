@@ -67,6 +67,22 @@ LABELS = {
     'measurement_noise': '测量噪声', 'gate_distance_m': '关联门限',
     'min_confidence': '最低置信度', 'min_area': '最小连通域面积',
     'max_detections': '最大检测数', 'gimbal_offset_m': '云台安装偏移',
+    'model_path': '检测模型路径', 'model_format': '模型输出格式',
+    'input_width': '模型输入宽度', 'input_height': '模型输入高度',
+    'input_scale': '输入像素缩放', 'confidence_threshold': '检测置信度阈值',
+    'nms_threshold': 'NMS 交并比阈值', 'target_color': '检测颜色',
+    'device_id': 'CUDA 设备编号', 'num_threads': 'CPU 推理线程数',
+    'small_armor_size_m': '小装甲板宽高', 'large_armor_size_m': '大装甲板宽高',
+    'large_class_ids': '大装甲板类别', 'max_reprojection_error_px': '重投影误差上限',
+    'min_tracking_frames': '建立跟踪所需帧数', 'initial_radius_m': '半径初值',
+    'initial_radius_std_m': '半径初始标准差', 'initial_height_std_m': '高度差初始标准差',
+    'acceleration_std': '平移加速度谱幅', 'angular_acceleration_std': '角加速度谱幅',
+    'geometry_process_std': '几何参数随机游走谱幅', 'position_std_m': '位置量测标准差',
+    'yaw_std_rad': '朝向量测标准差', 'gate_yaw_rad': '朝向关联门限',
+    'gate_mahalanobis_sq': '马氏距离平方门限', 'min_radius_m': '最小半径',
+    'max_radius_m': '最大半径', 'max_height_difference_m': '最大高度差绝对值',
+    'radius_ready_std_m': '半径就绪标准差', 'height_ready_std_m': '高度差就绪标准差',
+    'min_geometry_observations': '每组最少几何观测数',
 }
 GROUPS = {
     'algorithms': '算法选择', 'scheduling': '调度频率', 'input': '雷达输入',
@@ -75,6 +91,7 @@ GROUPS = {
     'solver': '求解器', 'noise': '噪声', 'rog_map': '占据地图',
     'map_sliding': '地图滑动', 'raycasting': '射线更新', 'esdf': '距离场',
     'visual': '本地界面', 'web': '网页服务',
+    'filter': '整车滤波与几何参数',
 }
 OPTIONS = {
     'mode': [('mapping', '建图'), ('navigation', '导航')],
@@ -82,8 +99,11 @@ OPTIONS = {
     'slam': [('pointlio', 'Point-LIO'), ('superlio', 'Super-LIO'), ('fasterlio', 'Faster-LIO')],
     'planner': [('jps', 'JPS'), ('jps_bspline', 'JPS B-Spline')],
     'controller': [('omni_pid', '全向 PID'), ('mpc', 'MPC')],
-    'detector': [('color_detector', '颜色阈值检测')],
-    'predictor': [('constant_velocity', '恒速卡尔曼跟踪')],
+    'detector': [('color_detector', '颜色阈值检测'), ('cuda', 'TensorRT / CUDA'),
+                 ('onnxruntime', 'ONNX Runtime'), ('openvino', 'OpenVINO')],
+    'model_format': [('robotpilots_v5', 'RobotPilots V5'), ('robotpilots_v8', 'RobotPilots V8')],
+    'target_color': [(-1, '蓝、红、白'), (0, '蓝色'), (1, '红色'), (2, '白色')],
+    'predictor': [('constant_velocity', '恒速卡尔曼跟踪'), ('vehicle_ekf', '11 维整车 EKF')],
     'gimbal': [('gimbal', '几何云台解算')],
     'transport': [('usb', 'USB'), ('gige', 'GigE')],
     'white_balance': [(-1, '保留当前设置'), (0, '关闭'), (1, '连续'), (2, '单次')],
@@ -94,12 +114,21 @@ UNITS = {'frame_rate': 'fps', 'exposure_us': 'μs', 'timeout_ms': 'ms',
          'gain': 'dB', 'max_frame_bytes': 'bytes', 'gravity_mps2': 'm/s²',
          'resolution': 'm', 'inflation_resolution': 'm', 'map_size': 'm',
          'threshold': 'm', 'virtual_ground_height': 'm', 'virtual_ceil_height': 'm',
-         'ray_range': 'm', 'local_update_box': 'm'}
+         'ray_range': 'm', 'local_update_box': 'm',
+         'small_armor_size_m': 'm', 'large_armor_size_m': 'm',
+         'initial_radius_m': 'm', 'initial_radius_std_m': 'm',
+         'initial_height_std_m': 'm', 'position_std_m': 'm',
+         'min_radius_m': 'm', 'max_radius_m': 'm', 'max_height_difference_m': 'm',
+         'radius_ready_std_m': 'm', 'height_ready_std_m': 'm',
+         'yaw_std_rad': 'rad', 'gate_yaw_rad': 'rad',
+         'max_reprojection_error_px': 'px', 'max_prediction_s': 's'}
 INTEGER_FIELDS = {
     'version', 'device_index', 'white_balance', 'trigger_source', 'trigger_activation',
     'timeout_ms', 'max_frame_bytes', 'shm_capacity', 'baud', 'capacity', 'point_stride',
     'max_points', 'min_matches', 'iterations', 'inflation_step', 'point_filt_num',
     'batch_update_size', 'smoothing_samples', 'horizon', 'port',
+    'input_width', 'input_height', 'device_id', 'num_threads', 'max_detections', 'target_color',
+    'min_tracking_frames', 'min_geometry_observations', 'large_class_ids',
 }
 NUMERIC = re.compile(r'^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$')
 
@@ -199,6 +228,8 @@ def fields_from_yaml(content, kind):
                          help=comment[1:].strip() if comment.startswith('#') else '',
                          readonly=name in ('algorithm', 'version'),
                          start=node.start_mark.index, end=node.end_mark.index)
+            if name == 'device' and kind == 'detector:openvino':
+                field['label'] = 'OpenVINO 推理设备'
             if field['readonly']:
                 field['group'] = '系统信息'
             elif len(path) == 1:

@@ -3,14 +3,22 @@
 add_library(pure_nav_auto_aim STATIC
     detector/factory.cpp
     detector/product.cpp
+    detector/neural_product.cpp
     tracker/factory.cpp
     tracker/product.cpp
+    tracker/vehicle_product.cpp
     solver/factory.cpp
     solver/product.cpp
     runtime/autoaim_backend.cpp
     runtime/autoaim_config.cpp
     ../detector/color_detector.cpp
+    ../detector/armor_network.cpp
+    ../detector/tensorrt_engine.cpp
+    ../detector/onnxruntime_engine.cpp
+    ../detector/openvino_engine.cpp
     ../predictor/constant_velocity.cpp
+    ../predictor/vehicle_ekf.cpp
+    ../predictor/armor_pose.cpp
     ../gimbal/gimbal_solver.cpp)
 target_include_directories(pure_nav_auto_aim PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(pure_nav_auto_aim PUBLIC pure_nav_core
@@ -18,10 +26,31 @@ target_link_libraries(pure_nav_auto_aim PUBLIC pure_nav_core
 target_compile_definitions(pure_nav_auto_aim PRIVATE
     PURE_NAV_AUTOAIM_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 
+find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc calib3d)
+target_include_directories(pure_nav_auto_aim SYSTEM PRIVATE ${OpenCV_INCLUDE_DIRS})
+target_link_libraries(pure_nav_auto_aim PRIVATE ${OpenCV_LIBS})
+include(${PROJECT_SOURCE_DIR}/src/thirdparty/detector_runtimes.cmake)
+
 if(PURE_NAV_BUILD_TESTS)
     add_executable(test_autoaim test/autoaim_test.cpp)
     target_include_directories(test_autoaim PRIVATE
         ${PROJECT_SOURCE_DIR}/src/test/test_common)
     target_link_libraries(test_autoaim PRIVATE pure_nav_auto_aim)
     add_test(NAME autoaim_contracts COMMAND test_autoaim)
+    add_executable(test_armor_detector test/armor_detector_test.cpp)
+    target_include_directories(test_armor_detector PRIVATE
+        ${PROJECT_SOURCE_DIR}/src/test/test_common)
+    target_link_libraries(test_armor_detector PRIVATE pure_nav_auto_aim)
+    add_test(NAME autoaim_armor_detector COMMAND test_armor_detector)
+    add_executable(test_vehicle_ekf test/vehicle_ekf_test.cpp)
+    target_include_directories(test_vehicle_ekf PRIVATE
+        ${PROJECT_SOURCE_DIR}/src/test/test_common)
+    target_link_libraries(test_vehicle_ekf PRIVATE pure_nav_auto_aim)
+    add_test(NAME autoaim_vehicle_ekf COMMAND test_vehicle_ekf)
 endif()
+
+# 真实模型诊断程序随默认完整构建生成，运行时显式提供 SDK 对应的模型。
+add_executable(test_armor_inference test/armor_inference_test.cpp)
+target_include_directories(test_armor_inference PRIVATE
+    ${PROJECT_SOURCE_DIR}/src/test/test_common)
+target_link_libraries(test_armor_inference PRIVATE pure_nav_auto_aim)

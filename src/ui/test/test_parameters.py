@@ -99,6 +99,31 @@ class ParameterTest(unittest.TestCase):
         self.assertEqual((self.root / result['backup']).read_text(), original)
         self.assertEqual(self.request('/api/parameters/save', body)[0], 409)
 
+    def test_neural_detector_forms(self):
+        for backend in ('cuda', 'onnxruntime', 'openvino'):
+            with self.subTest(backend=backend):
+                body = self.form_body('autoaim', ['algorithms', 'detector'], backend)
+                code, result = self.request('/api/parameters/validate', body)
+                self.assertEqual(code, 200, result)
+                fields = {f['path'][-1]: f for f in self.store.read(backend)['fields']}
+                self.assertEqual(fields['input_width']['type'], 'integer')
+                self.assertEqual(fields['input_scale']['type'], 'number')
+                self.assertEqual(fields['target_color']['options'][0]['value'], -1)
+                body = self.form_body(backend, ['input_scale'], 0)
+                code, _ = self.request('/api/parameters/validate', body)
+                self.assertEqual(code, 400)
+
+    def test_vehicle_tracker_form_and_geometry_gate_validation(self):
+        body = self.form_body('autoaim', ['algorithms', 'predictor'], 'vehicle_ekf')
+        code, result = self.request('/api/parameters/validate', body)
+        self.assertEqual(code, 200, result)
+        fields = {tuple(f['path']): f for f in self.store.read('vehicle_ekf')['fields']}
+        self.assertEqual(fields[('filter', 'min_geometry_observations')]['type'], 'integer')
+        self.assertEqual(fields[('filter', 'radius_ready_std_m')]['unit'], 'm')
+        body = self.form_body('vehicle_ekf', ['filter', 'gate_yaw_rad'], 1.6)
+        code, result = self.request('/api/parameters/validate', body)
+        self.assertEqual(code, 400, result)
+
     def test_form_rejects_wrong_types_options_and_readonly(self):
         for path, value in [(['frame_rate'], '25'), (['device_index'], 1.5),
                             (['trigger_mode'], 'false'), (['frame_rate'], -1),

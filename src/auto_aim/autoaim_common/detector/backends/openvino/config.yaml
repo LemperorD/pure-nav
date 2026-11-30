@@ -1,0 +1,14 @@
+# 路径相对本文件；放置 RobotPilots Infantry-v8n-20260726 或兼容导出。
+version: 1
+algorithm: openvino
+frequency_hz: 60
+model_path: ../../../../../../assets/models/robotpilots/armor_v8.xml
+model_format: robotpilots_v8  # 也支持 robotpilots_v5，输入需对应修改为 640x640。
+input_width: 640
+input_height: 480
+input_scale: 1.0  # 此固定版本 IR 实测使用 0-255，替换导出模型时需核对。
+confidence_threshold: 0.5
+nms_threshold: 0.2
+max_detections: 32
+target_color: -1  # -1 保留蓝红白；0 蓝、1 红、2 白；紫色始终过滤。
+device: CPU

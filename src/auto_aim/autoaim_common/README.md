@@ -34,13 +34,18 @@ auto frame = detector->detect(image);
 | 模块 | 算法 | 内核（算法区） | 产品（本目录） | 参数 |
 |---|---|---|---|---|
 | 检测 `IDetector` | `color_detector` | `detector/` 颜色连通域分割 | `detector/product.cpp` | `detector/backends/color_detector/config.yaml` |
+| 检测 `IDetector` | `cuda` / `onnxruntime` / `openvino` | `detector/armor_network.cpp` 与对应推理引擎 | `detector/neural_product.cpp` 三个产品 | `detector/backends/<名称>/config.yaml` |
 | 跟踪 `ITracker` | `constant_velocity` | `predictor/` 恒速卡尔曼 + 针孔三角化 | `tracker/product.cpp` | `tracker/backends/constant_velocity/config.yaml` |
+| 跟踪 `ITracker` | `vehicle_ekf` | `predictor/armor_pose.cpp` 四角点 PnP 与 `predictor/vehicle_ekf.cpp` 整车 EKF | `tracker/vehicle_product.cpp` | `tracker/backends/vehicle_ekf/config.yaml` |
 | 解算 `IAimSolver` | `gimbal` | `gimbal/` yaw/pitch 几何解算 | `solver/product.cpp` | `solver/backends/gimbal/config.yaml` |
 
-内核只依赖 Eigen 与标准库，不依赖 core 接口；产品类负责格式转换、坐标变换
-与状态机，把内核包装成 `IDetector/ITracker/IAimSolver`。三个实现均为纯 C++、
-无 OpenCV/第三方依赖的原型闭环，用于验证接口、进程与数据流；实车需替换为
-带几何结构约束的检测器、多目标关联弹道跟踪器和含枪管/云台零位标定的解算器。
+内核不依赖 core 接口；基础内核依赖 Eigen 与标准库，网络检测增加 OpenCV
+图像处理及可选 TensorRT/CUDA、ONNX Runtime、OpenVINO SDK。产品类负责格式
+转换和生命周期。颜色检测、恒速跟踪与几何解算保留为原型闭环；网络检测已
+支持 RobotPilots V5/V8 四角点、类别与颜色输出。模型契约、设备选择、构建
+配置及跟踪接入约定见 [检测接入分析](detector/README.md)。整车跟踪使用
+OpenCV 四角点 PnP 和 11 维 EKF，输出四面状态与几何不确定度；
+`constant_velocity` 继续保留为基础原型。
 
 ## 数据流
 
@@ -93,3 +98,10 @@ ctest --test-dir build -R 'autoaim' --output-on-failure
 
 `test_autoaim` 覆盖工厂类型、参数拒绝、颜色检测边界、卡尔曼收敛、丢失/预测
 状态切换与几何解算有效性；不代表实车检测精度或云台标定验证。
+
+`autoaim_armor_detector` 另覆盖三类网络检测工厂、图像预处理、RobotPilots
+V5/V8 解码、FP16 转换与失败状态。`test_armor_inference` 随默认构建生成，
+可使用真实模型单独检查已启用的 SDK，调用方式见检测接入说明。
+
+`autoaim_vehicle_ekf` 覆盖部分可见装甲板关联、双半径与高度估计、协方差、
+四角点 PnP、坐标变换、跟踪生命周期和配置拒绝。

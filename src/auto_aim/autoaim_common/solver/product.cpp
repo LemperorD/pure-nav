@@ -1,5 +1,7 @@
 #include "autoaim_common/solver/product.hpp"
 
+#include <algorithm>
+
 #include "gimbal/gimbal_solver.hpp"
 
 namespace pure::autoaim::detail {
@@ -26,6 +28,7 @@ namespace pure::autoaim::detail {
 
     // 目标已丢失、观测者无效或超出有效期限时不输出角度。
     if (target.tracking == core::TrackingState::kLost
+        || target.tracking == core::TrackingState::kAcquiring
         || observer.status != core::DataStatus::kValid
         || target.valid_until_ns < now_ns
         || target.header.frame != observer.header.frame) {
@@ -44,8 +47,9 @@ namespace pure::autoaim::detail {
     if (!gimbal::solve(delta, solution.yaw_rad, solution.pitch_rad)) {
       return solution;
     }
-    solution.valid_until_ns =
-        now_ns + static_cast<core::Timestamp>(options_.validity_s * 1e9);
+    solution.valid_until_ns = std::min(
+        target.valid_until_ns,
+        now_ns + static_cast<core::Timestamp>(options_.validity_s * 1e9));
     solution.status = core::DataStatus::kValid;
     return solution;
   }

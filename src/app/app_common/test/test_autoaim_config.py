@@ -41,6 +41,15 @@ class AutoAimConfigTest(unittest.TestCase):
             with self.subTest(content=content):
                 self.check_config(content, True)
 
+    def test_neural_detectors_can_validate_without_loading_models(self):
+        for algorithm in ('cuda', 'onnxruntime', 'openvino'):
+            with self.subTest(algorithm=algorithm):
+                self.check_config(CONFIG.replace('color_detector', algorithm), True)
+
+    def test_vehicle_tracker_can_validate_without_camera(self):
+        self.check_config(CONFIG.replace('predictor: constant_velocity',
+                                         'predictor: vehicle_ekf'), True)
+
     def test_invalid_configs_are_rejected_by_both_entry_points(self):
         for content in [
             CONFIG.replace('version: 1', 'version: 2'),

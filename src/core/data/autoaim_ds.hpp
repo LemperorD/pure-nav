@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <optional>
 #include <vector>
 
 #include "data/type_alias.hpp"
@@ -27,6 +29,7 @@ namespace pure::core {
     ImageRect bounding_box;  ///< 图像框。
     double confidence{0};    ///< [0,1]。
     int class_id{-1};        ///< 模型类别，-1 表示未知。
+    int color_id{-1};        ///< -1 未知；装甲板模型为 0 蓝、1 红、2 白、3 紫。
     std::vector<ImagePoint>
         keypoints;  ///< 可选几何关键点，缺失时估计器应降级。
   };
@@ -65,6 +68,45 @@ namespace pure::core {
     GimbalState gimbal;  ///< 插值到曝光时刻的云台反馈。
     DataStatus status{DataStatus::kUnavailable};  ///< 同步是否有效。
   };
+  /**
+   * @brief 两组对向装甲板的几何估计，不表示四块板均已被实际观测。
+   * @note A 组为面 0/2，B 组为面 1/3；高度差为 B 组减 A 组。
+   */
+  struct VehicleGeometry {
+    std::array<double, 2> radii_m{};  ///< A/B 组半径，m。
+    double height_difference_m{0};    ///< B-A 高度差，m。
+    Eigen::Matrix3d covariance{Eigen::Matrix3d::Zero()};
+    ///< 参数顺序 [r_A,r_B,delta_h]，元素单位 m²，保留交叉协方差。
+    std::array<double, 3> stddev_m{};  ///< 上述协方差对角线的平方根，m。
+    std::array<std::uint64_t, 2> observation_count{};  ///< A/B 有效量测数。
+    std::array<bool, 3> ready{};  ///< 各参数满足观测次数及标准差门限。
+    bool all_ready{false};        ///< ready 全为真；不等同于实车精度保证。
+  };
+  /** @brief 由整车模型生成的单面状态；坐标系、时刻继承 TargetState。 */
+  struct ArmorState {
+    Pose3D pose;  ///< 板中心位姿；局部 +x 指向车辆中心，+z 为参考系向上。
+    Vec3d velocity{Vec3d::Zero()};  ///< 包括整车平移和绕中心转动，m/s。
+    Eigen::Matrix4d covariance{Eigen::Matrix4d::Zero()};
+    ///< [x,y,z,yaw] 协方差，单位依次为 m、m、m、rad 的乘积。
+  };
+  /**
+   * @brief 11 维、两组半径/高度的四装甲板整车状态。
+   * @note covariance 顺序为 [cx,vx,cy,vy,z_A,vz,theta,omega,r_A,r_B,
+   * delta_h]；各维单位依次为 m,m/s,m,m/s,m,m/s,rad,rad/s,m,m,m。
+   * 面索引在一次 track_id 内固定，以首次观测面为 0，逆时针每面增加 pi/2；
+   * 不对应裁判系统编号。目标假定直立，四面水平法向相隔 pi/2。
+   */
+  struct VehicleState {
+    Vec3d center_position{Vec3d::Zero()};  ///< xy 为中心，z 为 A 组板高，m。
+    Vec3d linear_velocity{Vec3d::Zero()};  ///< 中心平移速度，m/s。
+    double yaw_rad{0}, yaw_rate_rps{0};    ///< 面 0 内向法向及角速度。
+    VehicleGeometry geometry;              ///< 几何参数及不确定度。
+    Eigen::Matrix<double, 11, 11> covariance{
+        Eigen::Matrix<double, 11, 11>::Zero()};  ///< 完整状态协方差。
+    std::array<ArmorState, 4> armors;    ///< 含遮挡面的模型估计，不是伪量测。
+    std::uint8_t observed_face_mask{0};  ///< 本帧接受量测的面，bit i 对应面 i。
+    int selected_face_index{0};  ///< TargetState.pose/velocity 对应的面。
+  };
   /// @brief 三维目标状态，用于比赛目标观测和云台跟随。
   struct TargetState {
     DataHeader header;                             ///< 估计时间和位置参考系。
@@ -74,6 +116,7 @@ namespace pure::core {
     TrackingState tracking{TrackingState::kLost};  ///< 跟踪状态。
     double confidence{0};                          ///< [0,1]。
     Timestamp valid_until_ns{0};                   ///< 预测有效期限。
+    std::optional<VehicleState> vehicle;  ///< 整车后端的扩展输出，旧后端为空。
   };
   /// @brief 单帧自瞄输入快照，标定与同步由应用层提供。
   struct AutoAimInput {

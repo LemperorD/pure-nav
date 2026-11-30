@@ -3,6 +3,7 @@
 #include <stdexcept>
 
 #include "autoaim_common/detector.hpp"
+#include "autoaim_common/detector/neural_product.hpp"
 #include "autoaim_common/detector/product.hpp"
 #include "autoaim_common/factory_detail.hpp"
 #include "config/yaml.hpp"
@@ -10,9 +11,78 @@
 namespace pure::autoaim {
   namespace cfg = common::config;
 
+  namespace {
+    template <typename Product>
+    std::unique_ptr<core::IAutoAimFactory> networkFactory(
+        const detail::NeuralDetector::Options& options) {
+      return std::make_unique<core::AutoAimFactory<Product>>(
+          [options] { return std::make_unique<Product>(options); });
+    }
+
+    std::unique_ptr<core::IAutoAimFactory> readNetworkFactory(
+        const YAML::Node& root, const std::filesystem::path& path,
+        const std::string& algorithm) {
+      cfg::keys(root,
+                {"version", "algorithm", "frequency_hz", "model_path",
+                 "model_format", "input_width", "input_height", "input_scale",
+                 "confidence_threshold", "nms_threshold", "max_detections",
+                 "target_color", "device", "device_id", "num_threads"},
+                "network detector");
+      detail::NeuralDetector::Options options;
+      options.frequency_hz = cfg::number(root, "frequency_hz");
+      detail::checkFrequency(options.frequency_hz, "detector");
+      auto& network = options.network;
+      network.model_path = cfg::resolve(
+          path, cfg::value<std::string>(root, "model_path"));
+      const auto format = cfg::value<std::string>(root, "model_format");
+      if (format == "robotpilots_v5") {
+        network.model = detector::ArmorModel::kRobotPilotsV5;
+      } else if (format == "robotpilots_v8") {
+        network.model = detector::ArmorModel::kRobotPilotsV8;
+      } else {
+        throw std::invalid_argument("unsupported armor model_format: "
+                                    + format);
+      }
+      network.input_width = cfg::value<int>(root, "input_width");
+      network.input_height = cfg::value<int>(root, "input_height");
+      network.input_scale = cfg::number(root, "input_scale");
+      network.confidence_threshold = cfg::number(root, "confidence_threshold");
+      network.nms_threshold = cfg::number(root, "nms_threshold");
+      network.max_detections = cfg::count(root, "max_detections");
+      network.target_color = cfg::value<int>(root, "target_color");
+      if (algorithm == "cuda") {
+        network.device_id = cfg::value<int>(root, "device_id");
+        if (root["device"] || root["num_threads"]) {
+          throw std::invalid_argument(
+              "cuda accepts device_id, not device or num_threads");
+        }
+      } else if (algorithm == "onnxruntime") {
+        network.num_threads = cfg::value<int>(root, "num_threads");
+        if (root["device"] || root["device_id"]) {
+          throw std::invalid_argument(
+              "onnxruntime CPU accepts num_threads only");
+        }
+      } else {
+        network.device = cfg::value<std::string>(root, "device");
+        if (root["device_id"] || root["num_threads"]) {
+          throw std::invalid_argument("openvino accepts device only");
+        }
+      }
+      detector::validate(network);
+      if (algorithm == "cuda") {
+        return networkFactory<detail::CudaDetector>(options);
+      }
+      if (algorithm == "onnxruntime") {
+        return networkFactory<detail::OnnxRuntimeDetector>(options);
+      }
+      return networkFactory<detail::OpenVinoDetector>(options);
+    }
+  }  // namespace
+
   std::filesystem::path defaultDetectorConfigPath(
       const std::string& algorithm) {
-    if (algorithm != "color_detector") {
+    if (algorithm != "color_detector" && algorithm != "cuda"
+        && algorithm != "onnxruntime" && algorithm != "openvino") {
       throw std::invalid_argument("unknown detector algorithm: " + algorithm);
     }
     return cfg::moduleFile(std::filesystem::path(PURE_NAV_AUTOAIM_ROOT)
@@ -34,6 +104,14 @@ namespace pure::autoaim {
       const std::filesystem::path& path) {
     try {
       const auto root = cfg::load(path);
+      const auto algorithm = cfg::value<std::string>(root, "algorithm");
+      if (cfg::value<int>(root, "version") != 1) {
+        throw std::invalid_argument("unsupported detector version");
+      }
+      if (algorithm == "cuda" || algorithm == "onnxruntime"
+          || algorithm == "openvino") {
+        return readNetworkFactory(root, path, algorithm);
+      }
       cfg::keys(root,
                 {"version", "algorithm", "frequency_hz", "target_rgb",
                  "tolerance", "min_area", "max_detections"},

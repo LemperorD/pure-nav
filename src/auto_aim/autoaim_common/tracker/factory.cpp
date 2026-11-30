@@ -4,13 +4,86 @@
 #include "autoaim_common/factory_detail.hpp"
 #include "autoaim_common/tracker.hpp"
 #include "autoaim_common/tracker/product.hpp"
+#include "autoaim_common/tracker/vehicle_product.hpp"
 #include "config/yaml.hpp"
 
 namespace pure::autoaim {
   namespace cfg = common::config;
 
+  namespace {
+    std::unique_ptr<core::IAutoAimFactory> vehicleFactory(
+        const YAML::Node& root) {
+      cfg::keys(root,
+                {"version", "algorithm", "frequency_hz", "small_armor_size_m",
+                 "large_armor_size_m", "large_class_ids",
+                 "max_reprojection_error_px", "min_confidence",
+                 "max_prediction_s", "min_tracking_frames", "filter"},
+                "vehicle tracker");
+      if (cfg::value<int>(root, "version") != 1) {
+        throw std::invalid_argument("unsupported vehicle tracker version");
+      }
+      detail::VehicleEkfTracker::Options options;
+      options.frequency_hz = cfg::number(root, "frequency_hz");
+      options.small_armor_size_m = detail::readVector2(root,
+                                                       "small_armor_size_m");
+      options.large_armor_size_m = detail::readVector2(root,
+                                                       "large_armor_size_m");
+      if (!root["large_class_ids"].IsSequence()) {
+        throw std::invalid_argument("large_class_ids must be a sequence");
+      }
+      options.large_class_ids.clear();
+      for (const auto& value : root["large_class_ids"]) {
+        options.large_class_ids.push_back(value.as<int>());
+      }
+      options.max_reprojection_error_px = cfg::number(
+          root, "max_reprojection_error_px");
+      options.min_confidence = cfg::number(root, "min_confidence", true);
+      options.max_prediction_s = cfg::number(root, "max_prediction_s");
+      options.min_tracking_frames = cfg::count(root, "min_tracking_frames");
+      const auto filter = root["filter"];
+      cfg::keys(
+          filter,
+          {"initial_radius_m", "initial_radius_std_m", "initial_height_std_m",
+           "acceleration_std", "angular_acceleration_std",
+           "geometry_process_std", "position_std_m", "yaw_std_rad",
+           "gate_distance_m", "gate_yaw_rad", "gate_mahalanobis_sq",
+           "min_radius_m", "max_radius_m", "max_height_difference_m",
+           "radius_ready_std_m", "height_ready_std_m",
+           "min_geometry_observations"},
+          "vehicle tracker.filter");
+      auto& f = options.filter;
+      f.initial_radius_m = cfg::number(filter, "initial_radius_m");
+      f.initial_radius_std_m = cfg::number(filter, "initial_radius_std_m");
+      f.initial_height_std_m = cfg::number(filter, "initial_height_std_m");
+      f.acceleration_std = cfg::number(filter, "acceleration_std");
+      f.angular_acceleration_std = cfg::number(filter,
+                                               "angular_acceleration_std");
+      f.geometry_process_std = cfg::number(filter, "geometry_process_std",
+                                           true);
+      f.position_std_m = cfg::number(filter, "position_std_m");
+      f.yaw_std_rad = cfg::number(filter, "yaw_std_rad");
+      f.gate_distance_m = cfg::number(filter, "gate_distance_m");
+      f.gate_yaw_rad = cfg::number(filter, "gate_yaw_rad");
+      f.gate_mahalanobis_sq = cfg::number(filter, "gate_mahalanobis_sq");
+      f.min_radius_m = cfg::number(filter, "min_radius_m");
+      f.max_radius_m = cfg::number(filter, "max_radius_m");
+      f.max_height_difference_m = cfg::number(filter,
+                                              "max_height_difference_m");
+      f.radius_ready_std_m = cfg::number(filter, "radius_ready_std_m");
+      f.height_ready_std_m = cfg::number(filter, "height_ready_std_m");
+      f.min_geometry_observations = cfg::count(filter,
+                                               "min_geometry_observations");
+      // 工厂阶段完整校验交叉约束；配置检查不需要初始化设备。
+      const detail::VehicleEkfTracker validated(options);
+      return std::make_unique<core::AutoAimFactory<detail::VehicleEkfTracker>>(
+          [options] {
+            return std::make_unique<detail::VehicleEkfTracker>(options);
+          });
+    }
+  }  // namespace
+
   std::filesystem::path defaultTrackerConfigPath(const std::string& algorithm) {
-    if (algorithm != "constant_velocity") {
+    if (algorithm != "constant_velocity" && algorithm != "vehicle_ekf") {
       throw std::invalid_argument("unknown tracker algorithm: " + algorithm);
     }
     return cfg::moduleFile(std::filesystem::path(PURE_NAV_AUTOAIM_ROOT)
@@ -32,6 +105,9 @@ namespace pure::autoaim {
       const std::filesystem::path& path) {
     try {
       const auto root = cfg::load(path);
+      if (cfg::value<std::string>(root, "algorithm") == "vehicle_ekf") {
+        return vehicleFactory(root);
+      }
       cfg::keys(root,
                 {"version", "algorithm", "frequency_hz", "target_size_m",
                  "max_prediction_s", "process_noise", "measurement_noise",
