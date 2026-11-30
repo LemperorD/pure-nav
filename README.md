@@ -37,8 +37,8 @@ ctest --test-dir build --output-on-failure
 已删除的旧定位、决策和仿真源码不再接入默认构建。
 MID360 内置 IMU 与点云的共享内存同步已接入遥控 SLAM；自主运行的地形适配、
 决策和底盘输出仍需接入实时后端；自瞄已提供颜色检测、TensorRT/CUDA、
-ONNX Runtime、OpenVINO 检测、恒速跟踪与云台解算的
-基础工厂、进程闭环和设备后端接口，见 [自瞄说明](src/auto_aim/README.md)。
+ONNX Runtime、OpenVINO 检测、整车/前哨站/大小能量机关预测、四路并行
+调度与云台解算的工厂、进程闭环和设备后端接口，见 [自瞄说明](src/auto_aim/README.md)。
 UI 进程默认运行局域网 Web，可选同时运行 Pangolin 本地可视化，见 [UI 说明](src/ui/README.md)。
 
 模块说明：[驱动](src/driver/README.md)、[SLAM](src/navigation/nav_common/slam/README.md)、
@@ -69,3 +69,7 @@ bash scripts/runSimulation.sh --world rmuc_2025 --robot pb2025_sentry_robot --te
 原导航的点云先验和二维地图加载流程不接入本项目导航栈。
 GUI 模式包含 GPU MID360、IMU、相机与雷达显示面板；底盘/云台由独立原生 C++ 控制，
 材质兼容分析和 Fortress/Harmonic 实际渲染对照见 [仿真说明](src/simulation/README.md)。
+
+
+20261130 自瞄计划的开源对照、12 段视频回放和模型/预测效果边界见
+[实施与评测报告](assets/docs/AUTOAIM_20261130.md)。

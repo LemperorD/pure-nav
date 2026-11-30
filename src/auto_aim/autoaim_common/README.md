@@ -37,6 +37,9 @@ auto frame = detector->detect(image);
 | 检测 `IDetector` | `cuda` / `onnxruntime` / `openvino` | `detector/armor_network.cpp` 与对应推理引擎 | `detector/neural_product.cpp` 三个产品 | `detector/backends/<名称>/config.yaml` |
 | 跟踪 `ITracker` | `constant_velocity` | `predictor/` 恒速卡尔曼 + 针孔三角化 | `tracker/product.cpp` | `tracker/backends/constant_velocity/config.yaml` |
 | 跟踪 `ITracker` | `vehicle_ekf` | `predictor/armor_pose.cpp` 四角点 PnP 与 `predictor/vehicle_ekf.cpp` 整车 EKF | `tracker/vehicle_product.cpp` | `tracker/backends/vehicle_ekf/config.yaml` |
+| 跟踪 `ITracker` | `outpost` | `predictor/outpost.cpp` 三板固定中心 EKF | `tracker/special_product.cpp` | `tracker/backends/outpost/config.yaml` |
+| 跟踪 `ITracker` | `rune_small` / `rune_large` | `predictor/rune_motion.cpp` 线性/积分正弦相位模型 | `tracker/special_product.cpp` 五点 PnP + 固定平面 | `tracker/backends/rune_*/config.yaml` |
+| 检测 `IDetector` | `rune_cuda` / `rune_onnxruntime` / `rune_openvino` | `detector/armor_network.cpp` 独立 18 通道五点符契约 | `detector/neural_product.cpp` | `detector/backends/rune_*/config.yaml` |
 | 解算 `IAimSolver` | `gimbal` | `gimbal/` yaw/pitch 几何解算 | `solver/product.cpp` | `solver/backends/gimbal/config.yaml` |
 
 内核不依赖 core 接口；基础内核依赖 Eigen 与标准库，网络检测增加 OpenCV
@@ -61,9 +64,10 @@ TargetState + ObserverState → IAimSolver → AimSolution
 
 ## 坐标约定
 
-- 相机系：针孔模型，光轴向前为 +z、向右 +x、向下 +y；目标三维位置由检测框
-  尺寸与 `target_size_m` 按针孔反投影恢复。
-- 跟踪输出在观察者消息头参考系，速度同系，m/s；目标朝向未知，四元数为单位。
+- 相机系：针孔模型，光轴向前为 +z、向右 +x、向下 +y；`constant_velocity` 原型按检测框和 `target_size_m` 反投影，整车/前哨后端
+  使用四角点 PnP，符后端使用五点初始化平面。
+- 跟踪输出在观察者消息头参考系，速度同系，m/s。恒速原型朝向未知、四元数为单位；整车/前哨/符后端
+  按各自几何模型输出朝向。
 - 解算输入目标与观察者须处于同一参考系。输出 `AimSolution.header.frame`
   为 `kBase`，yaw 绕 +z、pitch 绕 +y（向上为正），单位 rad。
 - 云台相对 base 仅有旋转叠加（yaw/pitch/roll），安装平移未在
@@ -74,8 +78,15 @@ TargetState + ObserverState → IAimSolver → AimSolution
 进程入口为 `src/app/auto_aim.cpp`（`pure_nav_auto_aim_process`），读取
 `config/autoaim.yaml` 的 `algorithms` 三项算法名。输入输出由 `backend` 动态库
 提供，导出 `pure_nav_create_autoaim_backend` / `pure_nav_destroy_autoaim_backend`
-两个 C 接口，回调结构见 `runtime/autoaim_backend.hpp`。单线程顺序执行
-`next → detect → track → solve → publish`。
+两个 C 接口，回调结构见 `runtime/autoaim_backend.hpp`。旧配置顺序执行
+`next → detect → track → solve → publish`；默认实战配置启用
+`special_targets.enabled`，由 `runtime/parallel_predictors.hpp` 更新整车、
+前哨、小符、大符四路，符网络独立运行一次。`AutoAimInput.mode` 显式选择
+送给解算器的结果，可选 `publish_targets` 回调提供四路诊断快照。
+
+各预测器实例独占其状态，同帧任务全部完成后再进入下一帧；非零轨迹号高两位
+编码目标模式。结构已扩展，设备动态库需要一同重编译。关闭并行后也可单独
+选择专用跟踪算法。大小符模式不能从“已激活”分类猜测。
 
 进程与 UI 通过 `runtime/autoaim_config.hpp` 的 `loadAutoAimConfig()` 共用配置
 结构和校验规则；设备库路径相对 YAML 所在目录解析。配置加载只读取算法名与
@@ -105,3 +116,13 @@ V5/V8 解码、FP16 转换与失败状态。`test_armor_inference` 随默认构�
 
 `autoaim_vehicle_ekf` 覆盖部分可见装甲板关联、双半径与高度估计、协方差、
 四角点 PnP、坐标变换、跟踪生命周期和配置拒绝。
+
+
+`test_autoaim_video` 随默认构建生成，只运行检测/预测并保存 MP4、逐帧 CSV
+和汇总；未提供标定时在视频上明确标记近似几何，不把结果报告为三维精度。
+完整视频清单、多个战队的算法比较、模型契约、复现命令与真实视频限制见
+[20261130 评测](../../../assets/docs/AUTOAIM_20261130.md)。
+
+`autoaim_special_targets` 覆盖三板正反转/停止/倍速、协方差、大小符连续相位
+与换叶、三维 PnP/观察者变换、生命周期、五点解码和四路分发。实际大符回放
+尚未达到持续拟合就绪，真实小符与实车效果未验收。

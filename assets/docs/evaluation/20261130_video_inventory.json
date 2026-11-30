@@ -1,0 +1,182 @@
+[
+  {
+    "file": "2026-01-19 21-40-56.mp4",
+    "programs": [],
+    "streams": [
+      {
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "60/1",
+        "nb_frames": "1955"
+      }
+    ],
+    "format": {
+      "duration": "32.583000"
+    }
+  },
+  {
+    "file": "MV-CS200-10GC-20mTest.mp4",
+    "programs": [],
+    "streams": [
+      {
+        "width": 5472,
+        "height": 3648,
+        "r_frame_rate": "35/6",
+        "nb_frames": "368"
+      }
+    ],
+    "format": {
+      "duration": "63.086000"
+    }
+  },
+  {
+    "file": "hero_blue.mp4",
+    "programs": [],
+    "streams": [
+      {
+        "width": 1280,
+        "height": 1024,
+        "r_frame_rate": "30/1",
+        "nb_frames": "2930"
+      }
+    ],
+    "format": {
+      "duration": "97.667000"
+    }
+  },
+  {
+    "file": "hero_red.mp4",
+    "programs": [],
+    "streams": [
+      {
+        "width": 1280,
+        "height": 1024,
+        "r_frame_rate": "30/1",
+        "nb_frames": "2773"
+      }
+    ],
+    "format": {
+      "duration": "92.434000"
+    }
+  },
+  {
+    "file": "infantry_blue.mp4",
+    "programs": [],
+    "streams": [
+      {
+        "width": 1280,
+        "height": 1024,
+        "r_frame_rate": "30/1",
+        "nb_frames": "3850"
+      }
+    ],
+    "format": {
+      "duration": "128.334000"
+    }
+  },
+  {
+    "file": "infantry_red.mp4",
+    "programs": [],
+    "streams": [
+      {
+        "width": 1280,
+        "height": 1024,
+        "r_frame_rate": "30/1",
+        "nb_frames": "2210"
+      }
+    ],
+    "format": {
+      "duration": "73.667000"
+    }
+  },
+  {
+    "file": "outpost1_8m.mp4",
+    "programs": [],
+    "streams": [
+      {
+        "width": 1280,
+        "height": 1024,
+        "r_frame_rate": "30/1",
+        "nb_frames": "1075"
+      }
+    ],
+    "format": {
+      "duration": "35.834000"
+    }
+  },
+  {
+    "file": "outpost1_8m2speed.mp4",
+    "programs": [],
+    "streams": [
+      {
+        "width": 1280,
+        "height": 1024,
+        "r_frame_rate": "30/1",
+        "nb_frames": "540"
+      }
+    ],
+    "format": {
+      "duration": "18.000000"
+    }
+  },
+  {
+    "file": "outpost1_8m4speed.mp4",
+    "programs": [],
+    "streams": [
+      {
+        "width": 1280,
+        "height": 1024,
+        "r_frame_rate": "30/1",
+        "nb_frames": "271"
+      }
+    ],
+    "format": {
+      "duration": "9.034000"
+    }
+  },
+  {
+    "file": "outpost5_5m.mp4",
+    "programs": [],
+    "streams": [
+      {
+        "width": 1280,
+        "height": 1024,
+        "r_frame_rate": "30/1",
+        "nb_frames": "1275"
+      }
+    ],
+    "format": {
+      "duration": "42.500000"
+    }
+  },
+  {
+    "file": "robosoul.mp4",
+    "programs": [],
+    "streams": [
+      {
+        "width": 1920,
+        "height": 1200,
+        "r_frame_rate": "30/1",
+        "nb_frames": "6655"
+      }
+    ],
+    "format": {
+      "duration": "221.834000"
+    }
+  },
+  {
+    "file": "vis.mp4",
+    "programs": [],
+    "streams": [
+      {
+        "width": 1280,
+        "height": 720,
+        "r_frame_rate": "29/1",
+        "nb_frames": "853"
+      }
+    ],
+    "format": {
+      "duration": "29.414000"
+    }
+  }
+]

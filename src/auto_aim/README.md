@@ -7,7 +7,7 @@
 ```text
 auto_aim/
   detector/             检测算法实现区（颜色连通域、装甲板网络和三种推理引擎）
-  predictor/            跟踪算法实现区（恒速卡尔曼与针孔三角化内核）
+  predictor/            跟踪算法实现区（恒速、整车 EKF、三板前哨与大小符运动内核）
   gimbal/               解算算法实现区（yaw/pitch 几何解算内核）
   autoaim_common/
     detector.hpp        检测工厂公共声明
@@ -40,3 +40,9 @@ IAimSolver → AimSolution`，完整接口与坐标约定见
 RobotPilots V5/V8 装甲板四关键点预处理与解码，仍通过 `IDetector` 接入。
 设备选型、模型下载、输入范围和构建说明见
 [检测接入分析](autoaim_common/detector/README.md)。
+
+
+新增 `outpost`、`rune_small`、`rune_large` 专用预测器，以及独立五关键点
+`rune_onnxruntime/rune_openvino/rune_cuda` 检测。默认实战配置同步更新四路
+目标，由设备输入模式选定输出；参数 UI 与配置检查共用工厂校验。视频工具、
+算法调研与实测边界见 [20261130 评测](../../assets/docs/AUTOAIM_20261130.md)。

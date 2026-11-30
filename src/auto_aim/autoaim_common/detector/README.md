@@ -1,7 +1,8 @@
 # 装甲板检测接入与当前代码分析
 
-现有进程 `src/app/auto_aim.cpp` 通过工厂创建检测、跟踪和解算产品，顺序执行
-`next → detect → track → solve → publish`。core 的 `IDetector` 输入拥有像素
+进程 `src/app/auto_aim.cpp` 通过工厂创建检测、跟踪和解算产品；原单路顺序执行
+`next → detect → track → solve → publish`，默认实战配置增加四路并行预测，
+模式选择和调度见 [公共接入层](../README.md)。core 的 `IDetector` 输入拥有像素
 数据的 `Image`，返回 `DetectionFrame`，检测实现负责保留输入消息头，并区分
 有效空检测和执行失败。原 `ColorDetector` 只按颜色分割连通域，输出外接框
 和一个质心，适合验证数据流，不能输出装甲板四个角点及数字、颜色分类。
@@ -59,9 +60,8 @@ FP32/FP16。SDK 类型保留在算法目录内部，core 无需包含任何推�
 原图像素，外接框从角点计算。本层不实现上游的白色装甲板历史颜色关联。
 
 `DetectResult` 新增了 `color_id` 字段，依赖 core 数据结构的已有 C++ 模块和
-设备适配库需要一起重新编译。现有 tracker 仍按固定目标尺寸和检测框估计
-深度，没有使用四点 PnP 或按类别切换物理尺寸；本次修改完成的是 detector
-接入，不代表完成了实车位姿估计与标定验证。
+设备适配库需要一起重新编译。`constant_velocity` 仍按检测框估计深度；`vehicle_ekf` 已使用四角点 PnP 和
+按类别配置的尺寸，`outpost` 另用独立三板模型。不代表实车标定验证通过。
 
 ## 依赖、模型与构建
 
@@ -116,3 +116,23 @@ bin/test/test_armor_inference onnxruntime assets/models/robotpilots/armor_v8.onn
 `autoaim_armor_detector` 覆盖预处理、V5/V8 解码、坐标还原、颜色过滤、跨类别
 NMS、无效张量、binary16 全有限域往返、生命周期及工厂类型；不需要推理 SDK
 或机器人硬件。真实模型检查单独运行，不会把 SDK 缺失算作推理成功。
+
+
+## 前哨站与五点能量机关
+
+装甲板 class 6 是前哨站，7/8 是基地。前哨复用原网络结果，进入独立
+`outpost` 预测器，不把 class 6 塞入四板整车模型。
+
+能量机关是独立模型与任务域：`rune_cuda`、`rune_onnxruntime`、
+`rune_openvino` 仍使用上述引擎，`model_format: robotpilots_rune_v8`，
+输出 `[1,18,N]`。前 3 通道是未击打/小符已击打/大符已击打，后 15 通道是
+`top,left,R,right,bottom` 每点 x/y/置信度。输出 `DetectionKind::kRune`，
+`color_id=-1`；不得将符激活类别混同装甲板数字类别。要求五点均通过
+`keypoint_threshold`，NMS 按四个靶点中心距离执行，避开共用 R 点。
+`target_color` 必须为 -1，因为该网络没有颜色分支。
+
+`python3 scripts/fetchArmorModel.py --task rune` 下载固定模型并检查 SHA256。
+本次 ONNX/IR 的真实样本均使用 RGB 0–255，`input_scale: 1.0`；模型存在
+背景误检与分类抖动，且真实大符没有持续拟合就绪，不能只凭“有检出”宣称
+已经可靠识别。完整核对与复现见
+[20261130 评测](../../../../assets/docs/AUTOAIM_20261130.md)。
