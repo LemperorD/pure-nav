@@ -1,7 +1,49 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pure Nav · 导航 API 参考</title><style>
-:root{font-family:system-ui,"Noto Sans SC",sans-serif;color:#172c40;background:#f0f4f8;line-height:1.75}
-body{margin:0}header{position:sticky;top:0;background:#102c40;color:#fff;padding:12px 4vw;display:flex;gap:24px;align-items:center;z-index:2}header a{color:#86e3cc}header input{font:inherit;padding:8px 12px;min-width:260px;border:0;border-radius:6px}main{max-width:1200px;padding:32px 4vw;margin:auto;background:white}h1,h2,h3{line-height:1.4;scroll-margin-top:90px}h2{margin-top:48px;border-top:1px solid #cbd8e2;padding-top:24px}h3{overflow-wrap:anywhere}a{color:#087e88}pre{background:#102536;color:#d7e6f0;padding:20px;overflow:auto;border-radius:8px;font-size:.85rem;line-height:1.65}code{font-family:ui-monospace,monospace}p code,td code{background:#edf2f5;padding:2px 5px}table{border-collapse:collapse;width:100%;font-size:.9rem;display:block;overflow:auto}td,th{padding:10px 14px;border:1px solid #ccd8e3;text-align:left}th{background:#e7f3f2}tr:nth-child(even){background:#f6f9fb}#results{font-size:.8rem;color:#b4d1df}mark{background:#ffdf7d}footer{padding:30px;text-align:center}@media(max-width:650px){header{flex-wrap:wrap;gap:8px}header input{min-width:180px}main{padding:16px}}@media print{header{position:static}header input,#results{display:none}main{padding:0}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#111;background:#f4f4f4}h2{break-before:auto}table{display:table}}
-</style></head><body><header><b>PURE NAV · API</b><a href="NAVIGATION_API.md">Markdown</a><input aria-label="搜索 API" placeholder="搜索方法、字段、配置…"><span id="results" role="status">输入至少两个字符</span></header><main><nav aria-label="章节目录"><h2>目录</h2><ul><li><a href="#1">1. 数据与调用约定</a></li><li><a href="#2">2. 产品与工厂</a></li><li><a href="#3-slam">3. SLAM</a></li><li><a href="#4">4. 地形与三维占据</a></li><li><a href="#5">5. 全局与局部规划</a></li><li><a href="#6-mpc">6. 控制与 MPC</a></li><li><a href="#7-runtime">7. Runtime 与设备后端</a></li><li><a href="#8">8. 地图文件与调试快照</a></li><li><a href="#9-web-http">9. Web HTTP 与目标信箱</a></li><li><a href="#10-api">10. 仿真 API 与命令行</a></li><li><a href="#11">11. 接入与验证索引</a></li><li><a href="#12">12. 精确声明附录</a></li></ul></nav><h1 id="api">导航 API 参考</h1>
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pure Nav · 导航 API 参考</title><style>
+:root{font-family:system-ui,"Noto Sans SC",sans-serif;color:#203447;background:#edf2f5;line-height:1.75;scroll-behavior:smooth}
+*{box-sizing:border-box}body{margin:0}header{position:sticky;top:0;z-index:5;background:#102c40;color:#fff;padding:12px 24px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header strong{letter-spacing:.08em}header a{color:#9de3d0}header input{font:inherit;max-width:420px;flex:1;min-width:180px;border:0;border-radius:5px;padding:7px 12px}button{font:inherit;border:1px solid #879dab;background:transparent;color:inherit;border-radius:4px;padding:4px 10px;cursor:pointer}#results{font-size:.82rem;color:#d0e3eb}#layout{max-width:1600px;margin:auto;display:grid;grid-template-columns:280px minmax(0,1fr)}aside{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 90px);overflow:auto;padding:24px 18px;font-size:.84rem}aside ol{padding-left:19px}aside li{margin:7px 0}aside a{text-decoration:none}aside a:hover{text-decoration:underline}main{min-width:0;background:white;padding:32px 48px 64px}h1,h2,h3,h4{line-height:1.45;scroll-margin-top:100px}h1{font-size:2rem}h2{margin-top:52px;border-top:1px solid #cfdae3;padding-top:28px}h3{margin-top:30px;overflow-wrap:anywhere}a{color:#087e88}pre{background:#102536;color:#e0eaf0;padding:20px;overflow:auto;border-radius:6px;font-size:.84rem;line-height:1.65}code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}p code,td code,li code{background:#edf2f5;padding:1px 4px;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%;font-size:.9rem;display:block;overflow:auto;margin:20px 0}td,th{padding:9px 12px;border:1px solid #ccd8e3;text-align:left;vertical-align:top}th{background:#e7f3f2}tbody tr:nth-child(even){background:#f7f9fb}blockquote{margin:20px 0;border-left:4px solid #168e87;background:#eff8f6;padding:8px 18px}mark{background:#ffe49a;color:#1a2e3b}.active-match{outline:2px solid #b55a00}footer{padding:28px;text-align:center;color:#526775;font-size:.85rem}.menu-toggle{display:none}@media(max-width:1000px){#layout{grid-template-columns:220px minmax(0,1fr)}main{padding:24px}}@media(max-width:750px){#layout{display:block}aside{position:static;max-height:none;display:none}body.show-menu aside{display:block}.menu-toggle{display:inline}header{padding:10px 16px;gap:8px}header input{max-width:none}main{padding:18px}h1{font-size:1.65rem}h2,h3{scroll-margin-top:145px}}@media print{header,aside,footer{display:none!important}#layout{display:block}main{padding:0}h1,h2,h3{break-after:avoid}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f4f4;color:#111}table{display:table}a{color:inherit}}
+</style></head>
+<body><header><strong>PURE NAV · API</strong><button class="menu-toggle" aria-label="切换目录">目录</button><a href="API_MANUAL.html">总手册</a><a href="NAVIGATION_API.md">Markdown</a><input id="search" aria-label="搜索 API" placeholder="搜索接口、字段、配置（Ctrl+K）"><button id="previous" aria-label="上一个匹配">↑</button><button id="next" aria-label="下一个匹配">↓</button><span id="results" role="status" aria-live="polite">输入至少两个字符</span></header>
+<div id="layout"><aside aria-label="章节目录"><b>章节目录</b><div class="toc">
+<ul>
+<li><a href="#1">1. 数据与调用约定</a></li>
+<li><a href="#2">2. 产品与工厂</a></li>
+<li><a href="#3-slam">3. SLAM</a></li>
+<li><a href="#4">4. 地形与三维占据</a></li>
+<li><a href="#5">5. 全局与局部规划</a></li>
+<li><a href="#6-mpc">6. 控制与 MPC</a></li>
+<li><a href="#7-runtime">7. Runtime 与设备后端</a></li>
+<li><a href="#8">8. 地图文件与调试快照</a></li>
+<li><a href="#9-web-http">9. Web HTTP 与目标信箱</a></li>
+<li><a href="#10-api">10. 仿真 API 与命令行</a></li>
+<li><a href="#11">11. 接入与验证索引</a></li>
+<li><a href="#12">12. 精确声明附录</a><ul>
+<li><a href="#srccoredatatype_aliashpp">src/core/data/type_alias.hpp</a></li>
+<li><a href="#srccoredatanav_dshpp">src/core/data/nav_ds.hpp</a></li>
+<li><a href="#srccorefactoryabstracthpp">src/core/factory/abstract.hpp</a></li>
+<li><a href="#srccorefactorynavigation_factoryhpp">src/core/factory/navigation_factory.hpp</a></li>
+<li><a href="#srcnavigationnav_commonslamhpp">src/navigation/nav_common/slam.hpp</a></li>
+<li><a href="#srcnavigationnav_commonplannerhpp">src/navigation/nav_common/planner.hpp</a></li>
+<li><a href="#srcnavigationnav_commoncontrollerhpp">src/navigation/nav_common/controller.hpp</a></li>
+<li><a href="#srcnavigationnav_commonmap_iohpp">src/navigation/nav_common/map_io.hpp</a></li>
+<li><a href="#srcnavigationnav_commonpoint_cloudhpp">src/navigation/nav_common/point_cloud.hpp</a></li>
+<li><a href="#srcnavigationnav_commonperceptionrog_maphpp">src/navigation/nav_common/perception/rog_map.hpp</a></li>
+<li><a href="#srcnavigationnav_commonruntimenavigation_backendhpp">src/navigation/nav_common/runtime/navigation_backend.hpp</a></li>
+<li><a href="#srcnavigationnav_commonruntimenavigation_runtimehpp">src/navigation/nav_common/runtime/navigation_runtime.hpp</a></li>
+<li><a href="#srcnavigationnav_commonruntimelivox_inputhpp">src/navigation/nav_common/runtime/livox_input.hpp</a></li>
+<li><a href="#srcnavigationnav_commonruntimegoal_commandhpp">src/navigation/nav_common/runtime/goal_command.hpp</a></li>
+<li><a href="#srcnavigationcontrollermpc_controllermpchpp">src/navigation/controller/mpc_controller/mpc.hpp</a></li>
+<li><a href="#srcuidebug_snapshothpp">src/ui/debug_snapshot.hpp</a></li>
+<li><a href="#srccoredatasimulation_dshpp">src/core/data/simulation_ds.hpp</a></li>
+<li><a href="#srccorefactorysimulation_factoryhpp">src/core/factory/simulation_factory.hpp</a></li>
+<li><a href="#srcsimulationsimulationhpp">src/simulation/simulation.hpp</a></li>
+<li><a href="#srcsimulationgazebo_classichpp">src/simulation/gazebo_classic.hpp</a></li>
+<li><a href="#srcsimulationgazebo_simhpp">src/simulation/gazebo_sim.hpp</a></li>
+</ul>
+</li>
+</ul>
+</div>
+</aside><main><h1 id="api">导航 API 参考</h1>
 <p>适用范围：本仓库 C++17 原生导航接口、进程配置、调试 HTTP、Gazebo Sim / Classic 仿真。
 接口以源代码声明为准；第三方算法内部接口不属于稳定公共入口。
 本文件和同目录 <code>NAVIGATION_API.html</code> 一起维护，后者可离线搜索和打印。</p>
@@ -544,6 +586,7 @@ Pangolin/gzclient 需图形环境；单元测试不能替代真机和 GUI 验证
 <!-- API_HEADERS_BEGIN -->
 
 <h3 id="srccoredatatype_aliashpp">src/core/data/type_alias.hpp</h3>
+<p><a href="../../src/core/data/type_alias.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #include &lt;Eigen/Core&gt;
@@ -589,6 +632,7 @@ namespace pure::core {
 }  // namespace pure::core
 </code></pre>
 <h3 id="srccoredatanav_dshpp">src/core/data/nav_ds.hpp</h3>
+<p><a href="../../src/core/data/nav_ds.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #include &lt;cmath&gt;
@@ -835,6 +879,7 @@ namespace pure::core {
 }  // namespace pure::core
 </code></pre>
 <h3 id="srccorefactoryabstracthpp">src/core/factory/abstract.hpp</h3>
+<p><a href="../../src/core/factory/abstract.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #include &lt;functional&gt;
@@ -930,6 +975,7 @@ private:
 }  // namespace pure::core
 </code></pre>
 <h3 id="srccorefactorynavigation_factoryhpp">src/core/factory/navigation_factory.hpp</h3>
+<p><a href="../../src/core/factory/navigation_factory.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #include &lt;optional&gt;
@@ -1037,6 +1083,7 @@ namespace pure::core {
 }  // namespace pure::core
 </code></pre>
 <h3 id="srcnavigationnav_commonslamhpp">src/navigation/nav_common/slam.hpp</h3>
+<p><a href="../../src/navigation/nav_common/slam.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 #include &lt;filesystem&gt;
 #include &lt;string&gt;
@@ -1071,6 +1118,7 @@ namespace pure::slam {
 }  // namespace pure::slam
 </code></pre>
 <h3 id="srcnavigationnav_commonplannerhpp">src/navigation/nav_common/planner.hpp</h3>
+<p><a href="../../src/navigation/nav_common/planner.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 #include &lt;filesystem&gt;
 #include &lt;string&gt;
@@ -1094,6 +1142,7 @@ namespace pure::planner {
 }  // namespace pure::planner
 </code></pre>
 <h3 id="srcnavigationnav_commoncontrollerhpp">src/navigation/nav_common/controller.hpp</h3>
+<p><a href="../../src/navigation/nav_common/controller.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 #include &lt;filesystem&gt;
 #include &lt;string&gt;
@@ -1117,6 +1166,7 @@ namespace pure::controller {
 }  // namespace pure::controller
 </code></pre>
 <h3 id="srcnavigationnav_commonmap_iohpp">src/navigation/nav_common/map_io.hpp</h3>
+<p><a href="../../src/navigation/nav_common/map_io.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 #include &quot;data/nav_ds.hpp&quot;
 #include &lt;filesystem&gt;
@@ -1132,6 +1182,7 @@ void writePointMap(const std::filesystem::path&amp; path, const core::PointCloud
 } // namespace pure::navigation
 </code></pre>
 <h3 id="srcnavigationnav_commonpoint_cloudhpp">src/navigation/nav_common/point_cloud.hpp</h3>
+<p><a href="../../src/navigation/nav_common/point_cloud.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 #include &lt;cstddef&gt;
 #include &lt;memory&gt;
@@ -1230,6 +1281,7 @@ namespace pure_nav {
 }  // namespace pure_nav
 </code></pre>
 <h3 id="srcnavigationnav_commonperceptionrog_maphpp">src/navigation/nav_common/perception/rog_map.hpp</h3>
+<p><a href="../../src/navigation/nav_common/perception/rog_map.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #include &lt;filesystem&gt;
@@ -1266,6 +1318,7 @@ namespace pure::perception {
 }  // namespace pure::perception
 </code></pre>
 <h3 id="srcnavigationnav_commonruntimenavigation_backendhpp">src/navigation/nav_common/runtime/navigation_backend.hpp</h3>
+<p><a href="../../src/navigation/nav_common/runtime/navigation_backend.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #include &lt;filesystem&gt;
@@ -1324,6 +1377,7 @@ namespace pure::app {
 }  // namespace pure::app
 </code></pre>
 <h3 id="srcnavigationnav_commonruntimenavigation_runtimehpp">src/navigation/nav_common/runtime/navigation_runtime.hpp</h3>
+<p><a href="../../src/navigation/nav_common/runtime/navigation_runtime.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #include &lt;filesystem&gt;
@@ -1482,6 +1536,7 @@ namespace pure::app {
 }  // namespace pure::app
 </code></pre>
 <h3 id="srcnavigationnav_commonruntimelivox_inputhpp">src/navigation/nav_common/runtime/livox_input.hpp</h3>
+<p><a href="../../src/navigation/nav_common/runtime/livox_input.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #include &lt;filesystem&gt;
@@ -1504,6 +1559,7 @@ namespace pure::app {
 }  // namespace pure::app
 </code></pre>
 <h3 id="srcnavigationnav_commonruntimegoal_commandhpp">src/navigation/nav_common/runtime/goal_command.hpp</h3>
+<p><a href="../../src/navigation/nav_common/runtime/goal_command.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #include &lt;filesystem&gt;
@@ -1550,6 +1606,7 @@ namespace pure::app {
 }  // namespace pure::app
 </code></pre>
 <h3 id="srcnavigationcontrollermpc_controllermpchpp">src/navigation/controller/mpc_controller/mpc.hpp</h3>
+<p><a href="../../src/navigation/controller/mpc_controller/mpc.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #include &lt;vector&gt;
@@ -1614,6 +1671,7 @@ namespace pure::controller::mpc {
 }  // namespace pure::controller::mpc
 </code></pre>
 <h3 id="srcuidebug_snapshothpp">src/ui/debug_snapshot.hpp</h3>
+<p><a href="../../src/ui/debug_snapshot.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #include &lt;filesystem&gt;
@@ -1648,6 +1706,7 @@ namespace pure::ui {
 }  // namespace pure::ui
 </code></pre>
 <h3 id="srccoredatasimulation_dshpp">src/core/data/simulation_ds.hpp</h3>
+<p><a href="../../src/core/data/simulation_ds.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #include &quot;data/type_alias.hpp&quot;
@@ -1664,6 +1723,7 @@ namespace pure::core {
 }  // namespace pure::core
 </code></pre>
 <h3 id="srccorefactorysimulation_factoryhpp">src/core/factory/simulation_factory.hpp</h3>
+<p><a href="../../src/core/factory/simulation_factory.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #include &quot;data/simulation_ds.hpp&quot;
@@ -1697,6 +1757,7 @@ namespace pure::core {
 }  // namespace pure::core
 </code></pre>
 <h3 id="srcsimulationsimulationhpp">src/simulation/simulation.hpp</h3>
+<p><a href="../../src/simulation/simulation.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #include &lt;filesystem&gt;
@@ -1739,6 +1800,7 @@ namespace pure::simulation {
 }  // namespace pure::simulation
 </code></pre>
 <h3 id="srcsimulationgazebo_classichpp">src/simulation/gazebo_classic.hpp</h3>
+<p><a href="../../src/simulation/gazebo_classic.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #include &quot;data/nav_ds.hpp&quot;
@@ -1785,6 +1847,7 @@ namespace pure::simulation {
 }  // namespace pure::simulation
 </code></pre>
 <h3 id="srcsimulationgazebo_simhpp">src/simulation/gazebo_sim.hpp</h3>
+<p><a href="../../src/simulation/gazebo_sim.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #include &quot;data/nav_ds.hpp&quot;
@@ -1858,9 +1921,10 @@ namespace pure::simulation {
   /// @brief 为每次创建提供独立 Gazebo Sim 产品的类型化工厂。
   using GazeboSimFactory = core::SimulationFactory&lt;GazeboSim&gt;;
 }  // namespace pure::simulation
-</code></pre></main><footer>由公共头文件生成 · 离线可用 · 浏览器可打印 PDF</footer><script>
-const input=document.querySelector('input'), results=document.querySelector('#results');
-let marks=[];
-input.addEventListener('input',()=>{for(const mark of marks){mark.replaceWith(document.createTextNode(mark.textContent));}marks=[];document.querySelector('main').normalize();const text=input.value.trim();if(text.length<2){results.textContent='输入至少两个字符';return;}const walker=document.createTreeWalker(document.querySelector('main'),NodeFilter.SHOW_TEXT);const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);for(const node of nodes){const value=node.textContent;let start=0,at;const fragment=document.createDocumentFragment();while((at=value.toLowerCase().indexOf(text.toLowerCase(),start))>=0){fragment.append(value.slice(start,at));const mark=document.createElement('mark');mark.textContent=value.slice(at,at+text.length);fragment.append(mark);marks.push(mark);start=at+text.length;}if(start){fragment.append(value.slice(start));node.replaceWith(fragment);}}results.textContent=marks.length+' 处匹配';});
-input.addEventListener('keydown',e=>{if(e.key==='Enter'&&marks.length)marks[0].scrollIntoView({block:'center'});});
+</code></pre></main></div><footer>以工作区源码为准 · 头文件附录由脚本生成 · 离线搜索与打印</footer><script>
+const search=document.querySelector('#search'), results=document.querySelector('#results'), article=document.querySelector('main');
+let marks=[],active=-1,timer;
+function move(delta){if(!marks.length)return;if(active>=0)marks[active].classList.remove('active-match');active=(active+delta+marks.length)%marks.length;marks[active].classList.add('active-match');marks[active].scrollIntoView({block:'center'});results.textContent=`${active+1} / ${marks.length} 处匹配`;}
+function find(){for(const mark of marks)mark.replaceWith(document.createTextNode(mark.textContent));marks=[];active=-1;article.normalize();const query=search.value.trim().toLowerCase();if(query.length<2){results.textContent='输入至少两个字符';return;}const walker=document.createTreeWalker(article,NodeFilter.SHOW_TEXT),nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);for(const node of nodes){const value=node.textContent,lower=value.toLowerCase();let start=0,at;const fragment=document.createDocumentFragment();while(marks.length<5000&&(at=lower.indexOf(query,start))>=0){fragment.append(value.slice(start,at));const mark=document.createElement('mark');mark.textContent=value.slice(at,at+query.length);fragment.append(mark);marks.push(mark);start=at+query.length;}if(start){fragment.append(value.slice(start));node.replaceWith(fragment);}if(marks.length>=5000)break;}results.textContent=marks.length+(marks.length>=5000?'（已达显示上限）':' 处匹配');}
+search.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>{timer=null;find();},150);});search.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(timer){clearTimeout(timer);timer=null;find();}else if(active<0&&!marks.length)find();move(e.shiftKey?-1:1);}if(e.key==='Escape'){search.value='';find();}});document.querySelector('#next').onclick=()=>move(1);document.querySelector('#previous').onclick=()=>move(-1);document.querySelector('.menu-toggle').onclick=()=>document.body.classList.toggle('show-menu');document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();search.focus();}});
 </script></body></html>

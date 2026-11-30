@@ -10,7 +10,7 @@ bin/pure_nav
 ```
 
 默认实机调试配置为 MID360 驱动 + Point-LIO 遥控建图（仅 SLAM），同时启动
-Pangolin 与局域网 Web 可视化。完整接线、参数和验证步骤见
+局域网 Web 可视化，可选启用 Pangolin。完整接线、参数和验证步骤见
 [Point-LIO 实机测试](assets/docs/POINTLIO_LIVE_TEST.md)。
 
 进程 YAML 选择算法/模块；各算法读取模块默认参数；Point-LIO 集中在 `config/slam/pointlio.yaml`。
@@ -36,9 +36,10 @@ ctest --test-dir build --output-on-failure
 基础依赖为 CMake ≥ 3.22、C++17、Eigen3、yaml-cpp；原生 SLAM 另需 PCL 与 Boost。
 已删除的旧定位、决策和仿真源码不再接入默认构建。
 MID360 内置 IMU 与点云的共享内存同步已接入遥控 SLAM；自主运行的地形适配、
-决策和底盘输出仍需接入实时后端；自瞄已提供颜色检测、恒速跟踪与云台解算的
+决策和底盘输出仍需接入实时后端；自瞄已提供颜色检测、TensorRT/CUDA、
+ONNX Runtime、OpenVINO 检测、恒速跟踪与云台解算的
 基础工厂、进程闭环和设备后端接口，见 [自瞄说明](src/auto_aim/README.md)。
-UI 进程同时运行 Pangolin 本地可视化和局域网 Web 调试客户端，见 [UI 说明](src/ui/README.md)。
+UI 进程默认运行局域网 Web，可选同时运行 Pangolin 本地可视化，见 [UI 说明](src/ui/README.md)。
 
 模块说明：[驱动](src/driver/README.md)、[SLAM](src/navigation/nav_common/slam/README.md)、
 [规划](src/navigation/nav_common/planner/README.md)、[控制](src/navigation/nav_common/controller/README.md)、
@@ -47,10 +48,13 @@ UI 进程同时运行 Pangolin 本地可视化和局域网 Web 调试客户端�
 Navigation 的算法区与接入层布局见 [导航目录说明](src/navigation/README.md)。
 地图公共工具放在 nav_common；跨模块坐标变换放在整体 common/geometry。
 
-20261124 计划新增：[MPC 控制](src/navigation/nav_common/controller/README.md)、
+已接入：[MPC 控制](src/navigation/nav_common/controller/README.md)、
 [Web 选点与三维地图](src/ui/README.md)、[Gazebo 自主仿真](src/simulation/README.md)。
 仿真快速启动：`bash scripts/runSimulation.sh`（需启用 `PURE_NAV_WITH_GAZEBO_SIM=ON` 构建）。
-完整导航接口：[Markdown](assets/docs/NAVIGATION_API.md) / [离线 HTML](assets/docs/NAVIGATION_API.html)。
+全仓库 API 手册：[Markdown](assets/docs/API_MANUAL.md) / [离线 HTML](assets/docs/API_MANUAL.html)，
+覆盖公共接口、驱动通信、导航、自瞄、仿真、可视化、Web、公共工具及进程管理。
+专题参考：[导航 API](assets/docs/NAVIGATION_API.md)、[自瞄 API](assets/docs/AUTO_AIM_API.md)。
+更新文档：`python3 scripts/generateApiManual.py`；校验：追加 `--check`。
 
 ## 仿真资源
 

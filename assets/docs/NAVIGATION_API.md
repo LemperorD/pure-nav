@@ -297,6 +297,8 @@ Pangolin/gzclient 需图形环境；单元测试不能替代真机和 GUI 验证
 
 ### src/core/data/type_alias.hpp
 
+[查看源文件](../../src/core/data/type_alias.hpp)
+
 ```cpp
 #pragma once
 
@@ -344,6 +346,8 @@ namespace pure::core {
 ```
 
 ### src/core/data/nav_ds.hpp
+
+[查看源文件](../../src/core/data/nav_ds.hpp)
 
 ```cpp
 #pragma once
@@ -594,6 +598,8 @@ namespace pure::core {
 
 ### src/core/factory/abstract.hpp
 
+[查看源文件](../../src/core/factory/abstract.hpp)
+
 ```cpp
 #pragma once
 
@@ -691,6 +697,8 @@ private:
 ```
 
 ### src/core/factory/navigation_factory.hpp
+
+[查看源文件](../../src/core/factory/navigation_factory.hpp)
 
 ```cpp
 #pragma once
@@ -802,6 +810,8 @@ namespace pure::core {
 
 ### src/navigation/nav_common/slam.hpp
 
+[查看源文件](../../src/navigation/nav_common/slam.hpp)
+
 ```cpp
 #pragma once
 #include <filesystem>
@@ -839,6 +849,8 @@ namespace pure::slam {
 
 ### src/navigation/nav_common/planner.hpp
 
+[查看源文件](../../src/navigation/nav_common/planner.hpp)
+
 ```cpp
 #pragma once
 #include <filesystem>
@@ -864,6 +876,8 @@ namespace pure::planner {
 ```
 
 ### src/navigation/nav_common/controller.hpp
+
+[查看源文件](../../src/navigation/nav_common/controller.hpp)
 
 ```cpp
 #pragma once
@@ -891,6 +905,8 @@ namespace pure::controller {
 
 ### src/navigation/nav_common/map_io.hpp
 
+[查看源文件](../../src/navigation/nav_common/map_io.hpp)
+
 ```cpp
 #pragma once
 #include "data/nav_ds.hpp"
@@ -908,6 +924,8 @@ void writePointMap(const std::filesystem::path& path, const core::PointCloudMap&
 ```
 
 ### src/navigation/nav_common/point_cloud.hpp
+
+[查看源文件](../../src/navigation/nav_common/point_cloud.hpp)
 
 ```cpp
 #pragma once
@@ -1010,6 +1028,8 @@ namespace pure_nav {
 
 ### src/navigation/nav_common/perception/rog_map.hpp
 
+[查看源文件](../../src/navigation/nav_common/perception/rog_map.hpp)
+
 ```cpp
 #pragma once
 
@@ -1048,6 +1068,8 @@ namespace pure::perception {
 ```
 
 ### src/navigation/nav_common/runtime/navigation_backend.hpp
+
+[查看源文件](../../src/navigation/nav_common/runtime/navigation_backend.hpp)
 
 ```cpp
 #pragma once
@@ -1109,6 +1131,8 @@ namespace pure::app {
 ```
 
 ### src/navigation/nav_common/runtime/navigation_runtime.hpp
+
+[查看源文件](../../src/navigation/nav_common/runtime/navigation_runtime.hpp)
 
 ```cpp
 #pragma once
@@ -1271,6 +1295,8 @@ namespace pure::app {
 
 ### src/navigation/nav_common/runtime/livox_input.hpp
 
+[查看源文件](../../src/navigation/nav_common/runtime/livox_input.hpp)
+
 ```cpp
 #pragma once
 
@@ -1295,6 +1321,8 @@ namespace pure::app {
 ```
 
 ### src/navigation/nav_common/runtime/goal_command.hpp
+
+[查看源文件](../../src/navigation/nav_common/runtime/goal_command.hpp)
 
 ```cpp
 #pragma once
@@ -1344,6 +1372,8 @@ namespace pure::app {
 ```
 
 ### src/navigation/controller/mpc_controller/mpc.hpp
+
+[查看源文件](../../src/navigation/controller/mpc_controller/mpc.hpp)
 
 ```cpp
 #pragma once
@@ -1412,6 +1442,8 @@ namespace pure::controller::mpc {
 
 ### src/ui/debug_snapshot.hpp
 
+[查看源文件](../../src/ui/debug_snapshot.hpp)
+
 ```cpp
 #pragma once
 
@@ -1449,6 +1481,8 @@ namespace pure::ui {
 
 ### src/core/data/simulation_ds.hpp
 
+[查看源文件](../../src/core/data/simulation_ds.hpp)
+
 ```cpp
 #pragma once
 
@@ -1467,6 +1501,8 @@ namespace pure::core {
 ```
 
 ### src/core/factory/simulation_factory.hpp
+
+[查看源文件](../../src/core/factory/simulation_factory.hpp)
 
 ```cpp
 #pragma once
@@ -1503,6 +1539,8 @@ namespace pure::core {
 ```
 
 ### src/simulation/simulation.hpp
+
+[查看源文件](../../src/simulation/simulation.hpp)
 
 ```cpp
 #pragma once
@@ -1548,6 +1586,8 @@ namespace pure::simulation {
 ```
 
 ### src/simulation/gazebo_classic.hpp
+
+[查看源文件](../../src/simulation/gazebo_classic.hpp)
 
 ```cpp
 #pragma once
@@ -1597,6 +1637,8 @@ namespace pure::simulation {
 ```
 
 ### src/simulation/gazebo_sim.hpp
+
+[查看源文件](../../src/simulation/gazebo_sim.hpp)
 
 ```cpp
 #pragma once
