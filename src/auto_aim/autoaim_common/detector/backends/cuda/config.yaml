@@ -6,7 +6,7 @@ model_path: ../../../../../../assets/models/robotpilots/armor_v8.engine
 model_format: robotpilots_v8  # 也支持 robotpilots_v5，输入需对应修改为 640x640。
 input_width: 640
 input_height: 480
-input_scale: 1.0  # 此版本官方 ONNX 为 0-255；engine 从同一 ONNX 构建。
+input_scale: 0.00392156862745098  # 与上游 RGB / 255 预处理一致。
 confidence_threshold: 0.5
 nms_threshold: 0.2
 max_detections: 32

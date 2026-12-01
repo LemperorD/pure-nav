@@ -6,7 +6,7 @@ model_path: ../../../../../../assets/models/robotpilots/rune_v8.onnx
 model_format: robotpilots_rune_v8
 input_width: 640
 input_height: 480
-input_scale: 1.0  # 固定版本 ONNX/IR 实测使用 RGB 0-255。
+input_scale: 0.00392156862745098  # 与上游 RGB / 255 预处理一致。
 confidence_threshold: 0.5
 nms_threshold: 0.2
 max_detections: 32

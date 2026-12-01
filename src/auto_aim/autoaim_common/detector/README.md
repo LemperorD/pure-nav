@@ -49,8 +49,9 @@ V5 对总体分数做稳定 Sigmoid；V8 使用最高类别分数。输入输出
 FP32/FP16。SDK 类型保留在算法目录内部，core 无需包含任何推理 SDK 头文件。
 
 共享预处理处理 RGB/BGR/Mono 和带行跨度的图像，执行双线性缩放、居中填充
-124、RGB NCHW 转换并乘以 `input_scale`。固定版本模型配置使用 `1.0`；
-重新导出为 0–1 输入的模型应改成 `0.00392156862745098`，不能仅凭后端猜测。
+124、RGB NCHW 转换并乘以 `input_scale`。固定版本配置使用
+`0.00392156862745098`，与上游 RGB `/255` 一致。此前的 `1.0` 为接入错误，
+会产生高置信度背景误检；不能以“是否有输出”验证输入范围。
 后处理按缩放与填充的逆变换还原角点；非有限值、越界角点及退化框被剔除，
 对四角点外接矩形执行跨类别 IoU NMS，再按分数输出至 `max_detections`。
 
@@ -105,12 +106,12 @@ bash scripts/autoBuild.sh project
 bash scripts/autoBuild.sh project --tests
 ctest --test-dir build -R autoaim --output-on-failure
 # SDK + 真实模型检查：先检查空图和坏输入；还可提供连续 RGB 文件以验证检出。
-bin/test/test_armor_inference onnxruntime assets/models/robotpilots/armor_v8.onnx v8 1
-bin/test/test_armor_inference openvino assets/models/robotpilots/armor_v8.xml v8 1
-bin/test/test_armor_inference cuda assets/models/robotpilots/armor_v8.engine v8 1
+bin/test/test_armor_inference onnxruntime assets/models/robotpilots/armor_v8.onnx v8 0.00392156862745098
+bin/test/test_armor_inference openvino assets/models/robotpilots/armor_v8.xml v8 0.00392156862745098
+bin/test/test_armor_inference cuda assets/models/robotpilots/armor_v8.engine v8 0.00392156862745098
 # RGB 原始图像文件：不带头，RGB 顺序，每行紧密排列，需包含可检出的装甲板。
 bin/test/test_armor_inference onnxruntime assets/models/robotpilots/armor_v8.onnx \
-  v8 1 /path/to/image.rgb 1440 1080
+  v8 0.00392156862745098 /path/to/image.rgb 1440 1080
 ```
 
 `autoaim_armor_detector` 覆盖预处理、V5/V8 解码、坐标还原、颜色过滤、跨类别
@@ -132,7 +133,6 @@ NMS、无效张量、binary16 全有限域往返、生命周期及工厂类型�
 `target_color` 必须为 -1，因为该网络没有颜色分支。
 
 `python3 scripts/fetchArmorModel.py --task rune` 下载固定模型并检查 SHA256。
-本次 ONNX/IR 的真实样本均使用 RGB 0–255，`input_scale: 1.0`；模型存在
-背景误检与分类抖动，且真实大符没有持续拟合就绪，不能只凭“有检出”宣称
-已经可靠识别。完整核对与复现见
-[20261130 评测](../../../../assets/docs/AUTOAIM_20261130.md)。
+本仓库曾错误使用 RGB 0–255 输入，造成背景误检；现已恢复上游 RGB `/255`。
+旧视频评测不再作为模型质量结论。原因与同帧对照见
+[输入归一化纠错](../../../../assets/docs/DETECTOR_NORMALIZATION_AUDIT.md)。

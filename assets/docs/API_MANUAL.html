@@ -5163,7 +5163,7 @@ namespace pure::autoaim::detector {
         model_path;  ///&lt; ONNX、OpenVINO IR 或 TensorRT engine。
     ArmorModel model{ArmorModel::kRobotPilotsV8};  ///&lt; V8 为 [1,21,N]。
     int input_width{640}, input_height{480};  ///&lt; 固定 NCHW 输入，batch=1。
-    double input_scale{1.0};           ///&lt; RGB 像素乘数，须与导出模型一致。
+    double input_scale{1.0 / 255.0};   ///&lt; RGB 像素乘数，须与导出模型一致。
     double confidence_threshold{0.5};  ///&lt; (0,1)。
     double keypoint_threshold{0.5};    ///&lt; 符模型五点均须达到此置信度。
     double rune_nms_distance_px{30};   ///&lt; 原图符叶中心距离抑制门限。

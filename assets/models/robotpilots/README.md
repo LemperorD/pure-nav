@@ -16,9 +16,10 @@ python3 scripts/fetchArmorModel.py
 模型为 `Infantry-v8n-fp16-20260726-D1.8w-B16`，输入 `[1,3,480,640]`，
 输出 `[1,21,6300]`；权重含 FP16，公开输入输出端口为 FP32。
 
-本次对固定版本 ONNX 和 IR 的实际推理检查使用 RGB `0–255`、
-`input_scale: 1.0`。上游部署代码中的 `/255` 与本次下载模型的实测行为存在
-差异，因此本工程显式配置输入缩放，替换或重新导出模型时应核对该值。
+输入须按上游部署代码执行 RGB `/255`，即 `input_scale: 0.00392156862745098`。
+此前本仓库根据“是否有检出”错误选择了 0–255 输入，导致严重背景误检；
+该判断已撤回。权重来源没有变更，修复的是部署配置。对照见
+[输入归一化纠错](../../docs/DETECTOR_NORMALIZATION_AUDIT.md)。
 
 CUDA 产品加载本机生成的 `armor_v8.engine`。在目标 NVIDIA 设备上用
 TensorRT 10+ 的工具构建，示例：
@@ -54,9 +55,8 @@ python3 scripts/fetchArmorModel.py --task all
 `top,left,R,right,bottom`。class 0 是未击打目标，1/2 是已击打状态，不用来
 推断当前应该启用大小符哪种运动模型。
 
-本机 ONNX Runtime 与 OpenVINO 的真实样本对照均为 RGB 0–255 有检出、
-0–1 无检出，因此固定版本默认 `input_scale: 1.0`。该样本测试不证明视频
-分类/预测准确性；持续跟踪限制见 [20261130 评测](../../docs/AUTOAIM_20261130.md)。
+符模型同样使用 RGB `/255`。真实大符视频帧经归一化可正确产生未击打类别，
+不能根据带检测标记的单张示例图有无输出来选择输入范围。
 符 ONNX 同样包含 Ultralytics AGPL-3.0 元数据，适用上面的许可保留说明。
 
 `rune_cuda` 需要在目标 GPU 上自行构建 `rune_v8.engine`，方法与装甲板相同，

@@ -1,3 +1,5 @@
+#include <yaml-cpp/yaml.h>
+
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -235,7 +237,26 @@ namespace {
     CHECK(product.detect(image).status == DataStatus::kInvalid);
   }
 
+  void testDeployedNormalization() {
+    for (const auto* name : {"cuda", "onnxruntime", "openvino", "rune_cuda",
+                             "rune_onnxruntime", "rune_openvino"}) {
+      const auto config = YAML::LoadFile(
+          defaultDetectorConfigPath(name).string());
+      net::NetworkOptions opts;
+      opts.input_width = 1;
+      opts.input_height = 1;
+      opts.input_scale = config["input_scale"].as<double>();
+      const std::uint8_t pixel[]{255, 128, 0};
+      const auto input = net::preprocess({pixel, 1, 1, 3, 3, true}, opts);
+      CHECK_NEAR(input.tensor.values[0], 0.0f, 1e-7);
+      CHECK_NEAR(input.tensor.values[1], 128.0f / 255.0f, 1e-7);
+      CHECK_NEAR(input.tensor.values[2], 1.0f, 1e-7);
+    }
+    CHECK_NEAR(net::NetworkOptions{}.input_scale, 1.0 / 255.0, 1e-12);
+  }
+
   void testConfiguration() {
+    testDeployedNormalization();
     const TemporaryDirectory directory;
     const auto path = directory.path / "config.yaml";
     std::ifstream original(defaultDetectorConfigPath("onnxruntime"));
@@ -261,7 +282,7 @@ namespace {
          {replace("num_threads: 2", "num_threads: 0"),
           replace("model_format: robotpilots_v8", "model_format: yolo"),
           replace("input_width: 640", "input_width: 8193"),
-          replace("input_scale: 1.0", "input_scale: 1.1"),
+          replace("input_scale: 0.00392156862745098", "input_scale: 1.1"),
           replace("confidence_threshold: 0.5", "confidence_threshold: .nan"),
           config + "frequency_hz: 120\n", config + "unknown_key: 0\n"}) {
       write(invalid);
