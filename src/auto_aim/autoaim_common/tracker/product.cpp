@@ -3,6 +3,8 @@
 #include <Eigen/Geometry>
 #include <stdexcept>
 
+#include "autoaim_common/tracker/prediction.hpp"
+
 namespace pure::autoaim::detail {
 
   ConstantVelocityTracker::ConstantVelocityTracker(Options options)
@@ -11,6 +13,7 @@ namespace pure::autoaim::detail {
   }
 
   void ConstantVelocityTracker::init() {
+    latest_ = {};
     initialized_ = true;
     track_id_ = 0;
     last_now_ns_.reset();
@@ -24,6 +27,12 @@ namespace pure::autoaim::detail {
   }
 
   core::TargetState ConstantVelocityTracker::track(
+      const core::AutoAimInput& input, const core::DetectionFrame& detections) {
+    latest_ = update(input, detections);
+    return latest_;
+  }
+
+  core::TargetState ConstantVelocityTracker::update(
       const core::AutoAimInput& input, const core::DetectionFrame& detections) {
     core::TargetState result;
     result.header = input.observer.header;
@@ -119,11 +128,23 @@ namespace pure::autoaim::detail {
     result.pose.orientation = core::Quaterniond::Identity();
     result.velocity = filter_.velocity();
     result.track_id = track_id_;
-    result.valid_until_ns =
-        now + static_cast<core::Timestamp>(options_.max_prediction_s * 1e9);
+    result.valid_until_ns = *last_obs_ns_
+                          + static_cast<core::Timestamp>(
+                              options_.max_prediction_s * 1e9);
     result.header.stamp_ns = now;
     result.header.frame = input.observer.header.frame;
     return result;
+  }
+
+  core::TargetPrediction ConstantVelocityTracker::predict(
+      const core::TargetPredictionRequest& request) const {
+    return buildPrediction(latest_, request, [&](double dt) {
+      core::TargetPredictionPoint point;
+      point.pose = latest_.pose;
+      point.pose.position += latest_.velocity * dt;
+      point.velocity = latest_.velocity;
+      return point;
+    });
   }
 
   std::optional<core::Vec3d> ConstantVelocityTracker::toReference(

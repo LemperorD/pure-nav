@@ -25,8 +25,8 @@ namespace pure::autoaim::detail {
     /** @brief 返回建议调度频率，单位 Hz。 */
     double getFreq() const noexcept override;
 
-    /** @brief 解算 base 系云台角度，单位 rad；过期或无效输入返回无效解。 */
-    core::AimSolution solve(const core::TargetState& target,
+    /** @brief 取预测序列首点解算 base 系角度，单位 rad；无效输入返回无效解。 */
+    core::AimSolution solve(const core::TargetPrediction& target,
                             const core::ObserverState& observer,
                             core::Timestamp now_ns) override;
 

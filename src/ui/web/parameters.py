@@ -42,6 +42,8 @@ CONFIGS = {
     "constant_velocity": ("自瞄恒速跟踪", "src/auto_aim/autoaim_common/tracker/backends/constant_velocity/config.yaml", "tracker:constant_velocity"),
     "vehicle_ekf": ("自瞄整车 EKF", "src/auto_aim/autoaim_common/tracker/backends/vehicle_ekf/config.yaml", "tracker:vehicle_ekf"),
     "gimbal": ("自瞄云台解算", "src/auto_aim/autoaim_common/solver/backends/gimbal/config.yaml", "solver:gimbal"),
+    "gimbal_pid": ("云台 PID 控制", "src/auto_aim/autoaim_common/solver/backends/gimbal_pid/config.yaml", "solver:gimbal_pid"),
+    "gimbal_mpc": ("云台 MPC 控制", "src/auto_aim/autoaim_common/solver/backends/gimbal_mpc/config.yaml", "solver:gimbal_mpc"),
     "processes": ("进程总入口", "config/pure_nav.yaml", "processes"),
     "ui": ("调试界面", "config/ui.yaml", "ui"),
     "simulation": ("guganav 场景仿真", "config/simulation.yaml", "simulation"),

@@ -124,6 +124,23 @@ class ParameterTest(unittest.TestCase):
         code, result = self.request('/api/parameters/validate', body)
         self.assertEqual(code, 400, result)
 
+    def test_gimbal_controller_forms(self):
+        for backend in ('gimbal_pid', 'gimbal_mpc'):
+            with self.subTest(backend=backend):
+                body = self.form_body('autoaim', ['algorithms', 'gimbal'], backend)
+                code, result = self.request('/api/parameters/validate', body)
+                self.assertEqual(code, 200, result)
+                fields = {tuple(f['path']): f for f in self.store.read(backend)['fields']}
+                self.assertEqual(fields[('control', 'max_yaw_rate_rps')]['unit'], 'rad/s')
+                self.assertEqual(fields[('control', 'max_feedback_age_s')]['unit'], 's')
+                body = self.form_body(backend, ['control', 'max_yaw_rate_rps'], -1)
+                self.assertEqual(self.request('/api/parameters/validate', body)[0], 400)
+                path = ['pid', 'yaw', 'kp'] if backend == 'gimbal_pid' else ['mpc', 'angle_weight']
+                body = self.form_body(backend, path, 12.0)
+                code, result = self.request('/api/parameters/save', body)
+                self.assertEqual(code, 200, result)
+                self.assertTrue(result['saved'])
+
     def test_form_rejects_wrong_types_options_and_readonly(self):
         for path, value in [(['frame_rate'], '25'), (['device_index'], 1.5),
                             (['trigger_mode'], 'false'), (['frame_rate'], -1),

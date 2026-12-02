@@ -35,6 +35,10 @@ namespace pure::autoaim {
     /** @brief 同帧更新所有目标，无论当前输出模式为何。 */
     ParallelTargets process(const core::AutoAimInput& input,
                             const core::DetectionFrame& armor_detections);
+    /** @brief 对选定模式只读生成预测序列，保留与 process 一致的模式轨迹号。 */
+    core::TargetPrediction predict(
+        core::AutoAimMode mode,
+        const core::TargetPredictionRequest& request) const;
 
   private:
     std::array<std::unique_ptr<core::IAutoAimProduct>, 4> trackers_;

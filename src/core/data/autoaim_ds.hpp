@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <optional>
 #include <vector>
 
@@ -146,6 +147,33 @@ namespace pure::core {
     std::optional<OutpostState> outpost;  ///< 前哨站专用输出。
     std::optional<RuneState> rune;        ///< 大小能量机关专用输出。
   };
+  /** @brief 控制器向预测器请求的采样网格，包含控制时刻本身。 */
+  struct TargetPredictionRequest {
+    Timestamp start_ns{0};        ///< 首元素的绝对单调时间，ns。
+    Timestamp step_ns{10000000};  ///< 相邻元素间隔，ns，必须为正。
+    std::size_t count{1};  ///< 含首元素的样本数，[1,201]，总跨度不超过 2 s。
+  };
+  /** @brief 某个绝对时刻、固定参考系内的被选目标状态。 */
+  struct TargetPredictionPoint {
+    Timestamp stamp_ns{0};          ///< 样本绝对时间，ns。
+    Pose3D pose;                    ///< 该时刻的靶位和朝向。
+    Vec3d velocity{Vec3d::Zero()};  ///< 该时刻同参考系中的瞬时速度，m/s。
+  };
+  /**
+   * @brief 预测器生成的目标状态序列，控制器只做几何变换，不重建运动模型。
+   * @note header 保留估计快照的时间/参考系/来源，不能用未来样本刷新其年龄。
+   * points.front() 为请求的当前控制时刻；后续点严格按请求网格排列。
+   * 序列不跨 track_id、面或扇叶；超过 valid_until_ns 的尾部截断。
+   * 失效、获取中或过期输出为空；消费者须检查覆盖范围，禁止补造预测点。
+   */
+  struct TargetPrediction {
+    DataHeader header;          ///< 原始估计时刻与样本共用的参考系。
+    std::uint64_t track_id{0};  ///< 整个序列的目标身份。
+    TrackingState tracking{TrackingState::kLost};
+    double confidence{0};                       ///< 估计快照置信度。
+    Timestamp valid_until_ns{0};                ///< 整个序列的有效期限。
+    std::vector<TargetPredictionPoint> points;  ///< 当前状态及模型预测状态。
+  };
   /** @brief 由设备/操作手显式选择，分类器不推断大小符工作模式。 */
   enum class AutoAimMode : std::uint8_t {
     kVehicle,
@@ -160,12 +188,16 @@ namespace pure::core {
     ObserverState observer;                   ///< 曝光时刻的姿态和云台反馈。
     AutoAimMode mode{AutoAimMode::kVehicle};  ///< 本帧需输出的目标类型。
   };
+  /** @brief 云台输出语义；设备后端必须按此字段选择位置环或速度环。 */
+  enum class AimControlMode : std::uint8_t { kPosition, kVelocity };
   /// @brief 云台跟随解算结果，不代表驱动已经执行。
   struct AimSolution {
     DataHeader header;                ///< 生成时刻，相对车体的云台角度。
     std::uint64_t track_id{0};        ///< 对应目标。
-    double yaw_rad{0}, pitch_rad{0};  ///< 标定零位下的目标角度。
+    double yaw_rad{0}, pitch_rad{0};  ///< 标定零位下的目标参考角，rad。
     Timestamp valid_until_ns{0};      ///< 解算有效期限。
-    DataStatus status{DataStatus::kUnavailable};  ///< 有效性。
+    DataStatus status{DataStatus::kUnavailable};             ///< 有效性。
+    AimControlMode control_mode{AimControlMode::kPosition};  ///< 执行模式。
+    double yaw_rate_rps{0}, pitch_rate_rps{0};  ///< 速度模式的指令，rad/s。
   };
 }  // namespace pure::core

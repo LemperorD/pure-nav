@@ -40,6 +40,7 @@ auto frame = detector->detect(image);
 | 跟踪 `ITracker` | `outpost` | `predictor/outpost.cpp` 三板固定中心 EKF | `tracker/special_product.cpp` | `tracker/backends/outpost/config.yaml` |
 | 跟踪 `ITracker` | `rune_small` / `rune_large` | `predictor/rune_motion.cpp` 线性/积分正弦相位模型 | `tracker/special_product.cpp` 五点 PnP + 固定平面 | `tracker/backends/rune_*/config.yaml` |
 | 检测 `IDetector` | `rune_cuda` / `rune_onnxruntime` / `rune_openvino` | `detector/armor_network.cpp` 独立 18 通道五点符契约 | `detector/neural_product.cpp` | `detector/backends/rune_*/config.yaml` |
+| 控制 `IAimSolver` | `gimbal_pid` / `gimbal_mpc` | `gimbal/pid_controller.cpp` / `gimbal/mpc_controller.cpp` | `solver/controller_product.cpp` | `solver/backends/<名称>/config.yaml` |
 | 解算 `IAimSolver` | `gimbal` | `gimbal/` yaw/pitch 几何解算 | `solver/product.cpp` | `solver/backends/gimbal/config.yaml` |
 
 内核不依赖 core 接口；基础内核依赖 Eigen 与标准库，网络检测增加 OpenCV
@@ -55,7 +56,8 @@ OpenCV 四角点 PnP 和 11 维 EKF，输出四面状态与几何不确定度；
 ```text
 Image → IDetector → DetectionFrame
 AutoAimInput(图像+标定+同步观察者) + DetectionFrame → ITracker → TargetState
-TargetState + ObserverState → IAimSolver → AimSolution
+TargetState + 控制器采样请求 → ITracker::predict → TargetPrediction
+TargetPrediction + ObserverState → IAimSolver → AimSolution
 ```
 
 检测空但有效（`DataStatus::kValid` + 空 detections）与推理失败（`kInvalid`）
@@ -79,7 +81,7 @@ TargetState + ObserverState → IAimSolver → AimSolution
 `config/autoaim.yaml` 的 `algorithms` 三项算法名。输入输出由 `backend` 动态库
 提供，导出 `pure_nav_create_autoaim_backend` / `pure_nav_destroy_autoaim_backend`
 两个 C 接口，回调结构见 `runtime/autoaim_backend.hpp`。旧配置顺序执行
-`next → detect → track → solve → publish`；默认实战配置启用
+`next → detect → track → predict → solve → publish`；默认实战配置启用
 `special_targets.enabled`，由 `runtime/parallel_predictors.hpp` 更新整车、
 前哨、小符、大符四路，符网络独立运行一次。`AutoAimInput.mode` 显式选择
 送给解算器的结果，可选 `publish_targets` 回调提供四路诊断快照。
@@ -126,3 +128,27 @@ V5/V8 解码、FP16 转换与失败状态。`test_armor_inference` 随默认构�
 `autoaim_special_targets` 覆盖三板正反转/停止/倍速、协方差、大小符连续相位
 与换叶、三维 PnP/观察者变换、生命周期、五点解码和四路分发。实际大符回放
 尚未达到持续拟合就绪，真实小符与实车效果未验收。
+
+
+## PID 与 MPC 云台控制
+
+在 `config/autoaim.yaml` 中选择 `algorithms.gimbal: gimbal_pid` 或 `gimbal_mpc`。
+两者都以同步 `GimbalState` 为反馈，通过 `AimSolution.control_mode=kVelocity`
+输出 yaw/pitch 角速度；角度字段保留瞄准参考。设备端须执行速度环并核对输出有效期。
+默认 `gimbal` 继续输出位置模式。`AimSolution` 结构已扩展，设备动态库需要重新编译。
+
+PID 的两个轴独立配置增益和积分限幅；MPC 以角度/角速度状态和一阶速度环模型进行
+盒约束 QP 优化。算法公式、时间与重置合同、配置和验证见
+[云台控制指南](../../../assets/docs/guides/GIMBAL_CONTROL.md)。
+`autoaim_gimbal_control` 验证静止与移动目标闭环、最短 yaw、限速、抗饱和、
+MPC 两步独立网格最优解对照、配置拒绝、失效与状态重置；不代表实机电机整定完成。
+
+
+## 当前与未来状态统一序列
+
+`TargetState` 为图像时刻的估计和模型诊断快照；`TargetPrediction` 为控制器消费的
+带绝对时间戳状态序列，保留原始估计 header 与期限。进程在滤波后向
+`ITracker::predict()` 请求当前控制时刻起的状态；PID 取首点，MPC 使用当前点和
+后续时域点，目标运动只由预测器负责。整车、前哨和大小符保留各自的非线性传播。
+空序列、过期或 MPC 时域覆盖不足使输出失效；预测不会改变在线滤波或关联历史。
+`ITracker/IAimSolver` 接口已变更，自定义预测器和设备动态库需同步更新并重编译。

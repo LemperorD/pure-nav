@@ -7,6 +7,7 @@
 #include <opencv2/calib3d.hpp>
 #include <stdexcept>
 
+#include "autoaim_common/tracker/prediction.hpp"
 #include "predictor/armor_pose.hpp"
 
 namespace pure::autoaim::detail {
@@ -234,6 +235,7 @@ namespace pure::autoaim::detail {
     confidence_ = 0;
   }
   void SpecialTracker::init() {
+    latest_ = {};
     clear();
     initialized_ = true;
     id_ = 0;
@@ -456,7 +458,45 @@ namespace pure::autoaim::detail {
     return result;
   }
 
+  core::TargetPrediction SpecialTracker::predict(
+      const core::TargetPredictionRequest& request) const {
+    return buildPrediction(latest_, request, [&](double dt) {
+      core::TargetPredictionPoint point;
+      if (options_.kind == Kind::kOutpost) {
+        const auto armor = outpost_.armor(outpost_.selectedFace(), dt);
+        point.pose.position = armor.head<3>();
+        point.pose.orientation = Eigen::AngleAxisd(armor[3],
+                                                   core::Vec3d::UnitZ());
+        const double speed = outpost_.state()[4];
+        point.velocity = {
+            options_.outpost.radius_m * speed * std::sin(armor[3]),
+            -options_.outpost.radius_m * speed * std::cos(armor[3]), 0};
+      } else {
+        const double time = latest_.header.stamp_ns * 1e-9 + dt;
+        const double phase = motion_.phase(time) + motion_.bladeOffset();
+        const core::Vec3d up = planeUp(normal_), tangent = normal_.cross(up);
+        const core::Vec3d radial = options_.rune_radius_m
+                                 * (std::cos(phase) * up
+                                    + std::sin(phase) * tangent);
+        point.pose.position = center_ + radial;
+        Eigen::Matrix3d axes;
+        axes.col(0) = normal_;
+        axes.col(2) = radial.normalized();
+        axes.col(1) = axes.col(2).cross(axes.col(0));
+        point.pose.orientation = axes;
+        point.velocity = motion_.speed(time) * normal_.cross(radial);
+      }
+      return point;
+    });
+  }
+
   core::TargetState SpecialTracker::track(
+      const core::AutoAimInput& input, const core::DetectionFrame& detections) {
+    latest_ = update(input, detections);
+    return latest_;
+  }
+
+  core::TargetState SpecialTracker::update(
       const core::AutoAimInput& input, const core::DetectionFrame& detections) {
     if (!initialized_) {
       throw std::logic_error("special tracker must be initialized");

@@ -13,11 +13,12 @@ namespace pure::app {
   enum class AutoAimInputStatus { kWaiting, kReady, kFinished };
 
   /// @brief 自瞄设备适配表，不要求后端继承应用层基类。
-  /// @note next 有界返回；publish 为有界云台角度输出，使用同一单调时钟。
+  /// @note next 有界返回；publish 按 control_mode 执行角度或角速度输出。
+  /// 使用同一单调时钟；设备端须检查 status/valid_until_ns，失效时停止速度输出。
   struct AutoAimBackend {
     std::function<AutoAimInputStatus(core::AutoAimInput&)>
         next;  ///< 同步输入，包含图像、标定与同步观察者状态。
-    std::function<void(const core::AimSolution&)> publish;  ///< 云台角度输出。
+    std::function<void(const core::AimSolution&)> publish;  ///< 云台控制输出。
     std::function<void(const autoaim::ParallelTargets&)> publish_targets;
     ///< 可选四路诊断快照回调，在进程线程调用；调用结束后引用失效。
     /// 结构与 AutoAimInput 已扩展，设备动态库必须与本工程一同重新编译。

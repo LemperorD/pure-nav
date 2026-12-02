@@ -1,0 +1,22 @@
+# 输出速度模式，设备后端须执行 AimSolution.control_mode 和有效期限。
+version: 1
+algorithm: gimbal_pid
+frequency_hz: 100
+gimbal_offset_m: [0, 0, 0]
+validity_s: 0.03
+control:
+  max_yaw_rate_rps: 6.0
+  max_pitch_rate_rps: 4.0
+  max_feedback_age_s: 0.1
+  reset_interval_s: 0.1
+pid:
+  yaw:
+    kp: 8.0
+    ki: 1.0
+    kd: 0.1
+    integral_limit_rps: 1.0
+  pitch:
+    kp: 10.0
+    ki: 1.0
+    kd: 0.1
+    integral_limit_rps: 0.8

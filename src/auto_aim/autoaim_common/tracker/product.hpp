@@ -36,7 +36,14 @@ namespace pure::autoaim::detail {
     core::TargetState track(const core::AutoAimInput& input,
                             const core::DetectionFrame& detections) override;
 
+    /** @brief 按本预测器运动模型生成当前及未来状态，不推进估计历史。 */
+    core::TargetPrediction predict(
+        const core::TargetPredictionRequest& request) const override;
+
   private:
+    core::TargetState update(const core::AutoAimInput& input,
+                             const core::DetectionFrame& detections);
+    core::TargetState latest_;
     /** @brief 将相机系点变换到观察者消息头参考系，单位 m。 */
     std::optional<core::Vec3d> toReference(const core::AutoAimInput& input,
                                            const core::Vec3d& point) const;

@@ -116,21 +116,23 @@ int main(int argc, char** argv) {
         continue;
       }
       const auto detections = detect->detect(input.image);
-      pure::core::TargetState target;
       if (parallel) {
         const auto targets = parallel->process(input, detections);
-        target = targets.selected(input.mode);
         if (backend_handle->publish_targets) {
           backend_handle->publish_targets(targets);
         }
       } else {
-        target = track->track(input, detections);
+        track->track(input, detections);
       }
       const auto now_ns =
           std::chrono::duration_cast<std::chrono::nanoseconds>(
               std::chrono::steady_clock::now().time_since_epoch())
               .count();
-      const auto solution = solve->solve(target, input.observer, now_ns);
+      // 检测/滤波结束后再确定控制时刻，预测器将首点与整个 MPC 网格一同对齐。
+      const auto request = solve->predictionRequest(now_ns);
+      const auto prediction = parallel ? parallel->predict(input.mode, request)
+                                       : track->predict(request);
+      const auto solution = solve->solve(prediction, input.observer, now_ns);
       backend_handle->publish(solution);
     }
 

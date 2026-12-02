@@ -351,12 +351,14 @@ namespace {
         pure::autoaim::makeSolverFactoryFor("gimbal")->createTypedProduct();
     solver_product->init();
     auto* solver = dynamic_cast<IAimSolver*>(solver_product.get());
-    const auto solution = solver->solve(result, input.observer,
+    auto prediction = tracker->predict(
+        solver->predictionRequest(input.image.header.stamp_ns));
+    const auto solution = solver->solve(prediction, input.observer,
                                         input.image.header.stamp_ns);
     CHECK(solution.status == DataStatus::kValid);
     CHECK(solution.valid_until_ns == result.valid_until_ns);
-    result.tracking = TrackingState::kAcquiring;
-    CHECK(solver->solve(result, input.observer, input.image.header.stamp_ns)
+    prediction.tracking = TrackingState::kAcquiring;
+    CHECK(solver->solve(prediction, input.observer, input.image.header.stamp_ns)
               .status
           == DataStatus::kInvalid);
 
@@ -381,6 +383,75 @@ namespace {
     auto missing = detectionAt(input);
     missing.detections[0].keypoints.resize(1);
     CHECK(tracker->track(input, missing).tracking == TrackingState::kLost);
+  }
+
+  void testPredictionSequence() {
+    auto factory = pure::autoaim::makeTrackerFactoryFor("vehicle_ekf");
+    auto product = factory->createTypedProduct(),
+         twin_product = factory->createTypedProduct();
+    auto* tracker = dynamic_cast<ITracker*>(product.get());
+    auto* twin = dynamic_cast<ITracker*>(twin_product.get());
+    product->init();
+    twin_product->init();
+    TargetState result;
+    const auto movingFrame = [&](const AutoAimInput& input, double time) {
+      auto frame = detectionAt(input);
+      frame.detections.clear();
+      for (int face = 0; face < 4; ++face) {
+        const auto o = observation(time, face);
+        if (std::cos(o.yaw_rad) > .15) {
+          frame.detections.push_back(project(input, o));
+        }
+      }
+      return frame;
+    };
+    for (int step = 1; step <= 600; ++step) {
+      const auto input = inputAt(step);
+      const auto frame = movingFrame(input, step * .01);
+      result = tracker->track(input, frame);
+      twin->track(input, frame);
+    }
+    CHECK(result.vehicle.has_value());
+    CHECK(result.tracking == TrackingState::kTracking);
+    const auto forecast = tracker->predict(
+        {result.header.stamp_ns + 5000000, 10000000, 21});
+    CHECK(forecast.points.size() == 21);
+    CHECK(forecast.header.stamp_ns == result.header.stamp_ns);
+    const auto& model = *result.vehicle;
+    const int face = model.selected_face_index;
+    const double radius = model.geometry.radii_m[face % 2];
+    for (std::size_t k = 0; k < forecast.points.size(); ++k) {
+      const double dt = .005 + k * .01;
+      const double yaw = model.yaw_rad + model.yaw_rate_rps * dt
+                       + face * kPi / 2;
+      Vec3d expected = model.center_position + model.linear_velocity * dt
+                     - radius * Vec3d(std::cos(yaw), std::sin(yaw), 0);
+      if (face % 2) {
+        expected.z() += model.geometry.height_difference_m;
+      }
+      const auto& point = forecast.points[k];
+      CHECK((point.pose.position - expected).norm() < 1e-9);
+      const Vec3d velocity = model.linear_velocity
+                           + radius * model.yaw_rate_rps
+                                 * Vec3d(std::sin(yaw), -std::cos(yaw), 0);
+      CHECK((point.velocity - velocity).norm() < 1e-9);
+    }
+    const auto again = tracker->predict(
+        {result.header.stamp_ns + 5000000, 10000000, 21});
+    CHECK((again.points.back().pose.position
+           - forecast.points.back().pose.position)
+              .norm()
+          < 1e-12);
+    CHECK((forecast.points.back().pose.position - result.pose.position
+           - result.velocity * .205)
+              .norm()
+          > .001);
+    // 只对其中一个实例生成任意多次预测，随后真实更新仍与另一实例完全一致。
+    const auto next = inputAt(601);
+    const auto frame = movingFrame(next, 6.01);
+    const auto a = tracker->track(next, frame), b = twin->track(next, frame);
+    CHECK((a.pose.position - b.pose.position).norm() < 1e-12);
+    CHECK((a.vehicle->covariance - b.vehicle->covariance).norm() < 1e-12);
   }
 
   void testConfigRejection() {
@@ -421,6 +492,8 @@ namespace {
 }  // namespace
 
 int main() {
+  pure_nav_test::run("model prediction sequence and non-mutating forecast",
+                     testPredictionSequence);
   pure_nav_test::run("single plate does not identify hidden geometry",
                      testSingleFaceIsNotWholeGeometry);
   pure_nav_test::run("rotating vehicle with one/two visible plates",

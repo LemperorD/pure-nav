@@ -1,7 +1,7 @@
 # 装甲板检测接入与当前代码分析
 
 进程 `src/app/auto_aim.cpp` 通过工厂创建检测、跟踪和解算产品；原单路顺序执行
-`next → detect → track → solve → publish`，默认实战配置增加四路并行预测，
+`next → detect → track → predict → solve → publish`，默认实战配置增加四路并行预测，
 模式选择和调度见 [公共接入层](../README.md)。core 的 `IDetector` 输入拥有像素
 数据的 `Image`，返回 `DetectionFrame`，检测实现负责保留输入消息头，并区分
 有效空检测和执行失败。原 `ColorDetector` 只按颜色分割连通域，输出外接框

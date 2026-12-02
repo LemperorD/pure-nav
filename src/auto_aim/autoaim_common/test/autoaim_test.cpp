@@ -1,5 +1,6 @@
 #include <cmath>
 #include <cstdint>
+#include <limits>
 
 #include "autoaim_common/detector.hpp"
 #include "autoaim_common/solver.hpp"
@@ -119,6 +120,43 @@ namespace {
     CHECK(state.tracking == TrackingState::kTracking);
     CHECK_NEAR(state.pose.position.z(), 2.0, 0.05);
 
+    const auto forecast = tracker->predict(
+        {state.header.stamp_ns + 10000000, 10000000, 21});
+    CHECK(forecast.points.size() == 21);
+    CHECK(forecast.header.stamp_ns == state.header.stamp_ns);
+    CHECK(forecast.track_id == state.track_id);
+    CHECK(forecast.valid_until_ns == state.valid_until_ns);
+    for (std::size_t i = 0; i < forecast.points.size(); ++i) {
+      const auto& point = forecast.points[i];
+      CHECK(point.stamp_ns
+            == state.header.stamp_ns
+                   + static_cast<Timestamp>(i + 1) * 10000000);
+      CHECK((point.pose.position - state.pose.position
+             - state.velocity * ((i + 1) * .01))
+                .norm()
+            < 1e-10);
+    }
+    const auto partial = tracker->predict(
+        {state.valid_until_ns - 10000000, 10000000, 21});
+    CHECK(partial.points.size() == 2);
+    CHECK(tracker->predict({state.valid_until_ns, 10000000, 1}).points.empty());
+    for (const auto request : {
+             TargetPredictionRequest{                                    0,          0,1                                                                                       },
+             TargetPredictionRequest{                                    0,          1,   0},
+             TargetPredictionRequest{                                    0,   10000000, 202},
+             TargetPredictionRequest{                                    0, 1000000000,   4},
+             TargetPredictionRequest{std::numeric_limits<Timestamp>::max(),          1,
+                                     2                                                     }
+    }) {
+      bool rejected = false;
+      try {
+        (void)tracker->predict(request);
+      } catch (const std::invalid_argument&) {
+        rejected = true;
+      }
+      CHECK(rejected);
+    }
+
     DetectionFrame no_detections;
     no_detections.header.frame = Frame::kCamera;
     no_detections.status = DataStatus::kValid;
@@ -130,6 +168,8 @@ namespace {
     input.observer.header.stamp_ns = 16 * step;
     state = tracker->track(input, no_detections);
     CHECK(state.tracking == TrackingState::kLost);
+    CHECK(
+        tracker->predict({state.header.stamp_ns, 10000000, 21}).points.empty());
   }
 
   void testSolver() {
@@ -143,23 +183,25 @@ namespace {
     observer.header.frame = Frame::kMap;
     observer.base_pose.orientation = Quaterniond::Identity();
 
-    TargetState target;
+    TargetPrediction target;
+    target.points.resize(1);
+    target.points.front().stamp_ns = 1000000000;
     target.header.frame = Frame::kMap;
     target.track_id = 1;
     target.tracking = TrackingState::kTracking;
     target.valid_until_ns = 2000000000;
 
-    target.pose.position = Vec3d(1, 0, 0);
+    target.points.front().pose.position = Vec3d(1, 0, 0);
     auto solution = solver->solve(target, observer, 1000000000);
     CHECK(solution.status == DataStatus::kValid);
     CHECK_NEAR(solution.yaw_rad, 0.0, 1e-9);
     CHECK_NEAR(solution.pitch_rad, 0.0, 1e-9);
 
-    target.pose.position = Vec3d(0, 1, 0);
+    target.points.front().pose.position = Vec3d(0, 1, 0);
     solution = solver->solve(target, observer, 1000000000);
     CHECK_NEAR(solution.yaw_rad, kPi / 2, 1e-9);
 
-    target.pose.position = Vec3d(1, 0, 1);
+    target.points.front().pose.position = Vec3d(1, 0, 1);
     solution = solver->solve(target, observer, 1000000000);
     CHECK_NEAR(solution.pitch_rad, kPi / 4, 1e-9);
 

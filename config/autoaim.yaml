@@ -3,7 +3,7 @@ version: 1
 algorithms:
   detector: onnxruntime          # color_detector / cuda(TensorRT) / onnxruntime / openvino
   predictor: vehicle_ekf      # constant_velocity 原型 / vehicle_ekf 四角点整车 EKF
-  gimbal: gimbal                    # 几何云台解算
+  gimbal: gimbal                    # gimbal 几何角度 / gimbal_pid PID 速度 / gimbal_mpc MPC 速度
 # 可选设备后端动态库；提供图像、标定、同步观察者与云台输出。
 # 与导航后端互斥，导出 pure_nav_create_autoaim_backend / destroy。
 backend: ""

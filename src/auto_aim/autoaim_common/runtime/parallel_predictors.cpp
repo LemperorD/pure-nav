@@ -57,6 +57,24 @@ namespace pure::autoaim {
     }
     initialized_ = true;
   }
+  core::TargetPrediction ParallelPredictors::predict(
+      core::AutoAimMode mode,
+      const core::TargetPredictionRequest& request) const {
+    const auto index = static_cast<std::size_t>(mode);
+    if (!initialized_ || index >= trackers_.size()) {
+      throw std::invalid_argument(
+          "parallel predictor not initialized or invalid mode");
+    }
+    auto result =
+        dynamic_cast<const core::ITracker&>(*trackers_[index]).predict(request);
+    if (result.track_id >= (std::uint64_t{1} << 62)) {
+      throw std::overflow_error("parallel target track id exhausted");
+    }
+    if (result.track_id != 0) {
+      result.track_id |= std::uint64_t(index) << 62;
+    }
+    return result;
+  }
   ParallelTargets ParallelPredictors::process(
       const core::AutoAimInput& input, const core::DetectionFrame& armor) {
     if (!initialized_) {

@@ -43,7 +43,14 @@ namespace pure::autoaim::detail {
     core::TargetState track(const core::AutoAimInput& input,
                             const core::DetectionFrame& detections) override;
 
+    /** @brief 按本预测器运动模型生成当前及未来状态，不推进估计历史。 */
+    core::TargetPrediction predict(
+        const core::TargetPredictionRequest& request) const override;
+
   private:
+    core::TargetState update(const core::AutoAimInput& input,
+                             const core::DetectionFrame& detections);
+    core::TargetState latest_;
     void clear();
     bool updateOutpost(const core::AutoAimInput& input,
                        const core::DetectionFrame& detections);

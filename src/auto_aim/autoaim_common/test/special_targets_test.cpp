@@ -9,6 +9,7 @@
 
 #include "autoaim_common/detector/neural_product.hpp"
 #include "autoaim_common/runtime/parallel_predictors.hpp"
+#include "autoaim_common/solver.hpp"
 #include "autoaim_common/tracker.hpp"
 #include "autoaim_common/tracker/special_product.hpp"
 #include "predictor/outpost.hpp"
@@ -250,6 +251,72 @@ namespace {
                      + std::sin(a) * Vec3d::UnitX().cross(Vec3d::UnitZ()));
         CHECK((result.rune->predicted_position - future).norm() < .04);
       }
+      const TargetPredictionRequest request{result.header.stamp_ns, 10000000,
+                                            21};
+      const auto forecast = tracker->predict(request);
+      CHECK(forecast.points.size() == 21);
+      CHECK(forecast.track_id == result.track_id);
+      CHECK(forecast.header.stamp_ns == result.header.stamp_ns);
+      CHECK(
+          (forecast.points.front().pose.position - result.pose.position).norm()
+          < 1e-9);
+      for (std::size_t k = 0; k < forecast.points.size(); ++k) {
+        const double dt = k * .01;
+        const auto& point = forecast.points[k];
+        CHECK(point.stamp_ns
+              == request.start_ns
+                     + static_cast<Timestamp>(k) * request.step_ns);
+        if (name == "outpost") {
+          const auto& model = *result.outpost;
+          const double a = model.phase_rad + model.selected_face * 2 * kPi / 3
+                         + model.angular_speed_rps * dt;
+          const Vec3d expected = model.center_position
+                               - model.radius_m
+                                     * Vec3d(std::cos(a), std::sin(a), 0);
+          CHECK((point.pose.position - expected).norm() < 1e-9);
+          const Vec3d velocity(
+              model.radius_m * model.angular_speed_rps * std::sin(a),
+              -model.radius_m * model.angular_speed_rps * std::cos(a), 0);
+          CHECK((point.velocity - velocity).norm() < 1e-9);
+        } else {
+          const double a = phaseTruth(2.5 + dt, name == "rune_large", 1);
+          const Vec3d expected =
+              Vec3d(5, .2, .1)
+              + .7
+                    * (std::cos(a) * Vec3d::UnitZ()
+                       + std::sin(a) * Vec3d::UnitX().cross(Vec3d::UnitZ()));
+          CHECK((point.pose.position - expected).norm() < .04);
+          CHECK_NEAR(
+              (point.pose.position - result.rune->center_position).norm(), .7,
+              1e-8);
+        }
+      }
+      // 旋转目标的末点应区别于控制器原先的切线恒速外推。
+      CHECK((forecast.points.back().pose.position - result.pose.position
+             - result.velocity * .2)
+                .norm()
+            > .002);
+      const auto again = tracker->predict(request);
+      CHECK((again.points.back().pose.position
+             - forecast.points.back().pose.position)
+                .norm()
+            < 1e-12);
+      const auto delayed = tracker->predict(
+          {request.start_ns + 5000000, request.step_ns, request.count});
+      CHECK(delayed.points.front().stamp_ns == request.start_ns + 5000000);
+      CHECK(delayed.header.stamp_ns == request.start_ns);
+      CHECK(tracker->predict({result.valid_until_ns, 10000000, 1})
+                .points.empty());
+      auto solver_product = pure::autoaim::makeSolverFactoryFor("gimbal_mpc")
+                                ->createTypedProduct();
+      auto* solver = dynamic_cast<IAimSolver*>(solver_product.get());
+      solver->init();
+      const auto control_now = request.start_ns + 5000000;
+      const auto control_prediction = tracker->predict(
+          solver->predictionRequest(control_now));
+      CHECK(
+          solver->solve(control_prediction, input.observer, control_now).status
+          == DataStatus::kValid);
       const auto id = result.track_id;
       // 重复帧、不同步检测、坏相机不能污染状态。
       auto frame = runeFrame(input, 0);
@@ -358,6 +425,14 @@ namespace {
       return result;
     }
 
+    TargetPrediction predict(
+        const TargetPredictionRequest& request) const override {
+      TargetPrediction result;
+      result.track_id = index_ + 1;
+      result.points.push_back({request.start_ns, {}, Vec3d::Zero()});
+      return result;
+    }
+
   private:
     int index_;
   };
@@ -382,6 +457,15 @@ namespace {
     CHECK(result.selected(AutoAimMode::kLargeRune).track_id
           == ((std::uint64_t{3} << 62) | 4));
     CHECK(rejects([&] { result.selected(static_cast<AutoAimMode>(255)); }));
+    for (int i = 0; i < 4; ++i) {
+      const auto mode = static_cast<AutoAimMode>(i);
+      const auto prediction = pipeline.predict(
+          mode, {input.image.header.stamp_ns, 10000000, 1});
+      CHECK(prediction.track_id == result.selected(mode).track_id);
+      CHECK(prediction.points.front().stamp_ns == input.image.header.stamp_ns);
+    }
+    CHECK(
+        rejects([&] { pipeline.predict(static_cast<AutoAimMode>(255), {}); }));
   }
 }  // namespace
 int main() {

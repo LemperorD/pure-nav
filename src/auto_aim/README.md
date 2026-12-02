@@ -8,7 +8,7 @@
 auto_aim/
   detector/             检测算法实现区（颜色连通域、装甲板网络和三种推理引擎）
   predictor/            跟踪算法实现区（恒速、整车 EKF、三板前哨与大小符运动内核）
-  gimbal/               解算算法实现区（yaw/pitch 几何解算内核）
+  gimbal/               云台算法实现区（几何解算、双轴 PID 与有限时域 MPC）
   autoaim_common/
     detector.hpp        检测工厂公共声明
     tracker.hpp         跟踪工厂公共声明
@@ -32,8 +32,9 @@ OpenCV 和可选推理 SDK。产品类在 `autoaim_common`
 进程通过算法名称选择产品，不提供调参文件路径。当前接入配置位于
 `autoaim_common/{detector,tracker,solver}/backends/<算法名>/config.yaml`。
 
-数据流为 `Image → IDetector → DetectionFrame → ITracker → TargetState →
-IAimSolver → AimSolution`，完整接口与坐标约定见
+数据流为 `Image → IDetector → DetectionFrame → ITracker::track → TargetState；
+ITracker::predict → TargetPrediction → IAimSolver → AimSolution`，支持 `gimbal` 几何角度、`gimbal_pid` 与 `gimbal_mpc` 角速度控制。
+云台模型、配置与设备输出约定见 [云台控制](../../assets/docs/guides/GIMBAL_CONTROL.md)，完整接口与坐标约定见
 [接入层说明](autoaim_common/README.md)，进程入口见 [应用目录](../app/README.md)。
 
 新增网络检测产品 `cuda`（TensorRT 10+）、`onnxruntime`、`openvino`，共享

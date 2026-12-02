@@ -67,6 +67,12 @@ LABELS = {
     'measurement_noise': '测量噪声', 'gate_distance_m': '关联门限',
     'min_confidence': '最低置信度', 'min_area': '最小连通域面积',
     'max_detections': '最大检测数', 'gimbal_offset_m': '云台安装偏移',
+    'max_yaw_rate_rps': '偏航速度上限', 'max_pitch_rate_rps': '俯仰速度上限',
+    'max_feedback_age_s': '反馈最大年龄', 'reset_interval_s': '长间隔重置阈值',
+    'kp': '比例增益 Kp', 'ki': '积分增益 Ki', 'kd': '微分增益 Kd',
+    'integral_limit_rps': '积分项上限', 'response_time_s': '速度环响应时间常数',
+    'angle_weight': '角度误差权重', 'rate_weight': '角速度误差权重',
+    'effort_weight': '指令幅值权重',
     'model_path': '检测模型路径', 'model_format': '模型输出格式',
     'input_width': '模型输入宽度', 'input_height': '模型输入高度',
     'input_scale': '输入像素缩放', 'confidence_threshold': '检测置信度阈值',
@@ -92,6 +98,8 @@ GROUPS = {
     'map_sliding': '地图滑动', 'raycasting': '射线更新', 'esdf': '距离场',
     'visual': '本地界面', 'web': '网页服务',
     'filter': '整车滤波与几何参数',
+    'control': '云台控制约束', 'pid': 'PID 参数', 'mpc': 'MPC 参数',
+    'yaw': '偏航轴', 'pitch': '俯仰轴',
     'special_targets': '并行目标预测', 'outpost': '前哨站运动', 'rune': '能量机关几何',
 }
 OPTIONS = {
@@ -109,7 +117,8 @@ OPTIONS = {
                   ('rune_small', '小能量机关'), ('rune_large', '大能量机关')],
     'rune_detector': [('rune_onnxruntime', '能量机关 · ONNX Runtime'),
                       ('rune_openvino', '能量机关 · OpenVINO'), ('rune_cuda', '能量机关 · TensorRT')],
-    'gimbal': [('gimbal', '几何云台解算')],
+    'gimbal': [('gimbal', '几何云台解算'), ('gimbal_pid', '云台 PID 速度控制'),
+               ('gimbal_mpc', '云台 MPC 速度控制')],
     'transport': [('usb', 'USB'), ('gige', 'GigE')],
     'white_balance': [(-1, '保留当前设置'), (0, '关闭'), (1, '连续'), (2, '单次')],
     'baud': [(v, str(v)) for v in (9600, 19200, 38400, 57600, 115200, 230400)],
@@ -126,7 +135,9 @@ UNITS = {'frame_rate': 'fps', 'exposure_us': 'μs', 'timeout_ms': 'ms',
          'min_radius_m': 'm', 'max_radius_m': 'm', 'max_height_difference_m': 'm',
          'radius_ready_std_m': 'm', 'height_ready_std_m': 'm',
          'yaw_std_rad': 'rad', 'gate_yaw_rad': 'rad',
-         'max_reprojection_error_px': 'px', 'max_prediction_s': 's'}
+         'max_reprojection_error_px': 'px', 'max_prediction_s': 's',
+         'max_yaw_rate_rps': 'rad/s', 'max_pitch_rate_rps': 'rad/s',
+         'integral_limit_rps': 'rad/s'}
 INTEGER_FIELDS = {
     'version', 'device_index', 'white_balance', 'trigger_source', 'trigger_activation',
     'timeout_ms', 'max_frame_bytes', 'shm_capacity', 'baud', 'capacity', 'point_stride',

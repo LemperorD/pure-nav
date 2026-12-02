@@ -6,6 +6,7 @@
 #include <limits>
 #include <stdexcept>
 
+#include "autoaim_common/tracker/prediction.hpp"
 #include "predictor/armor_pose.hpp"
 
 namespace pure::autoaim::detail {
@@ -83,6 +84,7 @@ namespace pure::autoaim::detail {
   }
 
   void VehicleEkfTracker::init() {
+    latest_ = {};
     filter_.clear();
     initialized_ = true;
     track_id_ = accepted_frames_ = 0;
@@ -217,7 +219,31 @@ namespace pure::autoaim::detail {
     return target;
   }
 
+  core::TargetPrediction VehicleEkfTracker::predict(
+      const core::TargetPredictionRequest& request) const {
+    // 仅在副本上传播，保持真实滤波时刻、协方差及关联身份不变。
+    auto forecast = filter_;
+    double previous = 0;
+    return buildPrediction(latest_, request, [&](double dt) {
+      forecast.predict(dt - previous);
+      previous = dt;
+      const auto armor = forecast.armor(forecast.selectedFace());
+      core::TargetPredictionPoint point;
+      point.pose.position = armor.head<3>();
+      point.pose.orientation = Eigen::AngleAxisd(armor[3],
+                                                 core::Vec3d::UnitZ());
+      point.velocity = forecast.armorVelocity(forecast.selectedFace());
+      return point;
+    });
+  }
+
   core::TargetState VehicleEkfTracker::track(
+      const core::AutoAimInput& input, const core::DetectionFrame& detections) {
+    latest_ = update(input, detections);
+    return latest_;
+  }
+
+  core::TargetState VehicleEkfTracker::update(
       const core::AutoAimInput& input, const core::DetectionFrame& detections) {
     if (!initialized_) {
       throw std::logic_error("vehicle tracker must be initialized");

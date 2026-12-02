@@ -10,6 +10,7 @@ add_library(pure_nav_auto_aim STATIC
     tracker/special_product.cpp
     solver/factory.cpp
     solver/product.cpp
+    solver/controller_product.cpp
     runtime/autoaim_backend.cpp
     runtime/autoaim_config.cpp
     runtime/parallel_predictors.cpp
@@ -23,7 +24,9 @@ add_library(pure_nav_auto_aim STATIC
     ../predictor/armor_pose.cpp
     ../predictor/outpost.cpp
     ../predictor/rune_motion.cpp
-    ../gimbal/gimbal_solver.cpp)
+    ../gimbal/gimbal_solver.cpp
+    ../gimbal/pid_controller.cpp
+    ../gimbal/mpc_controller.cpp)
 target_include_directories(pure_nav_auto_aim PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(pure_nav_auto_aim PUBLIC pure_nav_core
     PRIVATE pure_nav_config Threads::Threads ${CMAKE_DL_LIBS})
@@ -36,6 +39,11 @@ target_link_libraries(pure_nav_auto_aim PRIVATE ${OpenCV_LIBS})
 include(${PROJECT_SOURCE_DIR}/src/thirdparty/detector_runtimes.cmake)
 
 if(PURE_NAV_BUILD_TESTS)
+    add_executable(test_gimbal_control test/gimbal_control_test.cpp)
+    target_include_directories(test_gimbal_control PRIVATE
+        ${PROJECT_SOURCE_DIR}/src/test/test_common)
+    target_link_libraries(test_gimbal_control PRIVATE pure_nav_auto_aim)
+    add_test(NAME autoaim_gimbal_control COMMAND test_gimbal_control)
     add_executable(test_autoaim test/autoaim_test.cpp)
     target_include_directories(test_autoaim PRIVATE
         ${PROJECT_SOURCE_DIR}/src/test/test_common)
