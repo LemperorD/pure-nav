@@ -1,0 +1,53 @@
+# 小符预测：三维圆平面与线性相位
+
+> **实现状态：已接入 rune_small 产品。** 先读[自瞄算法总览](../autoaim/AUTOAIM_OVERVIEW.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+
+圆周目标的速度方向一直变化，即使角速度恒定，也不能用三维恒速直线长期预测。小符模型在三维固定圆平面上拟合连续相位。
+
+## 1. 几何与相位状态
+
+圆心 c、单位正交平面基 e₁/e₂、半径 r 描述空间几何；θ 描述靶点在圆上的相位。
+
+<div class="equation">p(t)=c+r[e₁cosθ(t)+e₂sinθ(t)]<br>θ(t)=a+b(t−t₀)<br>v(t)=rb[−e₁sinθ(t)+e₂cosθ(t)]</div>
+
+a 是参考相位，b 为 rad/s 角速度，可正可负。圆平面与观察者变换通过独立五点检测/PnP 初始化，不能从二维像素圆直接假定世界系圆平面。
+
+## 2. 换叶与相位解缠
+
+五叶结构每个扇区相隔 2π/5。检测对象换叶时，原始角度可能跳一个扇区；需要结合最近真实观测的局部速度，选取连续转子相位分支，并记录被选扇叶偏移。
+
+<div class="equation">θ_cont = θ_pred + remainder(θ_obs−θ_pred, 2π/5)</div>
+
+如果采样间隔与最大速度允许超过半扇区运动，就无法唯一判断跳了几叶。当前内核拒绝这种混叠情形，而不是随意补圈。
+
+## 3. 线性相位拟合
+
+窗口内样本 (tᵢ,θᵢ) 构成设计矩阵行 [1,tᵢ−t₀]，求 min Σwᵢ(θᵢ−a−bτᵢ)²。内核使用 QR 与鲁棒权重，降低通过初始门控后仍存在的角点抖动影响。
+
+每帧不是差分像素求速度；拟合的是连续角度。预测读取模型在绝对时刻的相位与瞬时速度，不修改真实窗口。
+
+## 4. 参数与例子
+
+窗口长降低噪声，却更慢响应速度变化；残差阈值太严会迟迟不就绪，太松会接收错误相位。r=0.7 m、b=1 rad/s 时切向速度为 0.7 m/s，方向随相位变化。
+
+半径与平面误差会成为位置预测误差；小符恒角速度假设不应自动用于大符。设备显式选择大小符，不从激活类别猜测。
+
+## 5. 验证
+
+先用已知圆心、平面、半径的合成相位检查换叶、正反转和掉帧；再用真实标定视频测几何和相位误差。当前真实小符与实车效果尚未验收，软件模型可运行不表示精度达标。
+
+## 仓库实现与配置
+
+- [src/auto_aim/predictor/rune_motion.cpp](../../../src/auto_aim/predictor/rune_motion.cpp)
+- [src/auto_aim/autoaim_common/tracker/special_product.cpp](../../../src/auto_aim/autoaim_common/tracker/special_product.cpp)
+
+配置见 [rune_small/config.yaml](../../../src/auto_aim/autoaim_common/tracker/backends/rune_small/config.yaml)，需要独立符五点检测。
+
+## 论文与进一步阅读
+
+- [G. H. Golub & V. Pereyra, The Differentiation of Pseudo-Inverses and Nonlinear Least Squares Problems Whose Variables Separate (1973)](https://doi.org/10.1137/0710036)：线性/可分离最小二乘背景；当前线性相位为仓库自有模型，不是论文中的能量机关算法。
+- [S. Hutchinson, G. D. Hager & P. I. Corke, A Tutorial on Visual Servo Control (1996)](https://doi.org/10.1109/70.538972)：三维几何与视觉闭环背景，不提供比赛目标尺寸依据。
+
+论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
+
+返回[算法目录](../learning/ALGORITHMS.md)。

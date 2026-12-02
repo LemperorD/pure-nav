@@ -1,0 +1,51 @@
+# ESDF：距离查询与梯度避障
+
+> **实现状态：公共样条库有可选接口，ROG 原生适配未开放。** 先读[感知算法总览](../navigation/PERCEPTION.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+
+占据图回答是不是障碍，距离场进一步回答离障碍多远。它可帮助轨迹优化连续地远离障碍，但不会自动建立支撑或多层道路关系。
+
+## 1. 定义与符号约定
+
+设障碍集合为 O，空闲区外部距离可写 d(x)=min_y∈O‖x−y‖。有符号距离约定外正内负；不同库的符号、体素中心与表面定义可能不同，调用方必须核对。
+
+<div class="equation">J_obs(x)=max(0,d_safe−d(x))²<br>当 d&lt;d_safe：∇J_obs=−2(d_safe−d)∇d</div>
+
+梯度下降沿 −∇J 移动，因此会沿增大距离的方向走。若梯度符号错，会把轨迹推向障碍。最近障碍切换处梯度可能不光滑，离散插值也会影响数值。
+
+## 2. ESDF 与 TSDF 的区别
+
+TSDF 通常存相对表面的截断有符号距离，生成机制与射线投影相关；ESDF 关心最近表面的欧氏距离，适合任意点查询。二者不是换名字即可互相替代。
+
+Voxblox 是研究增量构建 ESDF 的相关系统，本文没有把它当作本仓库已接入算法。unknown 的距离值必须有独立策略，不能默认代表很远或安全。
+
+## 3. 查询如何进入曲线优化
+
+曲线位置 q(s)=ΣNᵢ(s)Pᵢ。链式求导得 ∂J/∂Pᵢ=(∂J/∂q)Nᵢ(s)。这使样条控制点可接受距离梯度，但需要地图与曲线坐标、分辨率和单位全部一致。
+
+例如安全距离 0.30 m、当前距离 0.20 m，违反量为 0.10 m，平方惩罚 0.01 m²；权重决定偏好强度，不是硬碰撞保证。仍需复核采样点与线段足迹。
+
+## 4. 当前实现边界
+
+公共 B 样条库可接收 ESDF 距离及可选梯度指针。它不会替调用方凭空生成可靠三维距离图；`fit()` 重置内部状态，数据需在拟合后注入并保持有效。
+
+当前导航 JPS+B 样条适配注入二维代价图，ROG 配置启用 ESDF 会明确拒绝。不能因为公共库中出现 `esdf` 文件就推断系统已打通距离场建图。
+
+## 5. 参数与验证
+
+用单个圆或墙的解析距离核对距离、单位和梯度方向；检查地图边界与未知区；将地图平移、改变分辨率后结果应保持物理一致。再测增量障碍删除与更新延迟，避免优化使用过期梯度。
+
+## 仓库实现与配置
+
+- [src/common/bspline/src/detail/esdf_utils.cpp](../../../src/common/bspline/src/detail/esdf_utils.cpp)
+- [src/common/bspline/src/detail/cost_function.cpp](../../../src/common/bspline/src/detail/cost_function.cpp)
+- [src/navigation/nav_common/perception/README.md](../../../src/navigation/nav_common/perception/README.md)
+
+当前无可直接启用的 ROG ESDF 产品；公共库接口仅供调用方在明确数据来源后使用。
+
+## 论文与进一步阅读
+
+- [H. Oleynikova et al., Voxblox: Incremental 3D Euclidean Signed Distance Fields for On-Board MAV Planning (2017)](https://arxiv.org/abs/1611.03631)：相关距离场方法，不是当前工程实现来源声明。
+
+论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
+
+返回[算法目录](../learning/ALGORITHMS.md)。

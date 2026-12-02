@@ -1516,7 +1516,7 @@ namespace pure::core {
   /// @brief 仿真真值，时间独立于主机时钟，不可直接作导航消息时间戳。
   struct SimulationState {
     double time_s{0};  ///< 仿真世界时间，s。
-    Pose3D pose;  ///< 受控刚体在世界系中的位姿；Gazebo Sim 为 chassis link。
+    Pose3D pose;  ///< 受控刚体在世界系中的位姿；Gazebo Sim / Ignition 为 chassis link。
     Vec3d linear_velocity{Vec3d::Zero()};   ///< 世界系速度，m/s。
     Vec3d angular_velocity{Vec3d::Zero()};  ///< 世界系角速度，rad/s。
   };
@@ -1536,7 +1536,9 @@ namespace pure::core {
 
 namespace pure::core {
   /// @brief 同步仿真产品的物理引擎后端。
-  enum class SimulationBackend : std::uint8_t { kGazeboClassic, kGazeboSim };
+  enum class SimulationBackend : std::uint8_t {
+    kGazeboClassic, kGazeboSim, kIgnitionGazebo
+  };
 
   /// @brief 同步仿真产品，所有方法由同一装配/调度线程串行调用。
   class ISimulation : public IProduct {
@@ -1575,12 +1577,12 @@ namespace pure::core {
 #include "factory/simulation_factory.hpp"
 
 namespace pure::simulation {
-  /// @brief 两种 Gazebo 后端共用的同步仿真配置。
+  /// @brief Gazebo 后端共用的同步仿真配置。
   struct SimulationConfig {
     std::filesystem::path world;            ///< 解析后的世界 SDF 文件路径。
     std::string model{"robot"};             ///< 被控制的模型名称。
     double step_size_s{0.001};              ///< 物理步长，单位秒。
-    std::string backend{"gazebo_classic"};  ///< gazebo_classic 或 gazebosim。
+    std::string backend{"gazebo_classic"};  ///< gazebo_classic、gazebosim 或 ignition。
     double base_height_m{.15};  ///< 模型原点到足底的垂直距离，单位 m。
     std::string chassis_link{
         "chassis"};              ///< 受控底盘 link 名，不隐式选取云台。
@@ -1590,6 +1592,7 @@ namespace pure::simulation {
 
   using GazeboClassicConfig = SimulationConfig;
   using GazeboSimConfig = SimulationConfig;
+  using IgnitionGazeboConfig = SimulationConfig;
 
   /// @brief 默认原场地 Gazebo Sim 配置的绝对路径。
   std::filesystem::path defaultConfigPath();
@@ -1600,6 +1603,8 @@ namespace pure::simulation {
   void validateConfig(const GazeboClassicConfig& config);
   /// @brief 当前构建是否包含 Gazebo Sim SDK。
   bool gazeboSimAvailable() noexcept;
+  /// @brief 当前构建是否包含 Ignition Gazebo 6 (Fortress) SDK。
+  bool ignitionGazeboAvailable() noexcept;
   bool gazeboClassicAvailable() noexcept;
   /// @brief 从已校验的配置快照创建原生仿真工厂。
   std::unique_ptr<core::ISimulationFactory> makeFactory(

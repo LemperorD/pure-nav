@@ -1,6 +1,6 @@
 # 模块论文索引
 
-整理日期：2026-11-21。以本仓库模块 README、源码注释及依赖来源为依据；
+原始整理：2026-11-21；2026-12-02 补充算法独立教程与理论文献入口。以本仓库模块 README、源码注释及依赖来源为依据；
 “已接入”表示本工程确实构建对应内核，不表示复现论文的完整系统或性能。
 PDF 为作者公开预印本、出版社开放版本或上游仓库自带版本，版权归原作者/出版社。
 
@@ -17,6 +17,32 @@ PDF 为作者公开预印本、出版社开放版本或上游仓库自带版本�
 | IKFoM 的 MTK 依赖，源码显式引用 | Integrating Generic Sensor Fusion Algorithms with Sound State Representations through Encapsulation of Manifolds (2011) | [manifold-toolkit.pdf](papers/manifold-toolkit.pdf) | [arXiv](https://arxiv.org/abs/1107.1119)；Point-LIO / Faster-LIO 的 `mtk/types/*.hpp` 文件头 |
 | Faster-LIO 的上游算法背景 | FAST-LIO2: Fast Direct LiDAR-Inertial Odometry (2022) | [fast-lio2.pdf](papers/fast-lio2.pdf) | [arXiv](https://arxiv.org/abs/2107.06829)；`src/navigation/slam/faster-lio/README.MD` 明确说明基于 FAST-LIO2。不是本工程第四个 SLAM 产品 |
 
+## 算法独立教程与新增理论文献
+
+[算法目录与论文阅读路径](../learning/ALGORITHMS.md)提供 28 篇独立算法文档。每篇附原始论文或明确标注的理论背景，系统区分原论文、保留上游源码、原生接入和实车验收。三种原生 LIO 统一使用公共体素去重与 PCL KD-tree；Faster-LIO iVox、Super-LIO OctVox 等上游特性未完整进入当前产品。
+
+| 主题 | 文献与链接 | 引用关系 |
+|---|---|---|
+| Dijkstra | [A Note on Two Problems in Connexion with Graphs (1959)](https://doi.org/10.1007/BF01386390) | 原理对比，未接入产品 |
+| A* | [A Formal Basis for the Heuristic Determination of Minimum Cost Paths (1968)](https://ai.stanford.edu/~nilsson/OnlinePubs-Nils/PublishedPapers/astar.pdf) | 原理对比，未接入产品 |
+| Hybrid A* | [Path Planning for Autonomous Vehicles in Unknown Semi-structured Environments (2010)](https://doi.org/10.1177/0278364909359210) | 扩展方向，未接入产品 |
+| RRT | [Rapidly-Exploring Random Trees: A New Tool for Path Planning (1998)](https://msl.cs.illinois.edu/~lavalle/papers/Lav98c.pdf) | 原理对比，未接入产品 |
+| RRT* | [Incremental Sampling-based Algorithms for Optimal Motion Planning](https://arxiv.org/abs/1005.0416) | 原理对比，未接入产品 |
+| 高程 | [Robot-Centric Elevation Mapping with Uncertainty Estimates (2014)](https://doi.org/10.3929/ethz-a-010173654) | 背景，不等于本地分位数算法 |
+| ESDF | [Voxblox (2017)](https://arxiv.org/abs/1611.03631) | 相关方法，未接入 Voxblox |
+| B 样条 | [The Numerical Evaluation of B-Splines (1972)](https://doi.org/10.1093/imamat/10.2.134) | 基函数计算背景 |
+| PID | [The Future of PID Control (2001)](https://doi.org/10.1016/S0967-0661(01)00062-4) | 底盘/云台控制理论背景 |
+| MPC | [Constrained Model Predictive Control: Stability and Optimality (2000)](https://doi.org/10.1016/S0005-1098(99)00214-9) | 理论背景，不自动继承全部保证 |
+| 连通域 | [Sequential Operations in Digital Picture Processing (1966)](https://www.cs.virginia.edu/~jlp/66.sequential.op.pdf) | 颜色 BFS 的相关背景 |
+| 神经检测 | [You Only Look Once (CVPR 2016)](https://arxiv.org/abs/1506.02640) | 单阶段检测背景，非当前关键点模型完整来源 |
+| IPPE | [Infinitesimal Plane-Based Pose Estimation (2014)](https://doi.org/10.1007/s11263-014-0725-5) | 当前平面板位姿算法 |
+| Kalman | [A New Approach to Linear Filtering and Prediction Problems (1960)](https://doi.org/10.1115/1.3662552) | 线性滤波原始理论 |
+| EKF | [An Introduction to the Kalman Filter, TR 95-041](https://www.cs.utexas.edu/~pstone/Courses/393Rfall15/readings/Welch%2BBishop-TR-95.pdf) | 整车/前哨自有模型的通用背景 |
+| 相位拟合 | [The Differentiation of Pseudo-Inverses and Nonlinear Least Squares Problems Whose Variables Separate (1973)](https://doi.org/10.1137/0710036) | 最小二乘与可分离模型背景，非专属符算法 |
+| 云台视线 | [A Tutorial on Visual Servo Control (1996)](https://doi.org/10.1109/70.538972) | 通用视觉闭环背景 |
+
+新增条目只提供论文入口，未下载新 PDF；本地文件列表和校验和保持原有范围。
+
 ## 引用边界
 
 - `common/bspline`、`perception/terrain`、全向 PID、simple_decision、IMU 六面标定、
@@ -28,7 +54,7 @@ PDF 为作者公开预印本、出版社开放版本或上游仓库自带版本�
   因而只记录书目，不以其他文章或网页冒充论文文件。
 - `src/thirdparty/acados` 是预留子模块，其 README 提供
   [官方引用页](https://docs.acados.org/citing/)，当前构建脚本不构建 acados，
-  控制工厂也未接入 MPC；不列为当前导航算法论文。
+  当前底盘与云台已经有原生 MPC 产品，但它们不依赖 acados；不把该子模块论文列为产品直接实现依据。
 - 未递归收集论文参考文献、SDK/GUI 通用依赖的全部文献，也不收集仅在示例和
   数据集链接中出现、未被本工程使用的其他算法。
 

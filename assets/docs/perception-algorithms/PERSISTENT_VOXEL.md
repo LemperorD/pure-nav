@@ -1,0 +1,53 @@
+# 历史体素累积：PersistentVoxelMap
+
+> **实现状态：已有地形算法内核。** 先读[感知算法总览](../navigation/PERCEPTION.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+
+单帧点云稀疏且受遮挡影响。历史累积用短时空间记忆提高地形覆盖，但必须控制运动物体残留与坐标误差；本算法存的是代表点，不是占据概率。
+
+## 1. 空间离散与时间状态
+
+每个点带世界/里程计系位置 p 和观测时刻 t。按横向、纵向叶尺寸划分体素：
+
+<div class="equation">key(p) = [⌊x/rxy⌋, ⌊y/rxy⌋, ⌊z/rz⌋]<br>V[key] = {代表点 p, 最近观测时刻 t}<br>保留条件示意：now − t ≤ decay_time</div>
+
+当前内核按叶保存代表观测，过期清理与窗口重建控制规模。同一体素反复被看到并不等同于累计若干次独立概率证据。位置配准的误差会让同一物体散布到多个体素。
+
+## 2. 为什么垂直叶尺寸可以更小
+
+假设地面高度 0，台阶 0.06 m，垂直叶宽 0.20 m，二者可能落在同一叶。地面反复被观测后会替换台阶代表点，导致矮障碍消失。减小 rz 可以保留这个高度差，同时保持较大的水平叶宽控制点数。
+
+这说明降采样分辨率必须由最小关心障碍尺度反推，不能只按希望得到多少点决定。
+
+## 3. 接收、累积与输出流程
+
+1. 校验输入已在稳定参考系，并携带真实观测时刻。
+2. 按距离及相对雷达高度带筛选可接收点。
+3. 更新体素叶代表点与时间，清除过期或离窗数据。
+4. 输出供每帧地形估计使用的局部点集；保留与当前回波云的区别。
+
+接收高度带相对雷达位置，不能混用后续地面相对高度阈值。代码中借用 intensity 保存的内部时间信息也不是原始反射强度，应在对外输出前按契约处理。
+
+## 4. 参数与故障
+
+`decay_time` 大，静态覆盖更连续，但动态物体残留更久；小则干净却容易缺地面。`scan_voxel_size_z` 大可能吞矮台阶，过小则增加噪声点及计算。接收带过窄会在姿态变化时裁掉需要的观测。
+
+累积云没有保存每个历史点的完整射线关系，不能把它拿来从当前雷达原点统一做空闲清除。定位坐标重置后历史点必须清理或正确重投影。
+
+## 5. 验证方法
+
+用平面加 6 cm 台阶，逐步改变 rz，观察台阶保留率；让物体驶离，测残留寿命；注入姿态偏差，看重影和后续高度误差。不要用“点云更密”单独评价质量。
+
+## 仓库实现与配置
+
+- [src/navigation/perception/terrain/src/persistent_voxel_map.cpp](../../../src/navigation/perception/terrain/src/persistent_voxel_map.cpp)
+- [src/navigation/perception/terrain/include/terrain_analysis/config.hpp](../../../src/navigation/perception/terrain/include/terrain_analysis/config.hpp)
+
+当前参数由调用方注入，见 `PersistentVoxelConfig`；不是独立导航工厂算法名，也不直接生成完整的 `TerrainMap.surface`。
+
+## 论文与进一步阅读
+
+- [P. Fankhauser et al., Robot-Centric Elevation Mapping with Uncertainty Estimates (2014)](https://doi.org/10.3929/ethz-a-010173654)：相关地形建模背景；本文代表点累积不是该文不确定度融合算法。
+
+论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
+
+返回[算法目录](../learning/ALGORITHMS.md)。

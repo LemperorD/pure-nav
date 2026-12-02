@@ -433,7 +433,8 @@ Pangolin/gzclient 需图形环境；单元测试不能替代真机和 GUI 验证
 AutoAimBackend::next → AutoAimInput
   image → IDetector::detect → DetectionFrame
   input + detections → ITracker::track → TargetState
-  target + observer + now_ns → IAimSolver::solve → AimSolution
+  target snapshot + prediction request → ITracker::predict → TargetPrediction
+  prediction + observer + now_ns → IAimSolver::solve → AimSolution
   → AutoAimBackend::publish
 ```
 
@@ -471,7 +472,10 @@ SDK 推理输出复制到自有张量后再返回。不要将已经归还相机 
 | `ObserverState` | `header,base_pose,gimbal,status`；调用者提供曝光时刻的同步快照 |
 | `AutoAimInput` | `image,camera,observer`，一次自瞄更新的全部输入 |
 | `TargetState` | `header,track_id,pose,velocity,tracking,confidence,valid_until_ns` |
-| `AimSolution` | `header,track_id,yaw_rad,pitch_rad,valid_until_ns,status`；不代表设备已执行 |
+| `TargetPredictionRequest` | `start_ns,step_ns,count`；含当前控制时刻的采样网格 |
+| `TargetPredictionPoint` | `stamp_ns,pose,velocity`；模型预测时刻的靶位、姿态及瞬时速度 |
+| `TargetPrediction` | `header,track_id,tracking,confidence,valid_until_ns,points`；保留原估计来源的控制序列 |
+| `AimSolution` | `header,track_id,yaw_rad,pitch_rad,valid_until_ns,status,control_mode,yaw_rate_rps,pitch_rate_rps`；角度/速度执行模式显式区分，不代表设备已执行 |
 
 网络检测的四角点顺序为**左上、左下、右下、右上**；颜色连通域产品只给出一个质心，
 不得以角点索引解释它。`DetectResult` 新增颜色字段后，使用该结构的二进制模块需重编译。
@@ -486,7 +490,7 @@ SDK 推理输出复制到自有张量后再返回。不要将已经归还相机 
 | `IAutoAimProduct::module()` | 查询模块类别 |
 | `IDetector::detect(const Image&)` | 返回 `DetectionFrame` |
 | `ITracker::track(const AutoAimInput&, const DetectionFrame&)` | 返回 `TargetState` |
-| `IAimSolver::solve(const TargetState&, const ObserverState&, Timestamp)` | 返回 `AimSolution` |
+| `IAimSolver::solve(const TargetPrediction&, const ObserverState&, Timestamp)` | 返回 `AimSolution` |
 | `defaultDetectorConfigPath(name="color_detector")` | 检测模块参数的绝对路径 |
 | `defaultTrackerConfigPath(name="constant_velocity")` | 跟踪模块参数的绝对路径 |
 | `defaultSolverConfigPath(name="gimbal")` | 解算模块参数的绝对路径 |
@@ -630,17 +634,31 @@ CMake：`PURE_NAV_DETECTOR_TENSORRT`、`PURE_NAV_DETECTOR_ONNXRUNTIME`、
 关键点、类别、颜色和畸变数组目前不参与估深；没有四点 PnP、多目标关联、
 按装甲板大小选尺寸或完整云台安装平移。这些是实现边界，不能当作已实现能力。
 
-### 5.8 几何云台解算
+### 5.8 几何云台解算与闭环控制
+
+`ITracker::track()` 更新图像时刻估计，`predict(TargetPredictionRequest)` 只读生成
+控制时刻起的状态序列；`IAimSolver::predictionRequest(now_ns)` 定义所需网格。
+首点必须为 now_ns；PID/几何解算仅用首点，MPC 使用后续点，不在控制层重建目标运动。
+序列保留原始估计时间和身份，期限截断尾部，时域不足或时间错配使 MPC 返回无效解。
 
 入口 `autoaim_common/solver.hpp`，算法 `gimbal`，产品 `GimbalSolver`。
 `init()` 无跨帧状态。`solve(target,observer,now_ns)` 在目标 Lost、observer 非 Valid、
-目标过期或两者参考系不一致时返回 `kInvalid`。实现将目标位置经 base_pose 逆变换，
+目标过期或两者参考系不一致时返回 `kInvalid`。实现将预测序列首点的位置经 base_pose 逆变换，
 减 `gimbal_offset_m` 后求 `atan2(y,x)` 和 `atan2(z,hypot(x,y))`；水平距离小于
 `1e-9` 或角度非有限时无解。有效解输出 base 系、保留 track_id，期限为
-`now_ns + validity_s`。该输出期限当前没有进一步截断到目标期限，设备输出前仍需检查新鲜度。
+`min(target.valid_until_ns, now_ns + validity_s)`。设备输出前仍需检查有效性及期限。
 
 默认 `frequency_hz:100`、`gimbal_offset_m:[0,0,0]`、`validity_s:0.1`。
 此接口提供几何跟随角度，不包含弹道、发射控制、延迟补偿或机械限位。
+
+`gimbal_pid` / `gimbal_mpc` 由 `GimbalController` 接入同一工厂，输出
+`AimSolution.control_mode=kVelocity`，`yaw_rate_rps/pitch_rate_rps` 为设备速度环指令。
+`yaw_rad/pitch_rad` 保留瞄准参考角；原 `gimbal` 输出 `kPosition`。
+控制器要求有效、未过期且曝光时刻同步的 `kBase` 云台角度/角速度反馈，
+目标和观察者位于同一参考系。PID 包含速度前馈、反馈阻尼及抗饱和积分；
+MPC 预测一阶速度环响应并求解有界角速度 QP，固定迭代预算内不收敛则返回无效零速。
+目标/会话切换、长间隔或失效输入重置历史。详细参数与模型见
+[云台控制指南](../guides/GIMBAL_CONTROL.md)。
 
 ### 5.9 设备后端与进程配置
 
@@ -649,7 +667,7 @@ CMake：`PURE_NAV_DETECTOR_TENSORRT`、`PURE_NAV_DETECTOR_ONNXRUNTIME`、
 | API | 契约 |
 |---|---|
 | `AutoAimBackend::next(AutoAimInput&)` | 有界返回；kWaiting=0、kReady=1、kFinished=2 |
-| `AutoAimBackend::publish(const AimSolution&)` | 有界输出回调；根据 status/期限决定设备动作 |
+| `AutoAimBackend::publish(const AimSolution&)` | 有界输出回调；按 control_mode 执行，根据 status/期限决定设备动作 |
 | `loadAutoAimBackend(library_path,config_path)` | 返回绑定销毁函数与 dlclose 的独占句柄 |
 | `loadAutoAimConfig(path)` | 解析算法名及 backend 路径；不加载动态库，算法名由工厂验证 |
 
@@ -1338,6 +1356,8 @@ IMU 标定 CLI 退出 0 成功、1 参数/格式/求解错误、2 输入结束�
 | `constant_velocity` | 自瞄恒速跟踪 | [src/auto_aim/autoaim_common/tracker/backends/constant_velocity/config.yaml](../../../src/auto_aim/autoaim_common/tracker/backends/constant_velocity/config.yaml) | `tracker:constant_velocity` |
 | `vehicle_ekf` | 自瞄整车 EKF | [src/auto_aim/autoaim_common/tracker/backends/vehicle_ekf/config.yaml](../../../src/auto_aim/autoaim_common/tracker/backends/vehicle_ekf/config.yaml) | `tracker:vehicle_ekf` |
 | `gimbal` | 自瞄云台解算 | [src/auto_aim/autoaim_common/solver/backends/gimbal/config.yaml](../../../src/auto_aim/autoaim_common/solver/backends/gimbal/config.yaml) | `solver:gimbal` |
+| `gimbal_pid` | 云台 PID 控制 | [src/auto_aim/autoaim_common/solver/backends/gimbal_pid/config.yaml](../../../src/auto_aim/autoaim_common/solver/backends/gimbal_pid/config.yaml) | `solver:gimbal_pid` |
+| `gimbal_mpc` | 云台 MPC 控制 | [src/auto_aim/autoaim_common/solver/backends/gimbal_mpc/config.yaml](../../../src/auto_aim/autoaim_common/solver/backends/gimbal_mpc/config.yaml) | `solver:gimbal_mpc` |
 | `processes` | 进程总入口 | [config/pure_nav.yaml](../../../config/pure_nav.yaml) | `processes` |
 | `ui` | 调试界面 | [config/ui.yaml](../../../config/ui.yaml) | `ui` |
 | `simulation` | guganav 场景仿真 | [config/simulation.yaml](../../../config/simulation.yaml) | `simulation` |
@@ -2668,7 +2688,7 @@ namespace pure::core {
   /// @brief 仿真真值，时间独立于主机时钟，不可直接作导航消息时间戳。
   struct SimulationState {
     double time_s{0};  ///< 仿真世界时间，s。
-    Pose3D pose;  ///< 受控刚体在世界系中的位姿；Gazebo Sim 为 chassis link。
+    Pose3D pose;  ///< 受控刚体在世界系中的位姿；Gazebo Sim / Ignition 为 chassis link。
     Vec3d linear_velocity{Vec3d::Zero()};   ///< 世界系速度，m/s。
     Vec3d angular_velocity{Vec3d::Zero()};  ///< 世界系角速度，rad/s。
   };
@@ -2688,7 +2708,9 @@ namespace pure::core {
 
 namespace pure::core {
   /// @brief 同步仿真产品的物理引擎后端。
-  enum class SimulationBackend : std::uint8_t { kGazeboClassic, kGazeboSim };
+  enum class SimulationBackend : std::uint8_t {
+    kGazeboClassic, kGazeboSim, kIgnitionGazebo
+  };
 
   /// @brief 同步仿真产品，所有方法由同一装配/调度线程串行调用。
   class ISimulation : public IProduct {
@@ -2727,12 +2749,12 @@ namespace pure::core {
 #include "factory/simulation_factory.hpp"
 
 namespace pure::simulation {
-  /// @brief 两种 Gazebo 后端共用的同步仿真配置。
+  /// @brief Gazebo 后端共用的同步仿真配置。
   struct SimulationConfig {
     std::filesystem::path world;            ///< 解析后的世界 SDF 文件路径。
     std::string model{"robot"};             ///< 被控制的模型名称。
     double step_size_s{0.001};              ///< 物理步长，单位秒。
-    std::string backend{"gazebo_classic"};  ///< gazebo_classic 或 gazebosim。
+    std::string backend{"gazebo_classic"};  ///< gazebo_classic、gazebosim 或 ignition。
     double base_height_m{.15};  ///< 模型原点到足底的垂直距离，单位 m。
     std::string chassis_link{
         "chassis"};              ///< 受控底盘 link 名，不隐式选取云台。
@@ -2742,6 +2764,7 @@ namespace pure::simulation {
 
   using GazeboClassicConfig = SimulationConfig;
   using GazeboSimConfig = SimulationConfig;
+  using IgnitionGazeboConfig = SimulationConfig;
 
   /// @brief 默认原场地 Gazebo Sim 配置的绝对路径。
   std::filesystem::path defaultConfigPath();
@@ -2752,6 +2775,8 @@ namespace pure::simulation {
   void validateConfig(const GazeboClassicConfig& config);
   /// @brief 当前构建是否包含 Gazebo Sim SDK。
   bool gazeboSimAvailable() noexcept;
+  /// @brief 当前构建是否包含 Ignition Gazebo 6 (Fortress) SDK。
+  bool ignitionGazeboAvailable() noexcept;
   bool gazeboClassicAvailable() noexcept;
   /// @brief 从已校验的配置快照创建原生仿真工厂。
   std::unique_ptr<core::ISimulationFactory> makeFactory(
@@ -2900,6 +2925,7 @@ namespace pure::simulation {
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <optional>
 #include <vector>
 
@@ -3045,6 +3071,33 @@ namespace pure::core {
     std::optional<OutpostState> outpost;  ///< 前哨站专用输出。
     std::optional<RuneState> rune;        ///< 大小能量机关专用输出。
   };
+  /** @brief 控制器向预测器请求的采样网格，包含控制时刻本身。 */
+  struct TargetPredictionRequest {
+    Timestamp start_ns{0};        ///< 首元素的绝对单调时间，ns。
+    Timestamp step_ns{10000000};  ///< 相邻元素间隔，ns，必须为正。
+    std::size_t count{1};  ///< 含首元素的样本数，[1,201]，总跨度不超过 2 s。
+  };
+  /** @brief 某个绝对时刻、固定参考系内的被选目标状态。 */
+  struct TargetPredictionPoint {
+    Timestamp stamp_ns{0};          ///< 样本绝对时间，ns。
+    Pose3D pose;                    ///< 该时刻的靶位和朝向。
+    Vec3d velocity{Vec3d::Zero()};  ///< 该时刻同参考系中的瞬时速度，m/s。
+  };
+  /**
+   * @brief 预测器生成的目标状态序列，控制器只做几何变换，不重建运动模型。
+   * @note header 保留估计快照的时间/参考系/来源，不能用未来样本刷新其年龄。
+   * points.front() 为请求的当前控制时刻；后续点严格按请求网格排列。
+   * 序列不跨 track_id、面或扇叶；超过 valid_until_ns 的尾部截断。
+   * 失效、获取中或过期输出为空；消费者须检查覆盖范围，禁止补造预测点。
+   */
+  struct TargetPrediction {
+    DataHeader header;          ///< 原始估计时刻与样本共用的参考系。
+    std::uint64_t track_id{0};  ///< 整个序列的目标身份。
+    TrackingState tracking{TrackingState::kLost};
+    double confidence{0};                       ///< 估计快照置信度。
+    Timestamp valid_until_ns{0};                ///< 整个序列的有效期限。
+    std::vector<TargetPredictionPoint> points;  ///< 当前状态及模型预测状态。
+  };
   /** @brief 由设备/操作手显式选择，分类器不推断大小符工作模式。 */
   enum class AutoAimMode : std::uint8_t {
     kVehicle,
@@ -3059,13 +3112,17 @@ namespace pure::core {
     ObserverState observer;                   ///< 曝光时刻的姿态和云台反馈。
     AutoAimMode mode{AutoAimMode::kVehicle};  ///< 本帧需输出的目标类型。
   };
+  /** @brief 云台输出语义；设备后端必须按此字段选择位置环或速度环。 */
+  enum class AimControlMode : std::uint8_t { kPosition, kVelocity };
   /// @brief 云台跟随解算结果，不代表驱动已经执行。
   struct AimSolution {
     DataHeader header;                ///< 生成时刻，相对车体的云台角度。
     std::uint64_t track_id{0};        ///< 对应目标。
-    double yaw_rad{0}, pitch_rad{0};  ///< 标定零位下的目标角度。
+    double yaw_rad{0}, pitch_rad{0};  ///< 标定零位下的目标参考角，rad。
     Timestamp valid_until_ns{0};      ///< 解算有效期限。
-    DataStatus status{DataStatus::kUnavailable};  ///< 有效性。
+    DataStatus status{DataStatus::kUnavailable};             ///< 有效性。
+    AimControlMode control_mode{AimControlMode::kPosition};  ///< 执行模式。
+    double yaw_rate_rps{0}, pitch_rate_rps{0};  ///< 速度模式的指令，rad/s。
   };
 }  // namespace pure::core
 ```
@@ -3077,8 +3134,8 @@ namespace pure::core {
 ```cpp
 #pragma once
 
-#include "factory/abstract.hpp"
 #include "data/autoaim_ds.hpp"
+#include "factory/abstract.hpp"
 
 namespace pure::core {
   /// @brief 自瞄算法模块类别。
@@ -3118,21 +3175,34 @@ namespace pure::core {
     /// @param detections 与原图时间、会话、序号一致的检测。
     virtual TargetState track(const AutoAimInput& input,
                               const DetectionFrame& detections) = 0;
+    /**
+     * @brief 从最近 track 快照生成控制预测序列，不改变滤波/关联历史。
+     * @param request 含控制时刻和后续采样网格的请求。
+     * @return 依据该算法运动模型产生的序列；失效或过期时为空。
+     * @note 与 track 不可并发；非法网格抛 invalid_argument。
+     */
+    virtual TargetPrediction predict(
+        const TargetPredictionRequest& request) const = 0;
   };
-  /// @brief 使用三维目标和当前车体姿态解算云台跟随角度。
+  /// @brief 使用三维目标和观察者反馈解算云台角度或闭环角速度。
   class IAimSolver : public IAutoAimProduct {
   public:
     /// @brief 返回解算模块类别。
     AutoAimModule module() const noexcept final {
       return AutoAimModule::kSolver;
     }
-    /// @brief 解算跟随角度，过期目标或无效姿态返回无效结果。
-    /// @param target 具有明确参考系的目标估计。
+    /// @brief 解算云台输出，过期目标或无效姿态返回无效结果。
+    /// @param target 预测器提供的序列，首点必须为 now_ns；PID 读取首点。
     /// @param observer 当前观察者状态，包含坡面姿态。
     /// @param now_ns 当前单调时钟时间。
-    virtual AimSolution solve(const TargetState& target,
+    /// @return 由 control_mode 指明执行语义的角度或角速度指令。
+    virtual AimSolution solve(const TargetPrediction& target,
                               const ObserverState& observer,
                               Timestamp now_ns) = 0;
+    /** @brief 返回本控制器需要的预测网格；默认只请求当前时刻。 */
+    virtual TargetPredictionRequest predictionRequest(Timestamp now_ns) const {
+      return {now_ns, 10000000, 1};
+    }
   };
 }  // namespace pure::core
 ```
@@ -3255,11 +3325,12 @@ namespace pure::app {
   enum class AutoAimInputStatus { kWaiting, kReady, kFinished };
 
   /// @brief 自瞄设备适配表，不要求后端继承应用层基类。
-  /// @note next 有界返回；publish 为有界云台角度输出，使用同一单调时钟。
+  /// @note next 有界返回；publish 按 control_mode 执行角度或角速度输出。
+  /// 使用同一单调时钟；设备端须检查 status/valid_until_ns，失效时停止速度输出。
   struct AutoAimBackend {
     std::function<AutoAimInputStatus(core::AutoAimInput&)>
         next;  ///< 同步输入，包含图像、标定与同步观察者状态。
-    std::function<void(const core::AimSolution&)> publish;  ///< 云台角度输出。
+    std::function<void(const core::AimSolution&)> publish;  ///< 云台控制输出。
     std::function<void(const autoaim::ParallelTargets&)> publish_targets;
     ///< 可选四路诊断快照回调，在进程线程调用；调用结束后引用失效。
     /// 结构与 AutoAimInput 已扩展，设备动态库必须与本工程一同重新编译。
@@ -3610,6 +3681,184 @@ namespace pure::autoaim::gimbal {
 }  // namespace pure::autoaim::gimbal
 ```
 
+### src/auto_aim/gimbal/pid_controller.hpp
+
+[查看源文件](../../../src/auto_aim/gimbal/pid_controller.hpp)
+
+```cpp
+#pragma once
+
+namespace pure::autoaim::gimbal {
+  /** @brief 单轴角度 PID 的参数，输出为设备速度环的角速度指令。 */
+  struct PidOptions {
+    double kp{8};                  ///< 角度比例增益，1/s。
+    double ki{1};                  ///< 角度积分增益，1/s²。
+    double kd{0.1};                ///< 角速度误差增益，无量纲。
+    double integral_limit_rps{1};  ///< 积分项幅值限制，rad/s。
+  };
+
+  /** @brief 单轴 PID，含参考速度前馈及条件积分抗饱和，实例非线程安全。 */
+  class PidController {
+  public:
+    /** @brief 构造控制器；参数由接入层校验。 */
+    explicit PidController(PidOptions options);
+    /** @brief 清除积分，换目标或输入失效后调用。 */
+    void reset();
+    /**
+     * @brief 计算有界角速度；微分项使用反馈速度，避免目标角阶跃微分冲击。
+     * @param[in] error 最短路径角度误差，rad，由调用者处理 yaw 环绕。
+     * @param[in] reference_rate 目标角速度，rad/s。
+     * @param[in] measured_rate 当前角速度，rad/s。
+     * @param[in] dt_s 实际采样间隔，s，须为正且有限。
+     * @param[in] max_rate_rps 指令幅值上限，rad/s，须为正且有限。
+     * @return 角速度指令，rad/s；参数或计算非有限时重置并返回 NaN。
+     */
+    double step(double error, double reference_rate, double measured_rate,
+                double dt_s, double max_rate_rps);
+
+  private:
+    PidOptions options_;
+    double integral_rps_{0};
+  };
+}  // namespace pure::autoaim::gimbal
+```
+
+### src/auto_aim/gimbal/mpc_controller.hpp
+
+[查看源文件](../../../src/auto_aim/gimbal/mpc_controller.hpp)
+
+```cpp
+#pragma once
+
+#include <Eigen/Core>
+#include <vector>
+
+namespace pure::autoaim::gimbal {
+  /** @brief 单轴云台速度环一阶响应模型的有限时域 MPC 参数。 */
+  struct MpcOptions {
+    int horizon{20};               ///< 预测步数，[2,80]。
+    int iterations{300};           ///< 盒约束坐标下降迭代上限，[1,2000]。
+    double step_s{0.01};           ///< 模型步长，s。
+    double response_time_s{0.04};  ///< 设备速度环时间常数，s，需实测标定。
+    double angle_weight{100};      ///< 角度跟踪误差权重。
+    double rate_weight{1};         ///< 角速度跟踪误差权重。
+    double effort_weight{0.05};    ///< 指令幅值权重，须大于零以保证严格凸。
+    double slew_weight{0.2};       ///< 相邻指令差的软惩罚，非加速度硬约束。
+    double terminal_weight{3};     ///< 终端跟踪权重倍数。
+    double tolerance{1e-5};        ///< 对角缩放投影梯度残差阈值，rad/s。
+  };
+
+  /** @brief 预测时刻的参考，角度须相对当前角连续展开。 */
+  struct AxisReference {
+    double angle_rad{0};  ///< 相对当前反馈角的角度，rad。
+    double rate_rps{0};   ///< 目标角速度，rad/s。
+  };
+
+  /** @brief 优化结果；不收敛或数值异常时 valid=false、rate_rps=0。 */
+  struct MpcResult {
+    bool valid{false};
+    double rate_rps{0};
+    double residual{0};  ///< 对角缩放投影梯度的无穷范数。
+  };
+
+  /**
+   * @brief 以有界角速度为输入，预测角度与实际速度的单轴 MPC。
+   * @note 无 core/设备依赖，实例独占状态且非线程安全。
+   */
+  class MpcController {
+  public:
+    /** @brief 构造并预计算凸 QP；非法参数抛出 std::invalid_argument。 */
+    explicit MpcController(MpcOptions options);
+    /** @brief 清除热启动和前次指令。 */
+    void reset();
+    /**
+     * @brief 求解固定时域 QP，输入限幅在优化中施加。
+     * @param[in] measured_rate 当前速度反馈，rad/s。
+     * @param[in] reference 后续 horizon 个预测时刻（不含当前）的参考。
+     * @param[in] max_rate_rps 速度指令绝对值上限，rad/s。
+     * @return 首步速度指令及收敛状态；失败时重置热启动。
+     */
+    MpcResult step(double measured_rate,
+                   const std::vector<AxisReference>& reference,
+                   double max_rate_rps);
+
+  private:
+    MpcOptions options_;
+    Eigen::Matrix2d transition_;
+    Eigen::MatrixXd angles_, rates_, hessian_;
+    Eigen::VectorXd free_angles_, free_rates_, warm_;
+    double previous_rate_{0};
+  };
+}  // namespace pure::autoaim::gimbal
+```
+
+### src/auto_aim/autoaim_common/solver/controller_product.hpp
+
+[查看源文件](../../../src/auto_aim/autoaim_common/solver/controller_product.hpp)
+
+```cpp
+#pragma once
+
+#include <array>
+#include <memory>
+
+#include "autoaim_common/solver/product.hpp"
+#include "gimbal/mpc_controller.hpp"
+#include "gimbal/pid_controller.hpp"
+
+namespace pure::autoaim::detail {
+  /**
+   * @brief 双轴云台闭环产品，复用几何瞄准并输出显式速度模式指令。
+   * @note 单线程调用；init、输入失效、目标/会话切换及长间隔会清除历史。
+   */
+  class GimbalController final : public core::IAimSolver {
+  public:
+    /** @brief 由工厂校验的参数，轴数组顺序为 yaw、pitch。 */
+    struct Options {
+      GimbalSolver::Options geometry;
+      bool use_mpc{false};
+      std::array<double, 2> max_rate_rps{6, 4};  ///< 速度指令幅值，rad/s。
+      double max_feedback_age_s{0.1};            ///< 输入及反馈最大年龄，s。
+      double reset_interval_s{0.1};              ///< 控制长间隔重置阈值，s。
+      std::array<gimbal::PidOptions, 2> pid;
+      gimbal::MpcOptions mpc;
+    };
+
+    /** @brief 构造独立控制实例；参数由工厂校验。 */
+    explicit GimbalController(Options options);
+    /** @brief 清除 PID 积分、MPC 热启动及消息身份。 */
+    void init() override;
+    /** @brief 返回建议调用频率，Hz；进程仍按输入帧调度。 */
+    double getFreq() const noexcept override;
+    /** @brief PID 请求一个当前点，MPC 请求 horizon+1 个等间隔状态点。 */
+    core::TargetPredictionRequest predictionRequest(
+        core::Timestamp now_ns) const override;
+    /**
+     * @brief 使用同步云台反馈进行闭环控制，无效输入返回无效零速。
+     * @note yaw 取最短旋转方向；pitch 使用非周期误差。使用当前 base 位姿
+     * 变换预测序列，不包含底盘未来运动、弹道或电机电流环。
+     * @param[in] target 同一参考系中有限且未过期的目标。
+     * @param[in] observer 含 base 位姿和曝光时刻同步的 kBase 云台反馈。
+     * @param[in] now_ns 当前单调时钟，ns，重复或倒退时间使输出失效。
+     * @return yaw/pitch 为当前瞄准角参考，速度字段为实际控制指令。
+     */
+    core::AimSolution solve(const core::TargetPrediction& target,
+                            const core::ObserverState& observer,
+                            core::Timestamp now_ns) override;
+
+  private:
+    Options options_;
+    std::array<gimbal::PidController, 2> pid_;
+    std::array<std::unique_ptr<gimbal::MpcController>, 2> mpc_;
+    bool active_{false};
+    core::Timestamp previous_ns_{0};
+    std::uint64_t track_id_{0}, target_session_{0}, observer_session_{0},
+        gimbal_session_{0};
+    core::Frame frame_{core::Frame::kUnknown};
+  };
+}  // namespace pure::autoaim::detail
+```
+
 ### src/auto_aim/autoaim_common/detector/neural_product.hpp
 
 [查看源文件](../../../src/auto_aim/autoaim_common/detector/neural_product.hpp)
@@ -3856,7 +4105,14 @@ namespace pure::autoaim::detail {
     core::TargetState track(const core::AutoAimInput& input,
                             const core::DetectionFrame& detections) override;
 
+    /** @brief 按本预测器运动模型生成当前及未来状态，不推进估计历史。 */
+    core::TargetPrediction predict(
+        const core::TargetPredictionRequest& request) const override;
+
   private:
+    core::TargetState update(const core::AutoAimInput& input,
+                             const core::DetectionFrame& detections);
+    core::TargetState latest_;
     /** @brief 将相机系点变换到观察者消息头参考系，单位 m。 */
     std::optional<core::Vec3d> toReference(const core::AutoAimInput& input,
                                            const core::Vec3d& point) const;
@@ -3870,6 +4126,213 @@ namespace pure::autoaim::detail {
   };
 
 }  // namespace pure::autoaim::detail
+```
+
+### src/auto_aim/autoaim_common/tracker/prediction.hpp
+
+[查看源文件](../../../src/auto_aim/autoaim_common/tracker/prediction.hpp)
+
+```cpp
+#pragma once
+
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+#include <utility>
+
+#include "data/autoaim_ds.hpp"
+
+namespace pure::autoaim::detail {
+  /**
+   * @brief 以预测器专属采样函数构造公共序列，统一网格、期限和数值检查。
+   * @param state 最近一次 track 快照，包括无效快照。
+   * @param request 有界的绝对时间采样网格，不能早于估计快照。
+   * @param sample 接受距估计时刻的秒数，返回该算法的真实模型预测点。
+   * @return 保留估计来源的序列；到期限截断，模型数值异常使全序列失效。
+   */
+  template <typename Sample>
+  core::TargetPrediction buildPrediction(
+      const core::TargetState& state,
+      const core::TargetPredictionRequest& request, Sample sample) {
+    if (request.start_ns < 0 || request.step_ns <= 0 || request.count == 0
+        || request.count > 201 || request.step_ns > 2000000000LL
+        || static_cast<core::Timestamp>(request.count - 1)
+               > 2000000000LL / request.step_ns) {
+      throw std::invalid_argument("invalid target prediction grid");
+    }
+    const auto span = static_cast<core::Timestamp>(request.count - 1)
+                    * request.step_ns;
+    if (request.start_ns > std::numeric_limits<core::Timestamp>::max() - span) {
+      throw std::invalid_argument("target prediction time overflows");
+    }
+    core::TargetPrediction result;
+    result.header = state.header;
+    result.track_id = state.track_id;
+    result.tracking = state.tracking;
+    result.confidence = state.confidence;
+    result.valid_until_ns = state.valid_until_ns;
+    if (state.header.stamp_ns < 0 || state.header.frame == core::Frame::kUnknown
+        || request.start_ns < state.header.stamp_ns
+        || request.start_ns >= state.valid_until_ns
+        || (state.tracking != core::TrackingState::kTracking
+            && state.tracking != core::TrackingState::kPredicting)) {
+      return result;
+    }
+    result.points.reserve(request.count);
+    for (std::size_t i = 0; i < request.count; ++i) {
+      const core::Timestamp stamp =
+          request.start_ns + static_cast<core::Timestamp>(i) * request.step_ns;
+      if (stamp > state.valid_until_ns) {
+        break;
+      }
+      auto point = sample(static_cast<double>(stamp - state.header.stamp_ns)
+                          * 1e-9);
+      point.stamp_ns = stamp;
+      if (!point.pose.position.allFinite() || !point.velocity.allFinite()
+          || !point.pose.orientation.coeffs().allFinite()
+          || std::abs(point.pose.orientation.norm() - 1) > 1e-6) {
+        result.points.clear();
+        result.tracking = core::TrackingState::kLost;
+        return result;
+      }
+      result.points.push_back(std::move(point));
+    }
+    return result;
+  }
+}  // namespace pure::autoaim::detail
+```
+
+### src/auto_aim/autoaim_common/tracker/special_product.hpp
+
+[查看源文件](../../../src/auto_aim/autoaim_common/tracker/special_product.hpp)
+
+```cpp
+#pragma once
+
+#include <optional>
+
+#include "factory/autoaim_factory.hpp"
+#include "predictor/outpost.hpp"
+#include "predictor/rune_motion.hpp"
+
+namespace pure::autoaim::detail {
+  /** @brief 专用固定目标预测器；不与四板整车共享轨迹或滤波状态。 */
+  class SpecialTracker final : public core::ITracker {
+  public:
+    /** @brief 独立产品模式，由工厂固定，不根据检测类别猜测大小符。 */
+    enum class Kind { kOutpost, kSmallRune, kLargeRune };
+    /** @brief 相机几何、生命周期与算法参数，长度单位 m、时间单位 s。 */
+    struct Options {
+      Kind kind{Kind::kOutpost};
+      double frequency_hz{100}, max_prediction_s{0.25};
+      double min_confidence{0.5}, max_reprojection_error_px{5};
+      double prediction_horizon_s{0.1};
+      std::uint64_t min_tracking_frames{5};
+      std::array<double, 2> armor_size_m{0.135, 0.055};  ///< 前哨板尺寸。
+      double rune_radius_m{0.7}, rune_half_width_m{0.15},
+          rune_half_height_m{0.15};
+      double center_gate_m{0.5},
+          radius_gate_m{0.2};  ///< 符心和半径量测门限，m。
+      predictor::OutpostOptions outpost;
+      predictor::RuneMotionOptions motion;
+    };
+    /** @brief 保存并校验快照；不访问模型或设备。 */
+    explicit SpecialTracker(Options options);
+    /** @brief 清空本实例状态。 */
+    void init() override;
+    /** @brief 返回建议处理频率，Hz，不创建线程。 */
+    double getFreq() const noexcept override;
+    /**
+     * @brief 同帧检测、标定和同步观察者更新专用目标。
+     * @note 须使用 kMap/kOdom 连续参考系。重复、乱序或无效快照返回 lost
+     * 且不污染历史；来源变化/超期重新建轨。颜色白板不用于首次建前哨轨。
+     * 符只接受 DetectionKind::kRune 的未击打类 0，激活类 1/2 不参与瞄准。
+     * TargetState.pose 为当前靶位，扩展字段提供非线性未来位置。
+     */
+    core::TargetState track(const core::AutoAimInput& input,
+                            const core::DetectionFrame& detections) override;
+
+    /** @brief 按本预测器运动模型生成当前及未来状态，不推进估计历史。 */
+    core::TargetPrediction predict(
+        const core::TargetPredictionRequest& request) const override;
+
+  private:
+    core::TargetState update(const core::AutoAimInput& input,
+                             const core::DetectionFrame& detections);
+    core::TargetState latest_;
+    void clear();
+    bool updateOutpost(const core::AutoAimInput& input,
+                       const core::DetectionFrame& detections);
+    bool updateRune(const core::AutoAimInput& input,
+                    const core::DetectionFrame& detections);
+    core::TargetState output(const core::AutoAimInput& input,
+                             bool accepted) const;
+    Options options_;
+    predictor::OutpostFilter outpost_;
+    predictor::RuneMotion motion_;
+    bool initialized_{false};
+    std::uint64_t id_{0}, accepted_frames_{0};
+    std::optional<core::Timestamp> last_stamp_, last_observation_;
+    core::DataHeader image_source_, observer_source_;
+    core::Vec3d center_{core::Vec3d::Zero()}, normal_{core::Vec3d::UnitX()};
+    double confidence_{0};
+  };
+}  // namespace pure::autoaim::detail
+```
+
+### src/auto_aim/autoaim_common/runtime/parallel_predictors.hpp
+
+[查看源文件](../../../src/auto_aim/autoaim_common/runtime/parallel_predictors.hpp)
+
+```cpp
+#pragma once
+
+#include <array>
+#include <memory>
+#include <string>
+
+#include "factory/autoaim_factory.hpp"
+
+namespace pure::autoaim {
+  /** @brief 同一输入快照的整车、前哨站、小符、大符四路结果。 */
+  struct ParallelTargets {
+    std::array<core::TargetState, 4>
+        targets;  ///< 下标对应 AutoAimMode；非零轨迹号高两位编码模式。
+    core::DetectionFrame
+        rune_detections;  ///< 独立符模型输出，可用于日志和调试。
+    /** @brief 返回显式模式对应结果；非法模式抛 invalid_argument。 */
+    const core::TargetState& selected(core::AutoAimMode mode) const;
+  };
+  /**
+   * @brief 四路专用预测器运行器；装甲板检测复用，符检测为独立实例。
+   * @note process 不可重入。每个产品由一个任务独占，异步任务全部 join
+   * 后返回；输入快照只读且不跨帧积压。init 才访问符模型/推理设备。
+   */
+  class ParallelPredictors {
+  public:
+    /** @brief 构造并校验工厂，算法名称错误抛 invalid_argument。 */
+    ParallelPredictors(const std::string& vehicle_algorithm,
+                       const std::string& rune_detector_algorithm);
+    /** @brief 注入独立产品，供设备适配与无 SDK 合同测试；类型不符抛异常。 */
+    ParallelPredictors(
+        std::array<std::unique_ptr<core::IAutoAimProduct>, 4> trackers,
+        std::unique_ptr<core::IAutoAimProduct> rune_detector);
+    /** @brief 初始化四路预测器和专用符检测；失败显式抛异常。 */
+    void init();
+    /** @brief 同帧更新所有目标，无论当前输出模式为何。 */
+    ParallelTargets process(const core::AutoAimInput& input,
+                            const core::DetectionFrame& armor_detections);
+    /** @brief 对选定模式只读生成预测序列，保留与 process 一致的模式轨迹号。 */
+    core::TargetPrediction predict(
+        core::AutoAimMode mode,
+        const core::TargetPredictionRequest& request) const;
+
+  private:
+    std::array<std::unique_ptr<core::IAutoAimProduct>, 4> trackers_;
+    std::unique_ptr<core::IAutoAimProduct> rune_detector_;
+    bool initialized_{false};
+  };
+}  // namespace pure::autoaim
 ```
 
 ### src/auto_aim/autoaim_common/tracker/vehicle_product.hpp
@@ -3922,7 +4385,14 @@ namespace pure::autoaim::detail {
     core::TargetState track(const core::AutoAimInput& input,
                             const core::DetectionFrame& detections) override;
 
+    /** @brief 按本预测器运动模型生成当前及未来状态，不推进估计历史。 */
+    core::TargetPrediction predict(
+        const core::TargetPredictionRequest& request) const override;
+
   private:
+    core::TargetState update(const core::AutoAimInput& input,
+                             const core::DetectionFrame& detections);
+    core::TargetState latest_;
     std::vector<predictor::ArmorObservation> observations(
         const core::AutoAimInput& input,
         const core::DetectionFrame& detections) const;
@@ -3972,8 +4442,8 @@ namespace pure::autoaim::detail {
     /** @brief 返回建议调度频率，单位 Hz。 */
     double getFreq() const noexcept override;
 
-    /** @brief 解算 base 系云台角度，单位 rad；过期或无效输入返回无效解。 */
-    core::AimSolution solve(const core::TargetState& target,
+    /** @brief 取预测序列首点解算 base 系角度，单位 rad；无效输入返回无效解。 */
+    core::AimSolution solve(const core::TargetPrediction& target,
                             const core::ObserverState& observer,
                             core::Timestamp now_ns) override;
 

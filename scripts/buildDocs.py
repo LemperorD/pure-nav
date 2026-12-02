@@ -10,10 +10,22 @@ import markdown
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / 'assets/docs'
-GROUPS = [('getting-started', '开始使用'), ('guides', '使用指南'),
-          ('architecture', '系统架构'), ('reference', 'API 参考'), ('research', '研究资料')]
-ORDER = ['QUICK_START', 'BUILD', 'POINTLIO_LIVE_TEST', 'TUNING', 'CONFIGURATION',
-         'REPOSITORY', 'CODING_STANDARD', 'API_MANUAL', 'NAVIGATION_API', 'AUTO_AIM_API']
+GROUPS = [('learning', '入门与数学基础'), ('navigation', '导航原理'),
+          ('slam-algorithms', '定位算法详解'), ('perception-algorithms', '感知算法详解'),
+          ('planning-algorithms', '规划算法详解'), ('control-algorithms', '底盘控制算法详解'),
+          ('autoaim', '自瞄原理'), ('autoaim-algorithms', '自瞄算法详解'),
+          ('getting-started', '安装与首次运行'), ('guides', '配置与调试'),
+          ('architecture', '系统架构'), ('research', '研究资料'), ('reference', 'API 参考')]
+ORDER = ['INTRODUCTION', 'MODELING', 'ALGORITHMS', 'VALIDATION', 'NAVIGATION_OVERVIEW', 'LOCALIZATION',
+         'MAP_REPRESENTATIONS', 'PERCEPTION', 'PLANNING', 'MOTION_CONTROL',
+         'AUTOAIM_OVERVIEW', 'VISION_GEOMETRY', 'TARGET_ESTIMATION', 'AIM_CONTROL',
+         'QUICK_START', 'BUILD', 'POINTLIO_LIVE_TEST', 'TUNING', 'CONFIGURATION',
+         'REPOSITORY', 'CODING_STANDARD', 'API_MANUAL', 'NAVIGATION_API', 'AUTO_AIM_API',
+         'POINT_LIO', 'FASTER_LIO', 'SUPER_LIO', 'PERSISTENT_VOXEL', 'HEIGHT_MAP', 'ROG_MAP',
+         'M_DETECTOR', 'ESDF', 'DIJKSTRA', 'A_STAR', 'JPS', 'BSPLINE', 'HYBRID_A_STAR',
+         'RRT', 'RRT_STAR', 'OMNI_PID', 'BASE_MPC', 'COLOR_DETECTOR', 'ARMOR_NETWORK',
+         'PNP_IPPE', 'CONSTANT_VELOCITY', 'VEHICLE_EKF', 'OUTPOST_EKF', 'RUNE_SMALL',
+         'RUNE_LARGE', 'GEOMETRIC_GIMBAL', 'GIMBAL_PID', 'GIMBAL_MPC']
 
 
 def build():
