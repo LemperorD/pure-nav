@@ -3,6 +3,7 @@
 #include "config/yaml.hpp"
 #include "gazebo_classic.hpp"
 #include "gazebo_sim.hpp"
+#include "ignition_gazebo.hpp"
 #include "simulation.hpp"
 
 namespace pure::simulation {
@@ -11,12 +12,18 @@ namespace pure::simulation {
   }
 
   void validateConfig(const GazeboClassicConfig& config) {
-    if (config.backend != "gazebo_classic" && config.backend != "gazebosim") {
+    if (config.backend != "gazebo_classic" && config.backend != "gazebosim"
+        && config.backend != "ignition") {
       throw std::invalid_argument("unsupported simulation backend");
     }
-    if (config.backend == "gazebosim" && config.chassis_link.empty()) {
+    if ((config.backend == "gazebosim" || config.backend == "ignition")
+        && config.chassis_link.empty()) {
       throw std::invalid_argument(
-          "Gazebo Sim requires an explicit chassis link");
+          "Gazebo Sim / Ignition requires an explicit chassis link");
+    }
+    if (config.backend == "ignition" && config.render_sensors) {
+      throw std::invalid_argument(
+          "Ignition backend does not expose rendering sensors");
     }
     if (config.world.empty()
         || !std::filesystem::is_regular_file(config.world)) {
@@ -45,7 +52,8 @@ namespace pure::simulation {
               "simulation");
     cfg::version(root);
     const auto backend = cfg::value<std::string>(root, "backend");
-    if (backend != "gazebo_classic" && backend != "gazebosim") {
+    if (backend != "gazebo_classic" && backend != "gazebosim"
+        && backend != "ignition") {
       throw std::invalid_argument("unsupported simulation backend");
     }
     GazeboClassicConfig config;
@@ -76,6 +84,10 @@ namespace pure::simulation {
   std::unique_ptr<core::ISimulationFactory> makeFactory(
       const SimulationConfig& config) {
     validateConfig(config);
+    if (config.backend == "ignition") {
+      return std::make_unique<IgnitionGazeboFactory>(
+          [config] { return std::make_unique<IgnitionGazebo>(config); });
+    }
     if (config.backend == "gazebosim") {
       return std::make_unique<GazeboSimFactory>(
           [config] { return std::make_unique<GazeboSim>(config); });

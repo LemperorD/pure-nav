@@ -241,3 +241,43 @@ CPU 真值地形仍在静态碰撞包围盒内以 0.2 m 采样，单轴最多 10
 
 Classic 11 工厂和 `config/simulation_classic.yaml` 最小 fixture 保留用于兼容；
 原 arena 已删除。两个 SDK 开关默认 OFF，未启用的后端在初始化时明确报错。
+
+## Ignition Gazebo 6 / Fortress
+
+`IgnitionGazebo` 是独立的 `core::ISimulation` 产品，
+`IgnitionGazeboFactory` 继承现有类型化仿真工厂接口。
+`makeFactory()` 根据 `backend: ignition` 创建该产品，无需 ROS 桥接。
+支持 `init/start/stop/step/state/setVelocity`，速度指令在配置的
+`chassis_link` 坐标系中表达，反馈位姿和速度在世界系中表达。
+`init()` 为取得实体反馈先推进一步，因此初始仿真时间为一个物理步长。
+每个产品拥有自己的进程内 Server，重置会清除之前的速度指令。
+
+Fortress 和 Harmonic/Classic 依赖不同版本的 SDF 等库，使用独立构建目录：
+
+```bash
+cmake -S . -B build/ignition \
+  -DPURE_NAV_SIMULATION_ONLY=ON \
+  -DPURE_NAV_WITH_IGNITION_GAZEBO=ON \
+  -DPURE_NAV_WITH_GAZEBO_SIM=OFF \
+  -DPURE_NAV_WITH_GAZEBO_CLASSIC=OFF \
+  -DPURE_NAV_BIN_DIR="$PWD/build/ignition/bin"
+cmake --build build/ignition --target pure_nav_simulation_cli test_ignition_gazebo -j4
+ctest --test-dir build/ignition -R '^ignition_gazebo_contracts$' --output-on-failure
+./build/ignition/bin/pure_nav_simulation_cli \
+  --config config/simulation_ignition.yaml --steps 1000 --fast
+```
+
+需要 `libignition-gazebo6-dev`。示例世界 `assets/simulation/ignition.sdf`
+包含本地地面和箱形机器人，不下载外部模型。可在配置中指定其他 Fortress SDF，
+并设置对应的 `model`、`chassis_link` 和匹配世界物理设置的 `step_size_s`；
+外部模型的资源路径沿用 Fortress 的 `IGN_GAZEBO_RESOURCE_PATH` 设置。
+
+此类直接设置 link 速度，适用于运动学验证，不模拟轮胎/电机速度环。
+目前仅实现基础 `ISimulation` 接口，不提供 Gazebo Sim 8 产品的雷达、地形和
+云台扩展，因此通过 `pure_nav_simulation_cli` 或工厂 API 使用；
+`pure_nav_sim_robot` 和 `pure_nav_sim_navigation` 仍需各自支持的扩展后端。
+`render_sensors: true` 会明确报错。未启用 SDK 时工厂仍可创建产品、检查配置，
+`init()` 会给出需要开启的构建选项。
+
+原生 Link 命令和反馈语义见
+[Fortress Link API](https://gazebosim.org/api/gazebo/6/classignition_1_1gazebo_1_1Link.html)。

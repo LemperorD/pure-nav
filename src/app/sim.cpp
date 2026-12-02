@@ -51,7 +51,9 @@ int main(int argc, char** argv) {
       std::cout << "simulation config valid; gazebo_classic_available="
                 << pure::simulation::gazeboClassicAvailable()
                 << "; gazebosim_available="
-                << pure::simulation::gazeboSimAvailable() << '\n';
+                << pure::simulation::gazeboSimAvailable()
+                << "; ignition_available="
+                << pure::simulation::ignitionGazeboAvailable() << '\n';
       return 0;
     }
     std::signal(SIGINT, onSignal);

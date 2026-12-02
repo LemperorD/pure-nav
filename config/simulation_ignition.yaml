@@ -1,0 +1,8 @@
+version: 1
+backend: ignition
+world: ../assets/simulation/ignition.sdf
+model: robot
+step_size_s: 0.001
+base_height_m: 0.15
+chassis_link: base
+render_sensors: false

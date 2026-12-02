@@ -1,5 +1,5 @@
 option(PURE_NAV_WITH_GAZEBO_CLASSIC "启用 Gazebo Classic 11 后端（需要开发库）" OFF)
-add_library(pure_nav_simulation STATIC factory.cpp gazebo_classic.cpp gazebo_sim.cpp scene_ray.cpp robot_control.cpp lidar_projection.cpp)
+add_library(pure_nav_simulation STATIC factory.cpp ignition_gazebo.cpp gazebo_classic.cpp gazebo_sim.cpp scene_ray.cpp robot_control.cpp lidar_projection.cpp)
 target_include_directories(pure_nav_simulation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(pure_nav_simulation PUBLIC pure_nav_core PRIVATE pure_nav_config)
 target_compile_definitions(pure_nav_simulation PRIVATE
@@ -72,4 +72,24 @@ if(PURE_NAV_BUILD_TESTS)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     add_test(NAME simulation_visual_normals COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/test/test_guganav_visuals.py)
+endif()
+
+option(PURE_NAV_WITH_IGNITION_GAZEBO "启用 Ignition Gazebo 6 Fortress" OFF)
+if(PURE_NAV_WITH_IGNITION_GAZEBO)
+    # Fortress and Harmonic expose different versions of the same SDF APIs.
+    if(PURE_NAV_WITH_GAZEBO_SIM OR PURE_NAV_WITH_GAZEBO_CLASSIC)
+        message(FATAL_ERROR "Build Ignition in a separate build directory with Gazebo Sim and Classic disabled")
+    endif()
+    find_package(ignition-gazebo6 REQUIRED)
+    target_compile_definitions(pure_nav_simulation PRIVATE PURE_NAV_HAS_IGNITION_GAZEBO=1)
+    target_link_libraries(pure_nav_simulation PRIVATE ignition-gazebo6::ignition-gazebo6)
+endif()
+if(PURE_NAV_BUILD_TESTS)
+    add_executable(test_ignition_gazebo test/test_ignition_gazebo.cpp)
+    target_include_directories(test_ignition_gazebo PRIVATE ../test/test_common)
+    target_link_libraries(test_ignition_gazebo PRIVATE pure_nav_simulation)
+    target_compile_definitions(test_ignition_gazebo PRIVATE
+        PURE_NAV_IGNITION_CONFIG="${PROJECT_SOURCE_DIR}/config/simulation_ignition.yaml")
+    add_test(NAME ignition_gazebo_contracts COMMAND test_ignition_gazebo)
+    set_tests_properties(ignition_gazebo_contracts PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
 endif()

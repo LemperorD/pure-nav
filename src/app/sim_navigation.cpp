@@ -115,6 +115,11 @@ int main(int argc, char** argv) {
     }
     auto sim_config = simulation::loadConfig(config);
     sim_config.render_sensors = sim_config.render_sensors || render_sensors;
+    if (sim_config.backend == "ignition") {
+      throw std::invalid_argument(
+          "Ignition supports ISimulation through pure_nav_simulation_cli; "
+          "navigation requires lidar and terrain extensions");
+    }
     for (const auto& output :
          {snapshot, std::filesystem::path(snapshot.string() + ".goal.json")}) {
       for (const auto& source : {config, sim_config.world}) {
