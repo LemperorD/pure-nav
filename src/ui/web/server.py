@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""局域网调试服务，提供导航快照、目标信箱和参数表单。"""
+import argparse
+from functools import partial
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import gzip
+import math
+import os
+import tempfile
+import threading
+import socket
+import struct
+import fcntl
+from pathlib import Path
+import time
+from urllib.parse import urlsplit, parse_qs
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from parameters import ParameterStore, ConflictError, MAX_CONFIG_BYTES
+
+GOAL_INIT_LOCK = threading.Lock()
+MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024
+ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
+          "/parameters": ("parameters.html", "text/html; charset=utf-8"),
+          "/parameters.js": ("parameters.js", "text/javascript; charset=utf-8"),
+          "/parameters.css": ("parameters.css", "text/css; charset=utf-8"),
+          "/scene.js": ("scene.js", "text/javascript; charset=utf-8"),
+          "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+          "/style.css": ("style.css", "text/css; charset=utf-8")}
+
+
+def access_urls(host, port):
+    if host != "0.0.0.0":
+        return [f"http://{host}:{port}"]
+    addresses = {"127.0.0.1"}
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        for _, name in socket.if_nameindex():
+            try:
+                info = fcntl.ioctl(sock.fileno(), 0x8915,
+                                   struct.pack("256s", name.encode()[:15]))
+                addresses.add(socket.inet_ntoa(info[20:24]))
+            except OSError:
+                continue
+    return [f"http://{ip}:{port}" for ip in sorted(addresses)]
+
+
+def load_snapshot(path):
+    """拒绝截断、非标准 JSON 和不兼容版本，不把旧帧冒充实时帧。"""
+    with path.open("rb") as source:
+        raw = source.read(MAX_SNAPSHOT_BYTES + 1)
+    if len(raw) > MAX_SNAPSHOT_BYTES:
+        raise ValueError("snapshot too large")
+    def reject_constant(value):
+        raise ValueError("non-finite JSON number: " + value)
+    data = json.loads(raw, parse_constant=reject_constant)
+    if not isinstance(data, dict) or data.get("version") != 1:
+        raise ValueError("unsupported snapshot version")
+    if (not isinstance(data.get("published_ms"), (int, float))
+            or not math.isfinite(data["published_ms"])):
+        raise ValueError("missing publication time")
+    state_age = data.get("state_age_ms", 0)
+    if not isinstance(state_age, (int, float)) or not math.isfinite(state_age) or state_age < 0:
+        raise ValueError("invalid state age")
+    state = data.get("state")
+    if not isinstance(state, dict) or not isinstance(state.get("position"), list):
+        raise ValueError("missing state")
+    for name in ("map", "global_route", "trajectory"):
+        layer = data.get(name)
+        if not isinstance(layer, dict) or not isinstance(layer.get("points"), list):
+            raise ValueError("missing layer: " + name)
+    data["age_ms"] = max(0, time.time() * 1000 - data["published_ms"])
+    data["stale"] = data["age_ms"] + state_age > 3000
+    return data
+
+
+class Handler(BaseHTTPRequestHandler):
+    def __init__(self, *args, snapshot, parameters=None, **kwargs):
+        self.snapshot = snapshot
+        self.parameters = parameters
+        # Tests and embedded users may supply a plain ThreadingHTTPServer.
+        # A class-level initialization lock avoids first-request races.
+        with GOAL_INIT_LOCK:
+            if not hasattr(args[2], "goal_lock"):
+                args[2].goal_lock = threading.Lock()
+                args[2].last_goal_id = 0
+        super().__init__(*args, **kwargs)
+
+    def respond(self, status, body, content_type):
+        compressed = False
+        encodings = [part.strip() for part in self.headers.get("Accept-Encoding", "").split(",")]
+        if len(body) > 1024 and "gzip" in encodings:
+            body = gzip.compress(body, compresslevel=1)
+            compressed = True
+        self.send_response(status)
+        self.send_header("Vary", "Accept-Encoding")
+        if compressed:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; style-src 'self'; script-src 'self'; "
+                         "connect-src 'self'; object-src 'none'; frame-ancestors 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def parameter_response(self, status, data):
+        self.respond(status, json.dumps(data, ensure_ascii=False, allow_nan=False).encode(),
+                     "application/json; charset=utf-8")
+
+    def parameter_post(self, route):
+        if self.parameters is None:
+            self.parameter_response(503, {"error": "参数服务未启用"})
+            return
+        try:
+            if (self.headers.get("X-Pure-Nav") != "1"
+                    or self.headers.get_content_type() != "application/json"
+                    or self.headers.get("Transfer-Encoding") is not None):
+                self.parameter_response(403, {"error": "需要 JSON 和 X-Pure-Nav 请求头"})
+                return
+            origin = self.headers.get("Origin")
+            if origin and origin != "http://" + self.headers.get("Host", ""):
+                self.parameter_response(403, {"error": "拒绝跨来源保存"})
+                return
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= MAX_CONFIG_BYTES * 6 + 4096:
+                raise ValueError("请求体大小无效")
+            request = json.loads(self.rfile.read(length))
+            self.parameter_response(200, self.parameters.update(
+                request, save=route == "/api/parameters/save"))
+        except ConflictError as error:
+            self.parameter_response(409, {"error": str(error)})
+        except (ValueError, TypeError, KeyError, RecursionError) as error:
+            self.parameter_response(400, {"error": str(error)})
+        except (OSError, RuntimeError) as error:
+            self.parameter_response(503, {"error": str(error)})
+
+    def do_POST(self):
+        route = urlsplit(self.path).path
+        if route in ("/api/parameters/validate", "/api/parameters/save"):
+            self.parameter_post(route)
+            return
+        if urlsplit(self.path).path != "/api/goal":
+            self.respond(404, b"Not found", "text/plain")
+            return
+        try:
+            # Custom header + JSON prevent cross-origin form submissions.
+            if (self.headers.get("X-Pure-Nav") != "1"
+                    or self.headers.get_content_type() != "application/json"
+                    or self.headers.get("Transfer-Encoding") is not None):
+                self.respond(403, b"JSON and X-Pure-Nav required", "text/plain")
+                return
+            origin = self.headers.get("Origin")
+            if origin and origin != "http://" + self.headers.get("Host", ""):
+                self.respond(403, b"Origin mismatch", "text/plain")
+                return
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 4096:
+                raise ValueError("invalid request length")
+            request = json.loads(self.rfile.read(length))
+            if not isinstance(request, dict) or set(request) != {"action", "x", "y", "z", "yaw", "frame", "session"}:
+                raise ValueError("invalid request fields")
+            if request["action"] not in ("go", "cancel"):
+                raise ValueError("invalid action")
+            for key in ("x", "y", "z", "yaw"):
+                value = request[key]
+                if type(value) not in (int, float) or not math.isfinite(value) or abs(value) > (100 if key == "yaw" else 1e5):
+                    raise ValueError("invalid coordinate")
+            with self.server.goal_lock:
+                data = load_snapshot(self.snapshot)
+                state = data["state"]
+                if (data["stale"] or not data.get("accepts_goals") or state.get("status") != 1
+                        or request["frame"] not in (1, 2) or type(request["frame"]) is not int
+                        or request["frame"] != state.get("frame")
+                        or request["session"] != state.get("session")):
+                    self.respond(409, json.dumps({"error": "目标未发送：需要新鲜定位、匹配坐标系及启用 Web 目标的自主模式。"}, ensure_ascii=False).encode(), "application/json")
+                    return
+                task_id = max(time.time_ns(), self.server.last_goal_id + 1)
+                self.server.last_goal_id = task_id
+                issued = int(time.time() * 1000)
+                command = dict(request, version=1, task_id=str(task_id),
+                               issued_ms=issued, expires_ms=issued + 300000)
+                target = Path(str(self.snapshot) + ".goal.json")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                fd, name = tempfile.mkstemp(prefix=target.name + ".", dir=target.parent)
+                try:
+                    with os.fdopen(fd, "w") as output:
+                        json.dump(command, output, allow_nan=False)
+                    os.replace(name, target)
+                finally:
+                    if os.path.exists(name):
+                        os.unlink(name)
+            self.respond(202, json.dumps({"task_id": str(task_id), "status": "queued"}).encode(), "application/json")
+        except (ValueError, TypeError, KeyError, RecursionError):
+            self.respond(400, b'{"error":"Invalid goal request"}', "application/json")
+        except OSError:
+            self.respond(503, b'{"error":"Navigation mailbox unavailable"}', "application/json")
+
+    def do_GET(self):
+        route = urlsplit(self.path).path
+        if route == "/api/parameters":
+            try:
+                if self.parameters is None:
+                    self.parameter_response(503, {"error": "参数服务未启用"})
+                    return
+                query = parse_qs(urlsplit(self.path).query)
+                data = (self.parameters.read(query["id"][0]) if "id" in query
+                        else {"files": self.parameters.catalog()})
+                self.parameter_response(200, data)
+            except (ValueError, OSError, UnicodeError) as error:
+                self.parameter_response(400, {"error": str(error)})
+        elif route == "/api/snapshot":
+            try:
+                data = load_snapshot(self.snapshot)
+                status = 200
+            except (OSError, ValueError, TypeError, RecursionError):
+                data = {"error": "快照尚未就绪或格式无效，请检查导航进程与快照路径。"}
+                status = 503
+            self.respond(status, json.dumps(data, ensure_ascii=False,
+                                           allow_nan=False).encode(),
+                         "application/json; charset=utf-8")
+        elif route in ASSETS:
+            name, content_type = ASSETS[route]
+            self.respond(200, Path(__file__).with_name(name).read_bytes(), content_type)
+        else:
+            self.respond(404, b"Not found", "text/plain")
+
+    def log_message(self, fmt, *args):
+        # 高频轮询不逐帧写日志，错误保留 HTTP 状态供客户端显示。
+        if args and str(args[1]) not in ("200", "503"):
+            super().log_message(fmt, *args)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--snapshot", type=Path, required=True)
+    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--port", type=int, default=8080)
+    args = parser.parse_args()
+    if not 1 <= args.port <= 65535:
+        parser.error("port must be in [1,65535]")
+    server = ThreadingHTTPServer((args.host, args.port),
+                                partial(Handler, snapshot=args.snapshot, parameters=ParameterStore()))
+    server.daemon_threads = True
+    print(f"Navigation debug listening on {args.host}:{server.server_port}", flush=True)
+    for url in access_urls(args.host, server.server_port):
+        print(f"  Open: {url}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

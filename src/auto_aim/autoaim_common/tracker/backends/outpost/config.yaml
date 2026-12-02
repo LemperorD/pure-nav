@@ -1,0 +1,18 @@
+version: 1
+algorithm: outpost
+frequency_hz: 100
+max_prediction_s: 0.25
+min_confidence: 0.5
+max_reprojection_error_px: 5
+prediction_horizon_s: 0.1
+min_tracking_frames: 5
+armor_size_m: [0.135, 0.055]
+outpost:
+  radius_m: 0.2765
+  position_std_m: 0.04
+  yaw_std_rad: 0.15
+  center_process_std: 0.002
+  angular_acceleration_std: 3
+  gate_distance_m: 0.5
+  gate_yaw_rad: 0.8
+  max_speed_rps: 20

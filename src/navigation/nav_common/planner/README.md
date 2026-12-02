@@ -1,0 +1,45 @@
+# 规划产品
+
+与 SLAM 一致，公共入口为 `nav_common/planner.hpp` 中的
+`pure::planner::makeFactoryFor(algorithm)`；自动读取对应算法目录中的 `config.yaml`，
+不依赖进程工作目录。工厂加载、校验并保存配置快照，每次创建独立、未初始化的
+`core::IPlan` 产品。装配层负责调用 `init()`，之后按 `getFreq()` 调度。
+
+```cpp
+#include "nav_common/planner.hpp"
+auto factory = pure::planner::makeFactoryFor("jps_bspline");
+auto product = factory->createTypedProduct();
+product->init();
+auto& planner = dynamic_cast<pure::core::IPlan&>(*product);
+auto global = planner.globalPlan(input);
+auto local = planner.localPlan(input, global);
+```
+
+链接 `pure_nav_planner` 即可获得公共头及 core 接口。
+B 样条优化位于 `src/common/bspline`，由公共库 `pure_nav_bspline` 提供，
+规划器仅依赖该库；其他模块可独立链接复用。
+
+- `algorithm: jps`：全局、局部均使用 JPS。
+- `algorithm: jps_bspline`：全局 JPS；局部针对最新地形重新规划后进行 B-spline
+  平滑。平滑结果复核失败则回退到已通过检查的 JPS 路径。
+- 配置拒绝未知键、重复键、未知算法、非有限值及非法范围。
+- 输入使用 core 的 `PlanningInput`，输出关联任务、地形序号和会话的 `Trajectory`。
+  生命周期未初始化时抛异常；业务输入无效时返回未就绪轨迹。
+
+当前二维后端支持 GoTo、ReturnToSupply 和 Hold。Patrol 序列、Passage/Overhang
+及多层通行尚不支持，会返回 Unsafe。仅放行有支撑、证据有效且明确可通行的
+Flat/Slope/Step 格子；净高、台阶、落差、坡度均复核车体能力。以车体外接圆的
+包围方形检查足迹，并采用上下坡和横坡限制中的最小值，因此会保守拒绝部分
+窄通道和方向相关的坡面。`clearance_m: +inf` 可表示已确认上方开放，NaN 不放行。
+规划不会从未知地形推断通路。
+
+独立构建及验证（Eigen3、yaml-cpp）：
+
+```sh
+cmake -S . -B build-motion -DPURE_NAV_MOTION_ONLY=ON
+cmake --build build-motion -j4
+ctest --test-dir build-motion --output-on-failure
+```
+
+JPS 参数位于 `backends/jps/config.yaml`，JPS+B 样条参数位于 `backends/jps_bspline/config.yaml`。
+进程只填写算法名；`makeFactory(path)` 保留供模块单独调试与测试使用。

@@ -1,0 +1,17 @@
+# 独立 Rune-v8n-20260624 五关键点模型。
+version: 1
+algorithm: rune_openvino
+frequency_hz: 60
+model_path: ../../../../../../assets/models/robotpilots/rune_v8.xml
+model_format: robotpilots_rune_v8
+input_width: 640
+input_height: 480
+input_scale: 0.00392156862745098  # 与上游 RGB / 255 预处理一致。
+confidence_threshold: 0.5
+nms_threshold: 0.2
+max_detections: 32
+target_color: -1  # 符模型无颜色分支，保持 -1。
+device: CPU
+
+keypoint_threshold: 0.5
+rune_nms_distance_px: 30

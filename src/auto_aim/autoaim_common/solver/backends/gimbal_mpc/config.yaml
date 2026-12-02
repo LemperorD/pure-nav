@@ -1,0 +1,22 @@
+# 输出速度模式，设备后端须执行 AimSolution.control_mode 和有效期限。
+version: 1
+algorithm: gimbal_mpc
+frequency_hz: 100
+gimbal_offset_m: [0, 0, 0]
+validity_s: 0.03
+control:
+  max_yaw_rate_rps: 6.0
+  max_pitch_rate_rps: 4.0
+  max_feedback_age_s: 0.1
+  reset_interval_s: 0.1
+mpc:
+  horizon: 20
+  iterations: 300
+  step_s: 0.01                 # 与 frequency_hz 对应；进程按输入帧调度。
+  response_time_s: 0.04         # 速度环一阶时间常数，实机需要标定。
+  angle_weight: 100.0
+  rate_weight: 1.0
+  effort_weight: 0.05
+  slew_weight: 0.2              # 软平滑项，不是加速度硬限幅。
+  terminal_weight: 3.0
+  tolerance: 0.00001

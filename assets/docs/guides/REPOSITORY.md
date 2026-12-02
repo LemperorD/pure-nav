@@ -1,0 +1,44 @@
+# 仓库目录导航
+
+仓库按代码、配置、资源、文档和运行产物划分。文档统一集中在 `assets/docs`，按用途分类，不改动第三方子模块和构建目标路径。
+
+| 目录 | 职责 | 修改建议 |
+|---|---|---|
+| `src/app` | 进程入口与调度 | 修改运行方式时查看 |
+| `src/navigation` | 导航算法与 nav_common 接入层 | 新算法通过统一接口接入 |
+| `src/auto_aim` | 检测、预测、跟踪与云台解算 | 自瞄功能入口 |
+| `src/driver` | 雷达、相机、串口驱动 | 设备与通信入口 |
+| `src/core` | 消息、类型与工厂合同 | 修改需检查所有消费者 |
+| `src/common` | 通用组件 | 避免放入业务专用逻辑 |
+| `src/simulation` / `src/ui` | 仿真与运行时可视化 | 文档门户与运行时 UI 相互独立 |
+| `src/thirdparty` | 第三方依赖和子模块 | 保留上游布局 |
+| `config` | 进程、设备和集中配置 | 算法内部参数仍遵循模块读取规则 |
+| `assets` | 模型、场地、机器人等资源 | 文档不再混放在这里 |
+| `assets/docs/getting-started` | 快速上手、构建、实机测试 | 新用户入口 |
+| `assets/docs/guides` | 调参、配置、开发规范、目录说明 | 日常开发入口 |
+| `assets/docs/architecture` | 架构、线程与数据链路 | 理解设计 |
+| `assets/docs/reference` | 生成的 API 手册与专题 | 用生成器更新 |
+| `assets/docs/research` | 研究报告与论文 | 历史证据与参考 |
+| `assets/docs/site` | 文档门户样式与交互源码 | 修改后重新生成 |
+| `scripts` | 构建、运行、生成与维护工具 | 保持现有脚本命令兼容 |
+| `build` / `bin` | 构建中间文件与可执行产物 | 不手动当源码维护 |
+| `run` / `maps` | 运行快照与实测地图 | 清理前确认是否需要保留 |
+
+## 文档维护
+
+生成文档需要 Python 3 和 Python-Markdown（`python3 -m pip install Markdown`）。
+阅读已生成的 HTML 门户无需安装此依赖。
+
+```bash
+python3 scripts/generateApiManual.py
+python3 scripts/buildDocs.py
+python3 scripts/generateApiManual.py --check
+python3 scripts/buildDocs.py --check
+```
+
+打开 `assets/docs/index.html` 即可离线阅读和检索。门户由 Markdown 与当前 API 手册生成，
+不需要 Node、CDN 或联网。新增 Markdown 自动进入对应分类。`reference/parts` 是拼接 API
+正文的源片段，其链接按生成后的 `reference/API_MANUAL.md` 位置书写。
+
+本次保留了现有工作区对评测图片和结果文件的删除。历史报告引用的缺失附件不代表门户生成失败；
+恢复原始数据后才能查看这些证据，不生成替代数据。

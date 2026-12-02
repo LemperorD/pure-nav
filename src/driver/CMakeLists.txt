@@ -1,20 +1,66 @@
-# ============================================================================
-# driver —— 硬件与通信层（串口 / CAN / 网络 / 雷达 / 裁判系统 / 电机反馈）
-#
-# 每个具体驱动在各自的子目录里声明一个 STATIC 库，再统一挂到聚合目标
-# `pure_nav_driver` 上，上游只需要 link pure_nav_driver 即可。
-#
-# 当前子驱动：
-#   livox_driver/  览沃雷达（Livox-SDK2）
-#
-# 后续新增驱动时按同样方式 add_subdirectory + 追加到下面的链接列表。
-# ============================================================================
+find_package(Threads REQUIRED)
+if(NOT TARGET pure_nav_shared_ring)
+    add_subdirectory(../common/ring_buffer ${CMAKE_CURRENT_BINARY_DIR}/shared_ring)
+endif()
+
+add_library(pure_nav_driver_support INTERFACE)
+target_include_directories(pure_nav_driver_support INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(pure_nav_driver_support INTERFACE pure_nav_core pure_nav_shared_ring pure_nav_log)
 
 add_subdirectory(livox_driver)
+add_subdirectory(hik_driver)
+add_library(pure_nav_serial_driver STATIC serial_driver/src/serial_driver.cpp serial_driver/src/config.cpp)
+target_include_directories(pure_nav_serial_driver PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/serial_driver/include)
+target_link_libraries(pure_nav_serial_driver PUBLIC pure_nav_driver_support PRIVATE pure_nav_config)
 
 add_library(pure_nav_driver INTERFACE)
+target_link_libraries(pure_nav_driver INTERFACE pure_nav_livox_driver pure_nav_serial_driver pure_nav_hik_driver)
 
-target_link_libraries(pure_nav_driver INTERFACE
-    pure_nav_common_libs
-    pure_nav_shm
-    pure_nav_livox_driver)
+if(PURE_NAV_BUILD_TESTS)
+    add_executable(test_driver_configuration ../test/test_driver/test_driver_configuration.cpp)
+    target_link_libraries(test_driver_configuration PRIVATE pure_nav_driver pure_nav_config)
+    add_test(NAME driver_configuration COMMAND test_driver_configuration)
+    add_executable(test_driver_contracts ../test/test_driver/test_driver_contracts.cpp)
+    target_include_directories(test_driver_contracts PRIVATE ../test/test_common)
+    target_link_libraries(test_driver_contracts PRIVATE pure_nav_driver util)
+    add_test(NAME driver_contracts COMMAND test_driver_contracts $<TARGET_FILE:pure_nav_driver_process>)
+    set_tests_properties(driver_contracts PROPERTIES TIMEOUT 20)
+endif()
+
+target_compile_definitions(pure_nav_serial_driver PRIVATE
+    PURE_NAV_SERIAL_CONFIG_DIR="${PROJECT_SOURCE_DIR}/config/driver")
+
+# 手动硬件诊断工具默认生成，不依赖 PURE_NAV_BUILD_TESTS。
+add_library(pure_nav_driver_monitor STATIC
+    ../test/test_driver/ui/driver_monitor.cpp ../test/test_driver/ui/camera_monitor.cpp)
+target_include_directories(pure_nav_driver_monitor PUBLIC ../test/test_driver/ui)
+target_link_libraries(pure_nav_driver_monitor PUBLIC pure_nav_livox_driver pure_nav_hik_driver)
+add_executable(test_driver_ui ../test/test_driver/ui/test_driver_ui.cpp)
+target_link_libraries(test_driver_ui PRIVATE pure_nav_driver_monitor)
+target_compile_definitions(test_driver_ui PRIVATE
+    PURE_NAV_DRIVER_SELECTION="${PROJECT_SOURCE_DIR}/config/driver.yaml")
+target_link_libraries(test_driver_ui PRIVATE pure_nav_config)
+if(TARGET pure_nav_ui_visual)
+    target_compile_definitions(test_driver_ui PRIVATE PURE_NAV_DRIVER_UI_VISUAL=1)
+    target_link_libraries(test_driver_ui PRIVATE pure_nav_ui_visual)
+endif()
+if(PURE_NAV_BUILD_TESTS)
+    add_executable(test_hik_shared_memory ../test/test_driver/test_hik_shared_memory.cpp)
+    target_link_libraries(test_hik_shared_memory PRIVATE pure_nav_driver_monitor)
+    add_test(NAME hik_shared_memory COMMAND test_hik_shared_memory)
+    if(PURE_NAV_MVS_INCLUDE AND PURE_NAV_MVS_LIBRARY)
+        add_library(test_mock_mvs SHARED ../test/test_driver/mock_mvs.cpp)
+        target_include_directories(test_mock_mvs SYSTEM PRIVATE ${PURE_NAV_MVS_INCLUDE})
+        target_link_libraries(test_mock_mvs PRIVATE Threads::Threads)
+        find_package(Python3 REQUIRED COMPONENTS Interpreter)
+        add_test(NAME hik_process COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../test/test_driver/test_hik_process.py
+            $<TARGET_FILE:pure_nav_driver_process> $<TARGET_FILE:test_driver_ui>
+            $<TARGET_FILE:test_mock_mvs> ${PROJECT_SOURCE_DIR}/config/driver/hik.yaml)
+        set_tests_properties(hik_process PROPERTIES TIMEOUT 30)
+    endif()
+    add_executable(test_driver_monitor ../test/test_driver/ui/test_driver_monitor.cpp)
+    target_link_libraries(test_driver_monitor PRIVATE pure_nav_driver_monitor)
+    add_test(NAME driver_monitor COMMAND test_driver_monitor $<TARGET_FILE:test_driver_ui>)
+    set_tests_properties(driver_monitor PROPERTIES TIMEOUT 15)
+endif()

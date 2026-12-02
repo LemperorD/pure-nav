@@ -76,9 +76,9 @@ namespace pb_omni_pid_pursuit_controller {
     return output;
   }
 
-  void PID::reset() {
-    pre_error_ = 0;
-    integral_ = 0;
+  void PID::setDt(double dt) {
+    if (!std::isfinite(dt) || dt <= 0) throw std::invalid_argument("invalid PID interval");
+    dt_ = dt;
   }
 
   void PID::setSumError(double sum_error) {

@@ -1,0 +1,30 @@
+# 原生 ROG-Map：全局轴对齐、随雷达位置滑动的局部三维概率占据地图。
+rog_map:
+  resolution: 0.2
+  inflation_resolution: 0.2
+  map_size: [20.0, 20.0, 6.0]
+  map_sliding:
+    enable: true
+    threshold: 0.2
+  inflation_step: 1
+  unk_inflation_en: false
+  frontier_extraction_en: false
+  point_filt_num: 1
+  intensity_thresh: -1
+  # 全局高度边界，超出即虚拟障碍，按场地高程修改。
+  virtual_ground_height: -100.0
+  virtual_ceil_height: 100.0
+  raycasting:
+    enable: true
+    batch_update_size: 1
+    ray_range: [0.3, 15.0]
+    local_update_box: [20.0, 20.0, 6.0]
+    p_hit: 0.7
+    p_miss: 0.35
+    p_min: 0.12
+    p_max: 0.97
+    p_occ: 0.8
+    p_free: 0.3
+    unk_thresh: 0.7
+  esdf:
+    enable: false

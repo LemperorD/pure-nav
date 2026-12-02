@@ -1,0 +1,73 @@
+#pragma once
+
+#include "data/nav_ds.hpp"
+#include "simulation.hpp"
+
+namespace pure::simulation {
+  /// @brief 独立于导航状态的底盘/云台物理反馈，用于控制诊断。
+  struct RobotControlState {
+    std::string chassis_link;    ///< 实际受控 link 名。
+    std::string canonical_link;  ///< 模型 canonical link 名，仅用于诊断。
+    double gimbal_yaw_rad{0};    ///< 云台相对底盘的 yaw 关节角，rad。
+    double gimbal_pitch_rad{0};  ///< 云台 pitch 关节角，rad。
+    core::Vec3d chassis_force{core::Vec3d::Zero()};  ///< 底盘坐标系驱动力，N。
+    double chassis_torque_nm{0};  ///< 底盘 yaw 驱动力矩，N·m。
+  };
+  /**
+   * @brief 进程内 Gazebo Sim 8 同步仿真产品，所有方法由同一线程串行调用。
+   * @note
+   * 底盘速度环对指定 chassis link 施力，云台独立关节伺服。
+   */
+  class GazeboSim final : public core::ISimulation {
+  public:
+    /// @brief 保存并校验配置，init 前不加载世界。
+    explicit GazeboSim(GazeboSimConfig config);
+    ~GazeboSim() override;
+    /// @brief 加载或重置世界，推进一步创建实体；缺少 SDK 或不支持的几何抛异常。
+    void init() override;
+    /// @brief 物理推进频率，单位 Hz。
+    double getFreq() const noexcept override;
+    /// @brief 返回 Gazebo Sim 后端类型。
+    core::SimulationBackend backend() const noexcept override;
+    /// @brief 允许同步推进；须先 init。
+    void start() override;
+    /// @brief 停止推进并清除速度目标，可重复调用。
+    void stop() noexcept override;
+    /// @brief 是否允许调用 step。
+    bool running() const noexcept override;
+    /// @brief 推进一步并读取真值；未启动时抛 logic_error。
+    core::SimulationState step() override;
+    /// @brief 读取最近真值；未初始化时抛 logic_error。
+    core::SimulationState state() const override;
+    /// @brief 设置车体系速度目标，单位 m/s、rad/s；拒绝非有限值。
+    void setVelocity(const core::Vec3d& linear,
+                     const core::Vec3d& angular) override;
+
+    /// @brief 设置独立云台相对角度目标，单位 rad；pitch 限制为模型关节范围。
+    void setGimbal(double yaw_rad, double pitch_rad);
+    /// @brief 返回底盘/云台最近物理反馈；初始化前抛 logic_error。
+    RobotControlState controlState() const;
+
+    /**
+     * @brief 用静态 SDF 碰撞几何射线生成瞬时三维雷达扫描，坐标为世界 Map 系。
+     * @param header 主机单调时间和会话，frame 必须为 Map。
+     * @note 360 方位 × 16 俯仰通道，0.4–20 m；优先使用配置 lidar_link
+     * 的物理位姿，未指定时挂载在 base 上方 0.35 m。
+     *       无滚动扫描畸变或随机噪声，仅仿真线程调用。
+     */
+    core::PointCloudMap lidar(const core::DataHeader& header) const;
+    /**
+     * @brief 在场地碰撞包围盒内用竖直射线查询 0.2 m 地形真值。
+     * @param header 主机时间、会话和 Map 参考系。
+     * @note 覆盖范围由物理几何确定，单轴最多 1024 格；高差 >0.08 m、坡度 >0.15
+     * rad 或未知均阻塞。 明确属于仿真真值适配，不能替代实车地形估计。
+     */
+    core::TerrainMap terrainTruth(const core::DataHeader& header) const;
+
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+  };
+  /// @brief 为每次创建提供独立 Gazebo Sim 产品的类型化工厂。
+  using GazeboSimFactory = core::SimulationFactory<GazeboSim>;
+}  // namespace pure::simulation

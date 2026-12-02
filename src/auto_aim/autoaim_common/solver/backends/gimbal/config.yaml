@@ -1,0 +1,6 @@
+# 模块自行读取；不在进程 YAML 中配置路径。
+version: 1
+algorithm: gimbal
+frequency_hz: 100
+gimbal_offset_m: [0, 0, 0]  # 云台在 base 系的位置，m。
+validity_s: 0.1             # 解算结果有效时长。

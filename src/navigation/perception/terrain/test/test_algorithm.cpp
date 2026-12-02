@@ -5,7 +5,7 @@
 #include "test_doubles.hpp"
 #include "test_helpers.hpp"
 
-#include "pure_nav/point_cloud.hpp"
+#include "nav_common/point_cloud.hpp"
 
 
 #include <cmath>

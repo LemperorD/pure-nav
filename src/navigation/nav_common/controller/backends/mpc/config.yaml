@@ -1,0 +1,16 @@
+version: 1
+algorithm: mpc
+frequency_hz: 50
+validity_s: 0.1
+max_cell_age_s: 1.0
+lookahead_m: 0.3
+position_tolerance_m: 0.1
+horizon: 20
+iterations: 120
+step_s: 0.05
+position_weight: 15
+heading_weight: 4
+velocity_weight: 0.2
+slew_weight: 0.5
+terminal_weight: 3
+tolerance: 0.00001

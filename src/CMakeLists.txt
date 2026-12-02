@@ -1,24 +1,25 @@
-# src 聚合层
-
-add_subdirectory(thirdparty)     # 第三方库
-add_subdirectory(common)         # 基础设施：type_alias / common_libs / shm
-add_subdirectory(driver)         # 硬件与通信
-add_subdirectory(perception)     # 感知
-add_subdirectory(odometry)       # 状态估计（定位）
-add_subdirectory(planner)        # 规划
-add_subdirectory(controller)     # 控制
-add_subdirectory(auto_aim)       # 自瞄
-add_subdirectory(ui)             # 调试可视化
-add_subdirectory(decision)
-add_subdirectory(navigation)
-add_subdirectory(sim)            # 仿真
-add_subdirectory(app)            # 主程序
-
-# 单元测试：默认关闭，用 -DPURE_NAV_BUILD_TESTS=ON 开启
-if(PURE_NAV_BUILD_TESTS)
-    add_subdirectory(test)
+# 默认构建已实现的模块；离线导航模式不接入硬件或图形依赖。
+if(NOT PURE_NAV_SLAM_ONLY AND NOT PURE_NAV_STANDALONE)
+    add_subdirectory(thirdparty)
 endif()
 
+add_subdirectory(common)
+
+if(NOT PURE_NAV_SLAM_ONLY AND NOT PURE_NAV_STANDALONE)
+    add_subdirectory(driver)
+endif()
+
+add_subdirectory(navigation/nav_common/slam)
+add_subdirectory(navigation/nav_common/perception)
+add_subdirectory(navigation/nav_common/planner)
+add_subdirectory(navigation/nav_common/controller)
+add_subdirectory(navigation)
+add_subdirectory(auto_aim)
+add_subdirectory(simulation)
+add_subdirectory(app)
+
+# 自主模式的决策回调由设备后端提供。
 if(PURE_NAV_BUILD_TESTS)
-    add_subdirectory(test/navigation)
+    add_subdirectory(test)
+    add_subdirectory(navigation/nav_common/test)
 endif()

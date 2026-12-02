@@ -1,0 +1,8 @@
+add_library(pure_nav_navigation_tools STATIC map_io.cpp)
+target_include_directories(pure_nav_navigation_tools PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries(pure_nav_navigation_tools PUBLIC pure_nav_core)
+if(PURE_NAV_BUILD_TESTS)
+    add_executable(test_nav_map_io ../test/test_map_io.cpp)
+    target_link_libraries(test_nav_map_io PRIVATE pure_nav_navigation_tools)
+    add_test(NAME nav_map_io COMMAND test_nav_map_io)
+endif()

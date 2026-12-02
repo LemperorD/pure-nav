@@ -1,11 +1,3 @@
-// ============================================================================
-// livox_types.cpp —— 数据解码 / 组帧 / 配置校验
-//
-// 本文件**只**依赖 "线格式"（UDP 包布局），不依赖 Livox-SDK2 的符号，
-// 因此可以脱离 SDK 编译与单元测试。当 SDK 头可用时，用 static_assert 校验
-// 复刻的结构体与 SDK 定义逐字节一致，避免 SDK 升级后悄悄错位。
-// ============================================================================
-
 #include "livox_driver/livox_types.hpp"
 
 #include <algorithm>
@@ -167,7 +159,7 @@ std::size_t decodePointPacket(const RawPacket& packet, PointCloudFrame& frame, b
         return 0;
     }
 
-    frame.points.reserve(frame.points.size() + count);
+    // vector 几何扩容，避免每包 reserve(size+count) 导致持续整帧复制。
     const uint8_t* payload = packet.payload;
 
     switch (packet.data_type) {
@@ -327,6 +319,7 @@ void FrameAssembler::startFrame(const RawPacket& packet) {
     current_.received_packets = 0;
     current_.expected_packets = 0;
     current_.complete = true;
+    first_udp_cnt_ = packet.udp_cnt;
     max_udp_cnt_ = 0;
     has_frame_ = true;
 }
@@ -349,8 +342,12 @@ void FrameAssembler::finalize(PointCloudFrame& out) {
 bool FrameAssembler::push(const RawPacket& packet, PointCloudFrame& out) {
     bool emitted = false;
 
-    // frame_cnt 变化 = 上一帧结束
-    if (has_frame_ && packet.frame_cnt != current_.frame_index) {
+    // 非重复扫描的 frame_cnt 可能始终不变，按设备时间兜底分帧。
+    const bool time_boundary = has_frame_ && packet.timestamp_ns >= current_.timestamp_ns
+        && packet.timestamp_ns - current_.timestamp_ns >= 100000000ULL;
+    const bool size_boundary = has_frame_ && current_.points.size() + packet.dot_num > 200000;
+    if (has_frame_ && (packet.frame_cnt != current_.frame_index || time_boundary
+        || size_boundary || packet.timestamp_ns < current_.timestamp_ns)) {
         finalize(out);
         emitted = true;
     }
@@ -360,7 +357,7 @@ bool FrameAssembler::push(const RawPacket& packet, PointCloudFrame& out) {
 
     decodePointPacket(packet, current_, use_second_echo_);
     ++current_.received_packets;
-    const uint32_t expected = static_cast<uint32_t>(packet.udp_cnt) + 1u;
+    const uint32_t expected = static_cast<uint16_t>(packet.udp_cnt - first_udp_cnt_) + 1u;
     if (expected > max_udp_cnt_) {
         max_udp_cnt_ = expected;
     }
@@ -394,6 +391,10 @@ bool configError(std::string* error, const char* message) {
 } // namespace
 
 bool LivoxConfig::valid(std::string* error) const {
+  if (shm_capacity == 0 || shm_name.size() < 2 || shm_name[0] != '/'
+      || shm_name.find('/', 1) != std::string::npos || shm_name.size() > 240) {
+    return configError(error, "共享内存名称或容量非法");
+  }
     if (config_path.empty()) {
         return configError(error, "config_path 为空：需要 Livox SDK 的 json 配置文件路径");
     }

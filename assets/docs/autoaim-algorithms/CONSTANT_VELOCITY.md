@@ -1,0 +1,53 @@
+# 恒速卡尔曼：位置、速度与短期预测
+
+> **实现状态：已接入 constant_velocity 原型。** 先读[自瞄算法总览](../autoaim/AUTOAIM_OVERVIEW.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+
+单帧只能看到位置，多帧才能推断速度。恒速模型不是认为目标绝不加速，而是把短期加速度作为过程扰动处理。
+
+## 1. 状态与线性模型
+
+状态按 [px,py,pz,vx,vy,vz] 排列，位置量测 z∈R³。令 I 是 3×3 单位阵：
+
+<div class="equation">F=[[I,ΔtI],[0,I]]，H=[I,0]<br>x⁻=Fx，P⁻=FPFᵀ+Q<br>r=z−Hx⁻，S=HP⁻Hᵀ+R<br>K=P⁻HᵀS⁻¹，x⁺=x⁻+Kr</div>
+
+当前原型用已知宽/高与框尺寸分别反投影估深度，对有效估计取平均，再得到相机三维点并做坐标变换。这不是双目三角测量；侧向倾斜和遮挡会破坏尺寸假设。
+
+## 2. Q 与 R 的物理含义
+
+代码每轴采用 q[[Δt³/3,Δt²/2],[Δt²/2,Δt]]，q 为参数平方，位置量测 R=σ²I。这对应连续白噪声加速度谱的离散形式；参数注释若写 m/s²，不能据此忽略谱强度与离散噪声的单位区别。
+
+Q 大更容易响应加速但预测更不确定；R 大更相信运动预测、较少跟随抖动。二者不能修复系统性尺度与时延偏差。
+
+## 3. 滤波与只读外推
+
+真实图像到来时按观测间隔预测并更新；无观测时在期限内保留预测状态；控制器请求绝对时刻序列时，按 p(t+τ)=p(t)+vτ 生成样本，不推进在线滤波历史。
+
+当前原型核心的协方差更新是简单形式，显式求逆；通用工程改进可考虑分解求解和 Joseph 更新，但不能把改进建议写成现有实现。
+
+## 4. 一个预测误差例子
+
+初始位置/速度准确而目标保持加速度 a，恒速外推 τ 的位置偏差为 ½aτ²。a=2 m/s²、τ=0.3 s 时约 0.09 m，说明预测窗口越长模型偏差增长越快。
+
+旋转装甲板换面是更强的模型变化，不能靠单一板位置恒速状态正确解释整车几何，宜使用整车 EKF。
+
+## 5. 参数与生命周期
+
+距离门限决定是否继续关联，分数门限决定量测采用；`max_prediction_s` 限制丢测预测，空帧不得续期。初始速度不确定度应足够大，防止把静止初值误当已知速度。
+
+验证静止、恒速、加速和遮挡，统计预测误差随 τ 的曲线、创新与误关联。有效空检测与推理失败应保留区别。
+
+## 仓库实现与配置
+
+- [src/auto_aim/predictor/constant_velocity.cpp](../../../src/auto_aim/predictor/constant_velocity.cpp)
+- [src/auto_aim/autoaim_common/tracker/product.cpp](../../../src/auto_aim/autoaim_common/tracker/product.cpp)
+
+选择 `algorithms.predictor: constant_velocity`，配置见 [constant_velocity/config.yaml](../../../src/auto_aim/autoaim_common/tracker/backends/constant_velocity/config.yaml)。
+
+## 论文与进一步阅读
+
+- [R. E. Kalman, A New Approach to Linear Filtering and Prediction Problems (1960)](https://doi.org/10.1115/1.3662552)：线性滤波的原始理论。
+- [G. Welch & G. Bishop, An Introduction to the Kalman Filter, TR 95-041](https://www.cs.utexas.edu/~pstone/Courses/393Rfall15/readings/Welch%2BBishop-TR-95.pdf)：入门推导与非线性扩展背景，不代表当前原型采用全部数值改进。
+
+论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
+
+返回[算法目录](../learning/ALGORITHMS.md)。

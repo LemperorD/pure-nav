@@ -1,2 +1,145 @@
-add_executable(pure_nav pure_nav.cpp)
-target_link_libraries(pure_nav PRIVATE pure_nav_simulation)
+find_package(yaml-cpp REQUIRED)
+find_package(Threads REQUIRED)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_executable(pure_nav_ui_process ui.cpp)
+target_link_libraries(pure_nav_ui_process PRIVATE pure_nav_config yaml-cpp)
+target_compile_definitions(pure_nav_ui_process PRIVATE
+    PURE_NAV_UI_CONFIG="${PROJECT_SOURCE_DIR}/config/ui.yaml"
+    PURE_NAV_UI_SERVER="${PROJECT_SOURCE_DIR}/src/ui/web/server.py"
+    PURE_NAV_PYTHON="${Python3_EXECUTABLE}")
+if(TARGET pure_nav_ui_visual)
+    target_link_libraries(pure_nav_ui_process PRIVATE pure_nav_ui_visual)
+    target_compile_definitions(pure_nav_ui_process PRIVATE PURE_NAV_UI_VISUAL=1)
+endif()
+add_subdirectory(app_common)
+if(NOT TARGET pure_nav_runtime)
+    add_subdirectory(../navigation/nav_common/runtime navigation_runtime)
+endif()
+add_executable(pure_nav pure_nav.cpp app_common/process_supervisor.cpp)
+target_link_libraries(pure_nav PRIVATE pure_nav_app_common pure_nav_config pure_nav_log Threads::Threads)
+target_compile_features(pure_nav PRIVATE cxx_std_17)
+target_compile_definitions(pure_nav PRIVATE
+    PURE_NAV_PROCESS_CONFIG="${PROJECT_SOURCE_DIR}/config/pure_nav.yaml")
+if(TARGET pure_nav_slam)
+    add_executable(pure_nav_navigation_process navigation.cpp)
+    target_link_libraries(pure_nav_navigation_process PRIVATE pure_nav_log pure_nav_app_common pure_nav_runtime pure_nav_ui_snapshot pure_nav_slam pure_nav_planner pure_nav_controller ${CMAKE_DL_LIBS})
+    target_compile_definitions(pure_nav_navigation_process PRIVATE
+        PURE_NAV_NAVIGATION_CONFIG="${PROJECT_SOURCE_DIR}/config/navigation.yaml")
+endif()
+
+if(TARGET pure_nav_simulation)
+    add_executable(pure_nav_sim_robot sim_robot.cpp)
+    target_link_libraries(pure_nav_sim_robot PRIVATE pure_nav_simulation Threads::Threads)
+    add_executable(pure_nav_simulation_cli sim.cpp)
+    target_link_libraries(pure_nav_simulation_cli PRIVATE pure_nav_simulation pure_nav_log Threads::Threads)
+    if(PURE_NAV_BUILD_TESTS)
+        find_package(Python3 REQUIRED COMPONENTS Interpreter)
+        add_test(NAME app_simulation COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../simulation/test/test_cli.py
+            $<TARGET_FILE:pure_nav_simulation_cli> "${PROJECT_SOURCE_DIR}/config/simulation_classic.yaml")
+        set_tests_properties(app_simulation PROPERTIES TIMEOUT 30)
+    endif()
+endif()
+
+if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav_planner)
+    add_executable(pure_nav_sim_navigation sim_navigation.cpp)
+    target_link_libraries(pure_nav_sim_navigation PRIVATE pure_nav_simulation pure_nav_controller
+        pure_nav_planner pure_nav_runtime pure_nav_ui_snapshot Threads::Threads)
+    target_compile_definitions(pure_nav_sim_navigation PRIVATE
+        PURE_NAV_SIM_NAVIGATION_CONFIG="${PROJECT_SOURCE_DIR}/config/simulation.yaml"
+        PURE_NAV_SIM_SNAPSHOT="${PROJECT_SOURCE_DIR}/run/navigation.json")
+    if(PURE_NAV_BUILD_TESTS)
+        add_test(NAME sim_navigation_config COMMAND pure_nav_sim_navigation --check-config)
+        if(PURE_NAV_WITH_GAZEBO_SIM)
+            add_test(NAME gazebosim_navigation_arrival COMMAND pure_nav_sim_navigation
+                --config "${PROJECT_SOURCE_DIR}/config/simulation_gazebosim.yaml"
+                --goal -3.8 3.5 --duration 10 --fast --require-arrival
+                --snapshot "${CMAKE_CURRENT_BINARY_DIR}/test_gazebosim_navigation.json")
+            set_tests_properties(gazebosim_navigation_arrival PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
+            add_test(NAME gazebosim_navigation_config COMMAND pure_nav_sim_navigation
+                --config "${PROJECT_SOURCE_DIR}/config/simulation_gazebosim.yaml" --check-config)
+            add_test(NAME gazebosim_web_navigation COMMAND ${Python3_EXECUTABLE}
+                "${PROJECT_SOURCE_DIR}/src/simulation/test/test_navigation.py"
+                $<TARGET_FILE:pure_nav_sim_navigation> "${PROJECT_SOURCE_DIR}/config/simulation.yaml")
+            set_tests_properties(gazebosim_web_navigation PROPERTIES TIMEOUT 40 RUN_SERIAL TRUE)
+        endif()
+        if(PURE_NAV_WITH_GAZEBO_CLASSIC)
+            add_test(NAME sim_navigation_arrival COMMAND pure_nav_sim_navigation --config "${PROJECT_SOURCE_DIR}/config/simulation_classic.yaml" --goal 1 0 --duration 22 --fast --require-arrival
+                --snapshot "${CMAKE_CURRENT_BINARY_DIR}/test_sim_navigation.json")
+            add_test(NAME sim_web_navigation COMMAND ${Python3_EXECUTABLE}
+                "${PROJECT_SOURCE_DIR}/src/simulation/test/test_navigation.py" $<TARGET_FILE:pure_nav_sim_navigation>)
+            set_tests_properties(sim_web_navigation PROPERTIES TIMEOUT 30
+                ENVIRONMENT "GAZEBO_MASTER_URI=http://127.0.0.1:11369;GAZEBO_MODEL_DATABASE_URI=" RUN_SERIAL TRUE)
+            set_tests_properties(sim_navigation_arrival PROPERTIES TIMEOUT 120
+                ENVIRONMENT "GAZEBO_MASTER_URI=http://127.0.0.1:11367;GAZEBO_MODEL_DATABASE_URI=" RUN_SERIAL TRUE)
+        endif()
+    endif()
+endif()
+
+if(TARGET pure_nav_driver)
+    add_executable(pure_nav_driver_process driver.cpp)
+    target_link_libraries(pure_nav_driver_process PRIVATE pure_nav_driver pure_nav_config pure_nav_log)
+    target_include_directories(pure_nav_driver_process PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_definitions(pure_nav_driver_process PRIVATE
+        PURE_NAV_DRIVER_CONFIG="${PROJECT_SOURCE_DIR}/config/driver.yaml")
+endif()
+
+if(TARGET pure_nav_auto_aim)
+    add_executable(pure_nav_auto_aim_process auto_aim.cpp)
+    target_link_libraries(pure_nav_auto_aim_process PRIVATE
+        pure_nav_auto_aim pure_nav_config pure_nav_log)
+    target_compile_definitions(pure_nav_auto_aim_process PRIVATE
+        PURE_NAV_AUTOAIM_CONFIG="${PROJECT_SOURCE_DIR}/config/autoaim.yaml")
+    if(PURE_NAV_BUILD_TESTS)
+        add_test(NAME app_autoaim_config COMMAND pure_nav_auto_aim_process --check-config)
+    endif()
+endif()
+
+# 参数网页复用真实模块加载器；默认完整构建产出，无需启用测试。
+if(TARGET pure_nav_slam AND TARGET pure_nav_driver)
+    add_executable(pure_nav_config_check ../ui/config_check.cpp app_common/process_supervisor.cpp)
+    target_link_libraries(pure_nav_config_check PRIVATE pure_nav_app_common pure_nav_driver
+        pure_nav_runtime pure_nav_slam pure_nav_planner pure_nav_controller
+        pure_nav_auto_aim pure_nav_log)
+    if(TARGET pure_nav_simulation)
+        target_link_libraries(pure_nav_config_check PRIVATE pure_nav_simulation)
+        target_compile_definitions(pure_nav_config_check PRIVATE PURE_NAV_CONFIG_SIMULATION=1)
+    endif()
+    if(PURE_NAV_BUILD_TESTS)
+        add_test(NAME ui_parameters COMMAND ${Python3_EXECUTABLE}
+            ${PROJECT_SOURCE_DIR}/src/ui/test/test_parameters.py $<TARGET_FILE:pure_nav_config_check>)
+        set_tests_properties(ui_parameters PROPERTIES TIMEOUT 60)
+        add_test(NAME app_autoaim_config_validation COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/app_common/test/test_autoaim_config.py
+            $<TARGET_FILE:pure_nav_auto_aim_process> $<TARGET_FILE:pure_nav_config_check>)
+        set_tests_properties(app_autoaim_config_validation PROPERTIES TIMEOUT 30)
+    endif()
+endif()
+
+if(PURE_NAV_BUILD_TESTS)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME app_supervisor COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/app_common/test/test_supervisor.py $<TARGET_FILE:pure_nav>)
+    set_tests_properties(app_supervisor PROPERTIES TIMEOUT 20)
+    if(TARGET pure_nav_driver_process)
+        add_test(NAME app_driver_config COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/app_common/test/test_driver_config.py $<TARGET_FILE:pure_nav_driver_process>)
+        set_tests_properties(app_driver_config PROPERTIES TIMEOUT 20)
+    endif()
+    if(TARGET pure_nav_navigation_process)
+        add_executable(test_livox_input ../navigation/nav_common/runtime/test/test_livox_input.cpp)
+        target_link_libraries(test_livox_input PRIVATE pure_nav_runtime)
+        add_test(NAME app_livox_input COMMAND test_livox_input $<TARGET_FILE:pure_nav_navigation_process>)
+        set_tests_properties(app_livox_input PROPERTIES TIMEOUT 20)
+        add_test(NAME app_slam_replay COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../navigation/nav_common/runtime/test/test_replay.py
+            $<TARGET_FILE:pure_nav_navigation_process>)
+        set_tests_properties(app_slam_replay PROPERTIES TIMEOUT 30)
+    endif()
+endif()
+if(PURE_NAV_BUILD_TESTS AND PURE_NAV_WITH_GAZEBO_SIM AND TARGET pure_nav_sim_navigation)
+    add_test(NAME guganav_asset_scenarios COMMAND ${Python3_EXECUTABLE}
+        "${PROJECT_SOURCE_DIR}/src/simulation/test/test_guganav_scenarios.py"
+        $<TARGET_FILE:pure_nav_sim_navigation>)
+    set_tests_properties(guganav_asset_scenarios PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE)
+endif()

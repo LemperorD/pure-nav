@@ -1,0 +1,242 @@
+#include <fstream>
+#include <sstream>
+
+#include "config/yaml.hpp"
+#include "map_io.hpp"
+#include "nav_common/runtime/navigation_runtime.hpp"
+
+namespace pure::app {
+  NavigationConfig loadNavigationConfig(const std::filesystem::path& path) {
+    namespace cfg = common::config;
+    const auto root = cfg::load(path);
+    cfg::keys(root,
+              {"version", "mode", "motion", "algorithms", "prior_map",
+               "output_map", "backend", "scans", "scheduling", "debug_snapshot",
+               "input", "occupancy_mapping", "web_goals", "frames"},
+              "navigation process");
+    cfg::version(root);
+
+    NavigationConfig c;
+    if (const auto frames = root["frames"]) {
+      cfg::keys(frames, {"lidar_mount"}, "navigation.frames");
+      const auto mount = cfg::value<std::string>(frames, "lidar_mount");
+      if (mount != "chassis" && mount != "gimbal") {
+        throw std::invalid_argument(
+            "frames.lidar_mount must be chassis or gimbal");
+      }
+      c.explicit_mount = true;
+      c.lidar_mount = mount == "chassis" ? LidarMount::kChassis
+                                         : LidarMount::kGimbal;
+    }
+    c.web_goals = root["web_goals"].as<bool>(false);
+    c.occupancy_mapping = root["occupancy_mapping"].as<bool>(true);
+    const auto mode = cfg::value<std::string>(root, "mode");
+    const auto motion = cfg::value<std::string>(root, "motion");
+    if (mode != "mapping" && mode != "navigation") {
+      throw std::invalid_argument("invalid navigation mode");
+    }
+    if (motion != "remote" && motion != "autonomous") {
+      throw std::invalid_argument("invalid motion mode");
+    }
+    c.mapping = mode == "mapping";
+    c.autonomous = motion == "autonomous";
+    if (!c.mapping && !c.autonomous) {
+      throw std::invalid_argument("navigation requires autonomous motion");
+    }
+
+    if (const auto scheduling = root["scheduling"]) {
+      cfg::keys(scheduling,
+                {"decision_hz", "global_planning_hz", "local_planning_hz"},
+                "navigation.scheduling");
+      c.decision_hz = scheduling["decision_hz"].as<double>(10);
+      c.global_planning_hz = scheduling["global_planning_hz"].as<double>(5);
+      c.local_planning_hz = scheduling["local_planning_hz"].as<double>(50);
+    }
+    for (const auto hz :
+         {c.decision_hz, c.global_planning_hz, c.local_planning_hz}) {
+      if (!std::isfinite(hz) || hz <= 0 || hz > 10000) {
+        throw std::invalid_argument(
+            "scheduling frequencies must be in (0,10000] Hz");
+      }
+    }
+
+    const auto algorithms = root["algorithms"];
+    cfg::keys(algorithms, {"slam", "planner", "controller"},
+              "navigation.algorithms");
+    c.slam_algorithm = cfg::value<std::string>(algorithms, "slam");
+    if (c.autonomous || algorithms["planner"]) {
+      c.planner_algorithm = cfg::value<std::string>(algorithms, "planner");
+    }
+    if (c.autonomous || algorithms["controller"]) {
+      c.controller_algorithm = cfg::value<std::string>(algorithms,
+                                                       "controller");
+    }
+    if (c.slam_algorithm.empty() || c.planner_algorithm.empty()
+        || c.controller_algorithm.empty()) {
+      throw std::invalid_argument("algorithm names must not be empty");
+    }
+
+    // 以配置文件为路径基准，避免启动目录影响地图与后端的查找。
+    auto resolve = [&](const std::string& name) {
+      return cfg::resolve(path, name);
+    };
+    c.debug_snapshot = resolve(root["debug_snapshot"].as<std::string>(""));
+    c.backend = resolve(root["backend"].as<std::string>(""));
+    c.prior_map = resolve(root["prior_map"].as<std::string>(""));
+    c.output_map = resolve(root["output_map"].as<std::string>(""));
+    if (c.autonomous && c.prior_map.empty()) {
+      throw std::invalid_argument("autonomous operation requires prior_map");
+    }
+    if (c.mapping && c.output_map.empty()) {
+      throw std::invalid_argument("mapping requires output_map");
+    }
+    if (!c.mapping && !c.output_map.empty()) {
+      throw std::invalid_argument("navigation does not write output_map");
+    }
+
+    // 连符号链接指向同一文件也视为覆盖先验地图。
+    if (!c.prior_map.empty() && !c.output_map.empty()
+        && (c.prior_map == c.output_map
+            || (std::filesystem::exists(c.output_map)
+                && std::filesystem::equivalent(c.prior_map, c.output_map)))) {
+      throw std::invalid_argument("output_map must differ from prior_map");
+    }
+
+    if (root["scans"] && !root["scans"].IsSequence()) {
+      throw std::invalid_argument("scans must be a sequence");
+    }
+    if (root["scans"]) {
+      for (const auto& scan : root["scans"]) {
+        auto file = resolve(scan.as<std::string>());
+        if (file.empty()) {
+          throw std::invalid_argument("empty scan path");
+        }
+        c.scans.push_back(std::move(file));
+      }
+    }
+    if (const auto input = root["input"]) {
+      cfg::keys(input,
+                {"type", "driver_config", "scan_duration_ms", "min_range_m",
+                 "max_range_m", "point_stride", "max_imu_gap_ms",
+                 "max_packet_gap_ms"},
+                "navigation.input");
+      if (cfg::value<std::string>(input, "type") != "livox") {
+        throw std::invalid_argument("navigation.input.type must be livox");
+      }
+      c.use_livox = true;
+      c.livox.driver_config = resolve(
+          cfg::value<std::string>(input, "driver_config"));
+      if (c.livox.driver_config.empty()) {
+        throw std::invalid_argument("Livox input requires driver_config");
+      }
+      c.livox.scan_duration_ms = input["scan_duration_ms"].as<double>(100);
+      c.livox.min_range_m = input["min_range_m"].as<double>(0.5);
+      c.livox.max_range_m = input["max_range_m"].as<double>(100);
+      c.livox.max_imu_gap_ms = input["max_imu_gap_ms"].as<double>(50);
+      c.livox.max_packet_gap_ms = input["max_packet_gap_ms"].as<double>(5);
+      c.livox.point_stride = input["point_stride"].as<unsigned>(3);
+      const auto& l = c.livox;
+      if (!std::isfinite(l.scan_duration_ms) || l.scan_duration_ms < 10
+          || l.scan_duration_ms > 1000 || !std::isfinite(l.min_range_m)
+          || l.min_range_m < 0 || !std::isfinite(l.max_range_m)
+          || l.max_range_m <= l.min_range_m || l.max_range_m > 1000
+          || !std::isfinite(l.max_imu_gap_ms) || l.max_imu_gap_ms <= 0
+          || l.max_imu_gap_ms > 50 || !std::isfinite(l.max_packet_gap_ms)
+          || l.max_packet_gap_ms <= 0 || l.max_packet_gap_ms > 100
+          || l.point_stride == 0 || l.point_stride > 100) {
+        throw std::invalid_argument(
+            "invalid navigation Livox input parameters");
+      }
+      if (c.autonomous || !c.backend.empty() || !c.scans.empty()) {
+        throw std::invalid_argument(
+            "built-in Livox input requires remote mapping without "
+            "backend/scans");
+      }
+    }
+    // 调试输出不能覆盖地图、扫描、后端或当前配置，包括符号链接别名。
+    if (!c.debug_snapshot.empty()) {
+      auto collides = [&](const std::filesystem::path& source) {
+        auto aliases = [&](const std::filesystem::path& destination) {
+          return !source.empty()
+              && (destination == source
+                  || (std::filesystem::exists(destination)
+                      && std::filesystem::exists(source)
+                      && std::filesystem::equivalent(destination, source)));
+        };
+        return aliases(c.debug_snapshot)
+            || (c.web_goals
+                && aliases(c.debug_snapshot.string() + ".goal.json"));
+      };
+      if (collides(std::filesystem::absolute(path).lexically_normal())
+          || collides(c.prior_map) || collides(c.output_map)
+          || collides(c.backend) || collides(c.livox.driver_config)) {
+        throw std::invalid_argument(
+            "debug snapshot/mailbox must not overwrite navigation files");
+      }
+      for (const auto& scan : c.scans) {
+        if (collides(scan)) {
+          throw std::invalid_argument(
+              "debug snapshot/mailbox must not overwrite scans");
+        }
+      }
+    }
+    return c;
+  }
+
+  core::PointCloudMap readMap(const std::filesystem::path& path) {
+    return navigation::readPointMap(path);
+  }
+  void writeMap(const std::filesystem::path& path,
+                const core::PointCloudMap& map) {
+    navigation::writePointMap(path, map);
+  }
+
+  core::LocalizationInput readScan(const std::filesystem::path& path) {
+    std::ifstream file(path);
+    if (!file) {
+      throw std::runtime_error("cannot open scan: " + path.string());
+    }
+
+    core::LocalizationInput input;
+    std::string line;
+    bool header = false;
+    while (std::getline(file, line)) {
+      const auto start = line.find_first_not_of(" \t\r");
+      if (start == std::string::npos || line[start] == '#') {
+        continue;
+      }
+      std::istringstream row(line);
+      std::string type;
+      row >> type;
+      if (type == "scan" && !header) {
+        row >> input.scan.header.stamp_ns >> input.scan.end_ns
+            >> input.scan.header.sequence >> input.scan.header.session;
+        input.scan.header.frame = core::Frame::kLidar;
+        input.scan.complete = true;
+        header = true;
+      } else if (type == "imu") {
+        core::ImuSample m;
+        m.header.frame = core::Frame::kBase;
+        row >> m.header.stamp_ns >> m.acceleration.x() >> m.acceleration.y()
+            >> m.acceleration.z() >> m.angular_velocity.x()
+            >> m.angular_velocity.y() >> m.angular_velocity.z();
+        input.imu.push_back(m);
+      } else if (type == "point") {
+        core::LidarPoint p;
+        row >> p.position.x() >> p.position.y() >> p.position.z() >> p.intensity
+            >> p.offset_ns;
+        input.scan.points.push_back(p);
+      } else {
+        throw std::invalid_argument("unknown/repeated scan record: " + type);
+      }
+      std::string extra;
+      if (!row || (row >> extra)) {
+        throw std::invalid_argument("invalid scan record: " + line);
+      }
+    }
+    if (!file.eof() || !header) {
+      throw std::invalid_argument("missing/truncated scan header");
+    }
+    return input;
+  }
+}  // namespace pure::app

@@ -29,21 +29,16 @@ double smoothed = filter.update(3.14);              // 在线
 std::vector<double> out = filter.apply(samples);    // 离线
 ```
 
-## shm
+## 环形缓冲与共享内存
 
-基于 iceoryx 的进程间共享内存发布 / 订阅封装：`ShmRuntime` 负责进程级运行时
-初始化，`ShmPublisher<T>` / `ShmSubscriber<T>` 负责零拷贝收发，`FixedVector<T,N>`
-解决点云 / 图像这类"长度运行时才知道"的定容变长数据。雷达点云、IMU、相机图像
-都通过这里进共享内存，供各模块跨进程读取。
+`ring_buffer/ring_buffer.hpp` 是进程内固定容量环，链接 `pure_nav_ring_buffer`。
+`ring_buffer/shared_ring_buffer.hpp` 是驱动当前使用的 POSIX 共享内存广播环，
+链接 `pure_nav_shared_ring`。它通过 `shm_open`、`mmap` 和文件锁同步，不依赖外部守护进程。
+每个连接有独立读游标，慢消费者可能丢失被覆盖的旧数据，需要检查序号和有效期。
 
-```cpp
-pure::common::ShmRuntime::init("lidar_driver");                 // 多进程：连外部 iox-roudi
-pure::common::ShmPublisher<PointCloudMsg> pub({"sensor/lidar/points"});
-pub.publish([](PointCloudMsg& cloud) { /* 在共享内存里原地填充 */ });
-```
-
-详细的 API、消息类型约束、内存池配置与注意事项见
-[`shm/README.md`](shm/README.md)。
+旧 `common/shm` 封装和 iceoryx 依赖已移除。消息必须使用无指针、固定布局的数据，
+不把 `std::vector` 或裸指针直接写入跨进程共享内存。
+完整接口与生命周期见 [环形缓冲说明](ring_buffer/README.md)。
 
 ## 测试
 
@@ -54,8 +49,6 @@ pub.publish([](PointCloudMsg& cloud) { /* 在共享内存里原地填充 */ });
 | `test_common` | 手工构造小数据的单元测试（边界、异常、多态、float 实例化） |
 | `test_filters_data` | 读取 `src/test/test_data/filters/*.csv` 的数据驱动测试：与 Python 参考实现的 golden 逐点比对 + 降噪/稳态指标 |
 | `test_filters_consumer` | 模拟下游模块引用：只链接 `pure_nav_common_libs`、不加 `-I`，验证 PUBLIC include 传递与显式实例化符号可链接 |
-| `test_shm` | 共享内存封装单元测试：进程内 RouDi，覆盖主题解析、IMU 往返、2 万点云零拷贝、队列语义 |
-| `test_shm_cross_process` | 跨进程验证：fork 出真正的 `iox-roudi` 与订阅者子进程，验证多进程共享内存 |
 
 ```bash
 cmake -S . -B build -DPURE_NAV_BUILD_TESTS=ON
@@ -64,3 +57,19 @@ ctest --test-dir build --output-on-failure
 ```
 
 数据文件的格式与重新生成方式见 `src/test/test_data/README.md`。
+
+## YAML 配置
+
+`config/yaml.hpp` 提供所有模块共用的读取、重复键检查、字段/数值校验及路径解析。
+链接 `pure_nav_config` 即可使用，详见 [配置工具](config/README.md)。
+
+## 坐标系管理
+
+`geometry/frame_transforms.hpp` 提供独立于导航消息的三维刚体变换树，
+链接 `pure_nav_geometry`，可供导航、自瞄等模块共用。详见 [坐标变换](geometry/README.md)。
+导航地图读写则位于 `src/navigation/nav_common/maps`。
+
+## 日志
+
+`log/log.hpp` 提供统一级别过滤、线程安全终端输出和文件轮转，链接 `pure_nav_log` 使用。
+运行入口支持 `PURE_NAV_LOG_LEVEL` 和 `PURE_NAV_LOG_DIR`，详见 [日志模块](log/README.md)。

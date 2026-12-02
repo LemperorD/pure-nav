@@ -11,3 +11,17 @@ build/*
 # Python（测试数据生成脚本的运行产物）
 __pycache__/
 *.pyc
+
+# 运行时调试快照
+run/
+
+# 固定版本检测模型由 scripts/fetchArmorModel.py 获取，engine 在目标设备生成。
+/assets/models/robotpilots/armor_v8.onnx
+/assets/models/robotpilots/armor_v8.xml
+/assets/models/robotpilots/armor_v8.bin
+/assets/models/robotpilots/armor_v8.engine
+
+# 本地检测测试视频不随源码提交。
+/assets/test_videos/
+
+/assets/models/robotpilots/rune_v8.*

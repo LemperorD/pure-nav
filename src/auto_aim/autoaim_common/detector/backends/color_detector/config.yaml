@@ -1,0 +1,8 @@
+# 模块自行读取；不在进程 YAML 中配置路径。
+version: 1
+algorithm: color_detector
+frequency_hz: 30
+target_rgb: [0, 0, 255]  # 目标颜色 RGB，0-255。
+tolerance: 80            # 颜色欧氏距离阈值，不超过 255*sqrt(3)。
+min_area: 16             # 连通域最小像素数，滤除噪点。
+max_detections: 8        # 单帧最多输出检测数。

@@ -1,0 +1,29 @@
+# 直立四装甲板整车模型；必须配合输出四角点和类别/颜色的检测器。
+version: 1
+algorithm: vehicle_ekf
+frequency_hz: 100
+small_armor_size_m: [0.135, 0.055]  # 四个观测角点之间的真实宽高，m。
+large_armor_size_m: [0.230, 0.055]
+large_class_ids: [1]               # RobotPilots 英雄；按实际模型/目标配置。
+max_reprojection_error_px: 3.0     # 四角点欧氏重投影误差 RMS 上限，px。
+min_confidence: 0.3
+max_prediction_s: 0.3              # 相对最后一次有效观测，空帧不会续期。
+min_tracking_frames: 3             # Acquiring -> Tracking；几何就绪另行判定。
+filter:
+  initial_radius_m: 0.25
+  initial_radius_std_m: 0.08       # 先验标准差，m；不以小协方差冒充已知。
+  initial_height_std_m: 0.08       # B-A 高度差先验标准差，m；初值 0。
+  acceleration_std: 3.0            # 连续白噪声加速度谱幅，m/s^(3/2)。
+  angular_acceleration_std: 10.0    # rad/s^(3/2)。
+  geometry_process_std: 0.0005     # 几何随机游走谱幅，m/sqrt(s)，可为 0。
+  position_std_m: 0.03
+  yaw_std_rad: 0.08
+  gate_distance_m: 0.7
+  gate_yaw_rad: 0.9                # 必须小于 pi/2，防止邻面混淆。
+  gate_mahalanobis_sq: 18.47       # 四维创新马氏距离的平方。
+  min_radius_m: 0.08
+  max_radius_m: 0.50
+  max_height_difference_m: 0.25
+  radius_ready_std_m: 0.025
+  height_ready_std_m: 0.025
+  min_geometry_observations: 5    # 每组累计真实有效量测数，不是总帧数。

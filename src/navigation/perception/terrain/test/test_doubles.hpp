@@ -12,7 +12,7 @@
 #include "terrain_analysis/per_frame_height_map.hpp"
 #include "terrain_analysis/persistent_voxel_map.hpp"
 
-#include "pure_nav/point_cloud.hpp"
+#include "nav_common/point_cloud.hpp"
 
 
 #include <array>
