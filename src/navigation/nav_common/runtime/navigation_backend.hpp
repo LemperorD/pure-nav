@@ -7,6 +7,22 @@
 #include "factory/navigation_factory.hpp"
 
 namespace pure::app {
+  /// @brief 雷达与 IMU 的刚性安装位置。
+  enum class LidarMount { kChassis, kGimbal };
+
+  /**
+   * @brief 定位时刻的底盘到 LIO 跟踪 IMU 的变换及相对运动。
+   * @note 按请求时间采样或插值；姿态须归一化，时间采用单调时钟 ns。
+   */
+  struct TrackingFromBase {
+    core::Pose3D pose;  ///< 底盘在 IMU 系中的位姿，位置单位 m。
+    core::Vec3d linear_velocity{
+        core::Vec3d::Zero()};  ///< IMU 系中的相对线速度，m/s。
+    core::Vec3d angular_velocity{
+        core::Vec3d::Zero()};  ///< IMU 系中的底盘相对角速度，rad/s。
+    core::Timestamp stamp_ns{0},
+        valid_until_ns{0};  ///< 采样时间和有效期限，ns。
+  };
 
   /// @brief 自主导航的算法实例与设备标定回调，各阶段独占自己的可变状态。
   struct AutonomousModules {
@@ -20,7 +36,9 @@ namespace pure::app {
         decide;  ///< 从位姿生成或刷新任务。
     std::function<core::TerrainInput(const core::LocalizationInput&,
                                      const core::NavigationState&)>
-        register_scan;            ///< 同帧去畸变和坐标变换。
+        register_scan;  ///< 同帧去畸变和坐标变换。
+    std::function<TrackingFromBase(core::Timestamp, LidarMount)>
+        tracking_from_base;  ///< 显式安装配置下自主模式必需，由定位线程调用。
     core::RobotCapability robot;  ///< 已标定的车体通行能力。
   };
 

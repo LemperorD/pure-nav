@@ -19,7 +19,8 @@ namespace pure::core {
     kBase,
     kLidar,
     kCamera,
-    kGimbal
+    kGimbal,
+    kImu
   };
   /// @brief 一次观测的身份；时间 0 合法，业务字段显式表达有效性。
   struct DataHeader {

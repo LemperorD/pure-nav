@@ -23,6 +23,12 @@ namespace pure::app {
           "registered scan adapter and robot capability");
     }
 
+    if (config_.autonomous && config_.explicit_mount
+        && !modules_.tracking_from_base) {
+      throw std::invalid_argument(
+          "explicit lidar mount requires tracking_from_base "
+          "calibration/feedback adapter");
+    }
     if (config_.occupancy_mapping) {
       occupancy_mapper_ = std::make_unique<perception::RogMap>();
     }
@@ -71,6 +77,36 @@ namespace pure::app {
     // 定位和建图共享估计器状态，必须由同一个线程顺序调用。
     auto state = slam_->localize(input);
     auto map = config_.mapping ? slam_->map(input) : core::PointCloudMap{};
+
+    if (config_.explicit_mount) {
+      state.tracked_frame = core::Frame::kImu;
+    }
+    // LIO stays in its rigid IMU frame. Never feed a moving gimbal IMU as
+    // chassis measurements or replace the fixed lidar/IMU extrinsic with a
+    // joint angle.
+    if (config_.explicit_mount && modules_.tracking_from_base) {
+      const auto t = modules_.tracking_from_base(state.header.stamp_ns,
+                                                 config_.lidar_mount);
+      const double norm = t.pose.orientation.norm();
+      if (t.stamp_ns != state.header.stamp_ns || t.valid_until_ns < t.stamp_ns
+          || !t.pose.position.allFinite() || !std::isfinite(norm)
+          || std::abs(norm - 1.) > 1e-6 || !t.linear_velocity.allFinite()
+          || !t.angular_velocity.allFinite()) {
+        state.state = core::LocalizationState::kLost;
+        state.valid_until_ns = state.header.stamp_ns;
+      } else {
+        state.tracked_frame = core::Frame::kBase;
+        const auto rotation = state.pose.orientation;
+        state.linear_velocity += rotation
+                               * (state.angular_velocity.cross(t.pose.position)
+                                  + t.linear_velocity);
+        state.pose.position += rotation * t.pose.position;
+        state.pose.orientation = rotation * t.pose.orientation;
+        state.angular_velocity = t.pose.orientation.conjugate()
+                               * (state.angular_velocity + t.angular_velocity);
+        state.valid_until_ns = std::min(state.valid_until_ns, t.valid_until_ns);
+      }
+    }
 
     std::shared_ptr<const core::GridMap3D> occupancy;
     if (occupancy_mapper_ && !config_.autonomous) {

@@ -27,6 +27,7 @@ struct Slam final : core::ISlam {
   bool prior{false};
   std::function<void()> before_localize;
   core::LocalizationState tracking{core::LocalizationState::kTracking};
+  core::Vec3d angular_velocity{core::Vec3d::Zero()};
   int maps{0};
   std::size_t point_count{6};
   void init() override {
@@ -48,6 +49,7 @@ struct Slam final : core::ISlam {
       before_localize();
     }
     core::NavigationState s;
+    s.angular_velocity = angular_velocity;
     s.header = i.scan.header;
     s.header.frame = core::Frame::kMap;
     s.state = tracking;
@@ -141,6 +143,19 @@ int main() {
                           << "'\nscans: []\n";
       return app::loadNavigationConfig(yaml);
     };
+    for (const auto mount : {"chassis", "gimbal", "invalid"}) {
+      config("mapping", "remote", "");
+      std::ofstream(yaml, std::ios::app)
+          << "frames: {lidar_mount: " << mount << "}\n";
+      if (std::string(mount) == "invalid") {
+        rejects([&] { app::loadNavigationConfig(yaml); });
+      } else {
+        const auto selected = app::loadNavigationConfig(yaml);
+        check(selected.explicit_mount);
+        check((selected.lidar_mount == app::LidarMount::kGimbal)
+              == (std::string(mount) == "gimbal"));
+      }
+    }
     auto c = config("mapping", "remote", "");
     check(c.slam_algorithm == "superlio"
           && c.planner_algorithm == "jps_bspline");
@@ -177,6 +192,38 @@ int main() {
       slam = s.get();
       return s;
     });
+    {
+      auto mounted = c;
+      mounted.explicit_mount = true;
+      mounted.lidar_mount = app::LidarMount::kGimbal;
+      mounted.occupancy_mapping = false;
+      app::AutonomousModules adapters;
+      bool stale = false;
+      adapters.tracking_from_base = [&](auto stamp, auto mount) {
+        check(mount == app::LidarMount::kGimbal);
+        app::TrackingFromBase t;
+        t.pose.position = {1, 2, 0};
+        t.pose.orientation = Eigen::AngleAxisd(std::acos(-1.) / 2,
+                                               core::Vec3d::UnitZ());
+        t.linear_velocity = {0, 3, 0};
+        t.angular_velocity = {0, 0, 2};
+        t.stamp_ns = stamp + (stale ? 1 : 0);
+        t.valid_until_ns = 80;
+        return t;
+      };
+      app::NavigationRuntime transformed(mounted, factory, std::move(adapters));
+      slam->angular_velocity = {0, 0, 1};
+      auto state = transformed.localize({});
+      check(state.tracked_frame == core::Frame::kBase);
+      check((state.pose.position - core::Vec3d(1, 2, 0)).norm() < 1e-9);
+      check((state.linear_velocity - core::Vec3d(-2, 4, 0)).norm() < 1e-9);
+      check(std::abs(state.angular_velocity.z() - 3) < 1e-9);
+      check(state.valid_until_ns == 80);
+      stale = true;
+      check(transformed.localize({}).state == core::LocalizationState::kLost);
+      app::NavigationRuntime mapping_only(mounted, factory);
+      check(mapping_only.localize({}).tracked_frame == core::Frame::kImu);
+    }
     app::NavigationRuntime remote(c, factory);
     check(remote.workerCount() == 1);
     rejects([&] { remote.saveMap(); });

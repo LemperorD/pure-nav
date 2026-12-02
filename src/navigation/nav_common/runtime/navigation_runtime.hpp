@@ -28,7 +28,10 @@ namespace pure::app {
 
   /// @brief 导航进程的模式、模块选择、文件路径与应用调度频率。
   struct NavigationConfig {
-    std::filesystem::path debug_snapshot;    ///< 可选原子 JSON 输出路径。
+    std::filesystem::path debug_snapshot;  ///< 可选原子 JSON 输出路径。
+    bool explicit_mount{
+        false};  ///< 是否显式配置安装位置；旧后端直接返回底盘状态。
+    LidarMount lidar_mount{LidarMount::kChassis};  ///< 雷达安装位置。
     bool web_goals{false};                   ///< 自主模式允许 Web 覆盖任务。
     bool occupancy_mapping{true};            ///< 启用 ROG-Map 局部占据建图。
     bool mapping{true};                      ///< 启用建图及退出保存。

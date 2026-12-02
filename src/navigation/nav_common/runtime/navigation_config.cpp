@@ -12,11 +12,22 @@ namespace pure::app {
     cfg::keys(root,
               {"version", "mode", "motion", "algorithms", "prior_map",
                "output_map", "backend", "scans", "scheduling", "debug_snapshot",
-               "input", "occupancy_mapping", "web_goals"},
+               "input", "occupancy_mapping", "web_goals", "frames"},
               "navigation process");
     cfg::version(root);
 
     NavigationConfig c;
+    if (const auto frames = root["frames"]) {
+      cfg::keys(frames, {"lidar_mount"}, "navigation.frames");
+      const auto mount = cfg::value<std::string>(frames, "lidar_mount");
+      if (mount != "chassis" && mount != "gimbal") {
+        throw std::invalid_argument(
+            "frames.lidar_mount must be chassis or gimbal");
+      }
+      c.explicit_mount = true;
+      c.lidar_mount = mount == "chassis" ? LidarMount::kChassis
+                                         : LidarMount::kGimbal;
+    }
     c.web_goals = root["web_goals"].as<bool>(false);
     c.occupancy_mapping = root["occupancy_mapping"].as<bool>(true);
     const auto mode = cfg::value<std::string>(root, "mode");

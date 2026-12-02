@@ -1,3 +1,8 @@
+# 快速上手第一步：按实际安装选择 chassis（底盘）或 gimbal（云台）。
+# LIO 始终跟踪雷达 IMU；自主导航通过外参/关节反馈恢复底盘状态。
+frames:
+  lidar_mount: chassis
+
 mode: mapping
 motion: remote
 # ROG-Map 参数集中在 config/perception/rog_map.yaml。
@@ -21,7 +26,7 @@ backend: ""
 # 离线调试填 SLAM CLI 格式扫描文件；空列表表示使用 backend 提供实时输入
 scans: []
 
-# 与驱动读取同一份共享内存参数；使用 MID360 内置 IMU，base 为 IMU 坐标系。
+# 与驱动读取同一份共享内存参数；使用 MID360 内置 IMU，LIO 内部 base 为 IMU 坐标系（不是底盘中心）。
 input:
   type: livox
   driver_config: driver/livox.yaml

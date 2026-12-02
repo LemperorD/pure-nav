@@ -81,7 +81,8 @@ namespace pure::ui {
     out << std::setprecision(10) << "{\"version\":1,\"published_ms\":" << now
         << ",\"state_age_ms\":" << state_age_ms << ",\"state\":{";
     header(out, state.header);
-    out << ",\"status\":" << static_cast<int>(state.state)
+    out << ",\"tracked_frame\":" << static_cast<int>(state.tracked_frame)
+        << ",\"status\":" << static_cast<int>(state.state)
         << ",\"valid_until_ns\":\"" << state.valid_until_ns
         << "\",\"position\":";
     vector(out, state.pose.position);

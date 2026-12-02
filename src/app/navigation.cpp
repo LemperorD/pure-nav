@@ -202,6 +202,14 @@ int main(int argc, char** argv) {
     PN_LOG_INFO("navigation", "SLAM algorithm=", config.slam_algorithm,
                 " parameters=",
                 pure::slam::defaultConfigPath(config.slam_algorithm).string());
+    if (config.explicit_mount) {
+      PN_LOG_INFO("navigation", "Lidar mount=",
+                  config.lidar_mount == pure::app::LidarMount::kChassis
+                      ? "chassis"
+                      : "gimbal",
+                  "; LIO tracks IMU; autonomous mode requires "
+                  "tracking_from_base adapter");
+    }
     if (backend_path.empty()) {
       backend_path = config.backend.string();
     }

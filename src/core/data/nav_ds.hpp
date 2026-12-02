@@ -50,7 +50,9 @@ namespace pure::core {
   struct NavigationState {
     DataHeader header;  ///< 位姿参考系和估计时刻。
     std::uint64_t scan_sequence{0}, scan_session{0};  ///< 关联输入扫描身份。
-    Pose3D pose;                            ///< 车体在参考系中的位姿。
+    Frame tracked_frame{
+        Frame::kBase};  ///< pose 所描述的对象；显式安装配置建图时为 IMU。
+    Pose3D pose;        ///< tracked_frame 在参考系中的位姿。
     Vec3d linear_velocity{Vec3d::Zero()};   ///< 参考系速度，m/s。
     Vec3d angular_velocity{Vec3d::Zero()};  ///< 车体系角速度，rad/s。
     LocalizationState state{LocalizationState::kInitializing};  ///< 定位状态。
