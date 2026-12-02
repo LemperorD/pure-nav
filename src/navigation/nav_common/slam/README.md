@@ -100,7 +100,7 @@ Super-LIO 的重力归一化大小改为滤波器实例成员，防止不同配�
 在 `config/navigation.yaml` 的 algorithms.slam 中选择 superlio、pointlio 或 fasterlio。
 各算法自动读取其 `backends/<算法名>/config.yaml`，文件包含公共几何/IMU/匹配参数以及 solver/noise，
 不再使用外部 profiles 路径列表。模式和先验地图由进程传给 makeFactoryFor。
-参数目录与通用读取器见 [参数体系](../../../../assets/docs/CONFIGURATION.md)。
+参数目录与通用读取器见 [参数体系](../../../../assets/docs/guides/CONFIGURATION.md)。
 
 makeFactory(path) 仍支持单独调试内部参数文件；工厂读取后保存快照，
 后续产品创建不再读取磁盘，修改 YAML 后重启进程。

@@ -40,7 +40,7 @@ navigation/nav_common/
 无需继承基类。抽象取舍、模式、动态库接入和测试说明见
 [导航运行状态](../navigation/nav_common/runtime/README.md)。
 驱动协议见 [driver README](../driver/README.md)，参数体系见
-[配置说明](../../assets/docs/CONFIGURATION.md)。
+[配置说明](../../assets/docs/guides/CONFIGURATION.md)。
 
 ```bash
 cmake -S . -B build/app-cleanup -DPURE_NAV_APP_ONLY=ON

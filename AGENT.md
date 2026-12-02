@@ -109,3 +109,10 @@ fix(navigation): 🐛 处理导航路径为空时的边界情况
 docs(agent): 📝 完善代码风格与提交规范
 refactor(driver): ♻️ 提取串口配置校验逻辑
 ```
+
+## 文档目录约定
+
+- 项目文档统一放在 `assets/docs/`，不要新建顶层 `docs/` 或其他独立文档目录。
+- HTML 门户入口为 `assets/docs/index.html`；按入门、指南、架构、API 和研究资料分类。
+- 修改 Markdown 后运行 `python3 scripts/buildDocs.py`；修改 API 声明后先运行
+  `python3 scripts/generateApiManual.py`，再生成门户。两条命令均支持 `--check`。

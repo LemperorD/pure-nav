@@ -28,7 +28,7 @@ HEADERS = [
 
 
 def main():
-    update_reference('assets/docs/NAVIGATION_API.md', HEADERS, 'Pure Nav · 导航 API 参考')
+    update_reference('assets/docs/reference/NAVIGATION_API.md', HEADERS, 'Pure Nav · 导航 API 参考')
 
 
 if __name__ == "__main__":

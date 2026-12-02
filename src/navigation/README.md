@@ -45,8 +45,8 @@ Point-LIO 实际参数集中在根目录 `config/slam/pointlio.yaml`；原算法
 遥控 SLAM 已提供 MID360 点云/内置 IMU 同步输入；地形/决策适配和底盘输出仍需接入。
 
 详细接口见 [nav_common](nav_common/README.md)，配置位置见
-[参数体系](../../assets/docs/CONFIGURATION.md)。
+[参数体系](../../assets/docs/guides/CONFIGURATION.md)。
 
 ROG-Map 的原生适配、输入要求和占据快照接口见
 [感知说明](nav_common/perception/README.md)；模块论文与 PDF 见
-[论文索引](../../assets/docs/paper/README.md)。
+[论文索引](../../assets/docs/research/papers/README.md)。

@@ -24,7 +24,7 @@ def append_headers(source, headers):
     """重新抓取精确头文件快照；相同清单只收录一次。"""
     body = source.split(MARK)[0].rstrip() + '\n\n' + MARK + '\n'
     for path in dict.fromkeys(headers):
-        body += f'\n### {path}\n\n[查看源文件](../../{path})\n\n```cpp\n'
+        body += f'\n### {path}\n\n[查看源文件](../../../{path})\n\n```cpp\n'
         body += (ROOT / path).read_text().rstrip() + '\n```\n'
     return body
 

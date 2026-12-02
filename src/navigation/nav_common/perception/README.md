@@ -44,7 +44,7 @@ SLAM 产品在遥控模式不产生占据快照；自主后端须保证已配准
 `rog_map` 测试覆盖射线空闲证据、重复命中、未观测区域、滑图、跳变、实例隔离、
 会话清图、失定位、输入身份及非法点；不代表已经验证实车实时性与地图精度。
 
-论文索引见 [assets/docs/paper](../../../../assets/docs/paper/README.md)。
+论文索引见 [assets/docs/paper](../../../../assets/docs/research/papers/README.md)。
 
 ## 本次验证记录
 

@@ -135,4 +135,4 @@ NMS、无效张量、binary16 全有限域往返、生命周期及工厂类型�
 `python3 scripts/fetchArmorModel.py --task rune` 下载固定模型并检查 SHA256。
 本仓库曾错误使用 RGB 0–255 输入，造成背景误检；现已恢复上游 RGB `/255`。
 旧视频评测不再作为模型质量结论。原因与同帧对照见
-[输入归一化纠错](../../../../assets/docs/DETECTOR_NORMALIZATION_AUDIT.md)。
+[输入归一化纠错](../../../../assets/docs/research/DETECTOR_NORMALIZATION_AUDIT.md)。

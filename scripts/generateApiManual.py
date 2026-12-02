@@ -11,8 +11,8 @@ from apiDocsCommon import ROOT, MARK, append_headers, render_html
 from generateNavigationApi import HEADERS as NAV_HEADERS
 from generateAutoAimApi import HEADERS as AIM_HEADERS
 
-DOCS = ROOT / 'assets/docs'
-PARTS = DOCS / 'api'
+DOCS = ROOT / 'assets/docs/reference'
+PARTS = DOCS / 'parts'
 # 核心/工厂和已收录导航/自瞄头去重，补齐其余模块的可接入声明。
 EXTRA_HEADERS = [
     'src/core/factory/driver_factory.hpp',
@@ -81,7 +81,7 @@ def config_catalog():
                    and any(isinstance(t, ast.Name) and t.id == 'CONFIGS' for t in n.targets))
     lines = ['| ID | 名称 | 文件 | 原生校验 kind |', '|---|---|---|---|']
     for key, (title, filename, kind) in configs.items():
-        lines.append(f'| `{key}` | {title} | [{filename}](../../{filename}) | `{kind}` |')
+        lines.append(f'| `{key}` | {title} | [{filename}](../../../{filename}) | `{kind}` |')
     return '\n'.join(lines)
 
 
@@ -91,7 +91,7 @@ def python_appendix():
               '由标准库服务调度；以下签名列表不承诺所有方法均应由业务直接调用。\n']
     for filename in PYTHON_SOURCES:
         tree = ast.parse((ROOT / filename).read_text())
-        output += [f'### {filename}\n', f'[查看源文件](../../{filename})\n', '```python']
+        output += [f'### {filename}\n', f'[查看源文件](../../../{filename})\n', '```python']
         for node in tree.body:
             if isinstance(node, ast.ClassDef):
                 bases = ', '.join(ast.unparse(base) for base in node.bases)

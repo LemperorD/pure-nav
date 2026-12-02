@@ -1,7 +1,15 @@
 # pure-nav
 
+**[打开 HTML 文档门户](assets/docs/index.html)** · [快速上手](assets/docs/getting-started/QUICK_START.md) · [调参指南](assets/docs/guides/TUNING.md) · [API 查询](assets/docs/reference/API_MANUAL.html) · [目录导航](assets/docs/guides/REPOSITORY.md)
+
+下载仓库后可直接用浏览器打开 `assets/docs/index.html`，支持离线全文搜索和深浅主题。
+本地 HTTP 预览：`python3 -m http.server 8088`，访问 `http://localhost:8088/assets/docs/`。
+
 C++17 哨兵导航项目，提供驱动工厂、原生 SLAM、JPS/B 样条规划和全向 PID 控制接口。
 `pure_nav` 是进程管理总入口，按 YAML 启动、监测并停止子进程。
+
+首次使用请先按 [快速上手](assets/docs/getting-started/QUICK_START.md) **选择雷达安装在底盘或云台**，
+确认坐标链和外参，再构建、检查并启动。
 
 日常修改 `config/` 下的进程配置后运行：
 
@@ -11,10 +19,10 @@ bin/pure_nav
 
 默认实机调试配置为 MID360 驱动 + Point-LIO 遥控建图（仅 SLAM），同时启动
 局域网 Web 可视化，可选启用 Pangolin。完整接线、参数和验证步骤见
-[Point-LIO 实机测试](assets/docs/POINTLIO_LIVE_TEST.md)。
+[Point-LIO 实机测试](assets/docs/getting-started/POINTLIO_LIVE_TEST.md)。
 
 进程 YAML 选择算法/模块；各算法读取模块默认参数；Point-LIO 集中在 `config/slam/pointlio.yaml`。
-目录与读取规则见 [参数体系](assets/docs/CONFIGURATION.md)，
+目录与读取规则见 [参数体系](assets/docs/guides/CONFIGURATION.md)，
 模式、进程生命周期及实时后端接入见 [应用运行时](src/navigation/nav_common/runtime/README.md)。
 
 使用项目自定义脚本构建与测试：
@@ -31,7 +39,7 @@ ctest --test-dir build --output-on-failure
 三种 SLAM、地形、规划、控制和应用入口；共享内存使用 POSIX 环，不构建 iceoryx。
 独立模式可用 `scripts/autoBuild.sh project -D PURE_NAV_DRIVER_ONLY=ON` 等命令选择。
 每次脚本运行会清除上次缓存的独立模式，再应用本次显式 `-D` 参数。
-完整依赖、产物和验证边界见 [构建说明](assets/docs/BUILD.md)。
+完整依赖、产物和验证边界见 [构建说明](assets/docs/getting-started/BUILD.md)。
 
 基础依赖为 CMake ≥ 3.22、C++17、Eigen3、yaml-cpp；原生 SLAM 另需 PCL 与 Boost。
 已删除的旧定位、决策和仿真源码不再接入默认构建。
@@ -51,10 +59,10 @@ Navigation 的算法区与接入层布局见 [导航目录说明](src/navigation
 已接入：[MPC 控制](src/navigation/nav_common/controller/README.md)、
 [Web 选点与三维地图](src/ui/README.md)、[Gazebo 自主仿真](src/simulation/README.md)。
 仿真快速启动：`bash scripts/runSimulation.sh`（需启用 `PURE_NAV_WITH_GAZEBO_SIM=ON` 构建）。
-全仓库 API 手册：[Markdown](assets/docs/API_MANUAL.md) / [离线 HTML](assets/docs/API_MANUAL.html)，
+全仓库 API 手册：[Markdown](assets/docs/reference/API_MANUAL.md) / [离线 HTML](assets/docs/reference/API_MANUAL.html)，
 覆盖公共接口、驱动通信、导航、自瞄、仿真、可视化、Web、公共工具及进程管理。
-专题参考：[导航 API](assets/docs/NAVIGATION_API.md)、[自瞄 API](assets/docs/AUTO_AIM_API.md)。
-更新文档：`python3 scripts/generateApiManual.py`；校验：追加 `--check`。
+专题参考：[导航 API](assets/docs/reference/NAVIGATION_API.md)、[自瞄 API](assets/docs/reference/AUTO_AIM_API.md)。
+更新文档：`python3 scripts/generateApiManual.py`，然后 `python3 scripts/buildDocs.py`；两者追加 `--check` 可校验产物。
 
 ## 仿真资源
 
@@ -72,4 +80,4 @@ GUI 模式包含 GPU MID360、IMU、相机与雷达显示面板；底盘/云台�
 
 
 20261130 自瞄计划的开源对照、12 段视频回放和模型/预测效果边界见
-[实施与评测报告](assets/docs/AUTOAIM_20261130.md)。
+[实施与评测报告](assets/docs/research/AUTOAIM_20261130.md)。

@@ -17,7 +17,7 @@
 动态库句柄通过智能指针和销毁回调绑定，不再额外定义动态库管理类。
 通用队列、周期等待和线程回收位于 [app_common](../../../app/app_common/README.md)。
 
-参数目录和完整示例见 [参数体系](../../../../assets/docs/CONFIGURATION.md)。
+参数目录和完整示例见 [参数体系](../../../../assets/docs/guides/CONFIGURATION.md)。
 
 ## 导航模式
 
@@ -57,7 +57,7 @@ IMU/point 可多行，IMU 历史须覆盖扫描及前次积分边界。遥控回
 仓库内置遥控 SLAM 的 Livox 输入适配，不包含自主运行所需的完整实车后端。
 `input.type: livox` 从 `input.driver_config` 指向的驱动参数中读取共享内存名称和容量，
 与 `backend`/`scans` 互斥，只允许 `mapping + remote`。完整配置见
-[Point-LIO 实机测试](../../../../assets/docs/POINTLIO_LIVE_TEST.md)。
+[Point-LIO 实机测试](../../../../assets/docs/getting-started/POINTLIO_LIVE_TEST.md)。
 此适配器解码 UDP 原包，按时间窗口形成带逐点时间的扫描，等待 IMU 覆盖扫描和
 前次积分边界；去畸变由 SLAM 内部完成，不把原始点直接当作已配准点云。
 
@@ -86,7 +86,7 @@ IMU/point 可多行，IMU 历史须覆盖扫描及前次积分边界。遥控回
 全局/局部规划使用独立实例，默认分别为 5/50 Hz；决策默认 10 Hz，可通过
 `scheduling` 配置。原始输入走有界 FIFO，决策/规划/控制读取快照。
 完整线程拓扑、数据依赖、频率与后端接入约束见
-[导航线程与数据流](../../../../assets/docs/NAVIGATION_THREAD_TOPOLOGY.md)。
+[导航线程与数据流](../../../../assets/docs/architecture/NAVIGATION_THREAD_TOPOLOGY.md)。
 
 控制频率来自 IControl，必须处于 `(0,10000]` Hz。控制读取快照，规划期间不持锁；
 状态、任务、地形或轨迹无效/过期，以及定位丢失等情况输出无效零速。
@@ -119,7 +119,14 @@ SIGTERM，等待最多 3 秒后 SIGKILL 并回收。消费端需处理生产端 
 接收 Web GoTo/Hold。默认关闭，遥控模式不接收。`GoalMailbox` 由决策线程独占，
 核对进程启动水位、时间、会话和参考系；接收后的任务在回执中显示。过期、取消、
 损坏或会话变化后保持 Hold，不能恢复原后端旧任务。完整 HTTP 协议、期限及
-接口列表见 [导航 API](../../../../assets/docs/NAVIGATION_API.md)。
+接口列表见 [导航 API](../../../../assets/docs/reference/NAVIGATION_API.md)。
 
 调试快照增加只读占据指针和任务回执，写 JSON 在快照锁外进行，避免序列化三维
 网格阻塞定位或控制。占据可视化只抽样已占据体素，导航使用的原始地形不变。
+
+## 雷达安装坐标链
+
+`frames.lidar_mount` 选择 `chassis` 或 `gimbal`。显式配置下 LIO 跟踪 IMU；
+自主后端须提供 `tracking_from_base`，运行时转换位姿、杆臂线速度和角速度，
+然后交给地形、决策与控制。无效变换使状态失效；缺少回调拒绝自主启动。
+协议、时间与外参约定见 [快速上手](../../../../assets/docs/getting-started/QUICK_START.md)。

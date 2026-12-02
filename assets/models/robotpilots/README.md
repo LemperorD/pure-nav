@@ -19,7 +19,7 @@ python3 scripts/fetchArmorModel.py
 输入须按上游部署代码执行 RGB `/255`，即 `input_scale: 0.00392156862745098`。
 此前本仓库根据“是否有检出”错误选择了 0–255 输入，导致严重背景误检；
 该判断已撤回。权重来源没有变更，修复的是部署配置。对照见
-[输入归一化纠错](../../docs/DETECTOR_NORMALIZATION_AUDIT.md)。
+[输入归一化纠错](../../docs/research/DETECTOR_NORMALIZATION_AUDIT.md)。
 
 CUDA 产品加载本机生成的 `armor_v8.engine`。在目标 NVIDIA 设备上用
 TensorRT 10+ 的工具构建，示例：

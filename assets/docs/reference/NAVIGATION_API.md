@@ -1,0 +1,1741 @@
+# 导航 API 参考
+
+适用范围：本仓库 C++17 原生导航接口、进程配置、调试 HTTP、Gazebo Sim / Classic 仿真。
+接口以源代码声明为准；第三方算法内部接口不属于稳定公共入口。
+本文件和同目录 `NAVIGATION_API.html` 一起维护，后者可离线搜索和打印。
+
+## 1. 数据与调用约定
+
+| 项目 | 约定 |
+| --- | --- |
+| 距离、速度、角度 | m、m/s、rad、rad/s；不在接口边界使用度 |
+| 时间 | `Timestamp=int64_t`，主机单调纳秒；`published_ms`/请求 `issued_ms` 是 Unix 毫秒 |
+| 姿态 | Eigen `Quaterniond(w,x,y,z)` 构造；JSON 四元数顺序 `[x,y,z,w]` |
+| 参考系 | `Frame`：Unknown=0、Map=1、Odom=2、Base=3、Lidar=4、Camera=5、Gimbal=6 |
+| 速度参考系 | NavigationState.linear_velocity 为参考系；angular_velocity 为车体系；ChassisCommand 均为车体系 |
+| 消息身份 | DataHeader.stamp_ns、sequence、session、frame；来源重启更换 session |
+| 有效期 | `valid_until_ns` 不能代替来源时间及格子年龄检查；过期/未知/无效输入不允许运动 |
+| 所有权 | 工厂 `unique_ptr` 转移产品；可共享占据快照为 `shared_ptr<const GridMap3D>` |
+| 并发 | 每个可变产品由单线程独占；全局/局部规划各自创建实例；Runtime 快照方法可并发读取 |
+| 初始化与失败 | 先 `init()` 再算法调用；未初始化通常抛异常；坏的运行输入返回无效结果/零速 |
+
+`DataStatus`：Unavailable=0、Valid=1、Stale=2、Invalid=3。
+`LocalizationState`：Initializing=0、Tracking=1、Degraded=2、Lost=3。
+`PlanStatus`：Unavailable=0、Ready=1、Arrived=2、Unreachable=3、Unsafe=4。
+`NavigationTask`：Hold=0、GoTo=1、Patrol=2、ReturnToSupply=3、TraversePassage=4。
+
+## 2. 产品与工厂
+
+声明：`src/core/factory/abstract.hpp`、`src/core/factory/navigation_factory.hpp`。
+
+| API | 行为 |
+| --- | --- |
+| IProduct::init() | 装配线程初始化/重置，不启动业务线程 |
+| IProduct::getFreq() | 建议 Hz；算法返回 0 表示事件触发 |
+| IFactory::createProduct() | 创建独立未初始化产品，返回 unique_ptr；不返回空指针 |
+| `ITypedFactory<T>::createTypedProduct()` | 保留产品族类型的创建入口 |
+| `ConcreteFactory<Product,Factory>::create()` | 创建具体类型，可注入构造回调 |
+| INavigationProduct::module() | Slam=0、Terrain=1、Planner=2、Controller=3 |
+| `NavigationFactory<Product>` | ConcreteFactory 的导航族别名 |
+
+导航算法工厂返回 `unique_ptr<INavigationFactory>`。产品公共类型是
+`INavigationProduct`，调用者检查 `dynamic_cast<ISlam/IPlan/IControl*>` 后转交所有权。
+工厂创建时校验并保存 YAML 快照，之后修改文件不影响已创建工厂。
+每次 `createTypedProduct()` 创建独立状态，可在同一工厂创建多份产品。
+
+```cpp
+#include "nav_common/controller.hpp"
+
+auto factory = pure::controller::makeFactoryFor("mpc");
+auto product = factory->createTypedProduct();
+auto& controller = dynamic_cast<pure::core::IControl&>(*product);
+product->init();
+// 周期线程使用实际 dt；input 必须具有新鲜定位、同版地形及轨迹。
+pure::core::ControlInput input;
+const auto command = controller.control(input); // 无效输入返回零速。
+```
+
+## 3. SLAM
+
+入口：`src/navigation/nav_common/slam.hpp`；链接 `pure_nav_slam`。
+
+| API | 参数与返回 |
+| --- | --- |
+| pure::slam::defaultConfigPath(algorithm="superlio") | 模块绝对参数路径；支持 superlio / pointlio / fasterlio |
+| pure::slam::makeFactoryFor(algorithm, mode=kMapping, prior_map={}) | 按名称选择后端，用进程模式及地图覆盖算法参数 |
+| pure::slam::makeFactory(config_path=defaultConfigPath()) | 校验内部参数并创建工厂 |
+| pure::slam::makeFactory(config_path, mode, prior_map) | 指定算法文件并覆盖模式/先验 |
+| ISlam::getMode() / setMode(mode) | kMapping / kLocalization；切换重置相关历史 |
+| ISlam::setPriorMap(prior) | 安装本进程拥有的已完成地图；产品拷贝所需数据 |
+| ISlam::localize(input) | 同步扫描+IMU → NavigationState |
+| ISlam::registeredScan() const | `optional<TerrainInput>`；最近定位对应的去畸变配准扫描和传感器位姿；只在定位线程调用 |
+| ISlam::map(input) | 建图模式融合扫描并返回 PointCloudMap；纯定位不调用 |
+
+Point-LIO 使用 `config/slam/pointlio.yaml`。IMU 历史须覆盖扫描区间和前次积分边界；
+不能把不同扫描的最近位姿当作该帧配准位姿。传感器时间必须转换至同一时钟域。
+详细外参与实机限制见 [Point-LIO 测试](../getting-started/POINTLIO_LIVE_TEST.md)。
+
+## 4. 地形与三维占据
+
+| API | 输入、输出和限制 |
+| --- | --- |
+| ITerrain::analyze(TerrainInput) | 配准扫描、传感器位姿、同帧定位、机器人能力 → TerrainMap |
+| pure::perception::RogMap(config={}) | 加载原生 ROG-Map 默认配置或指定 YAML；实例不可复制 |
+| RogMap::update(input) | 返回独立只读 GridMap3D；同一定位会话内扫描严格递增 |
+| GridMap2D::valid() | 校验宽高、分辨率、原点和 cells 长度 |
+| GridMap2D::at(x,y) | 行主序 y*width+x；非法布局或越界抛 out_of_range |
+
+`TerrainMap.surface` 只表达每个 XY 位置的一层支撑面；`volume` 表达三维占据，
+`passages` 表达洞口证据。占据与可通行性是两个不同结论：没有回波不是平地，
+占据 free 也不能证明地面支撑。三维索引为 `(z*height+y)*width+x`。
+
+TerrainCell 包含 type/support/traversal、ground_z、normal、slope_rad、roughness_m、
+step_up_m、drop_down_m、clearance_m、confidence、traversal_cost、observed_ns。
+未测量值默认 NaN/Unknown，不能直接放行。RobotCapability 必须 configured，
+包含完整碰撞包络、余量、坡度/台阶/落差/间隙能力与平移/角速度上限。
+
+RogMap 需 `registered_scan.complete`、Map/Odom 坐标、同帧 sequence/session、
+`scan.end_ns == state.header.stamp_ns` 及合法传感器位姿。重复/乱序/坏参数抛
+`invalid_argument`；失定位清空历史并返回空；新会话自动清图。默认配置
+`config/perception/rog_map.yaml`。链接 `pure_nav_perception`。
+
+目前 ITerrain 的实车通行语义由设备后端提供，不能用 ROG-Map 的占据输出替代。
+
+## 5. 全局与局部规划
+
+入口：`src/navigation/nav_common/planner.hpp`；链接 `pure_nav_planner`。
+
+| API | 行为 |
+| --- | --- |
+| pure::planner::defaultConfigPath(algorithm="jps_bspline") | 支持 jps / jps_bspline |
+| pure::planner::makeFactoryFor(algorithm) | 按模块默认参数创建工厂 |
+| pure::planner::makeFactory(config_path=defaultConfigPath()) | 显式调参文件工厂 |
+| IPlan::globalPlan(PlanningInput) | 最新定位、任务、地形、能力 → 几何全局路线 |
+| IPlan::localPlan(PlanningInput, global_route) | 校验任务和地图会话，在最新地形重规划并生成短期有效轨迹 |
+
+未知、无支撑、坡度/台阶/净空超限会拒绝。全局几何路线不是底盘运动授权；
+局部轨迹期限受最新定位、地形、任务限制，控制端再复核地形版本。
+当前平面后端支持 Hold、GoTo、ReturnToSupply；Patrol 的点位切换和
+TraversePassage 的多层穿行须由适配器显式实现，不隐式当成 GoTo。
+
+TrajectoryPoint 包含 pose、参考系 linear_velocity、yaw_rate_rps、严格递增的
+`time_from_start_s` 和 terrain。Trajectory 包含任务编号、地形 sequence/session、
+status 和有效期。零点路径不能表示成功。
+
+## 6. 控制与 MPC
+
+入口：`src/navigation/nav_common/controller.hpp`；链接 `pure_nav_controller`。
+
+| API | 行为 |
+| --- | --- |
+| pure::controller::defaultConfigPath(algorithm="omni_pid") | 支持 omni_pid / mpc |
+| pure::controller::makeFactoryFor(algorithm) | 校验模块参数，创建 IControl 产品 |
+| pure::controller::makeFactory(config_path=defaultConfigPath()) | 指定内部参数文件 |
+| IControl::getCtrlAlg() | kPid=0、kMpc=1、kMppi=2、kOther=3；后两项只是预留枚举 |
+| IControl::control(ControlInput) | now_ns、真实 dt_s、定位、轨迹、地形、能力 → ChassisCommand |
+| mpc::Solver(Options={}) | 创建原生约束优化器，非法参数抛 invalid_argument |
+| mpc::Solver::reset() | 清除上一控制量和热启动 |
+| mpc::Solver::solve(initial, reference, max_speed, max_yaw_rate) | horizon 个连续 yaw 世界系参考 → Solution |
+
+`0 < dt_s <= 1`；重复/倒退控制时间、过期输入、定位退化、轨迹/地形版本不匹配、
+足迹或预测碰撞均返回无效零速。Arrived 可返回有效零速。控制线程独立，默认 50 Hz。
+命令期限不超过定位、轨迹、地形及模块配置期限，设备输出端还必须实现看门狗。
+
+MPC 模型 `x[k+1]=x[k]+step_s*u[k]`，状态 x/y/yaw，输入世界系 vx/vy/wz。
+位置、航向、速度及相邻输入变化二次代价；终端状态加权；圆盘平移限速及角速度
+区间约束；投影梯度固定预算，热启动。输出产品将世界系速度转为车体系。
+`Solution.valid` 表示有限可行近似解，不承诺最优；`residual` 是最后投影步输入变化。
+默认 20×0.05 s 预测、120 次迭代。完整 Options 字段见附录。
+实现不依赖 acados，未包含加速度硬限制、轮胎或执行器动力学。
+
+## 7. Runtime 与设备后端
+
+入口：`src/navigation/nav_common/runtime/navigation_runtime.hpp`；链接 `pure_nav_runtime`。
+
+| API | 行为与调用线程 |
+| --- | --- |
+| loadNavigationConfig(path) | 严格校验模式/路径/频率；路径相对 YAML 所在目录 |
+| readMap(path) / writeMap(path,map) | XYZ/XYZI 地图；复用 pure::navigation 地图工具 |
+| readScan(path) | 读取离线扫描+IMU，拒绝未知、重复或截断记录 |
+| NavigationRuntime(config, slam_factory, modules={}) | 装配并初始化独占产品、可选先验；不创建线程 |
+| process(input) | 顺序跑各阶段，仅用于离线；不能和分阶段调用混用 |
+| localize(input) | 更新定位与可选建图；定位丢失清空下游 |
+| preprocess(input) | 可选同帧预处理，不允许改变扫描身份/时间 |
+| perceive(input,state) | 同帧定位与预处理汇合、配准、地形；检查异步结果上下文 |
+| decide() | 10 Hz 决策；启用时读取 Web 目标覆盖后端任务 |
+| planGlobal() | 5 Hz 全局规划，使用独立产品 |
+| planLocal() | 50 Hz 局部规划，复核最新地形 |
+| control(now,dt) | 独立控制线程；过期、Hold、旧任务/地形返回停车 |
+| controllerFrequency() / workerCount() | 控制目标 Hz / 应用线程数 |
+| debugSnapshot() const | 锁内生成有界副本；地图至多 20000 点，路径各 2000 点；占据只读共享 |
+| occupancySnapshot() const | 只读三维占据快照；未就绪/失定位为空 |
+| saveMap() const | 等待工作线程退出后保存；纯导航不写地图 |
+
+`AutonomousModules`：terrain、planner、local_planner、controller、preprocess、
+decide、register_scan、robot。自主模式须有完整地形、决策、配准、能力适配。
+应用入口按配置创建 planner/controller，替换设备后端原有同名产品。
+
+`NavigationBackend`：modules、next(input)、publish(command)。next 必须 50 ms 内返回，
+结果为 kWaiting/kScan/kFinished；publish 可能并发调用，后端负责同步与命令看门狗。
+`loadNavigationBackend(library_path,config_path)` 返回绑定析构和 dlclose 生命周期的句柄。
+
+```cpp
+extern "C" pure::app::NavigationBackend* pure_nav_create_backend(const char* config);
+extern "C" void pure_nav_destroy_backend(pure::app::NavigationBackend* backend);
+```
+
+这是同编译器的 C++ ABI，不是跨语言稳定协议；改动结构后需重编译插件。
+销毁函数不得抛异常；回调所有捕获对象必须在卸载动态库前销毁。
+
+`makeLivoxInput(LivoxInputConfig)`：等待驱动共享内存并同步 MID360 点云与 IMU，
+只提供 SLAM 输入，不提供自主地形/底盘输出。只允许遥控建图，与 backend/scans 互斥。
+
+## 8. 地图文件与调试快照
+
+`pure::navigation::readPointMap(path)` 和 `writePointMap(path,map)` 位于
+`nav_common/map_io.hpp`，链接 `pure_nav_navigation_tools`。
+XYZ/XYZI 文本，允许空行和整行 # 注释；至少五个有限点；格式不保存时间及会话。
+写入用同目录临时文件原子替换，失败保留旧文件；不承诺断电持久化。
+
+`pure::ui::writeDebugSnapshot(path,state,map,global_route,trajectory,extras={})`，
+链接 `pure_nav_ui_snapshot`。Extras 为 occupancy、goal、accepts_goals、goal_status。
+JSON 版本 1；64 位时间/标识编码为字符串，非有限数为 null。输出端负责传入有界
+点云/轨迹；占据层内部抽样最多 20000 个 occupied 体素。每个路径只允许一个发布者。
+
+## 9. Web HTTP 与目标信箱
+
+| HTTP | 返回 |
+| --- | --- |
+| GET / | 调试界面；同源本地 JS/CSS，无 CDN |
+| GET /app.js /style.css | 固定静态资源；其他路径 404 |
+| GET /api/snapshot | 200：有效版本 JSON，含 age_ms/stale；未就绪/坏帧 503；上限 8 MiB |
+| POST /api/goal | 202 queued：已写入固定信箱；400 坏字段，403 来源/请求头不符，409 运行状态不允许，503 文件不可用 |
+
+目标请求例子：
+
+```json
+{"action":"go","x":4,"y":0,"z":0,"yaw":0,"frame":1,"session":"当前快照中的session"}
+```
+
+请求头 `Content-Type: application/json`、`X-Pure-Nav: 1`，浏览器 Origin 须匹配 Host。
+`action` 可 go/cancel；frame 数字 1/2，session 十进制字符串；坐标必须有限，
+XYZ 绝对值 <=100000 m，yaw 绝对值 <=100 rad。请求最多 4096 字节。
+必须自主模式 `web_goals: true`、定位 Tracking、快照未过期、session/frame 匹配。
+HTTP 服务不直接发布底盘速度。
+
+服务生成 task_id 字符串、issued_ms、expires_ms，原子写入 `<snapshot>.goal.json`。
+后写覆盖，单操作者。导航决定是否接收，快照 goal.task_id/status 是回执。
+GoalMailbox::poll(path,state,wall_ms,now_ns) 只由决策线程调用：启动前签发或超过
+30 秒未消费的请求拒绝，任务最多 300 秒；重复 id 不改几何；刷新短 lease。
+已接管后取消、过期、损坏或会话变化保持 Hold，不恢复后端旧任务。
+
+状态：idle、accepted、cancelled、expired、rejected、session_changed；disabled 表示
+不允许 Web 控制，stopped 表示仿真已停止。HTTP queued 不等于已规划或可达。
+服务面向可信局域网，没有账号认证；跨来源保护不能代替身份鉴别。
+
+## 10. 仿真 API 与命令行
+
+`pure::simulation::makeFactory(config_path)`、loadConfig、defaultConfigPath、
+validateConfig、gazeboSimAvailable、gazeboClassicAvailable 位于 `src/simulation/simulation.hpp`。
+ISimulation 产品接口：init/getFreq/backend/start/stop/running/setVelocity/step/state。
+所有物理调用在同一线程串行执行；Classic 每进程仅允许一个服务器。
+
+| API | 行为 |
+| --- | --- |
+| setVelocity(linear,angular) | 持续底盘系 vx/vy/wz；有界 PI 力/力矩速度环，不直接改云台关节 |
+| step() | 调用线程同步推进一个物理时间步，返回 SimulationState |
+| state() const | 真值三维位姿、世界系线速度/角速度及仿真秒数；不可直接当主机时间 |
+| GazeboSim::lidar(header) const | 启用渲染时使用真实 MID360 GPU LaserScan 转换 Map 点云；CPU 模式使用静态碰撞 BVH 真值扫描 |
+| GazeboSim::terrainTruth(header) const | 原场地碰撞包围盒内的 0.2 m 地形真值，单轴最多 1024 格 |
+
+默认 `config/simulation.yaml` 使用原 guganav 的 RMUL 2026 + simulation_robot 红方，
+不加载原导航的 PCD 或二维地图。`base_height_m` 配置模型原点到足底的偏移，
+`lidar_link` 指定扫描挂载，`chassis_link` 明确绑定底盘刚体；PB 步兵没有 MID360，使用虚拟扫描挂载。
+`--gui` 自动启用 `--render-sensors`；`setGimbal(yaw,pitch)` 提供独立云台相对角度控制，
+`controlState()` 返回底盘/云台物理反馈。独立程序 `pure_nav_sim_robot` 支持控制诊断与 CSV。
+完整模型清单、源启动关系、适配范围见 [仿真说明](../../../src/simulation/README.md)。
+
+```bash
+bash scripts/autoBuild.sh project --tests -D PURE_NAV_WITH_GAZEBO_SIM=ON
+bash scripts/runSimulation.sh
+bash scripts/runSimulation.sh --world rmuc_2025 --robot pb2025_sentry_robot --team blue --gui
+bin/pure_nav_sim_navigation --goal -3.8 3.5 --duration 10 --fast \
+  --require-arrival --snapshot /tmp/sim.json
+```
+
+二进制支持 --config、--snapshot、--controller、--goal X Y、--duration、--fast、--trace、
+--require-arrival、--check-config；fast 必须有时长且禁止 Web 目标。
+`pure_nav_simulation_cli --steps N --fast` 为基础物理入口。
+保留 Classic 11 工厂及 `config/simulation_classic.yaml` 最小 fixture；
+两个后端须分别启用对应 SDK，未启用的后端在 init 明确报错。
+定位、地形和扫描使用仿真真值；未验证真实 LIO、动态障碍感知、麦轮/电机动力学或旧裁判插件。
+
+## 11. 接入与验证索引
+
+| 功能 | 测试/说明 |
+| --- | --- |
+| 工厂、路径、PID/MPC 合同 | motion_factories、nav_jps、nav_pid、mpc_tracking |
+| 占据与运行时 | rog_map、rog_map_runtime、app_runtime、app_backend |
+| Web 与任务 | ui_snapshot、ui_web、ui_web_client、goal_command |
+| 原场地网格与闭环 | simulation_mesh_rays、gazebosim_contracts、gazebosim_navigation_arrival、guganav_asset_scenarios |
+| Classic 兼容测试 | simulation_contracts、app_simulation、sim_navigation_config、sim_navigation_arrival、sim_web_navigation |
+| 实机验证 | [Point-LIO 测试](../getting-started/POINTLIO_LIVE_TEST.md)、[线程拓扑](../architecture/NAVIGATION_THREAD_TOPOLOGY.md) |
+| 构建 | [BUILD](../getting-started/BUILD.md)、[参数体系](../guides/CONFIGURATION.md) |
+
+实际执行默认完整 `bash scripts/autoBuild.sh project`，测试构建用 `--tests`，
+再运行 `ctest --test-dir build --output-on-failure`。HTTP/Gazebo 需允许本机 socket，
+Pangolin/gzclient 需图形环境；单元测试不能替代真机和 GUI 验证。
+
+## 12. 精确声明附录
+
+运行 `python3 scripts/generateNavigationApi.py` 可重新生成下面的公共头文件附录
+及离线 HTML（文档生成脚本需要 `python3-markdown`，运行程序不依赖它）。
+附录完整保留声明和 Doxygen，涵盖数据字段、所有公开方法和默认值；
+内部实现头、第三方代码不属于公共导航接口。
+
+<!-- API_HEADERS_BEGIN -->
+
+### src/core/data/type_alias.hpp
+
+[查看源文件](../../../src/core/data/type_alias.hpp)
+
+```cpp
+#pragma once
+
+#include <Eigen/Core>
+#include <Eigen/Geometry>
+#include <cstdint>
+
+namespace pure::core {
+  using Mat3f = Eigen::Matrix3f;           ///< 三阶浮点矩阵。
+  using Vec3f = Eigen::Vector3f;           ///< 三维浮点向量。
+  using Vec3d = Eigen::Vector3d;           ///< 三维双精度向量。
+  using Quaterniond = Eigen::Quaterniond;  ///< 姿态四元数，使用前须归一化。
+  using Timestamp = std::int64_t;          ///< 本机单调时钟时间，单位 ns。
+
+  /// @brief 数据坐标系；变换由应用层提供，禁止仅改标识冒充变换。
+  enum class Frame : std::uint8_t {
+    kUnknown,
+    kMap,
+    kOdom,
+    kBase,
+    kLidar,
+    kCamera,
+    kGimbal,
+    kImu
+  };
+  /// @brief 一次观测的身份；时间 0 合法，业务字段显式表达有效性。
+  struct DataHeader {
+    Timestamp stamp_ns{0};         ///< 采样时刻，不是处理完成时刻。
+    std::uint64_t sequence{0};     ///< 会话内递增序号。
+    std::uint64_t session{0};      ///< 来源重启后更换的会话号。
+    Frame frame{Frame::kUnknown};  ///< 数据坐标系。
+  };
+  /// @brief 三维位姿；orientation 将局部坐标旋转到消息头参考系。
+  struct Pose3D {
+    Vec3d position{Vec3d::Zero()};                     ///< 位置，m。
+    Quaterniond orientation{Quaterniond::Identity()};  ///< 单位四元数。
+  };
+  /// @brief 数据健康状态；有效期限由调度方按单调时钟检查。
+  enum class DataStatus : std::uint8_t {
+    kUnavailable,
+    kValid,
+    kStale,
+    kInvalid
+  };
+}  // namespace pure::core
+```
+
+### src/core/data/nav_ds.hpp
+
+[查看源文件](../../../src/core/data/nav_ds.hpp)
+
+```cpp
+#pragma once
+
+#include <cmath>
+#include <cstddef>
+#include <limits>
+#include <memory>
+#include <stdexcept>
+#include <vector>
+
+#include "data/type_alias.hpp"
+
+namespace pure::core {
+  /// @brief 平面位置，用于区域边界与网格原点。
+  struct Point2D {
+    double x{0};  ///< m。
+    double y{0};  ///< m。
+  };
+  /// @brief 带逐点时间的雷达点，坐标系来自点云消息头。
+  struct LidarPoint {
+    Vec3f position{Vec3f::Zero()};  ///< m。
+    float intensity{0};             ///< 反射强度。
+    std::uint32_t offset_ns{0};     ///< 相对扫描开始的时间。
+  };
+  /// @brief 一次扫描；不完整帧由算法明确决定是否接收。
+  struct PointCloudMap {
+    DataHeader header;               ///< 扫描开始时间和点坐标系。
+    Timestamp end_ns{0};             ///< 扫描结束时间。
+    bool complete{false};            ///< 是否确认扫描完整。
+    std::vector<LidarPoint> points;  ///< 本进程拥有的点数组。
+  };
+  /// @brief 惯性测量，序列按时间严格递增。
+  struct ImuSample {
+    DataHeader header;                      ///< 测量时间和传感器坐标系。
+    Vec3d acceleration{Vec3d::Zero()};      ///< 比力，m/s²，包含重力影响。
+    Vec3d angular_velocity{Vec3d::Zero()};  ///< rad/s。
+  };
+  /// @brief 定位输入；惯性历史应覆盖扫描区间和前次积分边界。
+  struct LocalizationInput {
+    PointCloudMap scan;          ///< 原始扫描及逐点时间。
+    std::vector<ImuSample> imu;  ///< 同步后的惯性测量序列。
+  };
+  /// @brief 定位健康状态，失定位时不能继续使用旧位姿行驶。
+  enum class LocalizationState : std::uint8_t {
+    kInitializing,
+    kTracking,
+    kDegraded,
+    kLost
+  };
+  /// @brief 三维状态估计，保留坡面上的俯仰与横滚。
+  struct NavigationState {
+    DataHeader header;  ///< 位姿参考系和估计时刻。
+    std::uint64_t scan_sequence{0}, scan_session{0};  ///< 关联输入扫描身份。
+    Frame tracked_frame{
+        Frame::kBase};  ///< pose 所描述的对象；显式安装配置建图时为 IMU。
+    Pose3D pose;        ///< tracked_frame 在参考系中的位姿。
+    Vec3d linear_velocity{Vec3d::Zero()};   ///< 参考系速度，m/s。
+    Vec3d angular_velocity{Vec3d::Zero()};  ///< 车体系角速度，rad/s。
+    LocalizationState state{LocalizationState::kInitializing};  ///< 定位状态。
+    Timestamp valid_until_ns{0};  ///< 位姿有效期限。
+  };
+  /// @brief 地形语义；洞口是通道，坑洞是地面支撑缺失。
+  enum class TerrainType : std::uint8_t {
+    kUnknown,
+    kFlat,
+    kSlope,
+    kStep,
+    kDropOff,
+    kHole,
+    kPassage,
+    kOverhang,
+    kObstacle
+  };
+  /// @brief 支撑证据；缺少回波只表示未知，不能直接判定坑洞或平地。
+  enum class GroundSupport : std::uint8_t { kUnknown, kSupported, kMissing };
+  /// @brief 几何证据到通行决策的结果，默认未知且不放行。
+  enum class Traversability : std::uint8_t {
+    kUnknown,
+    kBlocked,
+    kRestricted,
+    kTraversable
+  };
+  /// @brief 一个地表层的几何与语义证据；未测量数值为 NaN。
+  struct TerrainCell {
+    TerrainType type{TerrainType::kUnknown};             ///< 地形类别。
+    GroundSupport support{GroundSupport::kUnknown};      ///< 地面支撑证据。
+    Traversability traversal{Traversability::kUnknown};  ///< 本车通行结论。
+    double ground_z{
+        std::numeric_limits<double>::quiet_NaN()};  ///< 地面高程，m。
+    Vec3d normal{Vec3d::Zero()};  ///< 向上单位法向，零表示未知。
+    double slope_rad{std::numeric_limits<double>::quiet_NaN()};  ///< 最大坡角。
+    double roughness_m{
+        std::numeric_limits<double>::quiet_NaN()};  ///< 地面拟合残差。
+    double step_up_m{
+        std::numeric_limits<double>::quiet_NaN()};  ///< 最大上台阶。
+    double drop_down_m{
+        std::numeric_limits<double>::quiet_NaN()};  ///< 最大下降落差。
+    double clearance_m{
+        std::numeric_limits<double>::quiet_NaN()};  ///< 到顶棚净空。
+    double confidence{0};  ///< 证据置信度，[0,1]，不等于可通行概率。
+    double traversal_cost{
+        std::numeric_limits<double>::infinity()};  ///< 非负代价。
+    Timestamp observed_ns{0};                      ///< 本格最新观测时刻。
+  };
+  /// @brief 带高程的平面地形网格，同一平面位置只表达一层地表。
+  struct GridMap2D {
+    DataHeader header;               ///< 网格参考系与生成时刻。
+    std::size_t width{0};            ///< 列数。
+    std::size_t height{0};           ///< 行数。
+    double resolution_m{0};          ///< 每格边长，m。
+    Point2D origin;                  ///< 左下角，网格轴与参考系平行。
+    Timestamp valid_until_ns{0};     ///< 整图期限，仍需检查格子观测年龄。
+    std::vector<TerrainCell> cells;  ///< 行主序，y * width + x。
+    /// @brief 检查尺寸、分辨率、原点和存储长度是否一致。
+    bool valid() const noexcept {
+      return width > 0 && height > 0 && std::isfinite(resolution_m)
+          && resolution_m > 0 && std::isfinite(origin.x)
+          && std::isfinite(origin.y)
+          && width <= std::numeric_limits<std::size_t>::max() / height
+          && cells.size() == width * height;
+    }
+    /// @brief 按格坐标读取地形；非法布局或越界抛 out_of_range。
+    /// @param x 列号。
+    /// @param y 行号。
+    const TerrainCell& at(std::size_t x, std::size_t y) const {
+      if (!valid() || x >= width || y >= height) {
+        throw std::out_of_range("invalid terrain grid or cell index");
+      }
+      return cells[y * width + x];
+    }
+  };
+  /// @brief 三维体素占据证据，未知与空闲分开。
+  enum class Occupancy : std::uint8_t { kUnknown, kFree, kOccupied };
+  /// @brief 三维占据网格，用于多层结构、顶棚和通道体积查询。
+  struct GridMap3D {
+    DataHeader header;                          ///< 网格坐标系和生成时间。
+    std::size_t width{0}, height{0}, depth{0};  ///< 三轴格数。
+    double resolution_m{0};                     ///< 体素边长，m。
+    Vec3d origin{Vec3d::Zero()};                ///< 最小角点，轴与参考系平行。
+    std::vector<Occupancy> cells;  ///< 下标 (z * height + y) * width + x。
+  };
+  /// @brief 车体几何与实测通行能力，默认未配置，不能直接规划。
+  struct RobotCapability {
+    bool configured{false};                       ///< 尺寸和能力已按本车标定。
+    double length_m{0}, width_m{0}, height_m{0};  ///< 完整碰撞包络尺寸。
+    double safety_margin_m{0};                    ///< 障碍物与洞口边界余量。
+    double max_uphill_rad{0}, max_downhill_rad{0};  ///< 纵向上下坡限制。
+    double max_cross_slope_rad{0};                  ///< 横坡抗侧翻限制。
+    double max_step_up_m{0}, max_drop_down_m{0};    ///< 台阶与下降限制。
+    double max_gap_m{0};  ///< 实测可越过的地面间隙，0 表示禁止跨越。
+    double max_speed_mps{0}, max_yaw_rate_rps{0};  ///< 速度上限。
+  };
+  /// @brief 可穿行洞口或窄通道，还需地面支撑和扫掠体碰撞检查。
+  struct Passage {
+    std::uint64_t id{0};  ///< 当前地图内标识。
+    Pose3D entrance;      ///< 洞口中心，局部 x 穿行、y 宽度、z 高度。
+    Pose3D exit;          ///< 出口中心，与入口同一地图参考系。
+    double width_m{0}, height_m{0}, length_m{0};  ///< 最小净宽、净高及长度。
+    Traversability traversal{Traversability::kUnknown};  ///< 通行结论。
+    GroundSupport support{GroundSupport::kUnknown};      ///< 通道内支撑证据。
+    Timestamp observed_ns{0};                            ///< 最近一次确认时刻。
+  };
+  /// @brief 地形处理结果，区分地面坑洞与可穿行洞口。
+  struct TerrainMap {
+    GridMap2D surface;  ///< 地面、坡面、台阶、坑洞和落差。
+    std::shared_ptr<const GridMap3D>
+        volume;                     ///< 可选的只读三维快照，空表示无证据。
+    std::vector<Passage> passages;  ///< 通道及洞口几何。
+    DataStatus status{DataStatus::kUnavailable};  ///< 数据健康状态。
+  };
+  /// @brief 哨兵自主导航任务类别。
+  enum class NavigationTask : std::uint8_t {
+    kHold,
+    kGoTo,
+    kPatrol,
+    kReturnToSupply,
+    kTraversePassage
+  };
+  /// @brief 上层任务，目标与巡逻点位于消息头参考系。
+  struct NavigationGoal {
+    DataHeader header;                           ///< 任务生成时间和坐标系。
+    std::uint64_t task_id{0};                    ///< 防止旧路径用于新任务。
+    NavigationTask task{NavigationTask::kHold};  ///< 默认原地保持。
+    Pose3D target;                               ///< 目标位姿。
+    std::vector<Pose3D> patrol_points;  ///< 有序巡逻点，重复策略由决策决定。
+    std::uint64_t passage_id{0};        ///< 穿行任务的洞口标识。
+    double position_tolerance_m{0.1};   ///< 位置容差。
+    double heading_tolerance_rad{0.1};  ///< 航向容差。
+    Timestamp valid_until_ns{0};        ///< 任务有效期限。
+  };
+  /// @brief 带坡面姿态、速度和相对时间的轨迹点。
+  struct TrajectoryPoint {
+    Pose3D pose;                           ///< 期望车体位姿。
+    Vec3d linear_velocity{Vec3d::Zero()};  ///< 路径参考系速度，m/s。
+    double yaw_rate_rps{0};                ///< 绕局部竖轴角速度。
+    double time_from_start_s{0};           ///< 相对轨迹头时刻，非负递增秒数。
+    TerrainType terrain{TerrainType::kUnknown};  ///< 对应地形。
+  };
+  /// @brief 规划状态，空路径不能表示规划成功。
+  enum class PlanStatus : std::uint8_t {
+    kUnavailable,
+    kReady,
+    kArrived,
+    kUnreachable,
+    kUnsafe
+  };
+  /// @brief 全局或局部轨迹，关联任务与地形地图版本。
+  struct Trajectory {
+    DataHeader header;                              ///< 路径参考系和起始时间。
+    std::uint64_t task_id{0}, terrain_sequence{0};  ///< 输入任务与地图序号。
+    std::uint64_t terrain_session{0};               ///< 地图重启后旧序号失效。
+    Timestamp valid_until_ns{0};                    ///< 路径有效期限。
+    PlanStatus status{PlanStatus::kUnavailable};    ///< 规划结论。
+    std::vector<TrajectoryPoint> waypoints;         ///< 有序轨迹点。
+  };
+  /// @brief 地形输入，扫描已去畸变并变换到位姿参考系。
+  struct TerrainInput {
+    PointCloudMap registered_scan;  ///< 与状态对应同一扫描。
+    Pose3D sensor_pose;  ///< 雷达在参考系中的位姿，提供射线原点和可见性依据。
+    NavigationState state;  ///< 对应扫描时刻的车体姿态。
+    RobotCapability robot;  ///< 通行约束。
+  };
+  /// @brief 规划快照，调用方保证时间、坐标系、会话一致。
+  struct PlanningInput {
+    NavigationState state;  ///< 当前状态。
+    NavigationGoal goal;    ///< 有效任务。
+    TerrainMap terrain;     ///< 有效地形。
+    RobotCapability robot;  ///< 通行能力。
+  };
+  /// @brief 控制结果，默认零速，只有有效命令可以被驱动执行。
+  struct ChassisCommand {
+    DataHeader header;                     ///< 生成时刻，坐标系必须为车体系。
+    Vec3d linear_velocity{Vec3d::Zero()};  ///< 车体系速度，m/s。
+    double yaw_rate_rps{0};                ///< rad/s。
+    Timestamp valid_until_ns{0};           ///< 命令有效期限。
+    DataStatus status{DataStatus::kUnavailable};  ///< 无效或过期必须停车。
+  };
+  /// @brief 控制输入，控制周期独立于规划周期。
+  struct ControlInput {
+    Timestamp now_ns{0};    ///< 当前单调时钟时间。
+    double dt_s{0};         ///< 本次控制间隔，s，必须有限且为正。
+    NavigationState state;  ///< 有效位姿。
+    Trajectory trajectory;  ///< 当前任务的有效轨迹。
+    TerrainMap terrain;     ///< 碰撞及地形复核依据。
+    RobotCapability robot;  ///< 速度及通行限制。
+  };
+}  // namespace pure::core
+```
+
+### src/core/factory/abstract.hpp
+
+[查看源文件](../../../src/core/factory/abstract.hpp)
+
+```cpp
+#pragma once
+
+#include <functional>
+#include <memory>
+#include <stdexcept>
+#include <type_traits>
+#include <utility>
+
+namespace pure::core {
+
+/// @brief 产品生命周期；初始化由装配线程串行调用。
+class IProduct {
+public:
+  /// @brief 释放产品资源。
+  virtual ~IProduct() = default;
+
+  /// @brief 初始化或重置产品；失败抛异常，不启动业务线程。
+  virtual void init() = 0;
+
+  /// @brief 频率，单位 Hz；算法返回建议调度频率，驱动返回实测输出频率。
+  /// @note 算法返回 0 表示事件触发，驱动返回 0 表示尚无频率数据。
+  virtual double getFreq() const noexcept = 0;
+};
+
+/// @brief 创建独立算法实例，所有权交给装配层。
+class IFactory {
+public:
+  /// @brief 释放工厂配置。
+  virtual ~IFactory() = default;
+
+  /// @brief 创建非空产品；失败抛异常，调用方随后调用 init。
+  virtual std::unique_ptr<IProduct> createProduct() const = 0;
+};
+
+/// @brief 保留产品类别的工厂接口。
+/// @tparam Product 导航、自瞄或驱动产品基类。
+template <typename Product>
+class ITypedFactory : public IFactory {
+public:
+  using ProductType = Product;  ///< 允许创建的产品类别。
+  /// @brief 创建类型明确的非空实例；失败抛异常。
+  virtual std::unique_ptr<Product> createTypedProduct() const = 0;
+  /// @brief 向通用装配层返回产品，拒绝空结果。
+  std::unique_ptr<IProduct> createProduct() const final {
+    auto product = createTypedProduct();
+    if (!product) {
+      throw std::runtime_error("factory returned an empty product");
+    }
+    return product;
+  }
+};
+
+/// @brief 使用默认构造或注入的回调创建具体算法。
+/// @tparam Product 非抽象的具体算法类。
+/// @tparam Factory 导航或自瞄工厂接口。
+template <typename Product, typename Factory>
+class ConcreteFactory final : public Factory {
+  static_assert(std::is_base_of_v<typename Factory::ProductType, Product>,
+                "product does not belong to this factory family");
+  static_assert(!std::is_abstract_v<Product>, "product must be concrete");
+
+public:
+  using Creator = std::function<std::unique_ptr<Product>()>;  ///< 构造回调。
+  /// @brief 使用产品的默认构造函数。
+  ConcreteFactory()
+      : ConcreteFactory([] { return std::make_unique<Product>(); }) {
+  }
+  /// @brief 注入配置或依赖，捕获的数据须保持有效。
+  /// @param creator 每次创建新实例的回调；空回调抛 invalid_argument。
+  explicit ConcreteFactory(Creator creator) : creator_(std::move(creator)) {
+    if (!creator_) {
+      throw std::invalid_argument("factory creator is empty");
+    }
+  }
+  /// @brief 创建具体类型实例，直接调用其算法接口；空结果抛 runtime_error。
+  std::unique_ptr<Product> create() const {
+    auto product = creator_();
+    if (!product) {
+      throw std::runtime_error("factory creator returned an empty product");
+    }
+    return product;
+  }
+  /// @brief 向类型化装配层返回未初始化的独立实例。
+  std::unique_ptr<typename Factory::ProductType> createTypedProduct()
+      const final {
+    return create();
+  }
+
+private:
+  Creator creator_;
+};
+
+}  // namespace pure::core
+```
+
+### src/core/factory/navigation_factory.hpp
+
+[查看源文件](../../../src/core/factory/navigation_factory.hpp)
+
+```cpp
+#pragma once
+
+#include <optional>
+
+#include "data/nav_ds.hpp"
+#include "factory/abstract.hpp"
+
+namespace pure::core {
+
+  /// @brief 导航算法模块类别。
+  enum class NavigationModule : std::uint8_t {
+    kSlam,
+    kTerrain,
+    kPlanner,
+    kController
+  };
+
+  /// @brief 导航产品公共接口
+  class INavigationProduct : public IProduct {
+  public:
+    /// @brief 返回模块类别，便于装配和诊断。
+    virtual NavigationModule module() const noexcept = 0;
+  };
+
+  /// @brief 导航工厂接口，只接受导航产品。
+  class INavigationFactory : public ITypedFactory<INavigationProduct> {};
+  /// @brief 用具体导航算法创建工厂，也支持构造回调注入配置。
+  /// @tparam Product 具体导航产品类。
+  template <typename Product>
+  using NavigationFactory = ConcreteFactory<Product, INavigationFactory>;
+
+  /// @brief 同步定位与建图接口。
+  class ISlam : public INavigationProduct {
+  public:
+    /// @brief 建图或使用已有地图定位。
+    enum class SlamMode : std::uint8_t { kMapping, kLocalization };
+    /// @brief 返回定位模块类别。
+    NavigationModule module() const noexcept final {
+      return NavigationModule::kSlam;
+    }
+    /// @brief 返回当前工作模式，由具体算法保存模式状态。
+    virtual SlamMode getMode() const noexcept = 0;
+    /// @brief 切换模式；失败抛异常，成功后应重置相关地图和历史状态。
+    /// @param mode 请求的工作模式。
+    virtual void setMode(SlamMode mode) = 0;
+    /// @brief 安装已知地图，失败抛异常；地图坐标系和外参须与定位配置一致。
+    /// @param prior 由调用方拥有的先验地图快照，算法须拷贝需要长期保存的数据。
+    virtual void setPriorMap(const PointCloudMap& prior) = 0;
+    /// @brief 输入同步扫描及惯性历史，输出带健康状态的三维位姿。
+    /// @param input 时间递增且时钟、外参明确的输入。
+    virtual NavigationState localize(const LocalizationInput& input) = 0;
+    /**
+     * @brief 返回最近一次定位使用的去畸变扫描和雷达位姿，供占据建图使用。
+     * @note 仅在定位线程内调用。未实现此接口的外部产品返回空值。
+     */
+    virtual std::optional<TerrainInput> registeredScan() const {
+      return std::nullopt;
+    }
+    /// @brief 在建图模式融合一次观测，返回地图快照；其他模式应报错。
+    /// @param input 同步观测。
+    virtual PointCloudMap map(const LocalizationInput& input) = 0;
+  };
+  /// @brief 提取地面、坡面、负障碍与洞口几何，并评估本车通行性。
+  class ITerrain : public INavigationProduct {
+  public:
+    /// @brief 返回地形模块类别。
+    NavigationModule module() const noexcept final {
+      return NavigationModule::kTerrain;
+    }
+    /// @brief 使用完整三维姿态分析扫描；无回波区域保持未知。
+    /// @param input 已配准点云、对应位姿和车体约束。
+    virtual TerrainMap analyze(const TerrainInput& input) = 0;
+  };
+  /// @brief 地形约束规划接口，分别表达全局路线与局部轨迹。
+  class IPlan : public INavigationProduct {
+  public:
+    /// @brief 返回规划模块类别。
+    NavigationModule module() const noexcept final {
+      return NavigationModule::kPlanner;
+    }
+    /// @brief 规划任务路线；未知、支撑缺失或能力超限区域不得默认放行。
+    /// @param input 有效状态、任务、地形及车体约束。
+    virtual Trajectory globalPlan(const PlanningInput& input) = 0;
+    /// @brief 根据新地形更新局部轨迹，复核洞口净空和方向性坡度约束。
+    /// @param input 当前规划快照。
+    /// @param global_route 与当前任务一致的全局路线。
+    virtual Trajectory localPlan(const PlanningInput& input,
+                                 const Trajectory& global_route) = 0;
+  };
+  /// @brief 控制所用算法类别。
+  enum class ControlAlgorithm : std::uint8_t { kPid, kMpc, kMppi, kOther };
+  /// @brief 底盘轨迹跟踪接口，异常输入或预测碰撞时输出无效零速命令。
+  class IControl : public INavigationProduct {
+  public:
+    /// @brief 返回控制模块类别。
+    NavigationModule module() const noexcept final {
+      return NavigationModule::kController;
+    }
+    /// @brief 返回控制后端类别。
+    virtual ControlAlgorithm getCtrlAlg() const noexcept = 0;
+    /// @brief 在本周期执行轨迹跟踪，输出车体系速度及有效期限。
+    /// @param input 不依赖规划线程唤醒的最新输入快照。
+    virtual ChassisCommand control(const ControlInput& input) = 0;
+  };
+}  // namespace pure::core
+```
+
+### src/navigation/nav_common/slam.hpp
+
+[查看源文件](../../../src/navigation/nav_common/slam.hpp)
+
+```cpp
+#pragma once
+#include <filesystem>
+#include <string>
+
+#include "factory/navigation_factory.hpp"
+
+namespace pure::slam {
+  /// @brief 返回所选定位算法的内部参数路径，不依赖启动目录。
+  /// @param algorithm 已支持的算法名称。
+  std::filesystem::path defaultConfigPath(
+      const std::string& algorithm = "superlio");
+  /// @brief 按算法名创建工厂，并应用进程模式及先验地图。
+  /// @param algorithm 已支持的算法名称。
+  /// @param mode 建图或定位模式。
+  /// @param prior_map 可选先验地图文件。
+  std::unique_ptr<core::INavigationFactory> makeFactoryFor(
+      const std::string& algorithm,
+      core::ISlam::SlamMode mode = core::ISlam::SlamMode::kMapping,
+      const std::filesystem::path& prior_map = {});
+  /// @brief 校验内部参数并创建持有只读配置快照的工厂。
+  /// @param config_path 算法内部参数文件。
+  /// @note 工厂创建独立产品，调用方随后执行 init。
+  std::unique_ptr<core::INavigationFactory> makeFactory(
+      const std::filesystem::path& config_path = defaultConfigPath());
+  /// @brief 校验前用进程模式和地图覆盖内部配置的对应字段。
+  /// @param config_path 算法内部参数文件。
+  /// @param mode 进程选择的建图或定位模式。
+  /// @param prior_map 进程选择的先验地图文件。
+  std::unique_ptr<core::INavigationFactory> makeFactory(
+      const std::filesystem::path& config_path, core::ISlam::SlamMode mode,
+      const std::filesystem::path& prior_map);
+}  // namespace pure::slam
+```
+
+### src/navigation/nav_common/planner.hpp
+
+[查看源文件](../../../src/navigation/nav_common/planner.hpp)
+
+```cpp
+#pragma once
+#include <filesystem>
+#include <string>
+
+#include "factory/navigation_factory.hpp"
+
+namespace pure::planner {
+  /// @brief 返回模块内部参数路径，不依赖启动目录。
+  /// @param algorithm 已支持的算法名称。
+  std::filesystem::path defaultConfigPath(
+      const std::string& algorithm = "jps_bspline");
+  /// @brief 按名称选择算法，由模块定位自己的内部参数。
+  /// @param algorithm 已支持的算法名称。
+  std::unique_ptr<core::INavigationFactory> makeFactoryFor(
+      const std::string& algorithm);
+  /// @brief 校验参数并创建持有只读配置快照的工厂。
+  /// @param config_path 算法内部参数文件。
+  /// @note 每次创建独立产品，调用方随后执行 init。
+  std::unique_ptr<core::INavigationFactory> makeFactory(
+      const std::filesystem::path& config_path = defaultConfigPath());
+}  // namespace pure::planner
+```
+
+### src/navigation/nav_common/controller.hpp
+
+[查看源文件](../../../src/navigation/nav_common/controller.hpp)
+
+```cpp
+#pragma once
+#include <filesystem>
+#include <string>
+
+#include "factory/navigation_factory.hpp"
+
+namespace pure::controller {
+  /// @brief 返回模块内部参数路径，不依赖启动目录。
+  /// @param algorithm 已支持的算法名称。
+  std::filesystem::path defaultConfigPath(
+      const std::string& algorithm = "omni_pid");
+  /// @brief 按名称选择算法，由模块定位自己的内部参数。
+  /// @param algorithm 已支持的算法名称。
+  std::unique_ptr<core::INavigationFactory> makeFactoryFor(
+      const std::string& algorithm);
+  /// @brief 校验参数并创建持有只读配置快照的工厂。
+  /// @param config_path 算法内部参数文件。
+  /// @note 每次创建独立产品，调用方随后执行 init。
+  std::unique_ptr<core::INavigationFactory> makeFactory(
+      const std::filesystem::path& config_path = defaultConfigPath());
+}  // namespace pure::controller
+```
+
+### src/navigation/nav_common/map_io.hpp
+
+[查看源文件](../../../src/navigation/nav_common/map_io.hpp)
+
+```cpp
+#pragma once
+#include "data/nav_ds.hpp"
+#include <filesystem>
+
+namespace pure::navigation {
+// Static XYZ or XYZI text maps in map coordinates, with at least five points.
+// The reader accepts blank lines and full-line # comments. Sequence/timestamps
+// are not serialized by this format. Invalid/nonfinite points are rejected.
+core::PointCloudMap readPointMap(const std::filesystem::path& path);
+// Write via a unique sibling temporary file and atomic rename. A failed write
+// leaves the destination unchanged; this is not a power-loss durability guarantee.
+void writePointMap(const std::filesystem::path& path, const core::PointCloudMap& map);
+} // namespace pure::navigation
+```
+
+### src/navigation/nav_common/point_cloud.hpp
+
+[查看源文件](../../../src/navigation/nav_common/point_cloud.hpp)
+
+```cpp
+#pragma once
+#include <cstddef>
+#include <memory>
+#include <vector>
+
+namespace pure_nav {
+  /// @brief 原地形算法使用的进程内点类型，不作为跨进程协议。
+  struct PointXYZI {
+    float x{0};          ///< X 坐标，m。
+    float y{0};          ///< Y 坐标，m。
+    float z{0};          ///< Z 坐标，m。
+    float intensity{0};  ///< 反射强度。
+  };
+  /// @brief 原地形算法的点云容器，与核心定位扫描类型独立。
+  struct PointCloud {
+    using Ptr = std::shared_ptr<PointCloud>;
+    using ConstPtr = std::shared_ptr<const PointCloud>;
+    std::vector<PointXYZI> points;  ///< 当前点数组。
+
+    /// @brief 点的个数。
+    std::size_t size() const noexcept {
+      return points.size();
+    }
+
+    /// @brief 检查容器是否为空。
+    bool empty() const noexcept {
+      return points.empty();
+    }
+
+    /// @brief 清空点数组，保留分配的容量。
+    void clear() noexcept {
+      points.clear();
+    }
+
+    /// @brief 为至少 count 个点预留容量。
+    void reserve(std::size_t count) {
+      points.reserve(count);
+    }
+
+    /// @brief 追加一个点。
+    void push_back(const PointXYZI& point) {
+      points.push_back(point);
+    }
+
+    /// @brief 按索引访问可修改的点，不检查越界。
+    PointXYZI& operator[](std::size_t index) {
+      return points[index];
+    }
+
+    /// @brief 按索引只读访问点，不检查越界。
+    const PointXYZI& operator[](std::size_t index) const {
+      return points[index];
+    }
+
+    /// @brief 访问最后一个点，容器须非空。
+    PointXYZI& back() {
+      return points.back();
+    }
+
+    /// @brief 只读访问最后一个点，容器须非空。
+    const PointXYZI& back() const {
+      return points.back();
+    }
+
+    /// @brief 返回可修改迭代器的起点。
+    auto begin() noexcept {
+      return points.begin();
+    }
+
+    /// @brief 返回可修改迭代器的终点。
+    auto end() noexcept {
+      return points.end();
+    }
+
+    /// @brief 返回只读迭代器的起点。
+    auto begin() const noexcept {
+      return points.begin();
+    }
+
+    /// @brief 返回只读迭代器的终点。
+    auto end() const noexcept {
+      return points.end();
+    }
+
+    /// @brief 追加另一份点云，支持自追加。
+    PointCloud& operator+=(const PointCloud& other) {
+      if (this == &other) {
+        const auto copy = points;
+        points.insert(points.end(), copy.begin(), copy.end());
+      } else {
+        points.insert(points.end(), other.points.begin(), other.points.end());
+      }
+      return *this;
+    }
+  };
+}  // namespace pure_nav
+```
+
+### src/navigation/nav_common/perception/rog_map.hpp
+
+[查看源文件](../../../src/navigation/nav_common/perception/rog_map.hpp)
+
+```cpp
+#pragma once
+
+#include <filesystem>
+#include <memory>
+
+#include "data/nav_ds.hpp"
+
+namespace pure::perception {
+  /**
+   * @brief ROG-Map 原生适配；输入已去畸变、配准到 Map/Odom 的同帧扫描。
+   * @note 单实例由感知线程独占；输出快照独立于内核，允许跨线程只读共享。
+   *       占据证据不代表地面支撑或可通行性。
+   */
+  class RogMap {
+  public:
+    /** @brief 加载模块默认配置；非空路径用于离线测试和独立工具。 */
+    explicit RogMap(const std::filesystem::path& config = {});
+    ~RogMap();
+    RogMap(const RogMap&) = delete;
+    RogMap& operator=(const RogMap&) = delete;
+
+    /**
+     * @brief 融合一次完整观测，返回原始概率分类的三维网格快照。
+     * @throws std::invalid_argument 输入无效、重复或乱序；新定位会话自动清图。
+     * @note 失定位观测不融合并重置历史，返回空指针。
+     */
+    std::shared_ptr<const core::GridMap3D> update(
+        const core::TerrainInput& input);
+
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+  };
+}  // namespace pure::perception
+```
+
+### src/navigation/nav_common/runtime/navigation_backend.hpp
+
+[查看源文件](../../../src/navigation/nav_common/runtime/navigation_backend.hpp)
+
+```cpp
+#pragma once
+
+#include <filesystem>
+#include <functional>
+#include <memory>
+
+#include "factory/navigation_factory.hpp"
+
+namespace pure::app {
+  /// @brief 雷达与 IMU 的刚性安装位置。
+  enum class LidarMount { kChassis, kGimbal };
+
+  /**
+   * @brief 定位时刻的底盘到 LIO 跟踪 IMU 的变换及相对运动。
+   * @note 按请求时间采样或插值；姿态须归一化，时间采用单调时钟 ns。
+   */
+  struct TrackingFromBase {
+    core::Pose3D pose;  ///< 底盘在 IMU 系中的位姿，位置单位 m。
+    core::Vec3d linear_velocity{
+        core::Vec3d::Zero()};  ///< IMU 系中的相对线速度，m/s。
+    core::Vec3d angular_velocity{
+        core::Vec3d::Zero()};  ///< IMU 系中的底盘相对角速度，rad/s。
+    core::Timestamp stamp_ns{0},
+        valid_until_ns{0};  ///< 采样时间和有效期限，ns。
+  };
+
+  /// @brief 自主导航的算法实例与设备标定回调，各阶段独占自己的可变状态。
+  struct AutonomousModules {
+    std::unique_ptr<core::ITerrain> terrain;     ///< 配准后的地形分析。
+    std::unique_ptr<core::IPlan> planner;        ///< 全局规划独立实例。
+    std::unique_ptr<core::IPlan> local_planner;  ///< 局部规划独立实例。
+    std::unique_ptr<core::IControl> controller;  ///< 周期控制独立实例。
+    std::function<core::LocalizationInput(const core::LocalizationInput&)>
+        preprocess;  ///< 可选预处理，保留扫描身份和惯性历史。
+    std::function<core::NavigationGoal(const core::NavigationState&)>
+        decide;  ///< 从位姿生成或刷新任务。
+    std::function<core::TerrainInput(const core::LocalizationInput&,
+                                     const core::NavigationState&)>
+        register_scan;  ///< 同帧去畸变和坐标变换。
+    std::function<TrackingFromBase(core::Timestamp, LidarMount)>
+        tracking_from_base;  ///< 显式安装配置下自主模式必需，由定位线程调用。
+    core::RobotCapability robot;  ///< 已标定的车体通行能力。
+  };
+
+  /// @brief 后端取帧结果；暂时无数据与输入结束必须明确区分。
+  enum class NavigationInputStatus { kWaiting, kScan, kFinished };
+
+  /// @brief 导航设备适配表，不要求后端继承应用层基类。
+  /// @note next 在 50ms 内返回；所有回调可能并发执行，使用同一单调时钟。
+  struct NavigationBackend {
+    AutonomousModules modules;  ///< 装配时移动给运行状态，不在工作线程中修改。
+    std::function<NavigationInputStatus(core::LocalizationInput&)>
+        next;  ///< 同步输入。
+    std::function<void(const core::ChassisCommand&)>
+        publish;  ///< 有界底盘输出。
+  };
+
+  using CreateNavigationBackend = NavigationBackend* (*)(const char*);
+  using DestroyNavigationBackend = void (*)(NavigationBackend*);
+  using NavigationBackendHandle =
+      std::unique_ptr<NavigationBackend,
+                      std::function<void(NavigationBackend*)>>;
+
+  /// @brief 载入后端并绑定销毁逻辑，后端释放后才卸载动态库。
+  /// @param library_path 导出 pure_nav_create_backend/destroy_backend
+  /// 的动态库。
+  /// @param config_path 交给后端读取的导航配置。
+  /// @return 持有设备适配表和动态库生命周期的句柄。
+  /// @note 后端需使用相同编译器/C++ ABI 重编译；销毁函数不得抛异常。
+  NavigationBackendHandle loadNavigationBackend(
+      const std::filesystem::path& library_path,
+      const std::filesystem::path& config_path);
+
+}  // namespace pure::app
+```
+
+### src/navigation/nav_common/runtime/navigation_runtime.hpp
+
+[查看源文件](../../../src/navigation/nav_common/runtime/navigation_runtime.hpp)
+
+```cpp
+#pragma once
+
+#include <filesystem>
+#include <functional>
+#include <limits>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "nav_common/perception/rog_map.hpp"
+#include "nav_common/runtime/goal_command.hpp"
+#include "nav_common/runtime/livox_input.hpp"
+#include "nav_common/runtime/navigation_backend.hpp"
+
+namespace pure::app {
+
+  /// @brief 有界调试快照；坐标系和时间分别保留在各消息头中。
+  struct NavigationDebugSnapshot {
+    core::NavigationState state;                       ///< 最新定位。
+    std::shared_ptr<const core::GridMap3D> occupancy;  ///< 三维占据快照。
+    core::NavigationGoal goal;            ///< 当前任务，包含 Web 接收回执。
+    bool accepts_goals{false};            ///< 当前进程允许接收 Web 任务。
+    std::string goal_status{"disabled"};  ///< Web 信箱处理结果。
+    core::PointCloudMap map;              ///< 抽样后的地图，最多 20000 点。
+    core::Trajectory global_route;        ///< 最多 2000 个全局路径点。
+    core::Trajectory trajectory;          ///< 最多 2000 个局部轨迹点。
+  };
+
+  /// @brief 导航进程的模式、模块选择、文件路径与应用调度频率。
+  struct NavigationConfig {
+    std::filesystem::path debug_snapshot;  ///< 可选原子 JSON 输出路径。
+    bool explicit_mount{
+        false};  ///< 是否显式配置安装位置；旧后端直接返回底盘状态。
+    LidarMount lidar_mount{LidarMount::kChassis};  ///< 雷达安装位置。
+    bool web_goals{false};                   ///< 自主模式允许 Web 覆盖任务。
+    bool occupancy_mapping{true};            ///< 启用 ROG-Map 局部占据建图。
+    bool mapping{true};                      ///< 启用建图及退出保存。
+    bool autonomous{false};                  ///< 启用自主决策、规划和控制。
+    std::string slam_algorithm{"superlio"};  ///< 定位与建图算法名。
+    std::string planner_algorithm{"jps_bspline"};  ///< 两级规划使用的算法名。
+    std::string controller_algorithm{"omni_pid"};  ///< 控制算法名。
+    std::filesystem::path prior_map;               ///< 可选先验，自主模式必填。
+    std::filesystem::path output_map;              ///< 建图输出，禁止覆盖先验。
+    std::filesystem::path backend;                 ///< 设备适配动态库路径。
+    bool use_livox{false};                         ///< 内置实时 SLAM 输入。
+    LivoxInputConfig livox;
+    std::vector<std::filesystem::path>
+        scans;                     ///< 离线扫描文件，不与实时输入混用。
+    double decision_hz{10};        ///< 决策目标频率，Hz。
+    double global_planning_hz{5};  ///< 全局规划目标频率，Hz。
+    double local_planning_hz{50};  ///< 局部规划目标频率，Hz。
+  };
+
+  /// @brief 校验导航配置，将文件路径解析为相对配置文件的绝对路径。
+  /// @param path 进程配置文件。
+  NavigationConfig loadNavigationConfig(const std::filesystem::path& path);
+
+  /// @brief 读取已完成的三维先验地图快照。
+  /// @param path XYZ 或 XYZI 文本地图。
+  core::PointCloudMap readMap(const std::filesystem::path& path);
+
+  /// @brief 校验地图后原子替换目标文件，失败时保留旧地图。
+  /// @param path 输出文件路径。
+  /// @param map 完整且至少包含五个有效点的地图。
+  void writeMap(const std::filesystem::path& path,
+                const core::PointCloudMap& map);
+
+  /// @brief 读取一帧扫描和对应惯性测量历史，拒绝截断或重复记录。
+  /// @param path 离线扫描文本文件。
+  core::LocalizationInput readScan(const std::filesystem::path& path);
+
+  /// @brief 持有导航算法实例和共享快照，保证异步结果不会覆盖更新的上下文。
+  /// @note 每个阶段只有一个调用线程，不同阶段允许并发；保存地图须等待线程退出。
+  class NavigationRuntime {
+  public:
+    /// @brief 在装配线程初始化算法，检查模式、地图与自主模块是否完整。
+    /// @param config 已校验的进程配置。
+    /// @param slam 用于创建定位算法的工厂。
+    /// @param modules 自主算法实例和标定回调，所有权转交运行状态。
+    NavigationRuntime(NavigationConfig config,
+                      const core::INavigationFactory& slam,
+                      AutonomousModules modules = {});
+
+    /// @brief 顺序执行各阶段，供离线调试使用；不能与分阶段调用混用。
+    /// @param input 完整同步扫描。
+    void process(const core::LocalizationInput& input);
+
+    /// @brief 更新位姿及可选地图，并在失定位时使下游快照失效。
+    /// @param input 时间递增的扫描和惯性测量历史。
+    core::NavigationState localize(const core::LocalizationInput& input);
+
+    /// @brief 执行可选原始预处理，不依赖定位，禁止改变扫描身份与时间。
+    /// @param input 与定位线程共享的只读原始帧。
+    core::LocalizationInput preprocess(const core::LocalizationInput& input);
+
+    /// @brief 将同帧预处理结果与位姿汇合，配准后生成地形快照。
+    /// @param input 原始或预处理后的扫描。
+    /// @param state 该扫描对应的位姿，不能用最近位姿替代。
+    void perceive(const core::LocalizationInput& input,
+                  const core::NavigationState& state);
+
+    /// @brief 从最新位姿刷新任务，任务变更时清空旧规划结果。
+    void decide();
+
+    /// @brief 在独立全局规划实例上更新可复用的几何路线。
+    void planGlobal();
+
+    /// @brief 在独立局部规划实例上用最新地形复核路线并更新轨迹。
+    void planLocal();
+
+    /// @brief 检查输入有效性后计算底盘命令，无效时返回无效零速。
+    /// @param now 与传感器处于同一单调时钟域的时间，ns。
+    /// @param dt 距上次控制的时间，s，必须有限且为正。
+    core::ChassisCommand control(core::Timestamp now, double dt);
+
+    /// @brief 返回控制模块设定的目标频率，Hz；未启用时为零。
+    double controllerFrequency() const noexcept;
+
+    /// @brief 返回应用线程数量，含协调线程，不计算法内部线程。
+    std::size_t workerCount() const noexcept;
+
+    /// @brief 在快照锁内获取有界副本，允许与算法线程并发调用。
+    NavigationDebugSnapshot debugSnapshot() const;
+
+    /// @brief 返回 ROG-Map 三维占据快照；尚无可信观测或失定位时为空。
+    std::shared_ptr<const core::GridMap3D> occupancySnapshot() const;
+
+    /// @brief 所有工作线程退出后保存最新地图，导航模式不写文件。
+    void saveMap() const;
+
+  private:
+    /// @brief 在已持有快照锁时构造一致的规划输入并检查任务有效性。
+    bool planningInput(core::PlanningInput& input) const;
+
+    GoalMailbox goal_mailbox_;
+    std::string goal_status_{"idle"};
+    NavigationConfig config_;
+    std::unique_ptr<core::ISlam> slam_;
+    AutonomousModules modules_;
+    core::PointCloudMap map_;
+    std::unique_ptr<perception::RogMap> occupancy_mapper_;
+    std::shared_ptr<const core::GridMap3D> occupancy_;
+    std::uint64_t occupancy_epoch_{0};
+
+    mutable std::mutex snapshot_mutex_;
+    core::NavigationState state_;
+    core::TerrainMap terrain_;
+    core::NavigationGoal goal_;
+    core::Trajectory global_route_;
+    core::Trajectory trajectory_;
+
+    core::Timestamp perception_floor_{
+        std::numeric_limits<core::Timestamp>::min()};
+    std::uint64_t state_epoch_{0};
+    std::uint64_t goal_epoch_{0};
+    std::uint64_t terrain_epoch_{0};
+  };
+
+}  // namespace pure::app
+```
+
+### src/navigation/nav_common/runtime/livox_input.hpp
+
+[查看源文件](../../../src/navigation/nav_common/runtime/livox_input.hpp)
+
+```cpp
+#pragma once
+
+#include <filesystem>
+#include "nav_common/runtime/navigation_backend.hpp"
+
+namespace pure::app {
+  struct LivoxInputConfig {
+    std::filesystem::path driver_config;
+    double scan_duration_ms{100};
+    double min_range_m{0.5};
+    double max_range_m{100};
+    double max_imu_gap_ms{50};
+    double max_packet_gap_ms{5};
+    unsigned point_stride{3};
+    // MID360 内置 IMU 与雷达轴平行；此适配器以 IMU 坐标系作为 base。
+  };
+
+  // 只负责 SLAM 输入，不提供自主导航/底盘输出。等待驱动先创建共享内存。
+  NavigationBackendHandle makeLivoxInput(const LivoxInputConfig& config);
+}  // namespace pure::app
+```
+
+### src/navigation/nav_common/runtime/goal_command.hpp
+
+[查看源文件](../../../src/navigation/nav_common/runtime/goal_command.hpp)
+
+```cpp
+#pragma once
+
+#include <filesystem>
+#include <optional>
+#include <string>
+
+#include "data/nav_ds.hpp"
+
+namespace pure::app {
+  /**
+   * @brief Web 原子任务信箱的单线程读取器；首次接管后过期/损坏保持停车。
+   * @note 仅决策线程调用；请求文件最多 4096 字节，时间使用主机墙钟 ms。
+   */
+  class GoalMailbox {
+  public:
+    /** @brief 仅接受本读取器创建后签发的新任务，防止进程重启重放。 */
+    GoalMailbox();
+    /** @brief 使用指定 Unix 毫秒启动水位，供确定性测试及仿真调用。 */
+    explicit GoalMailbox(std::int64_t minimum_issue_ms);
+    /**
+     * @brief 读取并校验目标请求，无请求且从未接管时返回 nullopt。
+     * @param path 固定信箱路径，通常为 snapshot 路径加 .goal.json。
+     * @param state 当前定位，目标必须匹配其 session/frame。
+     * @param wall_ms 当前 Unix 毫秒。
+     * @param now_ns 当前主机单调时间，用于目标消息期限。
+     * @return 已接管时返回 GoTo 或 Hold，不自动恢复旧决策目标。
+     */
+    std::optional<core::NavigationGoal> poll(const std::filesystem::path& path,
+                                             const core::NavigationState& state,
+                                             std::int64_t wall_ms,
+                                             core::Timestamp now_ns);
+    /** @brief 返回最近请求结果，供调试快照显示。 */
+    const std::string& status() const noexcept {
+      return status_;
+    }
+
+  private:
+    std::int64_t minimum_issue_ms_;
+    std::uint64_t last_id_{0};
+    std::optional<core::NavigationGoal> active_;
+    std::int64_t expires_ms_{0};
+    std::string status_{"idle"};
+  };
+}  // namespace pure::app
+```
+
+### src/navigation/controller/mpc_controller/mpc.hpp
+
+[查看源文件](../../../src/navigation/controller/mpc_controller/mpc.hpp)
+
+```cpp
+#pragma once
+
+#include <vector>
+
+#include "data/type_alias.hpp"
+
+namespace pure::controller::mpc {
+  /** @brief 全向底盘线性 MPC 参数；时间单位 s，状态为世界系 x/y/yaw。 */
+  struct Options {
+    int horizon{20};              ///< 预测步数，[2,100]。
+    int iterations{120};          ///< 投影梯度迭代上限，[1,2000]。
+    double step_s{0.05};          ///< 模型固定离散步长。
+    double position_weight{15};   ///< 平面位置误差权重。
+    double heading_weight{4};     ///< 连续航向误差权重。
+    double velocity_weight{0.2};  ///< 参考速度误差权重。
+    double slew_weight{0.5};      ///< 相邻输入差权重。
+    double terminal_weight{3};    ///< 终端状态权重倍数。
+    double tolerance{1e-5};       ///< 输入迭代变化收敛阈值。
+  };
+
+  /** @brief 模型参考点；pose=(x,y,连续 yaw)，velocity=(vx,vy,wz)。 */
+  struct Reference {
+    core::Vec3d pose{core::Vec3d::Zero()};
+    core::Vec3d velocity{core::Vec3d::Zero()};
+  };
+
+  /** @brief 一次优化结果；速度为世界系，predicted 不含初始状态。 */
+  struct Solution {
+    bool valid{false};
+    core::Vec3d velocity{core::Vec3d::Zero()};
+    std::vector<core::Vec3d> predicted;
+    double residual{0};  ///< 最后一次投影迭代输入变化的无穷范数。
+  };
+
+  /**
+   * @brief 以投影梯度求解凸二次全向速度跟踪问题，独占实例且非线程安全。
+   * @note x[k+1]=x[k]+dt*u[k]；平移速度为圆盘约束，角速度为区间约束。
+   *       保留上次可行输入序列作热启动；无效输入返回无效零速。
+   */
+  class Solver {
+  public:
+    /** @brief 校验参数并分配预测域；非法参数抛 invalid_argument。 */
+    explicit Solver(Options options = {});
+    /** @brief 清除热启动和上一控制量，用于重置、换任务及拒绝输入。 */
+    void reset();
+    /**
+     * @brief 求解 horizon 个参考点的约束跟踪。
+     * @param initial 世界系平面状态，航向须与参考连续展开。
+     * @param reference 恰好 horizon 个参考点，所有值须有限。
+     * @param max_speed 平移速度上限，m/s，必须正且有限。
+     * @param max_yaw_rate 角速度上限，rad/s，必须正且有限。
+     */
+    Solution solve(const core::Vec3d& initial,
+                   const std::vector<Reference>& reference, double max_speed,
+                   double max_yaw_rate);
+
+  private:
+    Options options_;
+    std::vector<core::Vec3d> inputs_;
+    core::Vec3d previous_{core::Vec3d::Zero()};
+  };
+}  // namespace pure::controller::mpc
+```
+
+### src/ui/debug_snapshot.hpp
+
+[查看源文件](../../../src/ui/debug_snapshot.hpp)
+
+```cpp
+#pragma once
+
+#include <filesystem>
+#include <string>
+
+#include "data/nav_ds.hpp"
+
+namespace pure::ui {
+  /** @brief 可选导航调试层；占据快照只序列化至多 20000 个已占据体素。 */
+  struct SnapshotExtras {
+    std::shared_ptr<const core::GridMap3D> occupancy;  ///< 只读三维占据。
+    core::NavigationGoal goal;                         ///< 已接收的导航任务。
+    bool accepts_goals{false};            ///< 自主模式且启用信箱时为 true。
+    std::string goal_status{"disabled"};  ///< ASCII 固定状态标识。
+  };
+  /**
+   * @brief 原子发布版本 1 JSON 调试快照；失败抛异常且保留旧文件。
+   * @param path 输出路径，父目录自动创建；每个路径只允许一个发布者。
+   * @param state 定位状态，时间、会话等 64 位标识以字符串传输。
+   * @param map 已抽样点云。
+   * @param global_route 全局路径。
+   * @param trajectory 局部轨迹。
+   * @param extras 可选占据层和任务状态。
+   * @note 仅用于观测，不构成控制接口；调用方负责限制频率和输入大小。
+   */
+  void writeDebugSnapshot(const std::filesystem::path& path,
+                          const core::NavigationState& state,
+                          const core::PointCloudMap& map,
+                          const core::Trajectory& global_route,
+                          const core::Trajectory& trajectory,
+                          const SnapshotExtras& extras = {});
+}  // namespace pure::ui
+```
+
+### src/core/data/simulation_ds.hpp
+
+[查看源文件](../../../src/core/data/simulation_ds.hpp)
+
+```cpp
+#pragma once
+
+#include "data/type_alias.hpp"
+
+namespace pure::core {
+  /// @brief 仿真真值，时间独立于主机时钟，不可直接作导航消息时间戳。
+  struct SimulationState {
+    double time_s{0};  ///< 仿真世界时间，s。
+    Pose3D pose;  ///< 受控刚体在世界系中的位姿；Gazebo Sim 为 chassis link。
+    Vec3d linear_velocity{Vec3d::Zero()};   ///< 世界系速度，m/s。
+    Vec3d angular_velocity{Vec3d::Zero()};  ///< 世界系角速度，rad/s。
+  };
+
+}  // namespace pure::core
+```
+
+### src/core/factory/simulation_factory.hpp
+
+[查看源文件](../../../src/core/factory/simulation_factory.hpp)
+
+```cpp
+#pragma once
+
+#include "data/simulation_ds.hpp"
+#include "factory/abstract.hpp"
+
+namespace pure::core {
+  /// @brief 同步仿真产品的物理引擎后端。
+  enum class SimulationBackend : std::uint8_t { kGazeboClassic, kGazeboSim };
+
+  /// @brief 同步仿真产品，所有方法由同一装配/调度线程串行调用。
+  class ISimulation : public IProduct {
+  public:
+    virtual SimulationBackend backend() const noexcept = 0;
+    /// @brief init 加载并重置世界；start 允许推进，重复调用保持运行。
+    virtual void start() = 0;
+    /// @brief 暂停推进并清除速度命令；可重复调用。
+    virtual void stop() noexcept = 0;
+    virtual bool running() const noexcept = 0;
+    /// @brief 推进一个物理步并返回真值；未运行时抛 logic_error。
+    virtual SimulationState step() = 0;
+    /// @brief 读取真值；init 之前抛 logic_error。
+    virtual SimulationState state() const = 0;
+    /// @brief 设置持续的车体系线/角速度目标；stop/init 清除，数值须有限。
+    virtual void setVelocity(const Vec3d& linear, const Vec3d& angular) = 0;
+  };
+
+  class ISimulationFactory : public ITypedFactory<ISimulation> {};
+
+  template <typename Product>
+  using SimulationFactory = ConcreteFactory<Product, ISimulationFactory>;
+}  // namespace pure::core
+```
+
+### src/simulation/simulation.hpp
+
+[查看源文件](../../../src/simulation/simulation.hpp)
+
+```cpp
+#pragma once
+
+#include <filesystem>
+#include <string>
+
+#include "factory/simulation_factory.hpp"
+
+namespace pure::simulation {
+  /// @brief 两种 Gazebo 后端共用的同步仿真配置。
+  struct SimulationConfig {
+    std::filesystem::path world;            ///< 解析后的世界 SDF 文件路径。
+    std::string model{"robot"};             ///< 被控制的模型名称。
+    double step_size_s{0.001};              ///< 物理步长，单位秒。
+    std::string backend{"gazebo_classic"};  ///< gazebo_classic 或 gazebosim。
+    double base_height_m{.15};  ///< 模型原点到足底的垂直距离，单位 m。
+    std::string chassis_link{
+        "chassis"};              ///< 受控底盘 link 名，不隐式选取云台。
+    bool render_sensors{false};  ///< 启用 GPU 雷达/相机，需要 Ogre2 渲染环境。
+    std::string lidar_link;  ///< Gazebo Sim 扫描原点 link；空时使用虚拟挂载。
+  };
+
+  using GazeboClassicConfig = SimulationConfig;
+  using GazeboSimConfig = SimulationConfig;
+
+  /// @brief 默认原场地 Gazebo Sim 配置的绝对路径。
+  std::filesystem::path defaultConfigPath();
+  /// @brief 严格校验配置及世界文件路径，不初始化 Gazebo。
+  GazeboClassicConfig loadConfig(
+      const std::filesystem::path& path = defaultConfigPath());
+  /// @brief 校验世界文件、模型名、步长和足底偏移；不加载物理世界。
+  void validateConfig(const GazeboClassicConfig& config);
+  /// @brief 当前构建是否包含 Gazebo Sim SDK。
+  bool gazeboSimAvailable() noexcept;
+  bool gazeboClassicAvailable() noexcept;
+  /// @brief 从已校验的配置快照创建原生仿真工厂。
+  std::unique_ptr<core::ISimulationFactory> makeFactory(
+      const SimulationConfig& config);
+  std::unique_ptr<core::ISimulationFactory> makeFactory(
+      const std::filesystem::path& path = defaultConfigPath());
+}  // namespace pure::simulation
+```
+
+### src/simulation/gazebo_classic.hpp
+
+[查看源文件](../../../src/simulation/gazebo_classic.hpp)
+
+```cpp
+#pragma once
+
+#include "data/nav_ds.hpp"
+#include "simulation.hpp"
+
+namespace pure::simulation {
+  /// @brief 进程内无 GUI Gazebo Classic 11 产品；每进程仅能初始化一个实例。
+  /// @note 直接施加模型速度，适合运动学验证，不模拟电机/轮胎控制器。
+  class GazeboClassic final : public core::ISimulation {
+  public:
+    explicit GazeboClassic(GazeboClassicConfig config);
+    ~GazeboClassic() override;
+    void init() override;
+    double getFreq() const noexcept override;
+    core::SimulationBackend backend() const noexcept override;
+    void start() override;
+    void stop() noexcept override;
+    bool running() const noexcept override;
+    core::SimulationState step() override;
+    core::SimulationState state() const override;
+    void setVelocity(const core::Vec3d& linear,
+                     const core::Vec3d& angular) override;
+
+    /**
+     * @brief 用 Classic 物理射线生成瞬时三维雷达扫描，坐标为世界 Map 系。
+     * @param header 主机单调时间和会话，frame 必须为 Map。
+     * @note 360 方位 × 16 俯仰通道，0.4–20 m；挂载在 base 上方 0.35 m。
+     *       无滚动扫描畸变或随机噪声，仅仿真线程调用。
+     */
+    core::PointCloudMap lidar(const core::DataHeader& header) const;
+    /**
+     * @brief 在固定 [-8,8)² 区域用竖直物理射线查询 0.2 m 地形真值。
+     * @param header 主机时间、会话和 Map 参考系。
+     * @note 面向平地测试场；高差 >0.08 m、坡度 >0.15 rad 或未知均阻塞。
+     *       明确属于仿真真值适配，不能替代实车地形估计。
+     */
+    core::TerrainMap terrainTruth(const core::DataHeader& header) const;
+
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+  };
+  using GazeboClassicFactory = core::SimulationFactory<GazeboClassic>;
+}  // namespace pure::simulation
+```
+
+### src/simulation/gazebo_sim.hpp
+
+[查看源文件](../../../src/simulation/gazebo_sim.hpp)
+
+```cpp
+#pragma once
+
+#include "data/nav_ds.hpp"
+#include "simulation.hpp"
+
+namespace pure::simulation {
+  /// @brief 独立于导航状态的底盘/云台物理反馈，用于控制诊断。
+  struct RobotControlState {
+    std::string chassis_link;    ///< 实际受控 link 名。
+    std::string canonical_link;  ///< 模型 canonical link 名，仅用于诊断。
+    double gimbal_yaw_rad{0};    ///< 云台相对底盘的 yaw 关节角，rad。
+    double gimbal_pitch_rad{0};  ///< 云台 pitch 关节角，rad。
+    core::Vec3d chassis_force{core::Vec3d::Zero()};  ///< 底盘坐标系驱动力，N。
+    double chassis_torque_nm{0};  ///< 底盘 yaw 驱动力矩，N·m。
+  };
+  /**
+   * @brief 进程内 Gazebo Sim 8 同步仿真产品，所有方法由同一线程串行调用。
+   * @note
+   * 底盘速度环对指定 chassis link 施力，云台独立关节伺服。
+   */
+  class GazeboSim final : public core::ISimulation {
+  public:
+    /// @brief 保存并校验配置，init 前不加载世界。
+    explicit GazeboSim(GazeboSimConfig config);
+    ~GazeboSim() override;
+    /// @brief 加载或重置世界，推进一步创建实体；缺少 SDK 或不支持的几何抛异常。
+    void init() override;
+    /// @brief 物理推进频率，单位 Hz。
+    double getFreq() const noexcept override;
+    /// @brief 返回 Gazebo Sim 后端类型。
+    core::SimulationBackend backend() const noexcept override;
+    /// @brief 允许同步推进；须先 init。
+    void start() override;
+    /// @brief 停止推进并清除速度目标，可重复调用。
+    void stop() noexcept override;
+    /// @brief 是否允许调用 step。
+    bool running() const noexcept override;
+    /// @brief 推进一步并读取真值；未启动时抛 logic_error。
+    core::SimulationState step() override;
+    /// @brief 读取最近真值；未初始化时抛 logic_error。
+    core::SimulationState state() const override;
+    /// @brief 设置车体系速度目标，单位 m/s、rad/s；拒绝非有限值。
+    void setVelocity(const core::Vec3d& linear,
+                     const core::Vec3d& angular) override;
+
+    /// @brief 设置独立云台相对角度目标，单位 rad；pitch 限制为模型关节范围。
+    void setGimbal(double yaw_rad, double pitch_rad);
+    /// @brief 返回底盘/云台最近物理反馈；初始化前抛 logic_error。
+    RobotControlState controlState() const;
+
+    /**
+     * @brief 用静态 SDF 碰撞几何射线生成瞬时三维雷达扫描，坐标为世界 Map 系。
+     * @param header 主机单调时间和会话，frame 必须为 Map。
+     * @note 360 方位 × 16 俯仰通道，0.4–20 m；优先使用配置 lidar_link
+     * 的物理位姿，未指定时挂载在 base 上方 0.35 m。
+     *       无滚动扫描畸变或随机噪声，仅仿真线程调用。
+     */
+    core::PointCloudMap lidar(const core::DataHeader& header) const;
+    /**
+     * @brief 在场地碰撞包围盒内用竖直射线查询 0.2 m 地形真值。
+     * @param header 主机时间、会话和 Map 参考系。
+     * @note 覆盖范围由物理几何确定，单轴最多 1024 格；高差 >0.08 m、坡度 >0.15
+     * rad 或未知均阻塞。 明确属于仿真真值适配，不能替代实车地形估计。
+     */
+    core::TerrainMap terrainTruth(const core::DataHeader& header) const;
+
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+  };
+  /// @brief 为每次创建提供独立 Gazebo Sim 产品的类型化工厂。
+  using GazeboSimFactory = core::SimulationFactory<GazeboSim>;
+}  // namespace pure::simulation
+```

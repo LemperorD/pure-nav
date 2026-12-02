@@ -45,4 +45,4 @@ RobotPilots V5/V8 装甲板四关键点预处理与解码，仍通过 `IDetector
 新增 `outpost`、`rune_small`、`rune_large` 专用预测器，以及独立五关键点
 `rune_onnxruntime/rune_openvino/rune_cuda` 检测。默认实战配置同步更新四路
 目标，由设备输入模式选定输出；参数 UI 与配置检查共用工厂校验。视频工具、
-算法调研与实测边界见 [20261130 评测](../../assets/docs/AUTOAIM_20261130.md)。
+算法调研与实测边界见 [20261130 评测](../../assets/docs/research/AUTOAIM_20261130.md)。

@@ -26,7 +26,7 @@ HEADERS = [
 
 
 def main():
-    update_reference('assets/docs/AUTO_AIM_API.md', HEADERS, 'Pure Nav · 自瞄 API 参考')
+    update_reference('assets/docs/reference/AUTO_AIM_API.md', HEADERS, 'Pure Nav · 自瞄 API 参考')
 
 
 if __name__ == "__main__":
