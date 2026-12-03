@@ -7,12 +7,14 @@ SIM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$SIM_ROOT/scripts/guganavResources.sh"
 python3 "$SIM_ROOT/scripts/prepareGuganavVisuals.py"
 SIM_GUI=0
+SIM_AUTOAIM=1
 SIM_SELECTION=()
 SIM_NAV_ARGS=()
 SIM_CONFIG="$SIM_ROOT/config/simulation.yaml"
 SIM_CUSTOM_CONFIG=0
 while (( $# )); do
   case "$1" in
+    --no-autoaim) SIM_AUTOAIM=0; shift ;;
     --gui) SIM_GUI=1; shift ;;
     --world|--robot|--team)
       [[ $# -ge 2 ]] || { echo "$1 缺少参数" >&2; exit 1; }
@@ -41,6 +43,8 @@ if (( SIM_GUI )) && ! command -v gz >/dev/null; then
 fi
 export GZ_PARTITION="${GZ_PARTITION:-pure_nav_sim}"
 
+SIM_RUN_DIR="${PURE_NAV_SIM_RUN_DIR:-$SIM_ROOT/run}"
+mkdir -p "$SIM_RUN_DIR"
 SIM_CHILDREN=()
 cleanup() {
   trap - EXIT INT TERM
@@ -52,14 +56,20 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 # Keep this script's snapshot fixed so the Web command mailbox always matches.
 for arg in "$@"; do
-  if [[ "$arg" == "--snapshot" || "$arg" == "--fast" || "$arg" == "--check-config" ]]; then
-    echo '本脚本用于实时 Web 仿真；--snapshot/--fast/--check-config 请直接调用二进制。' >&2
+  if [[ "$arg" == "--autoaim-snapshot" || "$arg" == "--snapshot" || "$arg" == "--fast" || "$arg" == "--check-config" ]]; then
+    echo '本脚本用于实时 Web 仿真；--snapshot/--autoaim-snapshot/--fast/--check-config 请直接调用二进制。' >&2
     exit 1
   fi
 done
-"$SIM_ROOT/bin/pure_nav_sim_navigation" --config "$SIM_CONFIG" --snapshot "$SIM_ROOT/run/navigation.json" "$@" &
+SIM_AIM_ARGS=()
+if (( SIM_AUTOAIM )); then
+  SIM_AIM_ARGS+=(--autoaim-config "$SIM_ROOT/config/simulation_autoaim.yaml"
+                --autoaim-snapshot "$SIM_RUN_DIR/autoaim.json")
+fi
+"$SIM_ROOT/bin/pure_nav_sim_navigation" "${SIM_AIM_ARGS[@]}" --config "$SIM_CONFIG" --snapshot "$SIM_RUN_DIR/navigation.json" "$@" &
 SIM_CHILDREN+=("$!")
-python3 "$SIM_ROOT/src/ui/web/server.py" --snapshot "$SIM_ROOT/run/navigation.json" \
+python3 "$SIM_ROOT/src/ui/web/server.py" --snapshot "$SIM_RUN_DIR/navigation.json" \
+  --autoaim-snapshot "$SIM_RUN_DIR/autoaim.json" --autoaim-port "${PURE_NAV_SIM_AUTOAIM_PORT:-8081}" \
   --host "${PURE_NAV_SIM_HOST:-127.0.0.1}" --port "${PURE_NAV_SIM_PORT:-8080}" &
 SIM_CHILDREN+=("$!")
 if (( SIM_GUI )); then

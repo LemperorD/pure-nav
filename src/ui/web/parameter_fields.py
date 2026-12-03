@@ -57,6 +57,7 @@ LABELS = {
     'terminal_weight': '终点权重', 'tolerance': '求解容差',
     'use_sim': '使用仿真', 'name': '进程名称', 'enabled': '启用',
     'executable': '可执行程序', 'config': '配置文件', 'args': '启动参数',
+    'target_offset_m': '目标初始相对位置', 'lateral_amplitude_m': '横向运动幅度', 'vertical_amplitude_m': '竖向运动幅度', 'period_s': '运动周期', 'dropout_start_s': '遮断开始时间', 'dropout_duration_s': '遮断持续时间', 'target_width_m': '目标实际宽度', 'target_height_m': '目标实际高度',
     'snapshot': '导航快照', 'autoaim_snapshot': '自瞄快照', 'autoaim_port': '自瞄监听端口', 'host': '监听地址', 'port': '监听端口',
     'world': '仿真世界', 'model': '机器人模型', 'step_size_s': '仿真步长',
     'chassis_link': '受控底盘刚体', 'lidar_link': '雷达挂载刚体',

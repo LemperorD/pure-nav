@@ -48,6 +48,10 @@ if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav
     target_compile_definitions(pure_nav_sim_navigation PRIVATE
         PURE_NAV_SIM_NAVIGATION_CONFIG="${PROJECT_SOURCE_DIR}/config/simulation.yaml"
         PURE_NAV_SIM_SNAPSHOT="${PROJECT_SOURCE_DIR}/run/navigation.json")
+    if(TARGET pure_nav_sim_autoaim)
+        target_link_libraries(pure_nav_sim_navigation PRIVATE pure_nav_sim_autoaim)
+        target_compile_definitions(pure_nav_sim_navigation PRIVATE PURE_NAV_SIM_AUTOAIM=1)
+    endif()
     if(PURE_NAV_BUILD_TESTS)
         add_test(NAME sim_navigation_config COMMAND pure_nav_sim_navigation --check-config)
         if(PURE_NAV_WITH_GAZEBO_SIM)
@@ -62,6 +66,18 @@ if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav
                 "${PROJECT_SOURCE_DIR}/src/simulation/test/test_navigation.py"
                 $<TARGET_FILE:pure_nav_sim_navigation> "${PROJECT_SOURCE_DIR}/config/simulation.yaml")
             set_tests_properties(gazebosim_web_navigation PROPERTIES TIMEOUT 40 RUN_SERIAL TRUE)
+            if(TARGET pure_nav_sim_autoaim)
+                add_test(NAME gazebosim_web_navigation_autoaim COMMAND ${Python3_EXECUTABLE}
+                    "${PROJECT_SOURCE_DIR}/src/simulation/test/test_navigation.py"
+                    $<TARGET_FILE:pure_nav_sim_navigation> "${PROJECT_SOURCE_DIR}/config/simulation.yaml" --autoaim)
+                set_tests_properties(gazebosim_web_navigation_autoaim PROPERTIES TIMEOUT 40 RUN_SERIAL TRUE)
+                # 统一脚本使用正式 bin/；自定义输出目录只测试二进制链路。
+                if(PURE_NAV_BIN_DIR STREQUAL "${PROJECT_SOURCE_DIR}/bin")
+                    add_test(NAME gazebosim_joint_workbench COMMAND ${Python3_EXECUTABLE}
+                        "${PROJECT_SOURCE_DIR}/src/simulation/test/test_joint_workbench.py" "${PROJECT_SOURCE_DIR}")
+                    set_tests_properties(gazebosim_joint_workbench PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE)
+                endif()
+            endif()
         endif()
         if(PURE_NAV_WITH_GAZEBO_CLASSIC)
             add_test(NAME sim_navigation_arrival COMMAND pure_nav_sim_navigation --config "${PROJECT_SOURCE_DIR}/config/simulation_classic.yaml" --goal 1 0 --duration 22 --fast --require-arrival
@@ -104,6 +120,10 @@ if(TARGET pure_nav_slam AND TARGET pure_nav_driver)
     if(TARGET pure_nav_simulation)
         target_link_libraries(pure_nav_config_check PRIVATE pure_nav_simulation)
         target_compile_definitions(pure_nav_config_check PRIVATE PURE_NAV_CONFIG_SIMULATION=1)
+    endif()
+    if(TARGET pure_nav_sim_autoaim)
+        target_link_libraries(pure_nav_config_check PRIVATE pure_nav_sim_autoaim)
+        target_compile_definitions(pure_nav_config_check PRIVATE PURE_NAV_CONFIG_SIM_AUTOAIM=1)
     endif()
     if(PURE_NAV_BUILD_TESTS)
         add_test(NAME ui_parameters COMMAND ${Python3_EXECUTABLE}

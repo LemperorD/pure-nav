@@ -47,7 +47,8 @@ namespace pure::ui {
                             const core::DetectionFrame& detections,
                             const core::TargetPrediction& prediction,
                             const core::AimSolution& solution,
-                            double processing_ms, double detection_ms) {
+                            double processing_ms, double detection_ms,
+                            bool simulated) {
     const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
                          std::chrono::system_clock::now().time_since_epoch())
                          .count();
@@ -63,6 +64,8 @@ namespace pure::ui {
         out,
         std::max(0.0,
                  (double(steady) - double(input.image.header.stamp_ns)) / 1e6));
+    out << ",\"source\":\""
+        << (simulated ? "simulation_virtual_camera" : "device") << "\"";
     out << ",\"mode\":" << int(input.mode) << ",\"processing_ms\":";
     number(out, processing_ms);
     out << ",\"detection_ms\":";

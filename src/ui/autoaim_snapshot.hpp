@@ -10,5 +10,6 @@ namespace pure::ui {
                             const core::DetectionFrame& detections,
                             const core::TargetPrediction& prediction,
                             const core::AimSolution& solution,
-                            double processing_ms, double detection_ms);
+                            double processing_ms, double detection_ms,
+                            bool simulated = false);
 }  // namespace pure::ui

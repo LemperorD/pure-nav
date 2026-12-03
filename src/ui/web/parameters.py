@@ -46,12 +46,13 @@ CONFIGS = {
     "gimbal_mpc": ("云台 MPC 控制", "src/auto_aim/autoaim_common/solver/backends/gimbal_mpc/config.yaml", "solver:gimbal_mpc"),
     "processes": ("进程总入口", "config/pure_nav.yaml", "processes"),
     "ui": ("调试界面", "config/ui.yaml", "ui"),
+    "simulation_autoaim": ("自瞄虚拟相机仿真", "config/simulation_autoaim.yaml", "simulation_autoaim"),
     "simulation": ("guganav 场景仿真", "config/simulation.yaml", "simulation"),
 }
 
 
 AUTOAIM_IDS = {key for key, value in CONFIGS.items()
-               if value[1].startswith("src/auto_aim/") or key == "autoaim"}
+               if value[1].startswith("src/auto_aim/") or key in {"autoaim", "simulation_autoaim"}}
 # 相机、驱动入口、进程入口和 UI 为两套工作台共用配置。
 SHARED_IDS = {"driver", "hik", "processes", "ui"}
 

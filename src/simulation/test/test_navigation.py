@@ -36,7 +36,10 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-web-sim-') as directory:
     snapshot = Path(directory) / 'nav.json'
     log = (Path(directory) / 'sim.log').open('w+')
     config = Path(sys.argv[2]) if len(sys.argv) > 2 else root / 'config/simulation_classic.yaml'
-    process = subprocess.Popen([sys.argv[1], '--config', str(config), '--snapshot', str(snapshot), '--duration', '25'], stdout=log, stderr=log)
+    aim_snapshot = Path(directory) / 'aim.json'
+    aim_args = (['--autoaim-config', str(root / 'config/simulation_autoaim.yaml'),
+                 '--autoaim-snapshot', str(aim_snapshot)] if '--autoaim' in sys.argv else [])
+    process = subprocess.Popen([sys.argv[1], '--config', str(config), '--snapshot', str(snapshot), '--duration', '25'] + aim_args, stdout=log, stderr=log)
     server = ThreadingHTTPServer(('127.0.0.1', 0), partial(web.Handler, snapshot=snapshot))
     worker = threading.Thread(target=server.serve_forever)
     worker.start()
@@ -49,6 +52,13 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-web-sim-') as directory:
         return value if value.get('accepts_goals') else None
     try:
         first = until(ready)
+        if aim_args:
+            def aim_ready():
+                data = web.load_snapshot(aim_snapshot, 'autoaim')
+                return data if not data['stale'] and data['solution']['status'] == 1 else None
+            aim = until(aim_ready)
+            assert aim['source'] == 'simulation_virtual_camera'
+            assert aim['image']['session'] == first['state']['session']
         origin = first['state']['position']
         def submit(action):
             body = dict(action=action, x=origin[0] + 1, y=origin[1], z=origin[2], yaw=0,

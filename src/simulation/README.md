@@ -206,7 +206,7 @@ bash scripts/runSimulation.sh --world rmuc_2025 --robot pb2025_sentry_robot --te
 
 Web 访问 [本机调试页面](http://127.0.0.1:8080)，选点按钮自动切到俯视。
 坐标沿用所选原世界，部分 RMUC 并不以零为中心。Ctrl+C 回收物理、Web 和 GUI。
-`PURE_NAV_SIM_HOST/PORT` 控制监听；不要同时启动写入 `run/navigation.json` 的多个实例。
+`PURE_NAV_SIM_HOST/PORT` 控制导航监听，`PURE_NAV_SIM_AUTOAIM_PORT` 控制自瞄端口（默认 8081）；不要同时启动写入 `run/navigation.json` 的多个实例。
 当前脚本在任一子进程退出后统一清理，因此关闭 GUI 也会结束这次仿真。
 
 默认 `config/simulation.yaml`，兼容配置 `simulation_gazebosim.yaml` 使用相同世界。
@@ -222,7 +222,7 @@ ctest --test-dir build --output-on-failure
 GZ_PARTITION=pure_nav_sensor_check bin/test/test_gazebo_sensors
 ```
 
-验收覆盖完整项目构建、52 项 CTest，含点云坐标配准、默认场地到达、真实 HTTP 目标/取消停车、
+验收覆盖完整项目构建与 CTest，含点云坐标配准、默认场地到达、真实 HTTP 目标/取消停车、
 横向速度补偿、底盘转向与云台独立目标、模型重置、9 个世界/4 种整车/蓝方加载，
 以及 72 种场景组合和视觉 STL 字节隔离检查。原 176 份资源及引用校验通过。
 
@@ -241,6 +241,63 @@ CPU 真值地形仍在静态碰撞包围盒内以 0.2 m 采样，单轴最多 10
 
 Classic 11 工厂和 `config/simulation_classic.yaml` 最小 fixture 保留用于兼容；
 原 arena 已删除。两个 SDK 开关默认 OFF，未启用的后端在初始化时明确报错。
+
+## 导航与自瞄联合仿真
+
+`bash scripts/runSimulation.sh` 默认在同一个 Gazebo Sim 物理实例内运行导航与自瞄，
+无需第二台机器人或真实设备后端。导航仍控制底盘；自瞄仅控制独立云台关节。
+8080 提供导航工作台及导航参数，8081 提供自瞄工作台及自瞄参数。
+`Ctrl+C`、任一服务退出或端口冲突都会统一回收子进程。
+`PURE_NAV_SIM_RUN_DIR` 可指定独立运行目录，默认 `run/`，其中两个快照与导航信箱保持配套。
+
+```bash
+bash scripts/runSimulation.sh --world rmul_2026
+# 自瞄工作台 http://127.0.0.1:8081
+# 仅运行导航（自瞄参数页仍可访问）
+bash scripts/runSimulation.sh --no-autoaim
+```
+
+当前自瞄链路为 **理想虚拟相机 → color_detector → constant_velocity → gimbal →
+Gazebo 云台物理关节 → 下一帧相机姿态**。检测、跟踪、预测和解算均调用现有模块，
+没有将目标真值直接作为跟踪结果或云台指令。网页明确显示“仿真 · 理想虚拟相机”。
+三个算法读取自身原有参数，仿真不会改写 `config/autoaim.yaml` 的实机配置。
+
+虚拟相机为 640×360、fx=fy=600 px、cx=320、cy=180，RGB 蓝色目标。
+相机光轴从 optical +Z 变换为云台 +X，像素右/下对应云台 -Y/-Z；
+云台姿态和底盘位姿来自同一物理步。为匹配恒速原型忽略云台安装平移的契约，
+虚拟相机位于 chassis 原点，不冒充模型中真实工业相机的安装位姿。
+解算 pitch 为仰角，Gazebo +Y pitch 关节正向低头，因此执行时 pitch 取负。
+当前只支持位置环几何解算，不将速度环指令误作角度目标。
+
+目标运动中心由启动时底盘位姿与 `target_offset_m` 确定，随后固定在世界参考系，
+横向/竖向按正弦运动；底盘移动或旋转时仍通过完整姿态逆变换投影到相机。
+矩形始终正对相机，尺寸和内参用于恒速跟踪器测距。目标不完整进入视野或处于
+遮断时间段时输出黑帧，检测/跟踪自行处理空观测。超过预测期限后云台保持当前
+实际关节位置，重新出现时恢复跟踪。退出前发布无效终止帧。
+
+**能力边界：** 目标为虚拟图像中的矩形，不创建 Gazebo 场景实体；不模拟场地遮挡、
+透视板面姿态、运动模糊、噪声、PnP、整车四板或大小符；没有接入 Gazebo 渲染相机
+和神经网络模型，不能据此验证真实目标检测精度。`--gui` 仍可看到实际云台运动，
+但不会在场地里出现这块虚拟目标。当前适用于算法接线、时序、丢失恢复与控制闭环验证。
+
+在 8081 参数页选择“自瞄虚拟相机仿真”，编辑原文件
+`config/simulation_autoaim.yaml`，重启仿真后生效。可调初始相对位置、运动幅度/
+周期、实际尺寸，以及 `dropout_start_s`/`dropout_duration_s` 连续黑帧区间。
+目标尺寸应与恒速跟踪器的 `target_size_m` 匹配；颜色检测应保留蓝色目标。
+使用原生二进制时自瞄为显式选项，保留旧导航实验行为：
+
+```bash
+bin/pure_nav_sim_navigation --config config/simulation.yaml \
+  --autoaim-config config/simulation_autoaim.yaml \
+  --autoaim-snapshot /tmp/pure-nav-aim.json \
+  --snapshot /tmp/pure-nav-nav.json --duration 3 --fast
+ctest --test-dir build --output-on-failure \
+  -R 'gazebosim_autoaim_closed_loop|gazebosim_web_navigation_autoaim'
+```
+
+仿真和导航快照、目标信箱不得覆盖场景配置或世界文件，两个快照不能共用路径。
+自瞄适配需要完整构建中的 `pure_nav_auto_aim`；Fortress / Classic 和仅基础仿真构建
+不提供这条云台闭环，显式启用时会报错。
 
 ## Ignition Gazebo 6 / Fortress
 

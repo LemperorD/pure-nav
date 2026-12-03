@@ -93,3 +93,22 @@ if(PURE_NAV_BUILD_TESTS)
     add_test(NAME ignition_gazebo_contracts COMMAND test_ignition_gazebo)
     set_tests_properties(ignition_gazebo_contracts PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
 endif()
+
+# 自瞄闭环适配在完整/standalone 构建中可用；基础仿真独立构建不依赖自瞄。
+if(TARGET pure_nav_auto_aim)
+    add_library(pure_nav_sim_autoaim STATIC autoaim_simulation.cpp)
+    target_include_directories(pure_nav_sim_autoaim PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(pure_nav_sim_autoaim PUBLIC pure_nav_simulation pure_nav_auto_aim pure_nav_ui_snapshot PRIVATE pure_nav_config)
+endif()
+
+if(TARGET pure_nav_sim_autoaim AND PURE_NAV_WITH_GAZEBO_SIM AND PURE_NAV_BUILD_TESTS)
+    add_executable(test_autoaim_simulation test/test_autoaim_simulation.cpp)
+    target_include_directories(test_autoaim_simulation PRIVATE ../test/test_common)
+    target_link_libraries(test_autoaim_simulation PRIVATE pure_nav_sim_autoaim yaml-cpp)
+    target_compile_definitions(test_autoaim_simulation PRIVATE
+        PURE_NAV_SIM_AIM_CONFIG="${PROJECT_SOURCE_DIR}/config/simulation_autoaim.yaml"
+        PURE_NAV_SIM_GZ_CONFIG="${PROJECT_SOURCE_DIR}/config/simulation.yaml")
+    add_test(NAME gazebosim_autoaim_closed_loop COMMAND test_autoaim_simulation)
+    set_tests_properties(gazebosim_autoaim_closed_loop PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
+        ENVIRONMENT "GZ_PARTITION=pure_nav_autoaim_test")
+endif()
