@@ -6,7 +6,7 @@ if(NOT _yaml_result EQUAL 0)
     message(FATAL_ERROR "参数表单需要 PyYAML：请运行 python3 -m pip install -r ${CMAKE_CURRENT_SOURCE_DIR}/web/requirements.txt")
 endif()
 unset(_yaml_result)
-add_library(pure_nav_ui_snapshot STATIC debug_snapshot.cpp)
+add_library(pure_nav_ui_snapshot STATIC debug_snapshot.cpp autoaim_snapshot.cpp)
 target_include_directories(pure_nav_ui_snapshot PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(pure_nav_ui_snapshot PUBLIC pure_nav_core)
 
@@ -26,7 +26,9 @@ if(PURE_NAV_BUILD_TESTS)
     add_test(NAME ui_snapshot COMMAND test_ui_snapshot)
     add_test(NAME ui_web COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/test/test_web.py)
-    set_tests_properties(ui_web PROPERTIES TIMEOUT 20)
+    add_test(NAME ui_autoaim_web COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/test/test_autoaim_web.py $<TARGET_FILE:pure_nav_ui_process>)
+    set_tests_properties(ui_web ui_autoaim_web PROPERTIES TIMEOUT 20)
     find_program(PURE_NAV_NODE_EXECUTABLE node)
     if(PURE_NAV_NODE_EXECUTABLE)
         add_test(NAME ui_web_client COMMAND ${PURE_NAV_NODE_EXECUTABLE}

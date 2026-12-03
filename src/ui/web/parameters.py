@@ -50,6 +50,12 @@ CONFIGS = {
 }
 
 
+AUTOAIM_IDS = {key for key, value in CONFIGS.items()
+               if value[1].startswith("src/auto_aim/") or key == "autoaim"}
+# 相机、驱动入口、进程入口和 UI 为两套工作台共用配置。
+SHARED_IDS = {"driver", "hik", "processes", "ui"}
+
+
 class ConflictError(ValueError):
     """页面持有的文件版本已过期。"""
 
@@ -59,17 +65,20 @@ def revision(raw):
 
 
 class ParameterStore:
-    def __init__(self, root=ROOT, validator=None):
+    def __init__(self, root=ROOT, validator=None, workspace=None):
         self.root = Path(root).resolve()
         self.validator = Path(validator) if validator else self.root / "bin/pure_nav_config_check"
         self.lock = threading.Lock()
+        self.allowed = (set(CONFIGS) if workspace is None else
+                        AUTOAIM_IDS | SHARED_IDS if workspace == "autoaim" else
+                        set(CONFIGS) - AUTOAIM_IDS)
 
     def catalog(self):
         return [{"id": key, "name": value[0], "path": value[1]}
-                for key, value in CONFIGS.items()]
+                for key, value in CONFIGS.items() if key in self.allowed]
 
     def target(self, key):
-        if key not in CONFIGS:
+        if key not in self.allowed:
             raise ValueError("未知参数文件")
         path = self.root / CONFIGS[key][1]
         # 不允许固定白名单路径被符号链接重定向。

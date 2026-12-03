@@ -1,0 +1,14 @@
+#pragma once
+#include <filesystem>
+
+#include "data/autoaim_ds.hpp"
+
+namespace pure::ui {
+  // 有界诊断输出，调用者限制至 20 Hz；不包含相机原始像素。
+  void writeAutoAimSnapshot(const std::filesystem::path& path,
+                            const core::AutoAimInput& input,
+                            const core::DetectionFrame& detections,
+                            const core::TargetPrediction& prediction,
+                            const core::AimSolution& solution,
+                            double processing_ms, double detection_ms);
+}  // namespace pure::ui

@@ -87,7 +87,7 @@ endif()
 if(TARGET pure_nav_auto_aim)
     add_executable(pure_nav_auto_aim_process auto_aim.cpp)
     target_link_libraries(pure_nav_auto_aim_process PRIVATE
-        pure_nav_auto_aim pure_nav_config pure_nav_log)
+        pure_nav_auto_aim pure_nav_config pure_nav_log pure_nav_ui_snapshot)
     target_compile_definitions(pure_nav_auto_aim_process PRIVATE
         PURE_NAV_AUTOAIM_CONFIG="${PROJECT_SOURCE_DIR}/config/autoaim.yaml")
     if(PURE_NAV_BUILD_TESTS)

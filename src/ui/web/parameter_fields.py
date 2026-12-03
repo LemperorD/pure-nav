@@ -57,7 +57,7 @@ LABELS = {
     'terminal_weight': '终点权重', 'tolerance': '求解容差',
     'use_sim': '使用仿真', 'name': '进程名称', 'enabled': '启用',
     'executable': '可执行程序', 'config': '配置文件', 'args': '启动参数',
-    'snapshot': '导航快照', 'host': '监听地址', 'port': '监听端口',
+    'snapshot': '导航快照', 'autoaim_snapshot': '自瞄快照', 'autoaim_port': '自瞄监听端口', 'host': '监听地址', 'port': '监听端口',
     'world': '仿真世界', 'model': '机器人模型', 'step_size_s': '仿真步长',
     'chassis_link': '受控底盘刚体', 'lidar_link': '雷达挂载刚体',
     'base_height_m': '底盘原点到足底高度', 'render_sensors': '启用 GPU 仿真传感器',
@@ -142,7 +142,7 @@ INTEGER_FIELDS = {
     'version', 'device_index', 'white_balance', 'trigger_source', 'trigger_activation',
     'timeout_ms', 'max_frame_bytes', 'shm_capacity', 'baud', 'capacity', 'point_stride',
     'max_points', 'min_matches', 'iterations', 'inflation_step', 'point_filt_num',
-    'batch_update_size', 'smoothing_samples', 'horizon', 'port',
+    'batch_update_size', 'smoothing_samples', 'horizon', 'port', 'autoaim_port',
     'input_width', 'input_height', 'device_id', 'num_threads', 'max_detections', 'target_color',
     'min_tracking_frames', 'min_geometry_observations', 'large_class_ids',
 }

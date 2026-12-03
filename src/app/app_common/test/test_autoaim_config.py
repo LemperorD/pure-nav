@@ -41,6 +41,11 @@ class AutoAimConfigTest(unittest.TestCase):
             with self.subTest(content=content):
                 self.check_config(content, True)
 
+    def test_debug_snapshot_path(self):
+        self.check_config(CONFIG + 'debug_snapshot: ../run/autoaim.json\n', True)
+        self.check_config(CONFIG + 'debug_snapshot: ""\n', True)
+        self.check_config(CONFIG + 'debug_snapshot: []\n', False)
+
     def test_neural_detectors_can_validate_without_loading_models(self):
         for algorithm in ('cuda', 'onnxruntime', 'openvino'):
             with self.subTest(algorithm=algorithm):

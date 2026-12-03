@@ -14,10 +14,14 @@
 #endif
 
 namespace {
+  std::string autoaim_snapshot;
+  std::string autoaim_port;
   void serve(const std::string& snapshot, const std::string& host,
              const std::string& port) {
     execl(PURE_NAV_PYTHON, PURE_NAV_PYTHON, PURE_NAV_UI_SERVER, "--snapshot",
           snapshot.c_str(), "--host", host.c_str(), "--port", port.c_str(),
+          "--autoaim-snapshot", autoaim_snapshot.c_str(),
+          "--autoaim-port", autoaim_port.c_str(),
           static_cast<char*>(nullptr));
   }
 
@@ -85,17 +89,24 @@ int main(int argc, char** argv) {
     }
     namespace cfg = pure::common::config;
     const auto root = cfg::load(path);
-    cfg::keys(root, {"snapshot", "visual", "web"}, "ui");
+    cfg::keys(root, {"snapshot", "autoaim_snapshot", "visual", "web"}, "ui");
     const auto snapshot = cfg::resolve(
         path, cfg::value<std::string>(root, "snapshot"));
+    autoaim_snapshot = cfg::resolve(path, root["autoaim_snapshot"]
+        ? root["autoaim_snapshot"].as<std::string>() : "../run/autoaim.json").string();
     const auto visual = root["visual"];
     const auto web = root["web"];
     cfg::keys(visual, {"enabled"}, "ui.visual");
-    cfg::keys(web, {"enabled", "host", "port"}, "ui.web");
+    cfg::keys(web, {"enabled", "host", "port", "autoaim_port"}, "ui.web");
     const auto visual_enabled = cfg::value<bool>(visual, "enabled");
     const auto web_enabled = cfg::value<bool>(web, "enabled");
     const auto host = cfg::value<std::string>(web, "host");
     const auto port = cfg::value<int>(web, "port");
+    const int aim_port = web["autoaim_port"] ? web["autoaim_port"].as<int>() : 8081;
+    autoaim_port = std::to_string(aim_port);
+    if (autoaim_snapshot.empty() || aim_port < 1 || aim_port > 65535 || aim_port == port) {
+      throw std::invalid_argument("autoaim requires a valid separate port and snapshot");
+    }
     if (snapshot.empty() || (!visual_enabled && !web_enabled) || host.empty()
         || port < 1 || port > 65535) {
       throw std::invalid_argument(
