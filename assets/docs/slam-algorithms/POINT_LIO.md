@@ -4,21 +4,43 @@
 
 Point-LIO 的学习重点是：雷达一帧并非同一时刻采样，估计可以沿点的采样时间推进。高带宽来自处理与更新的组织方式，不能仅把发布线程频率调高。
 
+## 在完整导航链路中的位置
+
+本算法处于“\(\mathcal Z_k\) → \(\hat{\mathbf x}_k\)”的定位环节。接入层再恢复底盘状态 \(\mathcal S_k\)，生成 \(\mathcal P_k^W\) 与扫描原点，供后续环境更新；滤波状态本身不是通行地图。
+
+共同坐标、变量和输入输出见[导航数学链路](../navigation/NAVIGATION_OVERVIEW.md#navigation-model)。本篇推导中的局部变量仅在相应算法范围内使用。
+
 ## 1. 未知量与观测是什么
 
 用 R、p、v 表示 IMU 在世界系的旋转、位置和速度，b_g/b_a 表示偏置，g 表示重力；外参描述雷达到 IMU 的刚性变换。本文先用这些物理量解释共同运动学，不把简化符号表当作完整 24 维内存布局。
 
 IMU 提供角速度与比力，雷达提供 pᵢᴸ 和采样时刻 tᵢ。原生桥接读取 Point-LIO 的状态定义与传播/Jacobian 方程，采用 input-state 路径；论文与上游还包含其他状态及 IMU 处理设计。
 
-<div class="equation">pᵢᵂ = R_WI(tᵢ)[R_IL pᵢᴸ + t_IL] + p_WI(tᵢ)<br>rᵢ = nᵢᵀ(pᵢᵂ − qᵢ)</div>
 
-qᵢ、nᵢ 是局部地图平面上的点与单位法向，rᵢ 为米制点面残差。外参错误、时间错配、假平面都会进入残差，滤波器未必能区分它们与真正运动。
+$$
+\begin{aligned}
+\mathbf p_{k,i}^W&=\mathbf R_{WI}(t_{k,i})(\mathbf R_{IL}\mathbf p_{k,i}^L+\mathbf t_{IL})+\mathbf p_{WI}(t_{k,i}),\\
+r_{k,i}&=\mathbf n_i^\mathsf T(\mathbf p_{k,i}^W-\mathbf a_i^W).
+\end{aligned}
+$$
+
+
+\(\mathbf a_i^W\)、\(\mathbf n_i\) 是局部地图平面上的点与单位法向，\(r_{k,i}\) 为米制点面残差。外参错误、时间错配、假平面都会进入残差，滤波器未必能区分它们与真正运动。
 
 ### 原生状态的具体组成
 
 `state_input` 的局部自由度按 [p, R, R_IL, t_IL, v, b_g, b_a, g] 共八个三维块排列，因此为 24 维误差状态；旋转块实际用 SO(3) 保存，不能解释成 24 个彼此无约束的普通标量。状态中有外参块不等于原生产品已开放在线外参估计。
 
-<div class="equation">ṗ=v，Ṙ=R[ω_meas−b_g]×<br>v̇=R(a_meas−b_a)+g<br>∂v̇/∂δθ=−R[a_meas−b_a]×，∂v̇/∂b_a=−R</div>
+
+$$
+\begin{aligned}
+\dot{\mathbf p}&=\mathbf v,\qquad \dot{\mathbf R}=\mathbf R[\boldsymbol\omega_m-\mathbf b_g]_\times,\\
+\dot{\mathbf v}&=\mathbf R(\mathbf a_m-\mathbf b_a)+\mathbf g,\\
+\frac{\partial\dot{\mathbf v}}{\partial\delta\boldsymbol\theta}&=-\mathbf R[\mathbf a_m-\mathbf b_a]_\times,\qquad
+\frac{\partial\dot{\mathbf v}}{\partial\mathbf b_a}=-\mathbf R.
+\end{aligned}
+$$
+
 
 [a]× 是叉乘矩阵，满足 [a]×b=a×b。最后两项解释姿态与加速度偏置为何能影响速度预测，也说明重力与姿态初值错误会被积分成位置漂移。
 

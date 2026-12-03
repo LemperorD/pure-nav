@@ -4,11 +4,28 @@
 
 单帧点云稀疏且受遮挡影响。历史累积用短时空间记忆提高地形覆盖，但必须控制运动物体残留与坐标误差；本算法存的是代表点，不是占据概率。
 
+## 在完整导航链路中的位置
+
+本算法读取配准扫描 \(\mathcal P_k^W\) 及所需的时空信息，提供局部证据或地形建模的一部分。结果还须形成完整 \(\mathcal T_k\)，再与本车能力 \(\boldsymbol\rho\) 共同生成通行查询 \(\chi_k\)。
+
+共同坐标、变量和输入输出见[导航数学链路](../navigation/NAVIGATION_OVERVIEW.md#navigation-model)。本篇推导中的局部变量仅在相应算法范围内使用。
+
 ## 1. 空间离散与时间状态
 
 每个点带世界/里程计系位置 p 和观测时刻 t。按横向、纵向叶尺寸划分体素：
 
-<div class="equation">key(p) = [⌊x/rxy⌋, ⌊y/rxy⌋, ⌊z/rz⌋]<br>V[key] = {代表点 p, 最近观测时刻 t}<br>保留条件示意：now − t ≤ decay_time</div>
+
+$$
+\begin{aligned}
+\operatorname{key}(\mathbf p)&=\left[
+\left\lfloor\frac{x}{r_{xy}}\right\rfloor,
+\left\lfloor\frac{y}{r_{xy}}\right\rfloor,
+\left\lfloor\frac{z}{r_z}\right\rfloor\right],\\
+V[\operatorname{key}(\mathbf p)]&=(\mathbf p_{\mathrm{rep}},t_{\mathrm{obs}}),\\
+t_{\mathrm{now}}-t_{\mathrm{obs}}&\le t_{\mathrm{decay}}.
+\end{aligned}
+$$
+
 
 当前内核按叶保存代表观测，过期清理与窗口重建控制规模。同一体素反复被看到并不等同于累计若干次独立概率证据。位置配准的误差会让同一物体散布到多个体素。
 

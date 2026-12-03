@@ -7,19 +7,55 @@ from html import escape, unescape
 from pathlib import Path
 from urllib.parse import unquote
 import markdown
+from docsMath import prepare_math, restore_math
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / 'assets/docs'
-GROUPS = [('learning', '入门与数学基础'), ('navigation', '导航原理'),
-          ('slam-algorithms', '定位算法详解'), ('perception-algorithms', '感知算法详解'),
-          ('planning-algorithms', '规划算法详解'), ('control-algorithms', '底盘控制算法详解'),
-          ('autoaim', '自瞄原理'), ('autoaim-algorithms', '自瞄算法详解'),
-          ('getting-started', '安装与首次运行'), ('guides', '配置与调试'),
-          ('architecture', '系统架构'), ('research', '研究资料'), ('reference', 'API 参考')]
+# Source directories stay stable so existing Markdown links and page hashes survive.
+SOURCE_GROUPS = ['learning', 'getting-started', 'navigation', 'slam-algorithms',
+                 'perception-algorithms', 'planning-algorithms', 'control-algorithms',
+                 'autoaim', 'autoaim-algorithms', 'guides', 'architecture', 'research', 'reference']
+CHAPTERS = [('overview', '1. 项目总览', 'introduction'),
+            ('getting-started', '2. 快速上手', 'quick_start'),
+            ('navigation', '3. 导航', 'navigation_overview'),
+            ('autoaim', '4. 自瞄', 'autoaim_overview'),
+            ('foundations', '建模与验证', 'modeling'),
+            ('development', '工程与开发参考', 'repository')]
+# id, label, parent chapter; module groups are nested under their task.
+GROUPS = [('overview', '项目总览', 'overview'),
+          ('getting-started', '仿真与实车', 'getting-started'),
+          ('navigation', '导航系统与模型', 'navigation'),
+          ('slam-algorithms', '定位 / LIO 算法', 'navigation'),
+          ('perception-algorithms', '环境感知算法', 'navigation'),
+          ('planning-algorithms', '路径与轨迹规划算法', 'navigation'),
+          ('control-algorithms', '底盘控制算法', 'navigation'),
+          ('navigation-runtime', '导航运行与线程', 'navigation'),
+          ('navigation-reference', '导航接口参考', 'navigation'),
+          ('autoaim', '自瞄系统与模型', 'autoaim'),
+          ('autoaim-algorithms', '检测、预测与云台算法', 'autoaim'),
+          ('autoaim-integration', '云台接入与调试', 'autoaim'),
+          ('autoaim-research', '自瞄研究记录', 'autoaim'),
+          ('autoaim-reference', '自瞄接口参考', 'autoaim'),
+          ('learning', '通用数学基础', 'foundations'),
+          ('guides', '配置与工程规范', 'development'),
+          ('architecture', '公共架构与数据链路', 'development'),
+          ('research', '论文索引', 'development'),
+          ('reference', '公共 API 参考', 'development')]
+PAGE_GROUPS = {'INTRODUCTION': 'overview',
+               'NAVIGATION_THREAD_TOPOLOGY': 'navigation-runtime',
+               'NAVIGATION_INTEGRATION': 'navigation-runtime',
+               'NAVIGATION_API': 'navigation-reference',
+               'GIMBAL_CONTROL': 'autoaim-integration',
+               'AUTO_AIM_API': 'autoaim-reference',
+               'AUTOAIM_20261130': 'autoaim-research',
+               'DETECTOR_NORMALIZATION_AUDIT': 'autoaim-research',
+               'ROBOMASTER_AUTO_AIM_OPENSOURCE': 'autoaim-research'}
+
+
 ORDER = ['INTRODUCTION', 'MODELING', 'ALGORITHMS', 'VALIDATION', 'NAVIGATION_OVERVIEW', 'LOCALIZATION',
-         'MAP_REPRESENTATIONS', 'PERCEPTION', 'PLANNING', 'MOTION_CONTROL',
+         'PERCEPTION', 'MAP_REPRESENTATIONS', 'PLANNING', 'MOTION_CONTROL',
          'AUTOAIM_OVERVIEW', 'VISION_GEOMETRY', 'TARGET_ESTIMATION', 'AIM_CONTROL',
-         'QUICK_START', 'BUILD', 'POINTLIO_LIVE_TEST', 'TUNING', 'CONFIGURATION',
+         'QUICK_START', 'SIMULATION_QUICK_START', 'HARDWARE_QUICK_START', 'BUILD', 'POINTLIO_LIVE_TEST', 'TUNING', 'CONFIGURATION',
          'REPOSITORY', 'CODING_STANDARD', 'API_MANUAL', 'NAVIGATION_API', 'AUTO_AIM_API',
          'POINT_LIO', 'FASTER_LIO', 'SUPER_LIO', 'PERSISTENT_VOXEL', 'HEIGHT_MAP', 'ROG_MAP',
          'M_DETECTOR', 'ESDF', 'DIJKSTRA', 'A_STAR', 'JPS', 'BSPLINE', 'HYBRID_A_STAR',
@@ -29,15 +65,17 @@ ORDER = ['INTRODUCTION', 'MODELING', 'ALGORITHMS', 'VALIDATION', 'NAVIGATION_OVE
 
 
 def build():
-    paths = [p for group, _ in GROUPS for p in (DOCS / group).glob('*.md')]
-    paths.sort(key=lambda p: (next(i for i, g in enumerate(GROUPS) if g[0] == p.parent.name),
+    paths = [p for group in SOURCE_GROUPS for p in (DOCS / group).glob('*.md')]
+    group_for = lambda p: PAGE_GROUPS.get(p.stem, p.parent.name)
+    paths.sort(key=lambda p: (next(i for i, g in enumerate(GROUPS) if g[0] == group_for(p)),
                              ORDER.index(p.stem) if p.stem in ORDER else 100, p.name))
     ids = {p.resolve(): p.stem.lower() for p in paths}
     pages, search = [], []
     for path in paths:
         source = path.read_text()
-        renderer = markdown.Markdown(extensions=['tables', 'fenced_code', 'toc'])
-        body = renderer.convert(source)
+        renderer = markdown.Markdown(extensions=['tables', 'fenced_code', 'toc', 'attr_list'])
+        protected, formulas = prepare_math(source)
+        body = restore_math(renderer.convert(protected), formulas)
         title = re.search(r'^# (.+)', source, re.M).group(1)
         page_id = ids[path.resolve()]
 
@@ -57,18 +95,22 @@ def build():
                 return 'data-missing="' + escape(url, quote=True) + '"'
             return attr + '="' + escape(href, quote=True) + '"'
         body = re.sub(r'(href|src)="([^"]+)"', rewrite, body)
-        pages.append(dict(id=page_id, title=title, group=path.parent.name,
+        pages.append(dict(id=page_id, title=title, group=group_for(path),
+                          chapter=next(g[2] for g in GROUPS if g[0] == group_for(path)),
                           source=path.relative_to(DOCS).as_posix(), html=body, toc=renderer.toc))
         sections = re.split(r'<h[123] id="([^"]+)">(.*?)</h[123]>', body)
         for i in range(1, len(sections), 3):
             anchor, heading, content = sections[i:i+3]
-            plain = unescape(re.sub('<[^>]+>', ' ', content))
+            search_content = re.sub(r'<annotation\b.*?</annotation>', '', content, flags=re.S)
+            plain = unescape(re.sub('<[^>]+>', ' ', search_content))
             heading = unescape(re.sub('<[^>]+>', '', heading))
             search.append(dict(page=page_id, title=title, heading=heading, anchor=anchor,
                                text=re.sub(r'\s+', ' ', plain).strip()))
-    data = json.dumps(dict(pages=pages, search=search, groups=GROUPS), ensure_ascii=False).replace('<', '\\u003c')
+    data = json.dumps(dict(pages=pages, search=search, groups=GROUPS, chapters=CHAPTERS, aliases={
+        'navigation_modes': ['navigation_overview', 'navigation-modes'],
+        'navigation_model': ['navigation_overview', 'navigation-model']}), ensure_ascii=False).replace('<', '\\u003c')
     shell = (DOCS / 'site/shell.html').read_text()
-    return shell.replace('/*STYLE*/', (DOCS / 'site/style.css').read_text()).replace(
+    return shell.replace('/*LOGO*/', (DOCS / 'site/logo.svg').read_text().strip()).replace('/*STYLE*/', (DOCS / 'site/style.css').read_text()).replace(
         '/*DATA*/', 'const DOCS=' + data + ';').replace('/*SCRIPT*/', (DOCS / 'site/app.js').read_text())
 
 

@@ -4,19 +4,53 @@
 
 MPC 把“接下来怎样运动”写成有限长度优化，每次只执行首个输入。当前底盘模型是一阶速度运动学，与云台的角速度滞后模型不同。
 
+## 在完整导航链路中的位置
+
+本算法处于“\(\mathcal S(t_n),\mathcal R_k,\mathcal T_k,\boldsymbol\rho\) → \(\mathbf u_n^B\)”的控制环节。地图系反馈 / 优化速度必须变换成底盘系再执行；角速度保持 rad/s，设备端还负责速度内环与期限检查。
+
+共同坐标、变量和输入输出见[导航数学链路](../navigation/NAVIGATION_OVERVIEW.md#navigation-model)。本篇推导中的局部变量仅在相应算法范围内使用。
+
 ## 1. 状态、输入与离散模型
 
-x=[x,y,ψ]ᵀ 在世界系表达，u=[vx,vy,wz]ᵀ 为世界系平面速度与角速度。采用积分器模型：
+与总链路一致，用 \(\mathbf q=[x,y,\psi]^\mathsf T\) 表示地图系平面位姿，\(\boldsymbol\nu=[v_x^W,v_y^W,\omega]^\mathsf T\) 表示优化的地图系速度。它与最终设备输入 \(\mathbf u^B\) 的差别是平移速度的参考系。采用积分器模型：
 
-<div class="equation">xₖ₊₁=xₖ+Δt uₖ<br>X = A_bar x₀ + B_bar U</div>
 
-将未来 N 步堆叠为 X，控制序列为 U。yaw 参考连续展开，避免跨 ±π 的人为跳跃。设备输出再转换到车体系。模型没有轮胎滑移、电机惯性或硬加速度状态。
+$$
+\mathbf q_{j+1}=\mathbf q_j+\Delta t\boldsymbol\nu_j,\qquad
+\mathbf X=\bar{\mathbf A}\mathbf q_0+\bar{\mathbf B}\mathbf U.
+$$
+
+
+将未来 N 步状态堆叠为 \(\mathbf X\)，世界系优化速度序列堆叠为 \(\mathbf U\)。yaw 参考连续展开，避免跨 ±π 的人为跳跃。设备输出再转换到车体系。模型没有轮胎滑移、电机惯性或硬加速度状态。
 
 ## 2. 目标函数与约束
 
-<div class="equation">J=Σ[‖xₖ−rₖ‖²_Q+‖uₖ−u_ref,ₖ‖²_R+‖uₖ−uₖ₋₁‖²_S]+终端代价<br>subject to √(vxₖ²+vyₖ²)≤vmax，|wzₖ|≤wmax</div>
+
+$$
+\begin{aligned}
+J=&\sum_{j=0}^{N-1}\left[
+\|\mathbf q_j-\mathbf q_j^\star\|_{\mathbf Q}^2+
+\|\boldsymbol\nu_j-\boldsymbol\nu_j^\star\|_{\mathbf R}^2+
+\|\boldsymbol\nu_j-\boldsymbol\nu_{j-1}\|_{\mathbf S}^2\right]+J_f,\\
+\text{满足}\quad&\sqrt{(v_{x,j}^W)^2+(v_{y,j}^W)^2}\le v_{\max},\qquad|\omega_j|\le\omega_{\max}.
+\end{aligned}
+$$
+
 
 Q 约束跟踪偏好，R 使速度靠近参考，S 抑制突变。代入堆叠模型可得到关于 U 的凸二次目标。平移速度约束为圆盘，不是分别对 vx/vy 限幅，否则对角速度可能超标。
+
+## 普通跟随与小陀螺怎样使用 MPC
+
+普通模式的未来航向来自路径法线，小陀螺模式的未来航向来自持续旋转策略；两者可以共用位置参考与积分器，但预测窗口内的 yaw 和角速度必须与实际模式一致。对恒定自转角速度，一个相位参考示例为：
+
+$$
+\psi_j^\star=\psi_0+\Omega_{\mathrm{spin}}j\Delta t,\qquad
+\nu_{j,\psi}^\star=\Omega_{\mathrm{spin}}.
+$$
+
+若策略只约束角速度、不约束绝对旋转相位，应重新定义航向代价，例如使用角速度跟踪项，而不是让固定 yaw 目标与自转互相竞争。模式变化还需处理热启动、角加速度和联合平移 / 旋转执行约束。
+
+当前后端会插值 `yaw_rate_rps`，但已有字段不等于具备完整小陀螺功能：规划器当前给固定 yaw，相邻姿态按最短角展开，尚无显式模式与持续旋转相位合同，`Arrived` 也会停止。简单将 yaw 权重调成零或加大角速度上限，不能补齐参考生成、模式切换及设备约束。完整需求见[底盘两种模式](../navigation/MOTION_CONTROL.md)。
 
 ## 3. 求解与闭环流程
 

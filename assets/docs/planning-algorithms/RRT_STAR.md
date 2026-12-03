@@ -4,11 +4,26 @@
 
 RRT* 在 RRT 扩树基础上加入邻域选父与重连。它改善的是树上路径代价，不会自动补上错误或缺失的碰撞模型。
 
+## 在完整导航链路中的位置
+
+本算法使用 \(\mathcal S_k\)、\(\mathbf g_k\) 和来自 \(\mathcal T_k,\boldsymbol\rho\) 的通行查询，生成几何路径 \(\boldsymbol\Gamma_k\) 或其候选。路径仍需复核和时间分配，才能形成给控制器的 \(\mathcal R_k\)。
+
+共同坐标、变量和输入输出见[导航数学链路](../navigation/NAVIGATION_OVERVIEW.md#navigation-model)。本篇推导中的局部变量仅在相应算法范围内使用。
+
 ## 1. 新节点怎样选择父节点
 
 先用采样与局部连接得到 q_new，再查询邻域 N。对可合法连接的候选父节点 q，比较到达代价 g(q)+c(q,q_new)，选择最优者。
 
-<div class="equation">parent(q_new)=argmin_q∈N [g(q)+c(q,q_new)]<br>若 g(q_new)+c(q_new,q)&lt;g(q)，尝试让 q 改接到 q_new</div>
+
+$$
+\begin{aligned}
+\operatorname{parent}(\mathbf q_{\mathrm{new}})&=
+\underset{\mathbf q\in\mathcal N_{\mathrm{valid}}}{\arg\min}\left[g(\mathbf q)+c(\mathbf q,\mathbf q_{\mathrm{new}})\right],\\
+g(\mathbf q_{\mathrm{new}})+c(\mathbf q_{\mathrm{new}},\mathbf q)&<g(\mathbf q)
+\quad\Longrightarrow\quad\text{尝试重连}.
+\end{aligned}
+$$
+
 
 重连后需要维护后代代价与树结构，防止循环。每次候选连接都可能需要昂贵的足迹碰撞检查。
 

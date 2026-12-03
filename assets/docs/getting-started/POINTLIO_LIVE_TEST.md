@@ -9,7 +9,7 @@ navigation 为 `mapping + remote`，仅创建 Point-LIO，不创建决策、规�
 
 在 `config/navigation.yaml` 设置 `frames.lidar_mount: chassis` 或 `gimbal`。
 两种方式均由 LIO 跟踪雷达内置 IMU；恢复底盘状态所需的固定外参/动态关节反馈不同。
-先阅读 [快速上手第一步](QUICK_START.md)，再执行以下步骤。
+先阅读 [实车上手：安装位置与云台类型](HARDWARE_QUICK_START.md)，再执行以下步骤。
 
 ## 启动
 

@@ -4,13 +4,28 @@
 
 Faster-LIO 需要分两层学习：LIO 如何估计运动，以及原论文如何用稀疏增量体素加速近邻查询。本工程保留前者的滤波内核，地图查询经过统一适配。
 
+## 在完整导航链路中的位置
+
+本算法处于“\(\mathcal Z_k\) → \(\hat{\mathbf x}_k\)”的定位环节。接入层再恢复底盘状态 \(\mathcal S_k\)，生成 \(\mathcal P_k^W\) 与扫描原点，供后续环境更新；滤波状态本身不是通行地图。
+
+共同坐标、变量和输入输出见[导航数学链路](../navigation/NAVIGATION_OVERVIEW.md#navigation-model)。本篇推导中的局部变量仅在相应算法范围内使用。
+
 ## 1. 紧耦合意味着什么
 
 紧耦合直接让雷达几何残差参与惯性状态更新，而非先独立算出两条位姿再平均。状态包含姿态、位置、速度、偏置及其他算法定义量，旋转误差在局部切空间表达。
 
-<div class="equation">惯性预测：x⁻ = f(x, IMU, Δt)<br>点面观测：rᵢ(x) = nᵢᵀ[T_WI(x)T_IL pᵢᴸ − qᵢ]<br>局部 MAP 示意：min δx ‖δx‖²_P⁻¹ + Σ‖rᵢ(x⁻⊞δx)‖²_R⁻¹</div>
 
-⊞ 表示把局部误差注入状态，MAP 是最大后验估计。迭代更新会在线性化点变化后重新计算残差/Jacobian；不能把每次迭代当作独立新观测反复增加信息。
+$$
+\begin{aligned}
+\hat{\mathbf x}_k^-&=f(\hat{\mathbf x}_{k-1},\mathrm{IMU},\Delta t),\\
+r_i(\mathbf x)&=\mathbf n_i^\mathsf T[\mathbf R_{WI}(\mathbf x)(\mathbf R_{IL}\mathbf p_i^L+\mathbf t_{IL})+\mathbf p_{WI}(\mathbf x)-\mathbf a_i^W],\\
+\delta\mathbf x^*&=\underset{\delta\mathbf x}{\arg\min}\left(
+\|\delta\mathbf x\|_{\mathbf P^{-1}}^2+\sum_i\|r_i(\hat{\mathbf x}_k^-\boxplus\delta\mathbf x)\|_{\mathbf R_i^{-1}}^2\right).
+\end{aligned}
+$$
+
+
+\(\mathbf a_i^W\)、\(\mathbf n_i\) 是匹配平面的点与单位法向；\(\boxplus\) 表示把局部误差注入状态，MAP 是最大后验估计。迭代更新会在线性化点变化后重新计算残差/Jacobian；不能把每次迭代当作独立新观测反复增加信息。
 
 ## 2. 原论文 iVox 的作用
 

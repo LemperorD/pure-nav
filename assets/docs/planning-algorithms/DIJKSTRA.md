@@ -4,11 +4,24 @@
 
 Dijkstra 是理解 A* 与 JPS 的基础：反复扩展当前已知到达代价最小的节点。它求解的是所定义图上的最短路，图的构造决定机器人运动是否可行。
 
+## 在完整导航链路中的位置
+
+本算法使用 \(\mathcal S_k\)、\(\mathbf g_k\) 和来自 \(\mathcal T_k,\boldsymbol\rho\) 的通行查询，生成几何路径 \(\boldsymbol\Gamma_k\) 或其候选。路径仍需复核和时间分配，才能形成给控制器的 \(\mathcal R_k\)。
+
+共同坐标、变量和输入输出见[导航数学链路](../navigation/NAVIGATION_OVERVIEW.md#navigation-model)。本篇推导中的局部变量仅在相应算法范围内使用。
+
 ## 1. 把地图变成图
 
 令 G=(V,E)，V 是可行栅格或拓扑状态，边 (u,v) 的代价 c(u,v) 非负。求从起点 s 到目标 g 的路径，使 Σc 最小。车体足迹、未知区和地形限制应先进入节点与边的可行性。
 
-<div class="equation">dist(s)=0，其他 dist=∞<br>松弛：若 dist(u)+c(u,v)&lt;dist(v)，更新 dist(v) 与 parent(v)</div>
+
+$$
+\begin{aligned}
+D(s)&=0,\qquad D(v)=+\infty\quad(v\ne s),\\
+D(v)&\leftarrow\min\{D(v),D(u)+c(u,v)\}.
+\end{aligned}
+$$
+
 
 边代价可包括距离及非负地形代价，但单位与尺度要一致。存在负边时，已确定节点的最优性可能被后来路径推翻，本算法条件不成立。
 

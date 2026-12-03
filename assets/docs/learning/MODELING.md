@@ -13,7 +13,14 @@
 | 噪声与不确定度 | 对观测和模型误差的描述 | 距离噪声、定位协方差 | 像素误差、运动加速度扰动 |
 | 约束 | 不允许违反的条件 | 不碰撞、有支撑、限速 | 反馈有效、角速度限幅 |
 
-<div class="equation">xₖ₊₁ = f(xₖ, uₖ, Δt) + wₖ<br>zₖ = h(xₖ, θ) + vₖ</div>
+
+$$
+\begin{aligned}
+\mathbf x_{k+1}&=f(\mathbf x_k,\mathbf u_k,\Delta t)+\mathbf w_k,\\
+\mathbf z_k&=h(\mathbf x_k,\boldsymbol\theta)+\mathbf v_k.
+\end{aligned}
+$$
+
 
 f 是状态怎样演化的运动模型；h 是状态怎样产生量测的观测模型。w、v 是建模误差与观测噪声。线性模型可以写成矩阵乘法；非线性模型包含旋转、投影或三角函数。协方差 P 表示误差分量的方差与相关性，Q、R 分别描述过程与量测噪声，不能用检测置信度直接替代。
 
@@ -25,7 +32,15 @@ f 是状态怎样演化的运动模型；h 是状态怎样产生量测的观测�
 
 约定 T_AB 把 B 系中的点变换到 A 系。R_AB 为 3×3 旋转，t_AB 为 B 原点在 A 系中的位置。
 
-<div class="equation">pᴬ = R_AB pᴮ + t_AB<br>T_AC = T_AB T_BC<br>T_BA = T_AB⁻¹</div>
+
+$$
+\begin{aligned}
+\mathbf p^A&=\mathbf R_{AB}\mathbf p^B+\mathbf t_{AB},\\
+\mathbf T_{AC}&=\mathbf T_{AB}\mathbf T_{BC},\qquad
+\mathbf T_{BA}=\mathbf T_{AB}^{-1}.
+\end{aligned}
+$$
+
 
 位置有平移项；自由向量只旋转。同一物体不同测量点的线速度还受杆臂影响：若点 B 相对点 A 的偏移为 r，全部量都在同一参考系表达，则 v_B = v_A + ω × r。雷达 IMU 的速度不能直接当作底盘中心速度。
 
@@ -37,7 +52,15 @@ f 是状态怎样演化的运动模型；h 是状态怎样产生量测的观测�
 
 图像的观测时刻是曝光时刻，扫描包含一段逐点时间。处理完成时间、观测时间和控制时间不同。变换与状态应取同一物理时刻。
 
-<div class="equation">预测间隔 Δt = t_control − t_observation<br>短时位置误差量级 ≈ |v| · |δt|<br>旋转杆臂位置误差量级 ≈ |ω| · |r| · |δt|</div>
+
+$$
+\begin{aligned}
+\Delta t&=t_{\mathrm{control}}-t_{\mathrm{observation}},\\
+\|\delta\mathbf p\|&\approx\|\mathbf v\|\,|\delta t|,\\
+\|\delta\mathbf p_{\mathrm{lever}}\|&\approx\|\boldsymbol\omega\|\,\|\mathbf r\|\,|\delta t|.
+\end{aligned}
+$$
+
 
 例如 3 m/s 目标错配 20 ms，位置误差约 0.06 m。统一设备时钟到单调时间轴，并对齐 IMU、云台和底盘位姿；插值需有时间覆盖，不能把最新反馈贴给历史图像。预测未来状态不代表获得了新观测，不能刷新数据年龄。
 
@@ -45,7 +68,16 @@ f 是状态怎样演化的运动模型；h 是状态怎样产生量测的观测�
 
 估计用量测修正未知状态；规划选择未来状态与控制；控制用当前反馈跟踪参考。常见优化形式是：
 
-<div class="equation">min J = Σ ‖观测残差‖²_R⁻¹ + Σ ‖模型残差‖²_Q⁻¹<br>或 min J = 跟踪代价 + 控制代价 + 平滑代价<br>subject to 运动方程、碰撞限制、执行器边界</div>
+
+$$
+\begin{aligned}
+J_{\mathrm{estimate}}&=\sum_k\|\mathbf e_{\mathrm{obs},k}\|_{\mathbf R^{-1}}^2
+ +\sum_k\|\mathbf e_{\mathrm{model},k}\|_{\mathbf Q^{-1}}^2,\\
+J_{\mathrm{control}}&=J_{\mathrm{tracking}}+J_{\mathrm{input}}+J_{\mathrm{smooth}},\\
+\text{约束：}\quad&\text{运动方程、碰撞限制、执行器边界}.
+\end{aligned}
+$$
+
 
 ‖e‖²_W 表示 eᵀWe。不同单位的残差需要尺度或权重；“位置误差 1 m”和“角度误差 1 rad”不能无说明地相加。软代价只表示偏好，硬约束才规定不可违反的边界。增大障碍代价不等于保证不会碰撞。
 
@@ -58,5 +90,7 @@ f 是状态怎样演化的运动模型；h 是状态怎样产生量测的观测�
 ## 6. 把公式变成合同
 
 每个输出至少带参考系、观测时刻、有效期限、状态和身份。地图与轨迹还应关联会话、版本和任务。公式通常假设数据一致；工程代码必须显式检查这些前提。
+
+导航中使用的具体变量和闭环对应关系见[导航完整数学链路](../navigation/NAVIGATION_OVERVIEW.md#navigation-model)。本页是通用估计模型，过程噪声与控制符号在不同任务中应按实际物理意义解释。
 
 继续阅读[导航系统](../navigation/NAVIGATION_OVERVIEW.md)或[自瞄系统](../autoaim/AUTOAIM_OVERVIEW.md)。用[建模验证](VALIDATION.md)中的实验检查你的模型。

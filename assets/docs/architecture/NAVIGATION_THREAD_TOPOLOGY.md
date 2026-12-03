@@ -6,6 +6,8 @@
 `src/navigation/nav_common/runtime/navigation_runtime.cpp` 负责算法阶段与快照一致性。
 外层 `pure_nav.cpp` 继续管理进程，不承担导航算法调度。
 
+这里的“自主模式”沿用工程配置的命名，表示规划控制闭环线程已启用，包含人工发目标的半自主调试。两组模式定义见[导航模式](../navigation/NAVIGATION_OVERVIEW.md#navigation-modes)，变量与输入输出见[数学链路](../navigation/NAVIGATION_OVERVIEW.md#navigation-model)。
+
 ## 线程拓扑
 
 ```mermaid

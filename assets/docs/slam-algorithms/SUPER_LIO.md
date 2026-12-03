@@ -4,11 +4,25 @@
 
 Super-LIO 论文强调紧凑地图与高效匹配。本页先讲它与状态估计的关系，再说明为什么本工程的产品名称不意味着完整复现论文地图。
 
+## 在完整导航链路中的位置
+
+本算法处于“\(\mathcal Z_k\) → \(\hat{\mathbf x}_k\)”的定位环节。接入层再恢复底盘状态 \(\mathcal S_k\)，生成 \(\mathcal P_k^W\) 与扫描原点，供后续环境更新；滤波状态本身不是通行地图。
+
+共同坐标、变量和输入输出见[导航数学链路](../navigation/NAVIGATION_OVERVIEW.md#navigation-model)。本篇推导中的局部变量仅在相应算法范围内使用。
+
 ## 1. 状态误差怎样表示
 
 惯性状态可用 {R,p,v,b_g,b_a,g} 理解。名义姿态 R 属于 SO(3)，局部误差 δθ 是三维小转角；误差注入示意为 R⁺=R⁻Exp([δθ]×)，具体左右乘约定以对应内核为准。
 
-<div class="equation">δxₖ₊₁ ≈ Fₖδxₖ + Gₖwₖ<br>Pₖ₊₁ = FₖPₖFₖᵀ + GₖQₖGₖᵀ<br>rᵢ ≈ rᵢ,₀ + Hᵢδx</div>
+
+$$
+\begin{aligned}
+\delta\mathbf x_{k+1}&\approx\mathbf F_k\delta\mathbf x_k+\mathbf G_k\mathbf w_k,\\
+\mathbf P_{k+1}&=\mathbf F_k\mathbf P_k\mathbf F_k^\mathsf T+\mathbf G_k\mathbf Q_k\mathbf G_k^\mathsf T,\\
+r_i&\approx r_{i,0}+\mathbf H_i\delta\mathbf x.
+\end{aligned}
+$$
+
 
 ESKF 在局部误差空间维护协方差，让三维旋转约束与物理状态更新相容。点面观测提供对惯性漂移的修正，但仍受地图错误与可观测性限制。
 

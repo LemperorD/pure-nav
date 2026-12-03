@@ -20,8 +20,10 @@ scripts/autoBuild.sh project --tests -j4
 ## 构建范围
 
 默认完整构建：公共配置、日志、几何、地图、滤波器、环形缓冲、B 样条、Livox/串口驱动、
-三种原生 SLAM、地形、JPS/B 样条规划、PID 控制、总入口与导航/驱动进程。
-不会接入已删除的旧 `odometry`、`sim` 和决策源码，也不会为尚未实现的界面或自瞄创建假入口。
+三种原生 SLAM、地形、JPS/B 样条规划、底盘 PID/MPC、自瞄检测/预测/云台产品、
+仿真适配、调试界面及各应用进程。Gazebo 和推理 SDK 按各自构建开关启用，
+具体仿真版本与入口见[仿真快速上手](SIMULATION_QUICK_START.md)。
+不会接入已删除的旧 `odometry`、`sim` 和决策源码。
 自主导航的决策通过实时后端回调提供。
 
 第三方脚本构建 Livox-SDK2、Pangolin、matplotlib-cpp，统一安装到
@@ -50,3 +52,15 @@ scripts/autoBuild.sh project --tests -D PURE_NAV_STANDALONE=ON
 驱动测试创建临时 YAML 并显式传入 `--config`，不会修改或依赖用户的实车模块选择。
 当前设备实现支持 Livox 和串口；配置中的 `hik` 仍需对应驱动接入后才能启用。
 编译成功不代表无硬件时能运行采集，也不代表已经完成实时后端或实车导航闭环。
+
+
+## 构建离线文档与数学公式
+
+导航教程中的公式使用 TeX 源码，在构建时由 Pandoc 转为原生 MathML，并与正文一起内嵌到 HTML。构建文档需要 Python 的 `markdown` 包与本机 `pandoc`；阅读生成的页面不需要联网、公式 CDN 或额外的数学脚本。
+
+```bash
+python3 scripts/buildDocs.py
+python3 scripts/buildDocs.py --check
+```
+
+Markdown 用独占行的 `$$` 包围显示公式，用 `\(` 与 `\)` 包围行内公式。代码块和行内代码保持原样，shell 的美元符号不会被当作数学表达式。公式解析失败会终止生成，不会静默留下未渲染的 TeX。

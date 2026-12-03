@@ -4,11 +4,25 @@
 
 ROG-Map 维护机器人附近的三维占据证据。它把射线观测变成 unknown/free/occupied，适合高频空间查询，但不能单独回答地面能否承载车轮。
 
+## 在完整导航链路中的位置
+
+本算法读取配准扫描 \(\mathcal P_k^W\) 及所需的时空信息，提供局部证据或地形建模的一部分。结果还须形成完整 \(\mathcal T_k\)，再与本车能力 \(\boldsymbol\rho\) 共同生成通行查询 \(\chi_k\)。
+
+共同坐标、变量和输入输出见[导航数学链路](../navigation/NAVIGATION_OVERVIEW.md#navigation-model)。本篇推导中的局部变量仅在相应算法范围内使用。
+
 ## 1. 地图状态与概率更新
 
 给每个体素 v 定义是否占据的二值随机变量。实际不必存完整观测历史，可用截断 log-odds 累积证据：
 
-<div class="equation">L(v)=log[p(v)/(1−p(v))]<br>Lₜ(v)=clamp(Lₜ₋₁(v)+l_obs−L₀)<br>p(v)=1/(1+exp(−L(v)))</div>
+
+$$
+\begin{aligned}
+\ell_k(v)&=\log\frac{p_k(v)}{1-p_k(v)},\\
+\ell_k(v)&=\operatorname{clip}(\ell_{k-1}(v)+\ell_{\mathrm{obs},k}(v)-\ell_0,\ell_{\min},\ell_{\max}),\\
+p_k(v)&=\frac{1}{1+\exp[-\ell_k(v)]}.
+\end{aligned}
+$$
+
 
 命中端点倾向增加占据证据；沿有效射线经过的体素倾向增加空闲证据。重复观测通常相关，概率阈值不是实车安全概率的直接保证。
 
