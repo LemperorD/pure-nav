@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """真实统一启动脚本：两个 HTTP 工作台收到同会话数据，退出后释放端口。"""
 import json
+import base64
 import os
 from pathlib import Path
 import socket
@@ -48,6 +49,9 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-joint-workbench-') as temp:
         assert not nav['stale'] and not aim['stale']
         assert nav['state']['session'] == aim['image']['session']
         assert aim['source'] == 'simulation_virtual_camera'
+        image = aim['image']['data_url']
+        assert image.startswith('data:image/jpeg;base64,')
+        assert base64.b64decode(image.split(',', 1)[1]).startswith(b'\xff\xd8')
         with urlopen(f'http://127.0.0.1:{aim_port}/api/parameters') as response:
             assert 'simulation_autoaim' in {f['id'] for f in json.load(response)['files']}
         process.terminate()

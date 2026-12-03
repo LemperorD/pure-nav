@@ -14,6 +14,8 @@
 #include <system_error>
 #include <vector>
 
+#include "debug_image.hpp"
+
 namespace pure::ui {
   namespace {
     void number(std::ostream& out, double value) {
@@ -60,10 +62,9 @@ namespace pure::ui {
     out << std::setprecision(10)
         << "{\"version\":1,\"kind\":\"autoaim\",\"published_ms\":" << now;
     out << ",\"state_age_ms\":";
-    number(
-        out,
-        std::max(0.0,
-                 (double(steady) - double(input.image.header.stamp_ns)) / 1e6));
+    number(out,
+           std::max(0.0, (double(steady) - double(input.image.header.stamp_ns))
+                             / 1e6));
     out << ",\"source\":\""
         << (simulated ? "simulation_virtual_camera" : "device") << "\"";
     out << ",\"mode\":" << int(input.mode) << ",\"processing_ms\":";
@@ -72,6 +73,8 @@ namespace pure::ui {
     number(out, detection_ms);
     out << ",\"image\":{";
     header(out, input.image.header);
+    const auto debug_image = encodeDebugImage(input.image);
+    out << ",\"data_url\":\"" << debug_image << "\"";
     out << ",\"width\":" << input.image.width
         << ",\"height\":" << input.image.height
         << ",\"calibrated\":" << (input.camera.calibrated ? "true" : "false")
@@ -87,7 +90,9 @@ namespace pure::ui {
         << ",\"detections\":[";
     for (std::size_t i = 0;
          i < std::min<std::size_t>(256, detections.detections.size()); ++i) {
-      if (i) out << ',';
+      if (i) {
+        out << ',';
+      }
       const auto& d = detections.detections[i];
       out << "{\"class_id\":" << d.class_id << ",\"color_id\":" << d.color_id
           << ",\"kind\":" << int(d.kind) << ",\"confidence\":";
@@ -103,7 +108,9 @@ namespace pure::ui {
       out << "],\"keypoints\":[";
       for (std::size_t k = 0; k < std::min<std::size_t>(32, d.keypoints.size());
            ++k) {
-        if (k) out << ',';
+        if (k) {
+          out << ',';
+        }
         out << '[';
         number(out, d.keypoints[k].x);
         out << ',';
@@ -122,7 +129,9 @@ namespace pure::ui {
     out << ",\"points\":[";
     for (std::size_t i = 0;
          i < std::min<std::size_t>(201, prediction.points.size()); ++i) {
-      if (i) out << ',';
+      if (i) {
+        out << ',';
+      }
       vector(out, prediction.points[i].pose.position);
     }
     out << " ]},\"solution\":{";
@@ -156,8 +165,8 @@ namespace pure::ui {
     try {
       std::size_t offset = 0;
       while (offset < payload.size()) {
-        const auto count =
-            write(fd, payload.data() + offset, payload.size() - offset);
+        const auto count = write(fd, payload.data() + offset,
+                                 payload.size() - offset);
         if (count < 0 && errno == EINTR) {
           continue;
         }

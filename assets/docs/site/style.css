@@ -7,3 +7,5 @@
 .math-display math{font-family:"STIX Two Math","Cambria Math",math;line-height:normal;min-width:max-content;margin:0 auto}
 .math-inline{white-space:nowrap}.math-inline math{font-family:"STIX Two Math","Cambria Math",math;font-size:1.05em}
 @media(max-width:760px){.math-display{padding:14px 10px;font-size:.95em}}
+
+.frame-tree{display:block;width:100%;height:auto;margin:24px 0;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--panel)}

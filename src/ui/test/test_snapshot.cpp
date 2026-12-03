@@ -5,8 +5,8 @@
 #include <iostream>
 #include <limits>
 
-#include "debug_snapshot.hpp"
 #include "autoaim_snapshot.hpp"
+#include "debug_snapshot.hpp"
 
 int main() {
   const auto directory = std::filesystem::temp_directory_path()
@@ -14,19 +14,33 @@ int main() {
   try {
     const auto path = directory / "state.json";
     pure::core::AutoAimInput input;
+    input.image.width = 16;
+    input.image.height = 16;
+    input.image.stride_bytes = 48;
+    input.image.format = pure::core::PixelFormat::kRgb8;
+    input.image.pixels.assign(16 * 16 * 3, 120);
     input.image.header.sequence = 18446744073709551615ULL;
     pure::core::DetectionFrame detections;
     detections.detections.resize(300);
-    detections.detections[0].confidence = std::numeric_limits<double>::quiet_NaN();
+    detections.detections[0].confidence =
+        std::numeric_limits<double>::quiet_NaN();
     pure::core::TargetPrediction prediction;
     prediction.points.resize(220);
-    pure::ui::writeAutoAimSnapshot(path, input, detections, prediction, {}, 1.2, 0.5);
+    pure::ui::writeAutoAimSnapshot(path, input, detections, prediction, {}, 1.2,
+                                   0.5);
     const auto aim = YAML::LoadFile(path.string());
+    if (aim["image"]["data_url"].as<std::string>().find(
+            "data:image/jpeg;base64,")
+        != 0) {
+      throw std::runtime_error("debug pixels missing from snapshot");
+    }
     if (aim["kind"].as<std::string>() != "autoaim"
         || aim["image"]["sequence"].as<std::string>() != "18446744073709551615"
-        || aim["detections"].size() != 256 || aim["prediction"]["points"].size() != 201
+        || aim["detections"].size() != 256
+        || aim["prediction"]["points"].size() != 201
         || !aim["detections"][0]["confidence"].IsNull()) {
-      throw std::runtime_error("invalid autoaim snapshot bounds or numeric encoding");
+      throw std::runtime_error(
+          "invalid autoaim snapshot bounds or numeric encoding");
     }
     pure::core::NavigationState state;
     state.header.session = 18446744073709551615ULL;

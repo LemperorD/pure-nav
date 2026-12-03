@@ -1,5 +1,6 @@
 'use strict';
 const el = id => document.getElementById(id);
+let currentImage = null;
 let current = null, paused = false, lastPublished = null, lastArrival = 0, hz = 0;
 const fmt = (x, unit = '') => typeof x === 'number' && Number.isFinite(x) ? `${x.toFixed(2)}${unit}` : '—';
 const degrees = x => typeof x === 'number' ? fmt(x * 180 / Math.PI, '°') : '—';
@@ -29,6 +30,8 @@ function draw() {
   let [ctx,w,h] = canvas('detection');
   if (image.width > 0 && image.height > 0) {
     const scale = Math.min((w-40)/image.width,(h-40)/image.height), x=(w-image.width*scale)/2,y=(h-image.height*scale)/2;
+    if (currentImage) ctx.drawImage(currentImage,x,y,image.width*scale,image.height*scale);
+    else {ctx.fillStyle='#93a6be';ctx.fillText('本帧图像不可用',x+12,y+20);}
     ctx.strokeStyle='#35465f'; ctx.strokeRect(x,y,image.width*scale,image.height*scale);
     for (const det of d.detections) {
       if (!det.box.every(Number.isFinite)) continue;
@@ -64,7 +67,15 @@ async function poll() {
     if(data.stale)hz=0;
     el('connection').textContent=paused?'显示已暂停':data.stale?'数据已过期 · 保留最后一帧':'自瞄已连接';
     el('connection').className=!paused&&!data.stale?'live':'';
-    if(!paused){current=data;draw();}
+    if(!paused){
+      let decoded = null;
+      if (typeof data.image.data_url === 'string' && data.image.data_url.startsWith('data:image/jpeg;base64,')) {
+        decoded = new Image(); decoded.src = data.image.data_url;
+        try { await decoded.decode(); } catch (_) { decoded = null; }
+      }
+      // 图像解码完成后一起替换图像与检测，避免跨帧叠加。
+      if (!paused) {current=data;currentImage=decoded;draw();}
+    }
   } catch(error) {el('connection').textContent=`连接异常 · ${error.message}`;el('connection').className='';}
   setTimeout(poll,Math.max(0,Number(el('rate').value)-(performance.now()-started)));
 }

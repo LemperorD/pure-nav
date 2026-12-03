@@ -113,7 +113,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; style-src 'self'; script-src 'self'; "
-                         "connect-src 'self'; object-src 'none'; frame-ancestors 'none'")
+                         "connect-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(body)
 

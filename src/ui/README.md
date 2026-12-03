@@ -20,7 +20,7 @@ bin/pure_nav_ui_process --config config/ui.yaml
 普通构建默认关闭 Pangolin。如需本地窗口，用 `-DPURE_NAV_UI_VISUAL=ON`
 构建，并将 `config/ui.yaml` 的 `visual.enabled` 改为 `true`；需先安装 Pangolin 到
 `build/thirdparty/install`，或设置 `Pangolin_DIR`。各独立验证模式默认关闭图形
-构建，可显式传入 `-DPURE_NAV_UI_VISUAL=ON`。Web 依赖 Python 3 与 PyYAML（参数表单解析），
+构建，可显式传入 `-DPURE_NAV_UI_VISUAL=ON`。快照图像编码依赖 libjpeg 开发库（Ubuntu：`libjpeg-dev`）。Web 依赖 Python 3 与 PyYAML（参数表单解析），
 无 npm、外部字体或 CDN 资源。默认 `visual.enabled: false`、`web.enabled: true`，适合无桌面的机器人主机。
 
 总入口 `config/pure_nav.yaml` 默认启用 UI 进程，运行 `bin/pure_nav` 即可一同
@@ -46,7 +46,11 @@ UI 进程统一启动两个 HTTP 监听端口，任一端口绑定失败会退�
 自瞄工作台显示检测框、类别/颜色/置信度、关键点、目标 ID、跟踪状态、
 预测 XY 轨迹、图像会话与帧号、标定和同步状态、云台反馈/指令、角速度、
 检测与处理耗时。并行模式包含装甲与符检测框；轨迹为当前模式的预测。
-图像区域使用相机像素坐标，目前不传输原始相机图像。
+图像区域直接显示本帧输入图像，并叠加同帧检测框、类别、置信度与关键点。
+支持 RGB8、BGR8、Mono8 和带行填充的相机缓冲；保持比例缩小至最长边 1280，
+编码 JPEG（质量 80）后内嵌于同一 JSON 的 `image.data_url`，图像与检测不会跨帧配对。
+网页先解码图像再整体更新，暂停时图像和叠加同时冻结。无效图像只显示框和不可用提示，
+不沿用其他帧的图像。原始图像缓冲不会被调试编码修改。
 刷新可选 20/10/5 Hz，支持暂停和快照下载；快照或图像超过 3 秒显示过期，
 连接失败保留最后一帧。解算结果不代表设备已执行。
 
