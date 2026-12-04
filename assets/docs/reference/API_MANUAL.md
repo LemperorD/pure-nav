@@ -1399,7 +1399,7 @@ SLAM 需 PCL/Boost 等。具体可复现构建规则见 [BUILD](../getting-start
 | `runSimulation.sh` / `runGazeboSim.sh` | 世界/模型/队伍选择和仿真应用启动；`--help` 查资源选项 |
 | `prepareGuganavSimulation.py` | 生成本工程使用的派生 SDF / 仿真资源，不启动原 ROS 导航 |
 | `prepareGuganavVisuals.py` | 为异常 STL 法向量生成视觉缓存，保持碰撞原资源 |
-| `guganavAssets.py` / `guganavResources.sh` | 校验/准备原资产；来源与许可见 assets/simulation/guganav |
+| `guganavAssets.py` / `guganavResources.sh` | 校验/准备仿真资源；目录与清单见 assets/simulation |
 | `fetchArmorModel.py --format all|onnx|openvino --output-dir DIR` | 固定版本模型 SHA256 下载；不会创建 TensorRT engine |
 | `acceptance.sh` | 项目验收入口，使用前查看脚本选项 |
 | `generateNavigationApi.py/generateAutoAimApi.py/generateApiManual.py` | 专题和统一 API 文档再生成 |

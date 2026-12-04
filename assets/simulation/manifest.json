@@ -879,7 +879,7 @@
       "size": 1696
     },
     {
-      "path": "gui/gui.config",
+      "path": "gui/fortress.config",
       "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/ign/gui.config",
       "sha256": "1d69b5a7a1bb5b216054335c522502f0da517a9308da11d59c6b6ec507ef2255",
       "size": 72688
@@ -1036,30 +1036,6 @@
       "storage": "git-lfs-source",
       "archive": "pointclouds/rmul_2027.pcd.gz",
       "archive_sha256": "2e0ac1656480751639a10762a50d03dd5f8e074dbfb7066504a530a57f0d7866"
-    },
-    {
-      "path": "licenses/guganav.LICENSE",
-      "source": "LICENSE",
-      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
-      "size": 11357
-    },
-    {
-      "path": "licenses/rmu_gazebo_simulator.LICENSE",
-      "source": "src/guga_sim/rmu_gazebo_simulator/LICENSE",
-      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-      "size": 11358
-    },
-    {
-      "path": "licenses/rmoss_gz_resources.LICENSE",
-      "source": "src/guga_sim/rmoss_gz_resources/LICENSE",
-      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
-      "size": 11357
-    },
-    {
-      "path": "licenses/guga_description.package.xml",
-      "source": "src/guga_description/package.xml",
-      "sha256": "6c947135df8bd382f856a5f9e9540ebd0107d2d37517e93d44c9b9e0dda69ae1",
-      "size": 790
     },
     {
       "path": "reference/spawn_poses.yaml",

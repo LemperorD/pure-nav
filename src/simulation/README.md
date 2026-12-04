@@ -10,7 +10,7 @@
 
 核对版本为 `4efd9182307130172eac85ebf367ea7eb639b4e3`，源目录
 `guga_sim/rmu_gazebo_simulator`、`guga_description` 和 `guga_sim/rmoss_gazebo`。
-迁入资源及许可证见 [`assets/simulation/guganav`](../../assets/simulation/guganav/README.md)。
+静态资源按用途存放于 `assets/simulation/`，来源与哈希记录在 `manifest.json`。
 
 1. `scripts/simulation.sh` 同时组织 Gazebo 与导航；这个脚本默认 RMUL 2025，
    用户显式选择 RMUL 2026 时将选择传到两侧。单独调用 `bringup_sim.launch.py`
@@ -21,7 +21,7 @@
    GUI 配置，并桥接仿真时钟。世界中的 Physics、SceneBroadcaster、UserCommands、
    Sensors、Imu 系统分别负责物理、场景同步、实体服务、渲染传感器和惯性传感器。
 3. `spawn_robots.launch.py` 实际固定展开 `simulation_robot.sdf.xmacro`，按
-   [`spawn_poses.yaml`](../../assets/simulation/guganav/reference/spawn_poses.yaml) 生成红蓝两台车。
+   [`spawn_poses.yaml`](../../assets/simulation/reference/spawn_poses.yaml) 生成红蓝两台车。
    同一描述还转换成 URDF 供 robot_state_publisher / RViz 使用，URDF 不是 Gazebo
    的物理模型。原物理生成路径会删除全部机器人 visual 及 LightBarController，
    用来避免 GPU 雷达扫到本车；碰撞、惯量和 sensor 保留。
@@ -66,7 +66,7 @@ empty 是原平面世界。本项目生成一台受控车，`--team red|blue` �
 
 [`prepareGuganavVisuals.py`](../../scripts/prepareGuganavVisuals.py) 为 STL 生成视觉副本：
 
-- 原 `assets/simulation/guganav` 不写入，碰撞仍使用原 URI、原顶点与原缩放。
+- 原模型 `assets/simulation/models/` 不写入，碰撞仍使用原 URI、原顶点与原缩放。
 - 仅视觉 STL 的 12 字节法向量字段归一化，三角形顶点和属性字节保持不变。
 - 派生文件位于被 Git 忽略的 `assets/simulation/cache/pure_nav_visuals/`，按源哈希缓存。
   正常构建和启动都会准备缓存，无需额外下载资源或提交重复的大网格。

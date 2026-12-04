@@ -76,8 +76,8 @@ fi
 "$SIM_ROOT/bin/pure_nav_sim_navigation" "${SIM_AIM_ARGS[@]}" --config "$SIM_CONFIG" --snapshot "$SIM_RUN_DIR/navigation.json" "$@" &
 SIM_CHILDREN+=("$!")
 SIM_PRIOR_ARGS=()
-if (( ! SIM_CUSTOM_CONFIG )) && [[ -f "$SIM_ROOT/assets/simulation/guganav/maps/$SIM_WORLD.yaml" ]]; then
-  SIM_PRIOR_ARGS+=(--prior-map "$SIM_ROOT/assets/simulation/guganav/maps/$SIM_WORLD.yaml")
+if (( ! SIM_CUSTOM_CONFIG )) && [[ -f "$SIM_ROOT/assets/simulation/maps/$SIM_WORLD.yaml" ]]; then
+  SIM_PRIOR_ARGS+=(--prior-map "$SIM_ROOT/assets/simulation/maps/$SIM_WORLD.yaml")
 fi
 python3 "$SIM_ROOT/src/ui/web/server.py" "${SIM_PRIOR_ARGS[@]}" --snapshot "$SIM_RUN_DIR/navigation.json" \
   --autoaim-snapshot "$SIM_RUN_DIR/autoaim.json" --autoaim-port "${PURE_NAV_SIM_AUTOAIM_PORT:-8081}" \

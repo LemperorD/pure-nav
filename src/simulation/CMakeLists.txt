@@ -36,7 +36,7 @@ if(PURE_NAV_WITH_GAZEBO_SIM)
         COMMENT "Preparing original visual meshes with unit normals")
     add_dependencies(pure_nav_simulation pure_nav_sim_resources)
     target_compile_definitions(pure_nav_simulation PRIVATE PURE_NAV_HAS_GAZEBO_SIM=1
-        PURE_NAV_GUGANAV_MODELS="${PROJECT_SOURCE_DIR}/assets/simulation/guganav/models"
+        PURE_NAV_GUGANAV_MODELS="${PROJECT_SOURCE_DIR}/assets/simulation/models"
         PURE_NAV_SIM_RESOURCES="${PROJECT_SOURCE_DIR}/assets/simulation/cache")
     find_package(gz-common5 REQUIRED COMPONENTS graphics)
     target_link_libraries(pure_nav_simulation PRIVATE gz-sim8::gz-sim8 gz-common5::gz-common5-graphics)
