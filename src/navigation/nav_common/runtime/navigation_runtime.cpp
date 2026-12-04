@@ -109,10 +109,12 @@ namespace pure::app {
     }
 
     std::shared_ptr<const core::GridMap3D> occupancy;
+    core::PointCloudMap esdf;
     if (occupancy_mapper_ && !config_.autonomous) {
       auto registered = slam_->registeredScan();
       if (registered) {
         occupancy = occupancy_mapper_->update(*registered);
+        esdf = occupancy_mapper_->distanceSlice(state.pose.position.z() + .2);
       }
     }
 
@@ -125,6 +127,8 @@ namespace pure::app {
       goal_ = {};
       terrain_ = {};
       occupancy_.reset();
+      surface_.reset();
+      esdf_ = {};
       global_route_ = {};
       trajectory_ = {};
     }
@@ -133,6 +137,7 @@ namespace pure::app {
     }
     if (!config_.autonomous) {
       occupancy_ = std::move(occupancy);
+      esdf_ = std::move(esdf);
     }
     state_ = state;
     return state;
@@ -182,6 +187,7 @@ namespace pure::app {
     terrain_input.robot = modules_.robot;
     // 算法计算期间不持有快照锁，控制线程可以继续读取状态。
     auto terrain = modules_.terrain->analyze(terrain_input);
+    core::PointCloudMap esdf;
     if (occupancy_mapper_) {
       // A localization interruption invalidates accumulated evidence even when
       // the estimator reuses its session id after recovery.
@@ -190,7 +196,9 @@ namespace pure::app {
         occupancy_epoch_ = epoch;
       }
       terrain.volume = occupancy_mapper_->update(terrain_input);
+      esdf = occupancy_mapper_->distanceSlice(state.pose.position.z() + .2);
     }
+    auto surface = std::make_shared<const core::GridMap2D>(terrain.surface);
     std::lock_guard<std::mutex> lock(snapshot_mutex_);
     // 计算期间若失定位或切换会话，拒绝迟到的旧地形结果。
     if (epoch != state_epoch_ || state.header.session != state_.header.session
@@ -198,6 +206,8 @@ namespace pure::app {
       return;
     }
     occupancy_ = terrain.volume;
+    surface_ = std::move(surface);
+    esdf_ = std::move(esdf);
     terrain_ = std::move(terrain);
     ++terrain_epoch_;
   }
@@ -387,6 +397,8 @@ namespace pure::app {
     NavigationDebugSnapshot result;
     result.state = state_;
     result.occupancy = occupancy_;
+    result.surface = surface_;
+    result.esdf = esdf_;
     result.goal = goal_;
     result.accepts_goals = config_.autonomous && config_.web_goals
                         && !config_.debug_snapshot.empty();
@@ -406,6 +418,7 @@ namespace pure::app {
       core::Trajectory output;
       output.header = source.header;
       output.status = source.status;
+      output.recovering = source.recovering;
       output.task_id = source.task_id;
       output.valid_until_ns = source.valid_until_ns;
       const auto count = std::min<std::size_t>(2000, source.waypoints.size());

@@ -18,7 +18,7 @@ spec.loader.exec_module(prepare)
 with tempfile.TemporaryDirectory(prefix='pure-nav-guganav-') as directory:
     directory = Path(directory)
     default = prepare.prepare('rmul_2026', 'simulation_robot', 'red', directory / 'sim.yaml')
-    assert default.with_suffix('.sdf').read_bytes() == (ROOT / 'assets/simulation/rmul_2026.sdf').read_bytes()
+    assert default.with_suffix('.sdf').read_bytes() == (ROOT / 'assets/simulation/worlds/rmul_2026.sdf').read_bytes()
     # Check all combinations and both team spawn choices without launching ROS.
     for world in prepare.WORLD_NAMES:
         for robot in prepare.ROBOT_NAMES:
@@ -34,6 +34,12 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-guganav-') as directory:
                 assert model.find("link[@name='base_footprint']") is None
                 assert model.find("frame[@name='base_footprint']") is not None
                 assert all(p.get('name', '').startswith('gz::sim::') for p in sdf.findall('.//plugin'))
+    target_config=prepare.prepare('rmuc_2026','simulation_robot','red',directory/'target.yaml',False,True)
+    target=ET.parse(target_config.with_suffix('.sdf')).getroot().find("world/model[@name='autoaim_target_robot']")
+    assert target is not None and target.find('static').text=='false'
+    assert target.find('.//sensor') is None
+    assert target.find(".//visual[@name='autoaim_calibration_armor']") is not None
+    assert all(v.findtext('visibility_flags','1')=='1' for v in target.findall('.//visual'))
     # Each world plus all alternative robots, including a rotated blue spawn.
     cases = [(world, 'simulation_robot', 'red') for world in prepare.WORLD_NAMES]
     cases += [('rmul_2026', robot, 'red') for robot in prepare.ROBOT_NAMES[1:]]
@@ -49,4 +55,15 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-guganav-') as directory:
         assert all(-100 < v < 100 for v in report['position']), report
         data = json.loads(snapshot.read_text())
         assert data['map']['points'], (world, robot, 'no physical scan returns')
+        # 根坐标来自导航初始化，不能由物理桥接层伪造。运动/蓝方 yaw 后
+        # 足底与状态仍在同一参考系，点云、地形也必须明确保持 Map。
+        frames = {frame['name']: frame for frame in data['frames']}
+        assert data['state']['frame'] == data['map']['frame'] == data['surface']['frame'] == 1
+        for name in ('map', 'odom'):
+            assert frames[name]['position'] == [0, 0, 0]
+            assert frames[name]['orientation'] == [0, 0, 0, 1]
+        assert all(abs(a-b) < 1e-8 for a, b in zip(
+            data['state']['position'], frames['base_footprint']['position']))
+        assert all(abs(a-b) < 1e-8 for a, b in zip(
+            data['state']['orientation'], frames['base_footprint']['orientation']))
         print(f'PASS {world}/{robot}/{team}', flush=True)

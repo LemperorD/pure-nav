@@ -27,4 +27,6 @@ rog_map:
     p_free: 0.3
     unk_thresh: 0.7
   esdf:
-    enable: false
+    enable: true
+    resolution: 0.2
+    local_update_box: [10.0, 10.0, 4.0]

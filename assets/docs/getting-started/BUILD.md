@@ -31,6 +31,7 @@ scripts/autoBuild.sh project --tests -j4
 项目静态库放 `build/lib`，正式程序默认放 `bin/`，名称含 `test` 的可执行文件放 `bin/test/`。
 自定义 `PURE_NAV_BIN_DIR` 时，测试程序输出到该目录的 `test/` 子目录；CTest 自动使用新路径。
 基本系统依赖为 CMake ≥ 3.22、C++17、Eigen3、yaml-cpp，原生定位需要 PCL 和 Boost。
+Web 同帧图像编码需要系统 libjpeg 开发库（Ubuntu：`libjpeg-dev`），默认 CMake 通过 `JPEG::JPEG` 链接。
 Pangolin 与 matplotlib-cpp 的可视化依赖由各自配置检查。
 
 ## 独立模式与缓存

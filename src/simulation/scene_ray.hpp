@@ -17,8 +17,13 @@ namespace pure::simulation {
     explicit SceneRay(const sdf::World& world);
     /// @brief 设置世界系有限线段，单位 m。
     void SetPoints(gz::math::Vector3d from, gz::math::Vector3d to);
-    /// @brief 返回最近交点距起点的距离；无交点时 entity 为空。
-    void GetIntersection(double& distance, std::string& entity) const;
+    /** @brief 返回最近交点距起点的距离；无交点时 entity 为空。
+     * @param[out] distance 沿射线的距离，m。
+     * @param[out] entity 命中静态碰撞时为非空标识。
+     * @param[out] normal 可选命中面的单位法向，统一朝上；无命中时不修改。
+     */
+    void GetIntersection(double& distance, std::string& entity,
+                         gz::math::Vector3d* normal = nullptr) const;
     /// @brief 静态场景的世界系包围盒最小点。
     gz::math::Vector3d minimum() const;
     /// @brief 静态场景的世界系包围盒最大点。
@@ -37,7 +42,8 @@ namespace pure::simulation {
                   bool parent_static);
     int build(std::size_t begin, std::size_t end);
     void intersect(int node, const gz::math::Vector3d& direction,
-                   double& distance, bool& hit) const;
+                   double& distance, bool& hit,
+                   gz::math::Vector3d* normal) const;
     std::vector<Triangle> triangles_;
     std::vector<Node> nodes_;
     gz::math::Vector3d from_, to_;

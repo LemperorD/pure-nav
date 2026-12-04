@@ -21,7 +21,7 @@
 迁入文件保持原字节内容，地图分辨率、原点、模型坐标和贴图相对路径均未改变。
 `model://` 统一解析到本目录 `models/`，二维地图的 `image` 仍相对 YAML 文件。
 `assets/maps/` 保持原用途；`assets/simulation/` 存放供原生后端使用的派生场景和展开整车，
-其来源、适配和启动方式见 [仿真说明](../../src/simulation/README.md)。
+其来源、适配和启动方式见 [仿真说明](../../../src/simulation/README.md)。
 
 ## 点云离线还原与校验
 
@@ -33,7 +33,7 @@
 ```bash
 # 在 pure-nav 根目录执行；依赖 Python 3 和项目已有的 PyYAML
 python3 scripts/guganavAssets.py           # 校验归档、源文件和资源引用
-python3 scripts/guganavAssets.py --extract # 还原到 assets/guganav/pointclouds/*.pcd
+python3 scripts/guganavAssets.py --extract # 还原到 assets/simulation/guganav/pointclouds/*.pcd
 ```
 
 还原文件被本目录 `.gitignore` 忽略，脚本拒绝覆盖与原始哈希不符的已有点云。
@@ -52,7 +52,7 @@ source scripts/guganavResources.sh
 
 `runSimulation.sh` / `runGazeboSim.sh` 自动加载此环境，默认运行原 RMUL 2026
 世界及 simulation_robot。可通过 `--world`、`--robot`、`--team` 切换原场地、整车
-和出生点，具体清单见 [原仿真逻辑与运行说明](../../src/simulation/README.md)。
+和出生点，具体清单见 [原仿真逻辑与运行说明](../../../src/simulation/README.md)。
 
 迁入文件保留原始 Ignition/Fortress 插件及 xmacro；运行时不直接加载旧插件，
 而是使用 `scripts/prepareGuganavSimulation.py` 和 `assets/simulation/robots/`

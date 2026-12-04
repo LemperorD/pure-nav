@@ -233,3 +233,24 @@ ctest --test-dir build --output-on-failure
 `ui_parameters` 在隔离临时目录中使用真实校验程序，覆盖 17 个配置文件、
 表单类型/枚举/只读字段校验、定点写回/坐标/布尔/列表、注释及字符串语义保留、
 有效保存和备份、非法范围/重复键/未知键/算法归属/组合约束、旧版本冲突及 HTTP 边界。
+
+## 20261203 导航图层
+
+地图选择器支持点云、三维概率占据、实际规划地形及 ROG-Map 原生 ESDF 水平切片。
+地形按语义着色；ESDF 按真实距离（m）红近蓝远，未知和未更新区域不填色。
+距离切片在当前跟踪参考点高度上方 0.2 m（仿真为底盘参考点），由占据建图线程采样，最多 20000 点。
+它是三维 ESDF 的一个截面，不能作为完整车体碰撞距离。
+
+先验二维栅格独立开关，支持 map-server 的 P5 PGM/YAML，保留分辨率、原点、yaw
+和图像上下方向。`runSimulation.sh --world` 自动选择对应先验；普通 UI 在
+`config/ui.yaml` 的 `web.prior_map` 填写二维地图 YAML（相对 UI 配置文件）。
+自定义 HTTP 启动也可传入 `--prior-map /path/to/map.yaml`。未配置时明确显示不可用。
+先验栅格仅供参考；当前 JPS 全局规划实际读取 `TerrainMap.surface`，不直接读取 PGM。
+
+坐标系开关包括 map、odom、base_footprint、chassis、gimbal、gimbal_yaw、gimbal_pitch、lidar、imu、camera。
+仿真从实际 ECM link 世界位姿发布传感器和机构坐标；导航落地后以已知出生位姿
+初始化 Odom（车辆位姿保留出生点平移和姿态），固定 World/Map/Odom 重合，
+未接入重定位。Map/Odom 根坐标由导航层发布，不由物理桥伪造；
+缺少变换的坐标系禁用开关，避免把没有标定的传感器画在底盘原点。
+快照增加 `surface`、`esdf`、`frames` 与路径 `recovering` 字段，保持版本 1 的已有字段兼容。
+验证结果及截图见 [20261203 实施报告](../../assets/docs/research/IMPLEMENTATION_20261203.md)。

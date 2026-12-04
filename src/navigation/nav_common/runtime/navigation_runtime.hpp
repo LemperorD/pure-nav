@@ -18,6 +18,8 @@ namespace pure::app {
   struct NavigationDebugSnapshot {
     core::NavigationState state;                       ///< 最新定位。
     std::shared_ptr<const core::GridMap3D> occupancy;  ///< 三维占据快照。
+    std::shared_ptr<const core::GridMap2D> surface;    ///< 当前规划地形。
+    core::PointCloudMap esdf;                          ///< ROG-Map 切片。
     core::NavigationGoal goal;            ///< 当前任务，包含 Web 接收回执。
     bool accepts_goals{false};            ///< 当前进程允许接收 Web 任务。
     std::string goal_status{"disabled"};  ///< Web 信箱处理结果。
@@ -140,6 +142,9 @@ namespace pure::app {
     core::PointCloudMap map_;
     std::unique_ptr<perception::RogMap> occupancy_mapper_;
     std::shared_ptr<const core::GridMap3D> occupancy_;
+    std::shared_ptr<const core::GridMap2D>
+        surface_;               ///< 仅地形更新时复制，调试线程共享。
+    core::PointCloudMap esdf_;  ///< 与占据图同源的距离切片。
     std::uint64_t occupancy_epoch_{0};
 
     mutable std::mutex snapshot_mutex_;

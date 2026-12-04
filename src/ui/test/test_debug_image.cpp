@@ -1,10 +1,13 @@
-#include <jpeglib.h>
-
+// clang-format off
 #include <cstddef>
 #include <cstdio>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
+
+#include <jpeglib.h>  // libjpeg requires size_t and FILE from headers above.
+
+// clang-format on
 
 #include "autoaim_snapshot.hpp"
 #include "debug_image.hpp"

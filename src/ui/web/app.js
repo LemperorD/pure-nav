@@ -11,7 +11,7 @@ function draw() {
   drawPending = true;
   requestAnimationFrame(() => { drawPending = false; render(); });
 }
-const frames = ['未知', 'Map', 'Odom', 'Base', 'Lidar', 'Camera', 'Gimbal'];
+const frames = ['未知', 'Map', 'Odom', 'Base', 'Lidar', 'Camera', 'Gimbal', 'IMU'];
 const states = ['初始化', '正常跟踪', '定位退化', '定位丢失'];
 const plans = ['未就绪', '可用', '已到达', '不可达', '不安全'];
 let data = null, paused = false, follow = false, measuring = false;
@@ -32,7 +32,52 @@ function project(p) {
     -Math.cos(angle) * side + Math.sin(angle) * z];
 }
 const screen = p => { const q = project(p); return [width / 2 + q[0] * zoom, height / 2 - q[1] * zoom]; };
-const selectedLayer = () => $('mapType').value === 'occupancy' ? data?.occupancy : data?.map;
+let priorMap = null, priorImage = null;
+const frameNames = ['map','odom','base_footprint','chassis','gimbal','gimbal_yaw','gimbal_pitch','lidar','imu','camera'];
+const frameVisible = new Set(frameNames);
+const selectedLayer = () => ({occupancy:data?.occupancy,surface:data?.surface,esdf:data?.esdf}[$('mapType').value] || ($('mapType').value === 'points' || !$('mapType').value ? data?.map : null));
+function priorPoint(x,y) {
+  const [ox,oy,a]=priorMap.origin, r=priorMap.resolution_m;
+  return [ox+r*(Math.cos(a)*x-Math.sin(a)*y),oy+r*(Math.sin(a)*x+Math.cos(a)*y),0];
+}
+function drawPrior() {
+  if (!priorMap || !priorImage || !$('prior').checked || data?.state.frame!==priorMap.frame) return;
+  const a=screen(priorPoint(0,priorMap.height)), b=screen(priorPoint(priorMap.width,priorMap.height)), c=screen(priorPoint(0,0));
+  ctx.save(); ctx.globalAlpha=.48;
+  ctx.transform((b[0]-a[0])/priorMap.width,(b[1]-a[1])/priorMap.width,
+    (c[0]-a[0])/priorMap.height,(c[1]-a[1])/priorMap.height,a[0],a[1]);
+  ctx.drawImage(priorImage,0,0,priorMap.width,priorMap.height); ctx.restore();
+}
+function drawFrame(frame) {
+  if (!frameVisible.has(frame.name) || !finite(frame.position)) return;
+  const q=frame.orientation;
+  if (!Array.isArray(q) || q.length!==4 || !q.every(Number.isFinite)) return;
+  const [x,y,z,w]=q, p=frame.position;
+  const axes=[[1-2*(y*y+z*z),2*(x*y+w*z),2*(x*z-w*y)],
+    [2*(x*y-w*z),1-2*(x*x+z*z),2*(y*z+w*x)],
+    [2*(x*z+w*y),2*(y*z-w*x),1-2*(x*x+y*y)]];
+  axes.forEach((axis,i)=>line([p,p.map((v,k)=>v+axis[k]*.5)],['#f16e6e','#67df96','#6a9fff'][i],2));
+  const pixel=screen(p); ctx.fillStyle='#dce8fa'; ctx.fillText(frame.name,pixel[0]+5,pixel[1]-7);
+}
+function availableFrames() {
+  const result=[...(data?.frames || [])];
+  const root=frames[data?.state.frame]?.toLowerCase();
+  if (root && !result.some(f=>f.name===root)) result.push({name:root,position:[0,0,0],orientation:[0,0,0,1]});
+  if (!result.some(f=>f.name==='chassis') && data?.state.tracked_frame===3)
+    result.push({name:'chassis',position:data.state.position,orientation:data.state.orientation});
+  return result;
+}
+async function loadPrior() {
+  try {
+    const response=await fetch('/api/prior-map'); const value=await response.json();
+    if (!response.ok || value.unavailable) { $('priorStatus').textContent='未配置先验二维地图'; return; }
+    const decoded=new Image(); decoded.src=value.data_url; await decoded.decode();
+    priorMap=value; priorImage=decoded;
+    $('priorStatus').textContent=`先验 ${value.name} · ${value.resolution_m} m/格 · 仅作参考，规划使用实时地形`;
+    draw();
+  } catch { $('priorStatus').textContent='先验地图读取失败'; }
+}
+
 function drawVoxel(p, size) {
   const h = size / 2;
   const corners = [];
@@ -106,23 +151,29 @@ function render() {
       line([[center[0]-span/2,y,z],[center[0]+span/2,y,z]], '#263447', 1);
   }
   if (!data) return;
+  drawPrior();
   const layer = selectedLayer();
   const gpu = scene?.draw(layer, {width,height,dpr:devicePixelRatio || 1,
     center:[...center,data.state.position?.[2] || 0],zoom,azimuth,
     elevation:Number($('elevation').value || 45)*Math.PI/180,top:!is3d(),
-    visible:$('points').checked && layer?.frame === data.state.frame,
+    visible:$('points').checked && layer?.frame === data.state.frame && !['surface','esdf'].includes($('mapType').value),
     voxel:$('mapType').value === 'occupancy',pointSize:Number($('pointSize').value || 3)});
-  $('renderStats').textContent = `${gpu ? 'WebGL' : 'Canvas'} · ${actualHz.toFixed(1)} Hz 数据`;
+  $('renderStats').textContent = `${gpu && !['surface','esdf'].includes($('mapType').value) ? 'WebGL' : 'Canvas'} · ${actualHz.toFixed(1)} Hz 数据`;
 
-  if (!gpu && $('points').checked && layer?.frame === data.state.frame) {
+  if ((!gpu || ['surface','esdf'].includes($('mapType').value)) && $('points').checked && layer?.frame === data.state.frame) {
     ctx.fillStyle = '#5c86b7';
     const points = layer.points.filter(finite);
     if (is3d()) points.sort((a,b) => project(a)[2] - project(b)[2]);
-    for (const p of points) {
+    for (const [index,p] of points.entries()) {
+      if ($('mapType').value === 'surface') ctx.fillStyle=['#283343','#58b883','#e9c75b','#f1944c','#f15972','#e33f5c','#53dfdc','#a577cc','#8594a8'][layer.types[index]] || '#283343';
+      if ($('mapType').value === 'esdf') {
+        const distance=layer.distances_m[index];
+        ctx.fillStyle=`hsl(${Math.min(1,Math.max(0,distance)/2)*220} 75% 55%)`;
+      }
       const [x,y] = screen(p);
       if (x < -50 || x > width+50 || y < -50 || y > height+50) continue;
       if ($('mapType').value === 'occupancy' && is3d() && layer.resolution_m > 0) drawVoxel(p, layer.resolution_m);
-      else {const size = $('mapType').value === 'occupancy' ? Math.max(2, layer.resolution_m*zoom) : 2; ctx.fillRect(x-size/2,y-size/2,size,size);}
+      else {const size = ['occupancy','surface','esdf'].includes($('mapType').value) ? Math.max(2, (layer.resolution_m || .2)*zoom) : 2; ctx.fillRect(x-size/2,y-size/2,size,size);}
     }
   }
   if ($('trail').checked) line(history, '#7389ef', 2);
@@ -130,13 +181,6 @@ function render() {
   if ($('local').checked && routeValid(data.trajectory)) line(data.trajectory.points, '#42e2c1', 3);
   if (finite(data.state.position)) {
     const position = data.state.position, q = data.state.orientation;
-    if (Array.isArray(q) && q.length === 4 && q.every(Number.isFinite)) {
-      const [x,y,z,w] = q;
-      const axes = [[1-2*(y*y+z*z),2*(x*y+w*z),2*(x*z-w*y)],
-        [2*(x*y-w*z),1-2*(x*x+z*z),2*(y*z+w*x)],
-        [2*(x*z+w*y),2*(y*z-w*x),1-2*(x*x+y*y)]];
-      axes.forEach((axis,i) => line([position,position.map((v,k)=>v+axis[k])],['#f16e6e','#67df96','#6a9fff'][i],3));
-    }
     const [x, y] = screen(data.state.position);
     const angle=heading(data.state.orientation), p=data.state.position;
     const ahead=screen([p[0]+Math.cos(angle),p[1]+Math.sin(angle),p[2]]);
@@ -144,6 +188,7 @@ function render() {
     ctx.fillStyle = data.state.status === 1 ? '#58f1cb' : '#f0a15b';
     ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-9, -8); ctx.lineTo(-5, 0); ctx.lineTo(-9, 8); ctx.closePath(); ctx.fill(); ctx.restore();
   }
+  availableFrames().forEach(drawFrame);
   if (selectedGoal) {
     const p = [selectedGoal.x, selectedGoal.y, selectedGoal.z];
     const a = selectedGoal.yaw;
@@ -189,6 +234,11 @@ function update(next) {
   }
   $('empty').hidden = true;
   const s = next.state;
+  const available=new Set(availableFrames().map(f=>f.name));
+  for (const name of frameNames) {
+    const control=$(`frame-${name}`);
+    if (control) {control.disabled=!available.has(name);control.title=available.has(name)?'':'没有已标定的变换';}
+  }
   $('localization').textContent = states[s.status] || '未知';
   $('position').textContent = finite(s.position) ? s.position.map(v => v.toFixed(2)).join(' / ') : '无效';
   $('yaw').textContent = (heading(s.orientation) * 180 / Math.PI).toFixed(1);
@@ -196,10 +246,10 @@ function update(next) {
   $('session').textContent = s.session; $('sequence').textContent = s.sequence;
   $('frame').textContent = `参考系 ${frames[s.frame] || '未知'}`;
   $('count').textContent = `${next.map.points.length.toLocaleString()} 个地图点${next.map.frame !== s.frame ? ' · 坐标系不匹配，已隐藏' : ''}`;
-  $('planning').textContent = `${plans[next.global_route.status] || '未知'} / ${plans[next.trajectory.status] || '未知'}`;
+  $('planning').textContent = `${next.trajectory.recovering ? '低速脱困 · ' : ''}${plans[next.global_route.status] || '未知'} / ${plans[next.trajectory.status] || '未知'}`;
   $('mode').textContent = frames[s.frame] || '未知';
   const layer = selectedLayer();
-  $('count').textContent = `${(layer?.points?.length || 0).toLocaleString()} ${$('mapType').value === 'occupancy' ? '个占据体素' : '个地图点'}${layer?.frame !== s.frame ? ' · 无匹配地图' : ''}`;
+  $('count').textContent = `${(layer?.points?.length || 0).toLocaleString()} ${({occupancy:'个占据体素',surface:'个地形采样格',esdf:'个距离采样点'})[$('mapType').value] || '个地图点'}${layer?.frame !== s.frame ? ' · 无匹配地图' : ''}`;
   const unavailable = goalUnavailableReason();
   if (unavailable) $('goalStatus').textContent = unavailable;
   else if (pendingTask && next.goal?.task_id === pendingTask) {
@@ -287,7 +337,7 @@ $('follow').onclick = () => { follow = !follow; $('follow').setAttribute('aria-p
 $('pause').onclick = () => { paused = !paused; $('pause').setAttribute('aria-pressed', String(paused)); $('pause').textContent = paused ? '恢复显示' : '暂停显示'; setConnection(); };
 $('measure').onclick = () => { setGoalPicking(false); measuring = !measuring; $('measure').setAttribute('aria-pressed', String(measuring)); };
 $('clear').onclick = () => { marks = []; $('measurement').textContent = '开启测距后在地图上选择两个点。'; draw(); };
-for (const id of ['points', 'trail', 'global', 'local', 'grid']) $(id).onchange = draw;
+for (const id of ['points', 'trail', 'global', 'local', 'grid','prior']) $(id).onchange = draw;
 $('export').onclick = () => {
   if (!data) { $('measurement').textContent = '尚无快照可导出。'; return; }
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'}));
@@ -350,3 +400,14 @@ $('mapType').onchange=()=>{hasFit=false; fit(); draw();};
 $('elevation').oninput=draw;
 $('pointSize').oninput=draw;
 canvas.addEventListener('contextmenu', event => event.preventDefault());
+
+// Keep every documented frame visible in the controls; missing transforms stay disabled.
+if (typeof document.createElement === 'function') {
+  for (const name of frameNames) {
+    const label=document.createElement('label'), input=document.createElement('input');
+    input.type='checkbox'; input.checked=true; input.id=`frame-${name}`;
+    input.onchange=()=>{if(input.checked)frameVisible.add(name);else frameVisible.delete(name);draw();};
+    label.append(input,document.createTextNode(` ${name}`)); $('frameLayers').append(label);
+  }
+  loadPrior();
+}

@@ -209,8 +209,9 @@ namespace pure::core {
     std::uint64_t task_id{0}, terrain_sequence{0};  ///< 输入任务与地图序号。
     std::uint64_t terrain_session{0};               ///< 地图重启后旧序号失效。
     Timestamp valid_until_ns{0};                    ///< 路径有效期限。
-    PlanStatus status{PlanStatus::kUnavailable};    ///< 规划结论。
-    std::vector<TrajectoryPoint> waypoints;         ///< 有序轨迹点。
+    bool recovering{false};  ///< 限速脱困直线，必须由控制器重新验证退出方向。
+    PlanStatus status{PlanStatus::kUnavailable};  ///< 规划结论。
+    std::vector<TrajectoryPoint> waypoints;       ///< 有序轨迹点。
   };
   /// @brief 地形输入，扫描已去畸变并变换到位姿参考系。
   struct TerrainInput {

@@ -18,6 +18,7 @@ import time
 from urllib.parse import urlsplit, parse_qs
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from prior_map import load_prior_map
 from parameters import ParameterStore, ConflictError, MAX_CONFIG_BYTES
 
 GOAL_INIT_LOCK = threading.Lock()
@@ -85,7 +86,8 @@ def load_snapshot(path, workspace="navigation"):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def __init__(self, *args, snapshot, parameters=None, workspace="navigation", **kwargs):
+    def __init__(self, *args, snapshot, parameters=None, workspace="navigation", prior_map=None, **kwargs):
+        self.prior_map = prior_map
         self.snapshot = snapshot
         self.workspace = workspace
         self.parameters = parameters
@@ -222,6 +224,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.parameter_response(200, data)
             except (ValueError, OSError, UnicodeError) as error:
                 self.parameter_response(400, {"error": str(error)})
+        elif route == "/api/prior-map":
+            self.parameter_response(200, self.prior_map or {"unavailable": True})
         elif route == "/api/snapshot":
             try:
                 data = load_snapshot(self.snapshot, self.workspace)
@@ -257,7 +261,9 @@ def main():
     parser.add_argument("--workspace", choices=("navigation", "autoaim"), default="navigation")
     parser.add_argument("--autoaim-snapshot", type=Path)
     parser.add_argument("--autoaim-port", type=int, default=8081)
+    parser.add_argument("--prior-map", type=Path)
     args = parser.parse_args()
+    prior_map = load_prior_map(args.prior_map) if args.prior_map else None
     if not 1 <= args.port <= 65535 or not 1 <= args.autoaim_port <= 65535:
         parser.error("port must be in [1,65535]")
     if args.autoaim_snapshot and args.port == args.autoaim_port:
@@ -278,7 +284,8 @@ def main():
             parameters = ParameterStore(workspace=workspace)
             parameters.lock = parameter_lock  # 共用配置的校验和保存跨端口串行化。
             server = ThreadingHTTPServer((args.host, port), partial(
-                Handler, snapshot=snapshot, workspace=workspace, parameters=parameters))
+                Handler, snapshot=snapshot, workspace=workspace, parameters=parameters,
+                prior_map=prior_map if workspace == "navigation" else None))
             server.daemon_threads = True
             servers.append(server)
             print(f"{workspace} debug listening on {args.host}:{server.server_port}", flush=True)

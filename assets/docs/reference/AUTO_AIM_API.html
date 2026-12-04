@@ -1124,6 +1124,7 @@ namespace pure::app {
     bool parallel_special_targets{false};  ///&lt; 旧配置缺省为单路，实战配置启用。
     std::string rune_detector_algorithm{
         &quot;rune_onnxruntime&quot;};        ///&lt; 独立符检测后端。
+    std::filesystem::path debug_snapshot;  ///&lt; 空路径关闭诊断输出。
     std::filesystem::path backend;  ///&lt; 相对配置文件解析的绝对路径，可为空。
   };
 

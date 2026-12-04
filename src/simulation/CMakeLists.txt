@@ -1,5 +1,5 @@
 option(PURE_NAV_WITH_GAZEBO_CLASSIC "启用 Gazebo Classic 11 后端（需要开发库）" OFF)
-add_library(pure_nav_simulation STATIC factory.cpp ignition_gazebo.cpp gazebo_classic.cpp gazebo_sim.cpp scene_ray.cpp robot_control.cpp lidar_projection.cpp)
+add_library(pure_nav_simulation STATIC factory.cpp ignition_gazebo.cpp gazebo_classic.cpp gazebo_sim.cpp scene_ray.cpp robot_control.cpp lidar_projection.cpp terrain_truth.cpp navigation_frames.cpp)
 target_include_directories(pure_nav_simulation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(pure_nav_simulation PUBLIC pure_nav_core PRIVATE pure_nav_config)
 target_compile_definitions(pure_nav_simulation PRIVATE
@@ -15,6 +15,10 @@ if(PURE_NAV_WITH_GAZEBO_CLASSIC)
     target_compile_options(pure_nav_simulation PRIVATE ${_gazebo_flags})
 endif()
 if(PURE_NAV_BUILD_TESTS)
+    add_executable(test_navigation_frames test/test_navigation_frames.cpp)
+    target_include_directories(test_navigation_frames PRIVATE ../test/test_common)
+    target_link_libraries(test_navigation_frames PRIVATE pure_nav_simulation)
+    add_test(NAME simulation_navigation_frames COMMAND test_navigation_frames)
     add_executable(test_simulation test/test_simulation.cpp)
     target_include_directories(test_simulation PRIVATE ../test/test_common)
     target_link_libraries(test_simulation PRIVATE pure_nav_simulation)
@@ -32,8 +36,8 @@ if(PURE_NAV_WITH_GAZEBO_SIM)
         COMMENT "Preparing original visual meshes with unit normals")
     add_dependencies(pure_nav_simulation pure_nav_sim_resources)
     target_compile_definitions(pure_nav_simulation PRIVATE PURE_NAV_HAS_GAZEBO_SIM=1
-        PURE_NAV_GUGANAV_MODELS="${PROJECT_SOURCE_DIR}/assets/guganav/models"
-        PURE_NAV_SIM_RESOURCES="${PROJECT_SOURCE_DIR}/assets/simulation")
+        PURE_NAV_GUGANAV_MODELS="${PROJECT_SOURCE_DIR}/assets/simulation/guganav/models"
+        PURE_NAV_SIM_RESOURCES="${PROJECT_SOURCE_DIR}/assets/simulation/cache")
     find_package(gz-common5 REQUIRED COMPONENTS graphics)
     target_link_libraries(pure_nav_simulation PRIVATE gz-sim8::gz-sim8 gz-common5::gz-common5-graphics)
 endif()
@@ -55,7 +59,7 @@ if(PURE_NAV_WITH_GAZEBO_SIM AND PURE_NAV_BUILD_TESTS)
     target_include_directories(test_scene_ray PRIVATE ../test/test_common)
     target_link_libraries(test_scene_ray PRIVATE pure_nav_simulation gz-sim8::gz-sim8)
     target_compile_definitions(test_scene_ray PRIVATE PURE_NAV_HAS_GAZEBO_SIM=1
-        PURE_NAV_RAY_MESH="${CMAKE_CURRENT_SOURCE_DIR}/test/square.stl")
+        PURE_NAV_RAY_MESH="${PROJECT_SOURCE_DIR}/assets/simulation/fixtures/square.stl")
     add_test(NAME simulation_mesh_rays COMMAND test_scene_ray)
 endif()
 if(PURE_NAV_WITH_GAZEBO_SIM)
@@ -111,4 +115,10 @@ if(TARGET pure_nav_sim_autoaim AND PURE_NAV_WITH_GAZEBO_SIM AND PURE_NAV_BUILD_T
     add_test(NAME gazebosim_autoaim_closed_loop COMMAND test_autoaim_simulation)
     set_tests_properties(gazebosim_autoaim_closed_loop PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
         ENVIRONMENT "GZ_PARTITION=pure_nav_autoaim_test")
+endif()
+
+if(TARGET pure_nav_sim_autoaim AND PURE_NAV_WITH_GAZEBO_SIM AND PURE_NAV_BUILD_TESTS AND PURE_NAV_TEST_RENDERING)
+    add_test(NAME gazebosim_rendered_autoaim COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/test/test_rendered_autoaim.py $<TARGET_FILE:pure_nav_sim_navigation>)
+    set_tests_properties(gazebosim_rendered_autoaim PROPERTIES TIMEOUT 90 RUN_SERIAL TRUE)
 endif()

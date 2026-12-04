@@ -8,3 +8,5 @@ web:
   host: 0.0.0.0
   port: 8080
   autoaim_port: 8081
+  # 可选二维 PGM/YAML 先验；相对本文件，须与当前 Map 配准。
+  prior_map: ""

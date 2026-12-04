@@ -12,12 +12,14 @@ SIM_SELECTION=()
 SIM_NAV_ARGS=()
 SIM_CONFIG="$SIM_ROOT/config/simulation.yaml"
 SIM_CUSTOM_CONFIG=0
+SIM_WORLD=rmul_2026
 while (( $# )); do
   case "$1" in
     --no-autoaim) SIM_AUTOAIM=0; shift ;;
     --gui) SIM_GUI=1; shift ;;
-    --world|--robot|--team)
+    --world|--robot|--team|--target-distance)
       [[ $# -ge 2 ]] || { echo "$1 缺少参数" >&2; exit 1; }
+      if [[ "$1" == "--world" ]]; then SIM_WORLD="$2"; fi
       SIM_SELECTION+=("$1" "$2"); shift 2 ;;
     --config)
       [[ $# -ge 2 ]] || { echo '--config 缺少参数' >&2; exit 1; }
@@ -25,6 +27,11 @@ while (( $# )); do
     *) SIM_NAV_ARGS+=("$1"); shift ;;
   esac
 done
+if (( ! SIM_CUSTOM_CONFIG )); then
+  if (( SIM_AUTOAIM )); then SIM_SELECTION+=(--target-robot); fi
+  if (( SIM_GUI )); then SIM_SELECTION+=(--render-sensors); fi
+  SIM_SELECTION+=(--output "${PURE_NAV_SIM_RUN_DIR:-$SIM_ROOT/run}/guganav/simulation.yaml")
+fi
 if (( ${#SIM_SELECTION[@]} )); then
   if (( SIM_CUSTOM_CONFIG )); then
     echo '--config 不能与 --world/--robot/--team 同时使用' >&2; exit 1
@@ -68,12 +75,16 @@ if (( SIM_AUTOAIM )); then
 fi
 "$SIM_ROOT/bin/pure_nav_sim_navigation" "${SIM_AIM_ARGS[@]}" --config "$SIM_CONFIG" --snapshot "$SIM_RUN_DIR/navigation.json" "$@" &
 SIM_CHILDREN+=("$!")
-python3 "$SIM_ROOT/src/ui/web/server.py" --snapshot "$SIM_RUN_DIR/navigation.json" \
+SIM_PRIOR_ARGS=()
+if (( ! SIM_CUSTOM_CONFIG )) && [[ -f "$SIM_ROOT/assets/simulation/guganav/maps/$SIM_WORLD.yaml" ]]; then
+  SIM_PRIOR_ARGS+=(--prior-map "$SIM_ROOT/assets/simulation/guganav/maps/$SIM_WORLD.yaml")
+fi
+python3 "$SIM_ROOT/src/ui/web/server.py" "${SIM_PRIOR_ARGS[@]}" --snapshot "$SIM_RUN_DIR/navigation.json" \
   --autoaim-snapshot "$SIM_RUN_DIR/autoaim.json" --autoaim-port "${PURE_NAV_SIM_AUTOAIM_PORT:-8081}" \
   --host "${PURE_NAV_SIM_HOST:-127.0.0.1}" --port "${PURE_NAV_SIM_PORT:-8080}" &
 SIM_CHILDREN+=("$!")
 if (( SIM_GUI )); then
-  gz sim -g --gui-config "$SIM_ROOT/assets/simulation/gui.config" &
+  gz sim -g --gui-config "$SIM_ROOT/assets/simulation/gui/gui.config" &
   SIM_CHILDREN+=("$!")
 fi
 wait -n "${SIM_CHILDREN[@]}"

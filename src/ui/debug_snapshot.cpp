@@ -44,7 +44,8 @@ namespace pure::ui {
     void route(std::ostream& out, const core::Trajectory& value) {
       out << '{';
       header(out, value.header);
-      out << ",\"status\":" << static_cast<int>(value.status)
+      out << ",\"recovering\":" << (value.recovering ? "true" : "false")
+          << ",\"status\":" << static_cast<int>(value.status)
           << ",\"valid_until_ns\":\"" << value.valid_until_ns
           << "\",\"task_id\":\"" << value.task_id << "\",\"points\":[";
       bool first = true;
@@ -161,7 +162,92 @@ namespace pure::ui {
         first_voxel = false;
       }
     }
-    out << "]}}\n";
+    out << "]},\"surface\":{";
+    const auto* surface = extras.surface.get();
+    header(out, surface ? surface->header : core::DataHeader{});
+    out << ",\"resolution_m\":";
+    number(out, surface ? surface->resolution_m : 0);
+    out << ",\"points\":[";
+    if (surface && surface->valid()) {
+      const auto stride = std::max<std::size_t>(
+          1, (surface->cells.size() + 19999) / 20000);
+      bool first = true;
+      for (std::size_t i = 0; i < surface->cells.size(); i += stride) {
+        const auto& cell = surface->cells[i];
+        if (!std::isfinite(cell.ground_z)) {
+          continue;
+        }
+        if (!first) {
+          out << ',';
+        }
+        first = false;
+        vector(out, core::Vec3d(
+                        surface->origin.x
+                            + (i % surface->width + .5) * surface->resolution_m,
+                        surface->origin.y
+                            + (i / surface->width + .5) * surface->resolution_m,
+                        cell.ground_z));
+      }
+    }
+    out << "],\"types\":[";
+    if (surface && surface->valid()) {
+      const auto stride = std::max<std::size_t>(
+          1, (surface->cells.size() + 19999) / 20000);
+      bool first = true;
+      for (std::size_t i = 0; i < surface->cells.size(); i += stride) {
+        if (!std::isfinite(surface->cells[i].ground_z)) {
+          continue;
+        }
+        if (!first) {
+          out << ',';
+        }
+        first = false;
+        out << static_cast<int>(surface->cells[i].type);
+      }
+    }
+    out << "]},\"esdf\":{";
+    header(out, extras.esdf.header);
+    out << ",\"points\":[";
+    for (std::size_t i = 0; i < extras.esdf.points.size() && i < 20000; ++i) {
+      if (i) {
+        out << ',';
+      }
+      vector(out, extras.esdf.points[i].position);
+    }
+    out << "],\"distances_m\":[";
+    for (std::size_t i = 0; i < extras.esdf.points.size() && i < 20000; ++i) {
+      if (i) {
+        out << ',';
+      }
+      number(out, extras.esdf.points[i].intensity);
+    }
+    out << "]},\"frames\":[";
+    bool first_frame = true;
+    for (const auto& frame : extras.frames) {
+      if (!first_frame) {
+        out << ',';
+      }
+      first_frame = false;
+      out << "{\"name\":\"";
+      for (const char c : frame.name) {
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_') {
+          out << c;
+        }
+      }
+      out << "\",\"position\":";
+      vector(out, frame.pose.position);
+      out << ",\"orientation\":[";
+      const auto& rotation = frame.pose.orientation;
+      number(out, rotation.x());
+      out << ',';
+      number(out, rotation.y());
+      out << ',';
+      number(out, rotation.z());
+      out << ',';
+      number(out, rotation.w());
+      out << "]}";
+    }
+    out << "]}\n";
     const auto payload = out.str();
 
     if (!path.parent_path().empty()) {

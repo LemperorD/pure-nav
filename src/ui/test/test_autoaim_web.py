@@ -47,8 +47,10 @@ class DualWorkbenchTest(unittest.TestCase):
             ports = [port(), port()]
             while ports[0] == ports[1]:
                 ports[1] = port()
+            (root/'prior.yaml').write_text('image: prior.pgm\nresolution: 0.1\norigin: [2,3,0]\n')
+            (root/'prior.pgm').write_bytes(b'P5\n2 1\n255\n\x00\xff')
             config = root / 'ui.yaml'
-            config.write_text(f'snapshot: nav.json\nautoaim_snapshot: autoaim.json\nvisual: {{enabled: false}}\nweb: {{enabled: true, host: 127.0.0.1, port: {ports[0]}, autoaim_port: {ports[1]}}}\n')
+            config.write_text(f'snapshot: nav.json\nautoaim_snapshot: autoaim.json\nvisual: {{enabled: false}}\nweb: {{enabled: true, host: 127.0.0.1, port: {ports[0]}, autoaim_port: {ports[1]}, prior_map: prior.yaml}}\n')
             command = [str(BINARY), '--config', str(config)]
             process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             try:
@@ -64,6 +66,13 @@ class DualWorkbenchTest(unittest.TestCase):
                         time.sleep(.05)
                 for number, expected, hidden in [(ports[0], 'navigation', 'autoaim'), (ports[1], 'autoaim', 'navigation')]:
                     base = f'http://127.0.0.1:{number}'
+                    with urlopen(base + '/api/prior-map') as response:
+                        prior=json.load(response)
+                        if expected=='navigation':
+                            self.assertEqual(prior['origin'],[2,3,0])
+                            self.assertEqual(prior['width'],2)
+                        else:
+                            self.assertTrue(prior['unavailable'])
                     with urlopen(base + '/api/parameters') as response:
                         ids = {f['id'] for f in json.load(response)['files']}
                         self.assertIn(expected, ids)

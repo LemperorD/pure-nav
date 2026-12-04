@@ -95,6 +95,103 @@ int main() {
     CHECK(p->getFreq() == 10);
     CHECK(c->getFreq() == 50);
     CHECK(controller.getCtrlAlg() == ControlAlgorithm::kPid);
+    // A footprint overlapping a known wall may back out along its normal;
+    // unknown cells and unsupported ground must remain hard stops.
+    for (const std::string algorithm : {"omni_pid", "mpc"}) {
+      auto product =
+          pure::controller::makeFactoryFor(algorithm)->createTypedProduct();
+      product->init();
+      auto& control = dynamic_cast<IControl&>(*product);
+      auto stuck = fixture();
+      stuck.state.pose.position = {1.05, 1.05, 0};
+      for (std::size_t y = 0; y < 50; ++y) {
+        auto& cell = stuck.terrain.surface.cells[y * 50 + 11];
+        cell.type = TerrainType::kObstacle;
+        cell.traversal = Traversability::kBlocked;
+      }
+      auto escape = planner.globalPlan(stuck);
+      CHECK(escape.recovering && escape.status == PlanStatus::kReady);
+      CHECK(escape.waypoints.back().pose.position.x() < 1.0);
+      auto local_escape = planner.localPlan(stuck, escape);
+      CHECK(local_escape.recovering);
+      auto command = control.control({1000000000, .02, stuck.state,
+                                      local_escape, stuck.terrain,
+                                      stuck.robot});
+      CHECK(command.status == DataStatus::kValid
+            && command.linear_velocity.x() < 0);
+      CHECK(command.linear_velocity.norm() <= .12 + 1e-9
+            && command.yaw_rate_rps == 0);
+      auto timed = stuck;
+      for (const auto now : {9100000000LL, 9200000000LL}) {
+        timed.state.header.stamp_ns = now;
+        timed.state.valid_until_ns = now + 300000000;
+        timed.goal.header.stamp_ns = now;
+        timed.goal.valid_until_ns = now + 300000000;
+        auto& grid = timed.terrain.surface;
+        grid.header.stamp_ns = now;
+        grid.valid_until_ns = now + 300000000;
+        for (auto& cell : grid.cells) {
+          cell.observed_ns = now;
+        }
+        const auto global = planner.globalPlan(timed),
+                   local = planner.localPlan(timed, global);
+        CHECK(global.recovering);
+        CHECK(control
+                  .control({now, .02, timed.state, local, timed.terrain,
+                            timed.robot})
+                  .status
+              != DataStatus::kValid);
+      }
+      // A forged retreat toward the wall is rejected by latest-map validation.
+      product->init();
+      local_escape.waypoints.back().pose.position.x() = 1.5;
+      CHECK(control
+                .control({1000000000, .02, stuck.state, local_escape,
+                          stuck.terrain, stuck.robot})
+                .status
+            != DataStatus::kValid);
+      stuck.terrain.surface.cells[10 * 50 + 10].type = TerrainType::kHole;
+      stuck.terrain.surface.cells[10 * 50 + 10].support =
+          GroundSupport::kMissing;
+      CHECK(!planner.globalPlan(stuck).recovering);
+      stuck.terrain.surface.cells[10 * 50 + 10] = TerrainCell{};
+      CHECK(!planner.globalPlan(stuck).recovering);
+      stuck = fixture();
+      stuck.state.pose.position = {1.05, 1.05, 0};
+      for (std::size_t y = 0; y < 50; ++y) {
+        auto& cell = stuck.terrain.surface.cells[y * 50 + 11];
+        cell.type = TerrainType::kObstacle;
+        cell.traversal = Traversability::kBlocked;
+      }
+      // Integrate commands with fresh leases to verify an actual transition
+      // from overlap to normal planning instead of just checking a flag.
+      product->init();
+      bool cleared = false;
+      for (int tick = 0; tick < 100; ++tick) {
+        const auto now = 1000000000LL + tick * 20000000LL;
+        stuck.state.header.stamp_ns = now;
+        stuck.state.valid_until_ns = now + 300000000;
+        stuck.goal.header.stamp_ns = now;
+        stuck.goal.valid_until_ns = now + 300000000;
+        auto& grid = stuck.terrain.surface;
+        grid.header.stamp_ns = now;
+        grid.valid_until_ns = now + 300000000;
+        for (auto& cell : grid.cells) {
+          cell.observed_ns = now;
+        }
+        auto global = planner.globalPlan(stuck);
+        auto local = planner.localPlan(stuck, global);
+        if (!global.recovering) {
+          cleared = true;
+          break;
+        }
+        const auto cmd = control.control(
+            {now, .02, stuck.state, local, stuck.terrain, stuck.robot});
+        CHECK(cmd.status == DataStatus::kValid);
+        stuck.state.pose.position += cmd.linear_velocity * .02;
+      }
+      CHECK(cleared);
+    }
     auto route = planner.globalPlan(in);
     CHECK(route.status == PlanStatus::kReady);
     CHECK(!route.waypoints.empty());

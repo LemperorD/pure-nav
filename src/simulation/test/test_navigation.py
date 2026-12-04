@@ -74,6 +74,12 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-web-sim-') as directory:
             return value if value['goal']['task_id'] == task and math.dist(p[:2], origin[:2]) > .35 else None
         moving = until(moved, 10)
         assert moving['global_route']['status'] == 1
+        assert moving['state']['frame'] == moving['map']['frame'] == moving['surface']['frame'] == 1
+        frames = {frame['name']: frame for frame in moving.get('frames', [])}
+        assert frames['map']['position'] == frames['odom']['position'] == [0, 0, 0]
+        assert frames['map']['orientation'] == frames['odom']['orientation'] == [0, 0, 0, 1]
+        if 'base_footprint' in frames:
+            assert math.dist(moving['state']['position'], frames['base_footprint']['position']) < 1e-8
         task = submit('cancel')
         def cancelled():
             value = read()

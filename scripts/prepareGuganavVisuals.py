@@ -13,8 +13,8 @@ import tempfile
 import os
 
 ROOT = Path(__file__).resolve().parents[1]
-MODELS = ROOT / 'assets/guganav/models'
-CACHE = ROOT / 'assets/simulation/pure_nav_visuals'
+MODELS = ROOT / 'assets/simulation/guganav/models'
+CACHE = ROOT / 'assets/simulation/cache/pure_nav_visuals'
 
 
 @lru_cache(maxsize=None)

@@ -72,12 +72,15 @@ Navigation 的算法区与接入层布局见 [导航目录说明](src/navigation
 bash scripts/runSimulation.sh --world rmuc_2025 --robot pb2025_sentry_robot --team blue --gui
 ```
 
-原世界、机器人和传感器资源集中存放于 [`assets/guganav`](assets/guganav/README.md)，
+原世界、机器人和传感器资源集中存放于 [`assets/simulation/guganav`](assets/simulation/guganav/README.md)，
 四种整车、九个世界及原启动逻辑见 [仿真说明](src/simulation/README.md)。
-原导航的点云先验和二维地图加载流程不接入本项目导航栈。
+原导航的点云先验和二维地图加载流程不接入本项目规划栈；二维 PGM 现在可作为 Web 调试参考层显示。
 GUI 模式包含 GPU MID360、IMU、相机与雷达显示面板；底盘/云台由独立原生 C++ 控制，
 材质兼容分析和 Fortress/Harmonic 实际渲染对照见 [仿真说明](src/simulation/README.md)。
 
 
 20261130 自瞄计划的开源对照、12 段视频回放和模型/预测效果边界见
 [实施与评测报告](assets/docs/research/AUTOAIM_20261130.md)。
+
+20261203 计划已接入导航地形/ESDF/坐标轴显示、双车真实相机调试及障碍重叠脱困；
+[实施与验证报告](assets/docs/research/IMPLEMENTATION_20261203.md)。
