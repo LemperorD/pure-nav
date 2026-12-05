@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""局域网调试服务，提供导航快照、目标信箱和参数表单。"""
+"""局域网导航/自瞄调试服务，提供独立工作台及参数表单。"""
 import argparse
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -9,6 +9,7 @@ import math
 import os
 import tempfile
 import threading
+import signal
 import socket
 import struct
 import fcntl
@@ -17,6 +18,7 @@ import time
 from urllib.parse import urlsplit, parse_qs
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from prior_map import load_prior_map
 from parameters import ParameterStore, ConflictError, MAX_CONFIG_BYTES
 
 GOAL_INIT_LOCK = threading.Lock()
@@ -45,7 +47,7 @@ def access_urls(host, port):
     return [f"http://{ip}:{port}" for ip in sorted(addresses)]
 
 
-def load_snapshot(path):
+def load_snapshot(path, workspace="navigation"):
     """拒绝截断、非标准 JSON 和不兼容版本，不把旧帧冒充实时帧。"""
     with path.open("rb") as source:
         raw = source.read(MAX_SNAPSHOT_BYTES + 1)
@@ -62,6 +64,15 @@ def load_snapshot(path):
     state_age = data.get("state_age_ms", 0)
     if not isinstance(state_age, (int, float)) or not math.isfinite(state_age) or state_age < 0:
         raise ValueError("invalid state age")
+    if workspace == "autoaim":
+        if (data.get("kind") != "autoaim" or not isinstance(data.get("image"), dict)
+                or not isinstance(data.get("detections"), list)
+                or not isinstance(data.get("prediction"), dict)
+                or not isinstance(data.get("solution"), dict)):
+            raise ValueError("invalid autoaim snapshot")
+        data["age_ms"] = max(0, time.time() * 1000 - data["published_ms"])
+        data["stale"] = data["age_ms"] + state_age > 3000
+        return data
     state = data.get("state")
     if not isinstance(state, dict) or not isinstance(state.get("position"), list):
         raise ValueError("missing state")
@@ -75,8 +86,10 @@ def load_snapshot(path):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def __init__(self, *args, snapshot, parameters=None, **kwargs):
+    def __init__(self, *args, snapshot, parameters=None, workspace="navigation", prior_map=None, **kwargs):
+        self.prior_map = prior_map
         self.snapshot = snapshot
+        self.workspace = workspace
         self.parameters = parameters
         # Tests and embedded users may supply a plain ThreadingHTTPServer.
         # A class-level initialization lock avoids first-request races.
@@ -102,7 +115,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; style-src 'self'; script-src 'self'; "
-                         "connect-src 'self'; object-src 'none'; frame-ancestors 'none'")
+                         "connect-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(body)
 
@@ -142,7 +155,7 @@ class Handler(BaseHTTPRequestHandler):
         if route in ("/api/parameters/validate", "/api/parameters/save"):
             self.parameter_post(route)
             return
-        if urlsplit(self.path).path != "/api/goal":
+        if self.workspace != "navigation" or urlsplit(self.path).path != "/api/goal":
             self.respond(404, b"Not found", "text/plain")
             return
         try:
@@ -211,19 +224,26 @@ class Handler(BaseHTTPRequestHandler):
                 self.parameter_response(200, data)
             except (ValueError, OSError, UnicodeError) as error:
                 self.parameter_response(400, {"error": str(error)})
+        elif route == "/api/prior-map":
+            self.parameter_response(200, self.prior_map or {"unavailable": True})
         elif route == "/api/snapshot":
             try:
-                data = load_snapshot(self.snapshot)
+                data = load_snapshot(self.snapshot, self.workspace)
                 status = 200
             except (OSError, ValueError, TypeError, RecursionError):
-                data = {"error": "快照尚未就绪或格式无效，请检查导航进程与快照路径。"}
+                data = {"error": "快照尚未就绪或格式无效，请检查对应进程与快照路径。"}
                 status = 503
             self.respond(status, json.dumps(data, ensure_ascii=False,
                                            allow_nan=False).encode(),
                          "application/json; charset=utf-8")
         elif route in ASSETS:
             name, content_type = ASSETS[route]
-            self.respond(200, Path(__file__).with_name(name).read_bytes(), content_type)
+            if self.workspace == "autoaim" and route in ("/", "/app.js"):
+                name = "autoaim.html" if route == "/" else "autoaim.js"
+            body = Path(__file__).with_name(name).read_bytes()
+            if self.workspace == "autoaim" and route == "/parameters":
+                body = body.replace("导航工作台".encode(), "自瞄工作台".encode())
+            self.respond(200, body, content_type)
         else:
             self.respond(404, b"Not found", "text/plain")
 
@@ -238,21 +258,53 @@ def main():
     parser.add_argument("--snapshot", type=Path, required=True)
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8080)
+    parser.add_argument("--workspace", choices=("navigation", "autoaim"), default="navigation")
+    parser.add_argument("--autoaim-snapshot", type=Path)
+    parser.add_argument("--autoaim-port", type=int, default=8081)
+    parser.add_argument("--prior-map", type=Path)
     args = parser.parse_args()
-    if not 1 <= args.port <= 65535:
+    prior_map = load_prior_map(args.prior_map) if args.prior_map else None
+    if not 1 <= args.port <= 65535 or not 1 <= args.autoaim_port <= 65535:
         parser.error("port must be in [1,65535]")
-    server = ThreadingHTTPServer((args.host, args.port),
-                                partial(Handler, snapshot=args.snapshot, parameters=ParameterStore()))
-    server.daemon_threads = True
-    print(f"Navigation debug listening on {args.host}:{server.server_port}", flush=True)
-    for url in access_urls(args.host, server.server_port):
-        print(f"  Open: {url}", flush=True)
+    if args.autoaim_snapshot and args.port == args.autoaim_port:
+        parser.error("navigation and autoaim require different ports")
+    servers, threads = [], []
+    parameter_lock = threading.Lock()
+    stopped = threading.Event()
+    def stop(*_):
+        stopped.set()
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    specs = [(args.workspace, args.snapshot, args.port)]
+    if args.autoaim_snapshot:
+        specs.append(("autoaim", args.autoaim_snapshot, args.autoaim_port))
     try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
+        # 先绑定全部端口；任一失败时释放已绑定端口。
+        for workspace, snapshot, port in specs:
+            parameters = ParameterStore(workspace=workspace)
+            parameters.lock = parameter_lock  # 共用配置的校验和保存跨端口串行化。
+            server = ThreadingHTTPServer((args.host, port), partial(
+                Handler, snapshot=snapshot, workspace=workspace, parameters=parameters,
+                prior_map=prior_map if workspace == "navigation" else None))
+            server.daemon_threads = True
+            servers.append(server)
+            print(f"{workspace} debug listening on {args.host}:{server.server_port}", flush=True)
+            for url in access_urls(args.host, server.server_port):
+                print(f"  Open: {url}", flush=True)
+        for server in servers:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            threads.append(thread)
+        while not stopped.wait(0.2):
+            if any(not thread.is_alive() for thread in threads):
+                raise RuntimeError("debug HTTP server exited")
     finally:
-        server.server_close()
+        for server in servers[:len(threads)]:
+            server.shutdown()
+        for server in servers:
+            server.server_close()
+        for thread in threads:
+            thread.join()
 
 
 if __name__ == "__main__":

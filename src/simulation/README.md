@@ -4,11 +4,13 @@
 坐标参数，使用 Gazebo Sim 8（Harmonic）原生 C++ Server/System；不引入原 ROS
 导航栈，不复制其先验点云、二维地图或 costmap 加载逻辑。
 
+资源目录与维护规则见 [仿真静态资源目录](../../assets/docs/guides/SIMULATION_ASSETS.md)。
+
 ## 原 guganav 的完整仿真链路
 
 核对版本为 `4efd9182307130172eac85ebf367ea7eb639b4e3`，源目录
 `guga_sim/rmu_gazebo_simulator`、`guga_description` 和 `guga_sim/rmoss_gazebo`。
-迁入资源及许可证见 [`assets/guganav`](../../assets/guganav/README.md)。
+静态资源按用途存放于 `assets/simulation/`，来源与哈希记录在 `manifest.json`。
 
 1. `scripts/simulation.sh` 同时组织 Gazebo 与导航；这个脚本默认 RMUL 2025，
    用户显式选择 RMUL 2026 时将选择传到两侧。单独调用 `bringup_sim.launch.py`
@@ -19,7 +21,7 @@
    GUI 配置，并桥接仿真时钟。世界中的 Physics、SceneBroadcaster、UserCommands、
    Sensors、Imu 系统分别负责物理、场景同步、实体服务、渲染传感器和惯性传感器。
 3. `spawn_robots.launch.py` 实际固定展开 `simulation_robot.sdf.xmacro`，按
-   [`spawn_poses.yaml`](../../assets/guganav/reference/spawn_poses.yaml) 生成红蓝两台车。
+   [`spawn_poses.yaml`](../../assets/simulation/reference/spawn_poses.yaml) 生成红蓝两台车。
    同一描述还转换成 URDF 供 robot_state_publisher / RViz 使用，URDF 不是 Gazebo
    的物理模型。原物理生成路径会删除全部机器人 visual 及 LightBarController，
    用来避免 GPU 雷达扫到本车；碰撞、惯量和 sensor 保留。
@@ -51,7 +53,7 @@
 世界共九个：RMUL 2024–2027、RMUC 2024–2026、room_207、empty。
 **RMUL 2025 是带 JPG 贴图的 DAE**；其余有场地的世界使用 STL 加 SDF 材质。
 RMUL 2024 还包含 0.001 缩放和 link 旋转，不能按原顶点的坐标直接取景或射线查询。
-empty 是原平面世界。本项目每次生成一台受控车，`--team red|blue` 选择原出生点；
+empty 是原平面世界。本项目生成一台受控车，`--team red|blue` 选择原出生点；统一启动默认另加一台自瞄目标车，
 不包含原两车裁判系统。默认红方出生点为 `(-4.8, 3.5, 0.55)`、yaw=0，
 蓝方为 `(4.8, -3.5, 0.55)`、yaw=3.14；empty 使用本项目补充的 `(0,0,0.2)`。
 
@@ -64,9 +66,9 @@ empty 是原平面世界。本项目每次生成一台受控车，`--team red|bl
 
 [`prepareGuganavVisuals.py`](../../scripts/prepareGuganavVisuals.py) 为 STL 生成视觉副本：
 
-- 原 `assets/guganav` 不写入，碰撞仍使用原 URI、原顶点与原缩放。
+- 原模型 `assets/simulation/models/` 不写入，碰撞仍使用原 URI、原顶点与原缩放。
 - 仅视觉 STL 的 12 字节法向量字段归一化，三角形顶点和属性字节保持不变。
-- 派生文件位于被 Git 忽略的 `assets/simulation/pure_nav_visuals/`，按源哈希缓存。
+- 派生文件位于被 Git 忽略的 `assets/simulation/cache/pure_nav_visuals/`，按源哈希缓存。
   正常构建和启动都会准备缓存，无需额外下载资源或提交重复的大网格。
 - DAE 的材质、UV、JPG 路径保持原样；不通过改变颜色拟合法向量错误。
 - 2024 资源中的 Classic `Gazebo/Grey` 材质脚本和默认 shader 不能直接加载到
@@ -103,7 +105,7 @@ empty 是原平面世界。本项目每次生成一台受控车，`--team red|bl
 Gazebo 中的 MID360。这会导致 GUI 中找不到雷达，也没有真实 GPU/IMU/相机话题。
 现在派生模型保留原传感器，修正原 noise 的 SDF 层级，并添加 MID360 外壳 visual。
 原宏有意不画该外壳以防自遮挡；当前以 visibility flags/mask 保留 GUI 可见性、
-排除本车雷达自回波。这个可见性位分配面向当前单车场景，多车需分别分配。
+排除本车雷达自回波。受控车使用可见性位 2 并被本车雷达排除；新增目标车使用位 1，可被本车 GPU 雷达和相机观察。
 
 原仿 MID360 是 **1875×32、20 Hz、0.1–40 m** 的 GPU angular scan，纵向角约
 -7°～52°，并非真实 Livox 非重复扫描轨迹。原 IMU 200 Hz、相机 1920×1080 / 30 Hz
@@ -165,8 +167,19 @@ MID360 相对 chassis 的平移为 `(0.225, 0, 0.107)` m，RPY 为
 
 底盘控制和反馈都明确绑定 `chassis_link: chassis`，导航位姿读取该 link；足底高度
 由 `base_height_m` 扣除，simulation_robot 为 0.076 m。速度输入为底盘系 vx/vy/wz，
-拒绝 z 速度与 roll/pitch 角速度。先把物理世界速度旋转回底盘系，再计算驱动力：
+拒绝 z 速度与 roll/pitch 角速度。
 
+仿真落地稳定后，`NavigationFrames` 用已知世界位姿初始化 Odom 的车辆位姿，
+保留出生点平移与完整姿态（包括蓝方 yaw），不把车辆在 Odom 中的位姿清零。
+固定 `World = Map = Odom`、`T_map_odom = I`，后续相对运动从这个初值计算。
+导航状态通过 Odom → Map 链路产生；点云、地形、目标和路径继续使用世界/Map
+坐标，因此不会再额外叠加出生点偏移。`map`/`odom` 调试坐标由导航初始化发布，
+物理控制桥只提供真实机构位姿；足底状态与 `base_footprint` 使用同一投影。
+ROG-Map 射线起点也使用物理雷达挂载位姿。
+这仅是已知仿真出生位姿的初始对齐，没有加入先验匹配、重定位或漂移校正，
+也不会改变实车 LIO 的初始化配置。物理世界重启后重新初始化并创建新会话。
+
+先把物理世界速度旋转回底盘系，再计算驱动力
 `wrench = clamp(Kp * velocity_error + integral)`，并将力/力矩旋转回世界系施加于底盘。
 
 | 通道 | Kp（沿用原量级） | Ki | 输出上限 | 积分上限 |
@@ -206,7 +219,7 @@ bash scripts/runSimulation.sh --world rmuc_2025 --robot pb2025_sentry_robot --te
 
 Web 访问 [本机调试页面](http://127.0.0.1:8080)，选点按钮自动切到俯视。
 坐标沿用所选原世界，部分 RMUC 并不以零为中心。Ctrl+C 回收物理、Web 和 GUI。
-`PURE_NAV_SIM_HOST/PORT` 控制监听；不要同时启动写入 `run/navigation.json` 的多个实例。
+`PURE_NAV_SIM_HOST/PORT` 控制导航监听，`PURE_NAV_SIM_AUTOAIM_PORT` 控制自瞄端口（默认 8081）；不要同时启动写入 `run/navigation.json` 的多个实例。
 当前脚本在任一子进程退出后统一清理，因此关闭 GUI 也会结束这次仿真。
 
 默认 `config/simulation.yaml`，兼容配置 `simulation_gazebosim.yaml` 使用相同世界。
@@ -222,7 +235,7 @@ ctest --test-dir build --output-on-failure
 GZ_PARTITION=pure_nav_sensor_check bin/test/test_gazebo_sensors
 ```
 
-验收覆盖完整项目构建、52 项 CTest，含点云坐标配准、默认场地到达、真实 HTTP 目标/取消停车、
+验收覆盖完整项目构建与 CTest，含点云坐标配准、默认场地到达、真实 HTTP 目标/取消停车、
 横向速度补偿、底盘转向与云台独立目标、模型重置、9 个世界/4 种整车/蓝方加载，
 以及 72 种场景组合和视觉 STL 字节隔离检查。原 176 份资源及引用校验通过。
 
@@ -235,12 +248,70 @@ GZ_PARTITION=pure_nav_sensor_check bin/test/test_gazebo_sensors
 本机 Mesa/EGL 还报告硬件设备不支持的告警，不能据短时测试承诺桌面 GUI 长时间稳定。
 需要运行自动渲染测试时可显式开启 `PURE_NAV_TEST_RENDERING=ON`；默认 CTest 不依赖 GPU。
 
-CPU 真值地形仍在静态碰撞包围盒内以 0.2 m 采样，单轴最多 1024 格；高差 >0.08 m、
-连续坡度 >0.15 rad、未知区域阻塞，多层通道保守处理。这是本项目的真值适配，
+CPU 真值地形仍在静态碰撞包围盒内以 0.2 m 采样，单轴最多 1024 格；使用三角面法向识别坡面，并沿连续支撑面连接坡道与平台；
+坡度 >0.15 rad、未知区域阻塞。顶棚下需要同时测到地面和净空，标记为通道候选，
+保持 Restricted，不自动授权多层通道穿行。这是本项目的真值适配，
 不是原地图使用流程，也不能验证真实 LIO、地形估计、噪声建模或麦轮动力学精度。
 
 Classic 11 工厂和 `config/simulation_classic.yaml` 最小 fixture 保留用于兼容；
 原 arena 已删除。两个 SDK 开关默认 OFF，未启用的后端在初始化时明确报错。
+
+## 导航与自瞄联合仿真
+
+`bash scripts/runSimulation.sh` 默认在同一个 Gazebo Sim 物理实例内运行导航与自瞄，
+无需第二台机器人或真实设备后端。导航仍控制底盘；自瞄仅控制独立云台关节。
+8080 提供导航工作台及导航参数，8081 提供自瞄工作台及自瞄参数。
+`Ctrl+C`、任一服务退出或端口冲突都会统一回收子进程。
+`PURE_NAV_SIM_RUN_DIR` 可指定独立运行目录，默认 `run/`，其中两个快照与导航信箱保持配套。
+
+```bash
+bash scripts/runSimulation.sh --world rmul_2026
+# 自瞄工作台 http://127.0.0.1:8081
+# 仅运行导航（自瞄参数页仍可访问）
+bash scripts/runSimulation.sh --no-autoaim
+```
+
+CPU 模式的自瞄链路为 **理想虚拟相机 → color_detector → constant_velocity → gimbal →
+Gazebo 云台物理关节 → 下一帧相机姿态**。检测、跟踪、预测和解算均调用现有模块，
+没有将目标真值直接作为跟踪结果或云台指令。网页明确显示“仿真 · 理想虚拟相机”。
+三个算法读取自身原有参数，仿真不会改写 `config/autoaim.yaml` 的实机配置。
+
+虚拟相机为 640×360、fx=fy=600 px、cx=320、cy=180，RGB 蓝色目标。
+相机光轴从 optical +Z 变换为云台 +X，像素右/下对应云台 -Y/-Z；
+云台姿态和底盘位姿来自同一物理步。为匹配恒速原型忽略云台安装平移的契约，
+虚拟相机位于 chassis 原点，不冒充模型中真实工业相机的安装位姿。
+解算 pitch 为仰角，Gazebo +Y pitch 关节正向低头，因此执行时 pitch 取负。
+当前只支持位置环几何解算，不将速度环指令误作角度目标。
+
+目标运动中心由启动时底盘位姿与 `target_offset_m` 确定，随后固定在世界参考系，
+横向/竖向按正弦运动；底盘移动或旋转时仍通过完整姿态逆变换投影到相机。
+矩形始终正对相机，尺寸和内参用于恒速跟踪器测距。目标不完整进入视野或处于
+遮断时间段时输出黑帧，检测/跟踪自行处理空观测。超过预测期限后云台保持当前
+实际关节位置，重新出现时恢复跟踪。退出前发布无效终止帧。
+
+**能力边界：** 目标为虚拟图像中的矩形，不创建 Gazebo 场景实体；不模拟场地遮挡、
+透视板面姿态、运动模糊、噪声、PnP、整车四板或大小符；CPU 模式不使用 Gazebo 渲染相机
+和神经网络模型，不能据此验证真实目标检测精度。`--gui` 仍可看到实际云台运动，
+但不会在场地里出现这块虚拟目标。当前适用于算法接线、时序、丢失恢复与控制闭环验证。
+
+在 8081 参数页选择“自瞄虚拟相机仿真”，编辑原文件
+`config/simulation_autoaim.yaml`，重启仿真后生效。可调初始相对位置、运动幅度/
+周期、实际尺寸，以及 `dropout_start_s`/`dropout_duration_s` 连续黑帧区间。
+目标尺寸应与恒速跟踪器的 `target_size_m` 匹配；颜色检测应保留蓝色目标。
+使用原生二进制时自瞄为显式选项，保留旧导航实验行为：
+
+```bash
+bin/pure_nav_sim_navigation --config config/simulation.yaml \
+  --autoaim-config config/simulation_autoaim.yaml \
+  --autoaim-snapshot /tmp/pure-nav-aim.json \
+  --snapshot /tmp/pure-nav-nav.json --duration 3 --fast
+ctest --test-dir build --output-on-failure \
+  -R 'gazebosim_autoaim_closed_loop|gazebosim_web_navigation_autoaim'
+```
+
+仿真和导航快照、目标信箱不得覆盖场景配置或世界文件，两个快照不能共用路径。
+自瞄适配需要完整构建中的 `pure_nav_auto_aim`；Fortress / Classic 和仅基础仿真构建
+不提供这条云台闭环，显式启用时会报错。
 
 ## Ignition Gazebo 6 / Fortress
 
@@ -267,7 +338,7 @@ ctest --test-dir build/ignition -R '^ignition_gazebo_contracts$' --output-on-fai
   --config config/simulation_ignition.yaml --steps 1000 --fast
 ```
 
-需要 `libignition-gazebo6-dev`。示例世界 `assets/simulation/ignition.sdf`
+需要 `libignition-gazebo6-dev`。示例世界 `assets/simulation/worlds/ignition.sdf`
 包含本地地面和箱形机器人，不下载外部模型。可在配置中指定其他 Fortress SDF，
 并设置对应的 `model`、`chassis_link` 和匹配世界物理设置的 `step_size_s`；
 外部模型的资源路径沿用 Fortress 的 `IGN_GAZEBO_RESOURCE_PATH` 设置。
@@ -281,3 +352,39 @@ ctest --test-dir build/ignition -R '^ignition_gazebo_contracts$' --output-on-fai
 
 原生 Link 命令和反馈语义见
 [Fortress Link API](https://gazebosim.org/api/gazebo/6/classignition_1_1gazebo_1_1Link.html)。
+
+## 双车真实相机调试与 RMUC
+
+```bash
+bash scripts/runSimulation.sh --world rmuc_2026 --gui
+# 无 GUI 的 Ogre2/EGL 渲染也可用：
+bash scripts/runSimulation.sh --world rmuc_2025 --render-sensors
+# 空场景便于单独调试自瞄；目标车距离可调（默认 1.2 m）：
+bash scripts/runSimulation.sh --world empty --gui --target-distance 3
+```
+
+统一入口在受控车前方生成独立动态物理车 `autoaim_target_robot`，移除其传感器，
+保留整车碰撞和外观；正面附加 135×55 mm 蓝色发光标定板供现有 color_detector 检测。
+默认 1.2 m 是为了让 RMUC 2026 出生点能在建筑遮挡之前看到目标；更改距离后需要自行
+确认视线与落地点。`--no-autoaim` 关闭自瞄及自动目标车；自定义 `--config` 使用其原世界，
+不自动改写场景。单独生成世界可用 `prepareGuganavSimulation.py --target-robot`。
+
+渲染模式从真实 1920×1080、30 Hz 工业相机话题读取 RGB 帧，保持传感器帧号，
+超过 0.3 s 则输入不可用，网页来源显示“仿真 · Gazebo 真实相机”。相机内参由模型 FOV
+求得，外参和云台俯仰轴参考点取实际物理位姿。检测仍调用现有算法，云台输出仍驱动
+真实关节；网页 JPEG 和检测来自同一帧。未启用渲染时继续使用标明来源的理想相机。
+`autoaim_angular_error_rad` 在真实相机模式下表示检测框中心相对主点的角误差，
+无检测为 -1；CPU 理想相机模式仍表示虚拟目标真值角误差。
+
+导航页面地图下拉框选择“规划地形 · 坡面 / 洞口”，可以对照独立开关的二维先验栅格。
+这些地形标签来自 CPU 碰撞几何真值，ROG-Map 占据与 ESDF 来自扫描融合。
+几何真值能检查场地、坐标和显示链路，不能证明实车坡面、洞口检测的精确率。
+
+需要 GPU 的真实图像回归可手动运行：
+
+```bash
+python3 src/simulation/test/test_rendered_autoaim.py bin/pure_nav_sim_navigation --world rmuc_2026
+```
+
+或构建时开启 `PURE_NAV_TEST_RENDERING=ON` 后运行 `gazebosim_rendered_autoaim`。
+更多结果见 [20261203 实施报告](../../assets/docs/research/IMPLEMENTATION_20261203.md)。

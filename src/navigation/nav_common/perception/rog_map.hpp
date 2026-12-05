@@ -27,6 +27,12 @@ namespace pure::perception {
     std::shared_ptr<const core::GridMap3D> update(
         const core::TerrainInput& input);
 
+    /** @brief 当前已更新区域的水平 ESDF 切片，单位 m，距离存于 intensity。
+     * @param z 参考系高度，m；未知体素不输出；未启用 ESDF 时返回空帧。
+     * @note 由融合线程调用，输出独立于内核，最多约 20000 点。
+     */
+    core::PointCloudMap distanceSlice(double z) const;
+
   private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

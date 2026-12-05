@@ -4,11 +4,22 @@
 
 对于不能侧移的车辆，二维点路径不一定能跟踪。Hybrid A* 在连续位姿上用运动学推进，同时用离散状态桶组织搜索。
 
+## 在完整导航链路中的位置
+
+本算法使用 \(\mathcal S_k\)、\(\mathbf g_k\) 和来自 \(\mathcal T_k,\boldsymbol\rho\) 的通行查询，生成几何路径 \(\boldsymbol\Gamma_k\) 或其候选。路径仍需复核和时间分配，才能形成给控制器的 \(\mathcal R_k\)。
+
+共同坐标、变量和输入输出见[导航数学链路](../navigation/NAVIGATION_OVERVIEW.md#navigation-model)。本篇推导中的局部变量仅在相应算法范围内使用。
+
 ## 1. 状态与运动原语
 
 典型车辆状态 q=[x,y,ψ]，控制为速度 v 与转角 δ，轴距 L。自行车模型为：
 
-<div class="equation">ẋ=v cosψ，ẏ=v sinψ，ψ̇=v tanδ/L</div>
+
+$$
+\dot x=v\cos\psi,\qquad\dot y=v\sin\psi,\qquad
+\dot\psi=\frac{v\tan\delta}{L_{\mathrm{wheelbase}}}.
+$$
+
 
 给定一小段前/后向运动与有限转角选择，积分得到连续后继；再按 x/y/yaw 分桶判断搜索状态。它与在二维 A* 路径上事后补航向不同，转向能力在搜索时就影响可达性。
 

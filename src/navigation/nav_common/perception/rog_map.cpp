@@ -40,6 +40,42 @@ namespace pure::perception {
         }
         return grid;
       }
+      core::PointCloudMap distanceSlice(double z) const {
+        core::PointCloudMap result;
+        if (!esdf_map_ || !std::isfinite(z)) {
+          return result;
+        }
+        rog_map::Vec3f low, high;
+        esdf_map_->getUpdatedBbox(low, high);
+        const double r = cfg_.esdf_resolution;
+        // Query only the updated box, never stale sliding-buffer cells.
+        z = std::floor(z / r) * r + r * .5;
+        if (z < low.z() || z > high.z()) {
+          return result;
+        }
+        const auto stride = std::max(
+            1, static_cast<int>(std::ceil(
+                   std::sqrt((high.x() - low.x()) * (high.y() - low.y())
+                             / (r * r * 20000)))));
+        for (double y = low.y(); y <= high.y(); y += r * stride) {
+          for (double x = low.x(); x <= high.x(); x += r * stride) {
+            const rog_map::Vec3f position(x, y, z);
+            if (getGridType(position) == rog_map::UNKNOWN) {
+              continue;
+            }
+            const double d = esdf_map_->getDistance(position);
+            if (!std::isfinite(d) || std::abs(d) > 1000) {
+              continue;
+            }
+            core::LidarPoint point;
+            point.position = position.cast<float>();
+            point.intensity = d;
+            result.points.push_back(point);
+          }
+        }
+        result.complete = true;
+        return result;
+      }
       void integrate(const rog_map::PointCloud& cloud,
                      const rog_map::Pose& pose) {
         // Upstream returns without integrating after an out-of-window jump.
@@ -67,7 +103,23 @@ namespace pure::perception {
           "rog_map");
       cfg::keys(c["map_sliding"], {"enable", "threshold"},
                 "rog_map.map_sliding");
-      cfg::keys(c["esdf"], {"enable"}, "rog_map.esdf");
+      cfg::keys(c["esdf"], {"enable", "resolution", "local_update_box"},
+                "rog_map.esdf");
+      if (c["esdf"]["enable"].as<bool>()) {
+        const double r = c["esdf"]["resolution"].as<double>();
+        const auto box =
+            c["esdf"]["local_update_box"].as<std::vector<double>>();
+        const auto size = c["map_size"].as<std::vector<double>>();
+        if (!std::isfinite(r) || r < c["resolution"].as<double>() || r > 10
+            || box.size() != 3 || size.size() != 3) {
+          throw std::invalid_argument("invalid ESDF resolution/box");
+        }
+        for (int i = 0; i < 3; ++i) {
+          if (!std::isfinite(box[i]) || box[i] <= 0 || box[i] > size[i]) {
+            throw std::invalid_argument("invalid ESDF update extent");
+          }
+        }
+      }
       cfg::keys(c["raycasting"],
                 {"enable", "batch_update_size", "ray_range", "local_update_box",
                  "p_hit", "p_miss", "p_min", "p_max", "p_occ", "p_free",
@@ -116,7 +168,7 @@ namespace pure::perception {
           || !ray["enable"].as<bool>() || !c["map_sliding"]["enable"].as<bool>()
           || c["inflation_step"].as<int>() < 0
           || c["inflation_step"].as<int>() > 5
-          || c["point_filt_num"].as<int>() < 1 || c["esdf"]["enable"].as<bool>()
+          || c["point_filt_num"].as<int>() < 1
           || c["unk_inflation_en"].as<bool>()
           || c["frontier_extraction_en"].as<bool>()
           || !std::isfinite(ray["unk_thresh"].as<double>())
@@ -150,6 +202,15 @@ namespace pure::perception {
     validateConfig(impl_->config);
   }
   RogMap::~RogMap() = default;
+  core::PointCloudMap RogMap::distanceSlice(double z) const {
+    if (!impl_->kernel || !impl_->has_previous) {
+      return {};
+    }
+    auto result = impl_->kernel->distanceSlice(z);
+    result.header = impl_->previous;
+    result.end_ns = result.header.stamp_ns;
+    return result;
+  }
 
   std::shared_ptr<const core::GridMap3D> RogMap::update(
       const core::TerrainInput& input) {

@@ -1,0 +1,16 @@
+{
+  "steps": 5000,
+  "valid_commands": 0,
+  "displacement_m": 1.70054e-05,
+  "goal_distance_m": 9.49998,
+  "arrived": false,
+  "position": [
+    9.49998,
+    -4.83374e-08,
+    0.475804
+  ],
+  "autoaim_valid_solutions": 250,
+  "autoaim_angular_error_rad": 0.0594555,
+  "observed_camera_frames": 84,
+  "world": "rmuc_2026"
+}

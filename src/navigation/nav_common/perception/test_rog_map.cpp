@@ -62,6 +62,19 @@ int main() {
     check(at(*grid, {3.1, .1, .1}) == pure::core::Occupancy::kOccupied);
     check(at(*grid, {1.1, .1, .1}) == pure::core::Occupancy::kFree);
     check(at(*grid, {1.1, 2.1, .1}) == pure::core::Occupancy::kUnknown);
+    const auto slice = map.distanceSlice(.1);
+    check(slice.complete && !slice.points.empty()
+          && slice.points.size() <= 20000);
+    check(slice.header.sequence == 4 && slice.header.session == 1);
+    bool measured = false;
+    for (const auto& p : slice.points) {
+      check(std::isfinite(p.intensity));
+      if ((p.position - core::Vec3f(1.1, .1, .1)).norm() < .15) {
+        check(p.intensity > 1.5 && p.intensity < 2.5);
+        measured = true;
+      }
+    }
+    check(measured);
     const auto old_origin = grid->origin;
     auto shifted = map.update(frame(5, 1));
     check(shifted->origin.x() > old_origin.x());
@@ -86,6 +99,7 @@ int main() {
     auto lost = frame(2);
     lost.state.state = pure::core::LocalizationState::kLost;
     check(!map.update(lost));
+    check(map.distanceSlice(.1).points.empty());
     check(map.update(frame(1)) != nullptr);
     std::cout << "ROG-Map raycasting, sliding, reset and isolation passed\n";
   } catch (const std::exception& error) {

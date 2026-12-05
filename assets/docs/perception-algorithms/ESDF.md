@@ -4,11 +4,24 @@
 
 占据图回答是不是障碍，距离场进一步回答离障碍多远。它可帮助轨迹优化连续地远离障碍，但不会自动建立支撑或多层道路关系。
 
+## 在完整导航链路中的位置
+
+本篇是规划可用的距离查询扩展：由占据证据构造 \(d(\mathbf p)\)，为优化提供距离与梯度。它不替代 \(\mathcal T_k\) 的支撑和地形，当前 ROG 适配尚未开放该接口。
+
+共同坐标、变量和输入输出见[导航数学链路](../navigation/NAVIGATION_OVERVIEW.md#navigation-model)。本篇推导中的局部变量仅在相应算法范围内使用。
+
 ## 1. 定义与符号约定
 
 设障碍集合为 O，空闲区外部距离可写 d(x)=min_y∈O‖x−y‖。有符号距离约定外正内负；不同库的符号、体素中心与表面定义可能不同，调用方必须核对。
 
-<div class="equation">J_obs(x)=max(0,d_safe−d(x))²<br>当 d&lt;d_safe：∇J_obs=−2(d_safe−d)∇d</div>
+
+$$
+\begin{aligned}
+J_{\mathrm{obs}}(\mathbf p)&=\max(0,d_{\mathrm{safe}}-d(\mathbf p))^2,\\
+\nabla J_{\mathrm{obs}}(\mathbf p)&=-2(d_{\mathrm{safe}}-d(\mathbf p))\nabla d(\mathbf p),\qquad d(\mathbf p)<d_{\mathrm{safe}}.
+\end{aligned}
+$$
+
 
 梯度下降沿 −∇J 移动，因此会沿增大距离的方向走。若梯度符号错，会把轨迹推向障碍。最近障碍切换处梯度可能不光滑，离散插值也会影响数值。
 

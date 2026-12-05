@@ -1,0 +1,14 @@
+# 理想虚拟相机闭环，不使用 Gazebo 渲染相机或神经网络模型。
+# 颜色检测 / 恒速跟踪 / 几何云台解算复用各模块自身参数文件。
+version: 1
+# 目标运动中心：相对仿真启动时底盘位姿，随后固定于世界。
+target_offset_m: [3.0, 0.3, 0.2]
+lateral_amplitude_m: 0.6
+vertical_amplitude_m: 0.1
+period_s: 8.0
+# 可用连续黑帧验证丢失、失效保持和重新获取；0 关闭遮断。
+dropout_start_s: 4.0
+dropout_duration_s: 0.0
+# 虚拟蓝色矩形的实际尺寸；跟踪器的标定尺寸应与之匹配。
+target_width_m: 0.135
+target_height_m: 0.055

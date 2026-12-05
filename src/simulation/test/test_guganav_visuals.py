@@ -24,7 +24,7 @@ for source in sorted(MODELS.glob('*/meshes/*.stl')):
         if any(abs(v)>1e-15 for v in original):
             assert abs(length-1)<1e-6,(source,offset,length)
     assert source.read_bytes()==raw,source
-world=ET.parse(ROOT/'assets/simulation/rmul_2026.sdf').getroot()
+world=ET.parse(ROOT/'assets/simulation/worlds/rmul_2026.sdf').getroot()
 assert world.find('.//visual/geometry/mesh/uri').text.startswith('model://pure_nav_visuals/')
 for mesh in world.findall('.//collision/geometry/mesh/uri'):
     assert not mesh.text.startswith('model://pure_nav_visuals/'),mesh.text

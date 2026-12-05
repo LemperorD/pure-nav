@@ -4,11 +4,26 @@
 
 RRT 用随机采样引导一棵从起点生长的树，适合难以枚举全部状态的连续或高维问题。难点常在状态距离、局部连接与碰撞检查。
 
+## 在完整导航链路中的位置
+
+本算法使用 \(\mathcal S_k\)、\(\mathbf g_k\) 和来自 \(\mathcal T_k,\boldsymbol\rho\) 的通行查询，生成几何路径 \(\boldsymbol\Gamma_k\) 或其候选。路径仍需复核和时间分配，才能形成给控制器的 \(\mathcal R_k\)。
+
+共同坐标、变量和输入输出见[导航数学链路](../navigation/NAVIGATION_OVERVIEW.md#navigation-model)。本篇推导中的局部变量仅在相应算法范围内使用。
+
 ## 1. 树的节点不是地图格
 
 状态 q 可以是位置、位姿或更多自由度。给定状态空间 C、自由空间 C_free 与起点，算法重复：
 
-<div class="equation">q_rand ← Sample(C)<br>q_near ← Nearest(tree,q_rand)<br>q_new ← Steer(q_near,q_rand)<br>若 MotionValid(q_near,q_new)，加入新节点与边</div>
+
+$$
+\begin{aligned}
+\mathbf q_{\mathrm{rand}}&\leftarrow\operatorname{Sample}(\mathcal C),\\
+\mathbf q_{\mathrm{near}}&\leftarrow\operatorname{Nearest}(\mathrm{tree},\mathbf q_{\mathrm{rand}}),\\
+\mathbf q_{\mathrm{new}}&\leftarrow\operatorname{Steer}(\mathbf q_{\mathrm{near}},\mathbf q_{\mathrm{rand}}),\\
+\operatorname{MotionValid}(\mathbf q_{\mathrm{near}},\mathbf q_{\mathrm{new}})&=1\quad\Longrightarrow\quad\text{加入节点与边}.
+\end{aligned}
+$$
+
 
 `Steer` 是局部连接/推进，不一定直线；对有运动学约束的底盘，线性插值 x/y/yaw 可能不满足运动方程。所有新增边都要检查扫掠体与支撑。
 

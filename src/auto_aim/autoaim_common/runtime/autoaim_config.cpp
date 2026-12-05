@@ -11,7 +11,7 @@ namespace pure::app {
     namespace cfg = common::config;
     try {
       const auto root = cfg::load(path);
-      cfg::keys(root, {"version", "algorithms", "backend", "special_targets"},
+      cfg::keys(root, {"version", "algorithms", "backend", "special_targets", "debug_snapshot"},
                 "autoaim");
       cfg::version(root);
       const auto algorithms = root["algorithms"];
@@ -40,6 +40,9 @@ namespace pure::app {
                    && config.rune_detector_algorithm != "rune_cuda") {
           throw std::invalid_argument("invalid special_targets.rune_detector");
         }
+      }
+      if (root["debug_snapshot"]) {
+        config.debug_snapshot = cfg::resolve(path, root["debug_snapshot"].as<std::string>());
       }
       config.backend = cfg::resolve(path,
                                     cfg::value<std::string>(root, "backend"));

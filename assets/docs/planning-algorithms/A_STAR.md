@@ -4,9 +4,23 @@
 
 A* 在已走代价之外估计离目标还有多远。启发式减少搜索，但不能任意放大，否则“更快找到”与“找到最优”之间的关系会变化。
 
+## 在完整导航链路中的位置
+
+本算法使用 \(\mathcal S_k\)、\(\mathbf g_k\) 和来自 \(\mathcal T_k,\boldsymbol\rho\) 的通行查询，生成几何路径 \(\boldsymbol\Gamma_k\) 或其候选。路径仍需复核和时间分配，才能形成给控制器的 \(\mathcal R_k\)。
+
+共同坐标、变量和输入输出见[导航数学链路](../navigation/NAVIGATION_OVERVIEW.md#navigation-model)。本篇推导中的局部变量仅在相应算法范围内使用。
+
 ## 1. 核心模型
 
-<div class="equation">f(n)=g(n)+h(n)<br>g(n)：起点到 n 的当前最好已知代价<br>h(n)：n 到目标的剩余代价估计</div>
+
+$$
+\begin{aligned}
+f(n)&=g(n)+h(n),\\
+g(n)&=\text{从起点到节点 n 的当前最好已知代价},\\
+h(n)&=\text{从节点 n 到目标的剩余代价估计}.
+\end{aligned}
+$$
+
 
 h 可采纳表示不高估真实最优剩余代价；一致性要求 h(u)≤c(u,v)+h(v)。在非负边、正确停止与必要重开等条件下可以获得相应最优性保证；不能只看到 f=g+h 就声称任何实现都最优。
 
@@ -14,7 +28,11 @@ h 可采纳表示不高估真实最优剩余代价；一致性要求 h(u)≤c(u,
 
 四邻接等代价网格可用 Manhattan 距离；允许对角移动且代价为 √2 时，可用 octile 距离；欧氏距离也常可作为较弱下界。若边代价还包含非负地形惩罚，可先忽略惩罚构造距离下界。
 
-<div class="equation">octile = max(dx,dy)+(√2−1)min(dx,dy)</div>
+
+$$
+h_{\mathrm{octile}}=\max(d_x,d_y)+(\sqrt 2-1)\min(d_x,d_y).
+$$
+
 
 距离以格为单位时，边代价与 h 都要使用同一尺度；以米为单位时乘分辨率。对任意移动规则盲用 Manhattan 可能高估。
 

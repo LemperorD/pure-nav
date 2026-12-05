@@ -60,6 +60,22 @@ void contracts() {
   }
   CHECK_NEAR(gz.controlState().gimbal_yaw_rad, .5, .03);
   CHECK_NEAR(gz.controlState().gimbal_pitch_rad, .2, .03);
+  bool mount = false, rotating = false;
+  for (const auto& frame : gz.controlState().frames) {
+    if (frame.first == "gimbal") {
+      CHECK(frame.second.orientation.angularDistance(
+                sim->state().pose.orientation)
+            < .03);
+      mount = true;
+    }
+    if (frame.first == "gimbal_yaw") {
+      CHECK(frame.second.orientation.angularDistance(
+                sim->state().pose.orientation)
+            > .4);
+      rotating = true;
+    }
+  }
+  CHECK(mount && rotating);
   CHECK((sim->state().pose.position - before.position).head<2>().norm() < .05);
   const auto before_rotation = sim->state().pose.orientation;
   sim->setVelocity(pure::core::Vec3d::Zero(), {0, 0, .4});

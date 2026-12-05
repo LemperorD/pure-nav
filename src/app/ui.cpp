@@ -4,9 +4,11 @@
 
 #include <cerrno>
 #include <csignal>
+#include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "config/yaml.hpp"
 #ifdef PURE_NAV_UI_VISUAL
@@ -14,11 +16,33 @@
 #endif
 
 namespace {
+  std::string autoaim_snapshot;
+  std::string autoaim_port;
+  std::string prior_map;
   void serve(const std::string& snapshot, const std::string& host,
              const std::string& port) {
-    execl(PURE_NAV_PYTHON, PURE_NAV_PYTHON, PURE_NAV_UI_SERVER, "--snapshot",
-          snapshot.c_str(), "--host", host.c_str(), "--port", port.c_str(),
-          static_cast<char*>(nullptr));
+    std::vector<std::string> arguments{PURE_NAV_PYTHON,
+                                       PURE_NAV_UI_SERVER,
+                                       "--snapshot",
+                                       snapshot,
+                                       "--host",
+                                       host,
+                                       "--port",
+                                       port,
+                                       "--autoaim-snapshot",
+                                       autoaim_snapshot,
+                                       "--autoaim-port",
+                                       autoaim_port};
+    if (!prior_map.empty()) {
+      arguments.push_back("--prior-map");
+      arguments.push_back(prior_map);
+    }
+    std::vector<char*> argv;
+    for (auto& argument : arguments) {
+      argv.push_back(argument.data());
+    }
+    argv.push_back(nullptr);
+    execv(PURE_NAV_PYTHON, argv.data());
   }
 
   // 先启动 Web 子进程，再在主线程创建 OpenGL 上下文；任何退出路径均回收子进程。
@@ -85,17 +109,39 @@ int main(int argc, char** argv) {
     }
     namespace cfg = pure::common::config;
     const auto root = cfg::load(path);
-    cfg::keys(root, {"snapshot", "visual", "web"}, "ui");
+    cfg::keys(root, {"snapshot", "autoaim_snapshot", "visual", "web"}, "ui");
     const auto snapshot = cfg::resolve(
         path, cfg::value<std::string>(root, "snapshot"));
+    autoaim_snapshot =
+        cfg::resolve(path, root["autoaim_snapshot"]
+                               ? root["autoaim_snapshot"].as<std::string>()
+                               : "../run/autoaim.json")
+            .string();
     const auto visual = root["visual"];
     const auto web = root["web"];
     cfg::keys(visual, {"enabled"}, "ui.visual");
-    cfg::keys(web, {"enabled", "host", "port"}, "ui.web");
+    cfg::keys(web, {"enabled", "host", "port", "autoaim_port", "prior_map"},
+              "ui.web");
+    if (web["prior_map"] && !web["prior_map"].as<std::string>().empty()) {
+      prior_map =
+          cfg::resolve(path, web["prior_map"].as<std::string>()).string();
+      if (!std::filesystem::is_regular_file(prior_map)) {
+        throw std::invalid_argument(
+            "ui.web.prior_map must name an existing PGM map YAML");
+      }
+    }
     const auto visual_enabled = cfg::value<bool>(visual, "enabled");
     const auto web_enabled = cfg::value<bool>(web, "enabled");
     const auto host = cfg::value<std::string>(web, "host");
     const auto port = cfg::value<int>(web, "port");
+    const int aim_port = web["autoaim_port"] ? web["autoaim_port"].as<int>()
+                                             : 8081;
+    autoaim_port = std::to_string(aim_port);
+    if (autoaim_snapshot.empty() || aim_port < 1 || aim_port > 65535
+        || aim_port == port) {
+      throw std::invalid_argument(
+          "autoaim requires a valid separate port and snapshot");
+    }
     if (snapshot.empty() || (!visual_enabled && !web_enabled) || host.empty()
         || port < 1 || port > 65535) {
       throw std::invalid_argument(

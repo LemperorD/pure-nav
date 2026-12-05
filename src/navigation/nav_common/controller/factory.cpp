@@ -4,6 +4,7 @@
 #include "mpc_controller/mpc.hpp"
 #include "nav_common/controller.hpp"
 #include "pb_omni_pid_pursuit_controller/core/pid.hpp"
+#include "recovery.hpp"
 #include "terrain_guard.hpp"
 
 namespace pure::controller {
@@ -27,6 +28,7 @@ namespace pure::controller {
         reset();
         last_now_.reset();
         task_.reset();
+        recovery_started_.reset();
         initialized_ = true;
       }
       double getFreq() const noexcept override {
@@ -68,6 +70,48 @@ namespace pure::controller {
           task_ = route.task_id;
         }
         TerrainGuard guard(g, in.robot, in.now_ns, c_.cell_age);
+        if (route.recovering) {
+          reset();
+          if (route.waypoints.size() != 2
+              || !poseValid(route.waypoints.front().pose)
+              || !poseValid(route.waypoints.back().pose)) {
+            return invalid();
+          }
+          const auto exit = recoveryExit(g, in.robot, in.now_ns, c_.cell_age,
+                                         in.state.pose.position);
+          if (!exit) {
+            return invalid();
+          }
+          const core::Vec3d target_delta = route.waypoints.back().pose.position
+                                         - in.state.pose.position;
+          const core::Vec3d escape_delta = *exit - in.state.pose.position;
+          if (target_delta.head<2>().norm() < 1e-6
+              || target_delta.normalized().dot(escape_delta.normalized())
+                     < .95) {
+            return invalid();
+          }
+          if (!recovery_started_) {
+            recovery_started_ = in.now_ns;
+            recovery_origin_ = in.state.pose.position;
+          }
+          if (in.now_ns - *recovery_started_ > 8000000000LL
+              || (in.state.pose.position - recovery_origin_).norm() > 1.) {
+            return invalid();
+          }
+          const double horizon = std::max({in.dt_s, c_.validity * 1e-9, .3});
+          const double speed = std::min(
+              {.12, in.robot.max_speed_mps, escape_delta.norm() / horizon});
+          const core::Vec3d world = escape_delta.normalized() * speed;
+          const double angle = yaw(in.state.pose);
+          out.linear_velocity = {
+              std::cos(angle) * world.x() + std::sin(angle) * world.y(),
+              -std::sin(angle) * world.x() + std::cos(angle) * world.y(), 0};
+          out.valid_until_ns = std::min(
+              {in.now_ns + c_.validity, in.state.valid_until_ns,
+               route.valid_until_ns, g.valid_until_ns});
+          out.status = DataStatus::kValid;
+          return out;
+        }
         double previous_time = -1;
         for (std::size_t i = 0; i < route.waypoints.size(); ++i) {
           const auto& p = route.waypoints[i];
@@ -89,6 +133,7 @@ namespace pure::controller {
         if (!guard.point(pose.position.x(), pose.position.y())) {
           return invalid();
         }
+        recovery_started_.reset();
         out.valid_until_ns = std::min({in.now_ns + c_.validity,
                                        in.state.valid_until_ns,
                                        route.valid_until_ns, g.valid_until_ns});
@@ -229,7 +274,8 @@ namespace pure::controller {
       mpc::Solver solver_;
       bool initialized_{false};
       std::unique_ptr<PID> translation_, rotation_;
-      std::optional<Timestamp> last_now_;
+      std::optional<Timestamp> last_now_, recovery_started_;
+      Vec3d recovery_origin_{Vec3d::Zero()};
       std::optional<std::uint64_t> task_;
     };
   }  // namespace

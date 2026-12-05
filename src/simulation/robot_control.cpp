@@ -1,4 +1,6 @@
 #include "robot_control.hpp"
+
+#include "navigation_frames.hpp"
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
 #include <algorithm>
 #include <cmath>
@@ -190,6 +192,35 @@ namespace pure::simulation {
     }
     const auto pose = gz::sim::worldPose(p.chassis, ecm);
     p.state.pose = convert(pose);
+    p.feedback.frames.clear();
+    gz::sim::Model robot(p.model);
+    for (const auto& entry : std::vector<std::pair<std::string, std::string>>{
+             {     "chassis",                   p.config.chassis_link},
+             {      "gimbal",                            "gimbal_yaw"},
+             {  "gimbal_yaw",                            "gimbal_yaw"},
+             {"gimbal_pitch",                          "gimbal_pitch"},
+             {       "lidar",                     p.config.lidar_link},
+             {         "imu",                          "front_mid360"},
+             {      "camera", "front_industrial_camera_optical_frame"}
+    }) {
+      if (entry.second.empty()) {
+        continue;
+      }
+      const auto entity = robot.LinkByName(ecm, entry.second);
+      if (entity != gz::sim::kNullEntity) {
+        auto frame = convert(gz::sim::worldPose(entity, ecm));
+        if (entry.first == "gimbal") {
+          // The documented handoff frame is the mount before yaw rotation.
+          frame.orientation = frame.orientation
+                            * core::Quaterniond(Eigen::AngleAxisd(
+                                -position(p.yaw, ecm), core::Vec3d::UnitZ()));
+        }
+        p.feedback.frames.emplace_back(entry.first, frame);
+      }
+    }
+    const auto footprint =
+        NavigationFrames(p.config.base_height_m).basePose(p.state);
+    p.feedback.frames.emplace_back("base_footprint", footprint);
     p.state.time_s = std::chrono::duration<double>(info.simTime).count();
     gz::sim::Link chassis(p.chassis);
     const auto v = chassis.WorldLinearVelocity(ecm).value_or(

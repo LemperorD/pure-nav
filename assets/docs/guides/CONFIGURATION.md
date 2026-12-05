@@ -14,6 +14,10 @@
 | `config/autoaim.yaml` | 自瞄算法、运行模式与设备后端选择 |
 | `config/ui.yaml` | Pangolin 与 Web 同时运行的开关、共用快照和局域网监听地址，见 [UI 说明](../../../src/ui/README.md) |
 
+导航模式先按[建图 / 导航与半自主 / 自主](../navigation/NAVIGATION_OVERVIEW.md#navigation-modes)理解。`motion: autonomous` 是规划控制闭环开关，也用于人工目标的半自主调试；目标由 Web 还是裁判决策产生是另一件事。
+
+模式组合与消息对照见[导航接入说明](../navigation/NAVIGATION_INTEGRATION.md)。
+
 导航的算法选择示例：
 
 ```yaml
@@ -96,4 +100,6 @@ auto serial = pure::driver::loadSerialConfig();
 `use_sim: false` 跳过名为 simulation 的进程；`use_sim: true` 跳过 driver，
 并要求配置一个已启用、名为 simulation 的进程。总入口不会把真实驱动误当作仿真。
 实际仿真 IPC、标定和导航实时后端仍需对应实现；这个开关只负责选择启动的进程。
-自瞄/UI 配置文件预留字段，不会创建尚未实现的产品。
+当前自瞄进程已有实现，但默认未启用，实时运行还需要相机与云台设备后端；
+UI 的 Web 与三维界面按自身配置启用。首次运行分别参见
+[仿真上手](../getting-started/SIMULATION_QUICK_START.md)和[实车上手](../getting-started/HARDWARE_QUICK_START.md)。

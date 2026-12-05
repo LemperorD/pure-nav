@@ -1,11 +1,23 @@
 const main=document.querySelector('#main'), nav=document.querySelector('#nav'), dialog=document.querySelector('#search-dialog'), query=document.querySelector('#query');
 const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const learningPath=['introduction','modeling','algorithms','navigation_overview','localization','map_representations','perception','planning','motion_control','autoaim_overview','vision_geometry','target_estimation','aim_control','validation'];
+const learningPath=['introduction','quick_start','simulation_quick_start','hardware_quick_start','navigation_overview','localization','perception','map_representations','planning','motion_control','autoaim_overview','vision_geometry','target_estimation','aim_control','validation'];
 document.querySelector('.skip-link').onclick=e=>{e.preventDefault();main.focus();main.scrollIntoView();};
-nav.innerHTML='<a href="#introduction">使用与原理指南</a>'+DOCS.groups.map(([id,label])=>`<details data-group="${id}" ${['learning','navigation','autoaim'].includes(id)?'open':''}><summary>${esc(label)}</summary>`+DOCS.pages.filter(p=>p.group===id&&p.id!=='introduction').map(p=>`<a href="#${p.id}">${esc(p.title)}</a>`).join('')+'</details>').join('');
+function sidebar(){
+  const pageLinks=pages=>pages.map(p=>`<a href="#${p.id}">${esc(p.title)}</a>`).join('');
+  return DOCS.chapters.map(([chapter,label])=>{
+    const groups=DOCS.groups.filter(g=>g[2]===chapter);
+    const content=groups.map(([id,title])=>{
+      const pages=DOCS.pages.filter(p=>p.group===id);
+      if(groups.length===1)return pageLinks(pages);
+      return `<details class="module-group" data-group="${id}" ${id===chapter?'open':''}><summary>${esc(title)}</summary>${pageLinks(pages)}</details>`;
+    }).join('');
+    return `<details class="chapter" data-chapter="${chapter}" ${['overview','getting-started'].includes(chapter)?'open':''}><summary>${esc(label)}</summary>${content}</details>`;
+  }).join('');
+}
+nav.innerHTML=sidebar();
 function pageNavigation(id){
   const current=DOCS.pages.find(p=>p.id===id);
-  const path=current?.group.endsWith('-algorithms')?DOCS.pages.filter(p=>p.group===current.group).map(p=>p.id):learningPath;
+  const path=current?.group.endsWith('-algorithms')?DOCS.pages.filter(p=>p.group===current.group).map(p=>p.id):current?.chapter==='getting-started'?['introduction',...DOCS.pages.filter(p=>p.chapter==='getting-started').map(p=>p.id),'navigation_overview']:learningPath;
   const index=path.indexOf(id);
   if(index<0)return '';
   const link=(target,label)=>{const p=DOCS.pages.find(p=>p.id===target);return p?`<a href="#${p.id}"><small>${label}</small>${esc(p.title)}</a>`:'<span></span>';};
@@ -14,18 +26,20 @@ function pageNavigation(id){
 function render(){
   let [id='introduction',anchor]=decodeURI(location.hash.slice(1)||'introduction').split('/');
   if(id==='home')id='introduction';
+  if(DOCS.aliases?.[id])[id,anchor]=DOCS.aliases[id];
   const page=DOCS.pages.find(p=>p.id===id);
   document.title=(page?page.title:'没有找到文档')+' · Pure Nav';
   if(!page)main.innerHTML='<div class="empty">没有找到这篇文档。<a href="#introduction">返回指南</a></div>';
   else{
     const group=DOCS.groups.find(g=>g[0]===page.group);
-    main.innerHTML=`<div class="doc-meta"><span>指南 / ${esc(group[1])}</span><a href="${page.source}">查看 Markdown 源文件</a></div><div class="doc-layout"><article class="article">${page.html}${pageNavigation(id)}</article><aside class="toc" aria-label="本页目录"><b>本页目录</b>${page.toc}</aside></div>`;
+    const chapter=DOCS.chapters.find(c=>c[0]===page.chapter);
+    main.innerHTML=`<div class="doc-meta"><span>${esc(chapter[1])}${group[0]===page.chapter?'':' / '+esc(group[1])}</span></div><div class="doc-layout"><article class="article">${page.html}${pageNavigation(id)}</article><aside class="toc" aria-label="本页目录"><b>本页目录</b>${page.toc}</aside></div>`;
     main.querySelectorAll('a[href^="#"]').forEach(a=>{if(!a.getAttribute('href').includes('/')&&!DOCS.pages.some(p=>'#'+p.id===a.getAttribute('href')))a.setAttribute('href','#'+id+'/'+a.getAttribute('href').slice(1));});
     main.querySelectorAll('[data-missing]').forEach(el=>{const note=document.createElement('span');note.className='missing';note.textContent=(el.textContent||el.getAttribute('alt')||'附件')+'（源文件缺失）';el.replaceWith(note);});
     main.querySelectorAll('pre').forEach(pre=>{const b=document.createElement('button');b.className='copy';b.textContent='复制';const code=pre.textContent;b.onclick=async()=>{try{await navigator.clipboard.writeText(code);b.textContent='已复制';}catch{b.textContent='请选中文本复制';}setTimeout(()=>b.textContent='复制',2000);};pre.prepend(b);});
   }
-  nav.querySelectorAll('a').forEach(a=>{const active=a.hash==='#'+id;a.classList.toggle('active',active);if(active){a.setAttribute('aria-current','page');const section=a.closest('details');if(section)section.open=true;}else a.removeAttribute('aria-current');});
-  const topic=['navigation','slam-algorithms','perception-algorithms','planning-algorithms','control-algorithms'].includes(page?.group)?'navigation_overview':['autoaim','autoaim-algorithms'].includes(page?.group)?'autoaim_overview':['getting-started','guides'].includes(page?.group)?'quick_start':['reference','architecture','research'].includes(page?.group)?'api_manual':'introduction';
+  nav.querySelectorAll('a').forEach(a=>{const active=a.hash==='#'+id;a.classList.toggle('active',active);if(active){a.setAttribute('aria-current','page');let section=a.closest('details');while(section){section.open=true;section=section.parentElement?.closest('details');}}else a.removeAttribute('aria-current');});
+  const topic=DOCS.chapters.find(c=>c[0]===page?.chapter)?.[2]||'introduction';
   document.querySelectorAll('.top-nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+topic));
   document.body.classList.remove('menu-open');document.querySelector('#menu').setAttribute('aria-expanded','false');
   if(anchor)requestAnimationFrame(()=>document.getElementById(anchor)?.scrollIntoView());else window.scrollTo(0,0);

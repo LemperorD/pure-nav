@@ -1360,6 +1360,7 @@ IMU 标定 CLI 退出 0 成功、1 参数/格式/求解错误、2 输入结束�
 | `gimbal_mpc` | 云台 MPC 控制 | [src/auto_aim/autoaim_common/solver/backends/gimbal_mpc/config.yaml](../../../src/auto_aim/autoaim_common/solver/backends/gimbal_mpc/config.yaml) | `solver:gimbal_mpc` |
 | `processes` | 进程总入口 | [config/pure_nav.yaml](../../../config/pure_nav.yaml) | `processes` |
 | `ui` | 调试界面 | [config/ui.yaml](../../../config/ui.yaml) | `ui` |
+| `simulation_autoaim` | 自瞄虚拟相机仿真 | [config/simulation_autoaim.yaml](../../../config/simulation_autoaim.yaml) | `simulation_autoaim` |
 | `simulation` | guganav 场景仿真 | [config/simulation.yaml](../../../config/simulation.yaml) | `simulation` |
 
 完整字段规则见各模块章节和 [参数体系](../guides/CONFIGURATION.md)。
@@ -1398,7 +1399,7 @@ SLAM 需 PCL/Boost 等。具体可复现构建规则见 [BUILD](../getting-start
 | `runSimulation.sh` / `runGazeboSim.sh` | 世界/模型/队伍选择和仿真应用启动；`--help` 查资源选项 |
 | `prepareGuganavSimulation.py` | 生成本工程使用的派生 SDF / 仿真资源，不启动原 ROS 导航 |
 | `prepareGuganavVisuals.py` | 为异常 STL 法向量生成视觉缓存，保持碰撞原资源 |
-| `guganavAssets.py` / `guganavResources.sh` | 校验/准备原资产；来源与许可见 assets/guganav |
+| `guganavAssets.py` / `guganavResources.sh` | 校验/准备仿真资源；目录与清单见 assets/simulation |
 | `fetchArmorModel.py --format all|onnx|openvino --output-dir DIR` | 固定版本模型 SHA256 下载；不会创建 TensorRT engine |
 | `acceptance.sh` | 项目验收入口，使用前查看脚本选项 |
 | `generateNavigationApi.py/generateAutoAimApi.py/generateApiManual.py` | 专题和统一 API 文档再生成 |
@@ -1734,8 +1735,9 @@ namespace pure::core {
     std::uint64_t task_id{0}, terrain_sequence{0};  ///< 输入任务与地图序号。
     std::uint64_t terrain_session{0};               ///< 地图重启后旧序号失效。
     Timestamp valid_until_ns{0};                    ///< 路径有效期限。
-    PlanStatus status{PlanStatus::kUnavailable};    ///< 规划结论。
-    std::vector<TrajectoryPoint> waypoints;         ///< 有序轨迹点。
+    bool recovering{false};  ///< 限速脱困直线，必须由控制器重新验证退出方向。
+    PlanStatus status{PlanStatus::kUnavailable};  ///< 规划结论。
+    std::vector<TrajectoryPoint> waypoints;       ///< 有序轨迹点。
   };
   /// @brief 地形输入，扫描已去畸变并变换到位姿参考系。
   struct TerrainInput {
@@ -2235,6 +2237,12 @@ namespace pure::perception {
     std::shared_ptr<const core::GridMap3D> update(
         const core::TerrainInput& input);
 
+    /** @brief 当前已更新区域的水平 ESDF 切片，单位 m，距离存于 intensity。
+     * @param z 参考系高度，m；未知体素不输出；未启用 ESDF 时返回空帧。
+     * @note 由融合线程调用，输出独立于内核，最多约 20000 点。
+     */
+    core::PointCloudMap distanceSlice(double z) const;
+
   private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
@@ -2348,6 +2356,8 @@ namespace pure::app {
   struct NavigationDebugSnapshot {
     core::NavigationState state;                       ///< 最新定位。
     std::shared_ptr<const core::GridMap3D> occupancy;  ///< 三维占据快照。
+    std::shared_ptr<const core::GridMap2D> surface;    ///< 当前规划地形。
+    core::PointCloudMap esdf;                          ///< ROG-Map 切片。
     core::NavigationGoal goal;            ///< 当前任务，包含 Web 接收回执。
     bool accepts_goals{false};            ///< 当前进程允许接收 Web 任务。
     std::string goal_status{"disabled"};  ///< Web 信箱处理结果。
@@ -2470,6 +2480,9 @@ namespace pure::app {
     core::PointCloudMap map_;
     std::unique_ptr<perception::RogMap> occupancy_mapper_;
     std::shared_ptr<const core::GridMap3D> occupancy_;
+    std::shared_ptr<const core::GridMap2D>
+        surface_;               ///< 仅地形更新时复制，调试线程共享。
+    core::PointCloudMap esdf_;  ///< 与占据图同源的距离切片。
     std::uint64_t occupancy_epoch_{0};
 
     mutable std::mutex snapshot_mutex_;
@@ -2649,12 +2662,20 @@ namespace pure::controller::mpc {
 #include "data/nav_ds.hpp"
 
 namespace pure::ui {
+  /** @brief 具有实际变换来源的坐标系；pose 表达于导航参考系。 */
+  struct DebugFrame {
+    std::string name;   ///< ASCII 坐标系名。
+    core::Pose3D pose;  ///< 相对快照参考系的完整刚体位姿，m。
+  };
   /** @brief 可选导航调试层；占据快照只序列化至多 20000 个已占据体素。 */
   struct SnapshotExtras {
     std::shared_ptr<const core::GridMap3D> occupancy;  ///< 只读三维占据。
     core::NavigationGoal goal;                         ///< 已接收的导航任务。
     bool accepts_goals{false};            ///< 自主模式且启用信箱时为 true。
     std::string goal_status{"disabled"};  ///< ASCII 固定状态标识。
+    std::shared_ptr<const core::GridMap2D> surface;  ///< 实际规划地形。
+    core::PointCloudMap esdf;  ///< ROG-Map 水平切片，intensity 为有符号距离 m。
+    std::vector<DebugFrame> frames;  ///< 已知变换，不伪造缺失坐标系。
   };
   /**
    * @brief 原子发布版本 1 JSON 调试快照；失败抛异常且保留旧文件。
@@ -2844,12 +2865,17 @@ namespace pure::simulation {
 ```cpp
 #pragma once
 
+#include <optional>
+
+#include "data/autoaim_ds.hpp"
 #include "data/nav_ds.hpp"
 #include "simulation.hpp"
 
 namespace pure::simulation {
   /// @brief 独立于导航状态的底盘/云台物理反馈，用于控制诊断。
   struct RobotControlState {
+    std::vector<std::pair<std::string, core::Pose3D>>
+        frames;                  ///< 实际物理坐标及投影/参考坐标的世界位姿。
     std::string chassis_link;    ///< 实际受控 link 名。
     std::string canonical_link;  ///< 模型 canonical link 名，仅用于诊断。
     double gimbal_yaw_rad{0};    ///< 云台相对底盘的 yaw 关节角，rad。
@@ -2892,6 +2918,12 @@ namespace pure::simulation {
     /// @brief 返回底盘/云台最近物理反馈；初始化前抛 logic_error。
     RobotControlState controlState() const;
 
+    /** @brief 最近的真实 Gazebo 相机帧；无渲染、无帧或超过 0.3 s 返回空。
+     * @param header 主机时间和会话；输出采用 Camera 系并保留传感器帧序号。
+     */
+    std::optional<core::Image> camera(const core::DataHeader& header) const;
+    /// @brief 当前是否启用了真实渲染传感器。
+    bool rendersSensors() const noexcept;
     /**
      * @brief 用静态 SDF 碰撞几何射线生成瞬时三维雷达扫描，坐标为世界 Map 系。
      * @param header 主机单调时间和会话，frame 必须为 Map。
@@ -2903,8 +2935,9 @@ namespace pure::simulation {
     /**
      * @brief 在场地碰撞包围盒内用竖直射线查询 0.2 m 地形真值。
      * @param header 主机时间、会话和 Map 参考系。
-     * @note 覆盖范围由物理几何确定，单轴最多 1024 格；高差 >0.08 m、坡度 >0.15
-     * rad 或未知均阻塞。 明确属于仿真真值适配，不能替代实车地形估计。
+     * @note 覆盖范围由物理几何确定，单轴最多 1024 格；法向识别连续坡面，坡度
+     * >0.15 rad、未知和洞口均不直接放行。
+     * 明确属于仿真真值适配，不能替代实车地形估计。
      */
     core::TerrainMap terrainTruth(const core::DataHeader& header) const;
 
@@ -3374,6 +3407,7 @@ namespace pure::app {
     bool parallel_special_targets{false};  ///< 旧配置缺省为单路，实战配置启用。
     std::string rune_detector_algorithm{
         "rune_onnxruntime"};        ///< 独立符检测后端。
+    std::filesystem::path debug_snapshot;  ///< 空路径关闭诊断输出。
     std::filesystem::path backend;  ///< 相对配置文件解析的绝对路径，可为空。
   };
 
@@ -5623,8 +5657,13 @@ namespace pure::simulation {
     explicit SceneRay(const sdf::World& world);
     /// @brief 设置世界系有限线段，单位 m。
     void SetPoints(gz::math::Vector3d from, gz::math::Vector3d to);
-    /// @brief 返回最近交点距起点的距离；无交点时 entity 为空。
-    void GetIntersection(double& distance, std::string& entity) const;
+    /** @brief 返回最近交点距起点的距离；无交点时 entity 为空。
+     * @param[out] distance 沿射线的距离，m。
+     * @param[out] entity 命中静态碰撞时为非空标识。
+     * @param[out] normal 可选命中面的单位法向，统一朝上；无命中时不修改。
+     */
+    void GetIntersection(double& distance, std::string& entity,
+                         gz::math::Vector3d* normal = nullptr) const;
     /// @brief 静态场景的世界系包围盒最小点。
     gz::math::Vector3d minimum() const;
     /// @brief 静态场景的世界系包围盒最大点。
@@ -5643,7 +5682,8 @@ namespace pure::simulation {
                   bool parent_static);
     int build(std::size_t begin, std::size_t end);
     void intersect(int node, const gz::math::Vector3d& direction,
-                   double& distance, bool& hit) const;
+                   double& distance, bool& hit,
+                   gz::math::Vector3d* normal) const;
     std::vector<Triangle> triangles_;
     std::vector<Node> nodes_;
     gz::math::Vector3d from_, to_;
@@ -7196,9 +7236,9 @@ namespace imu_calibration {
 
 ```python
 def access_urls(host, port): ...
-def load_snapshot(path): ...
+def load_snapshot(path, workspace='navigation'): ...
 class Handler(BaseHTTPRequestHandler):
-    def __init__(self, *args, snapshot, parameters=None, **kwargs): ...
+    def __init__(self, *args, snapshot, parameters=None, workspace='navigation', prior_map=None, **kwargs): ...
     def respond(self, status, body, content_type): ...
     def parameter_response(self, status, data): ...
     def parameter_post(self, route): ...
@@ -7217,7 +7257,7 @@ class ConflictError(ValueError):
     pass
 def revision(raw): ...
 class ParameterStore:
-    def __init__(self, root=ROOT, validator=None): ...
+    def __init__(self, root=ROOT, validator=None, workspace=None): ...
     def catalog(self): ...
     def target(self, key): ...
     def read(self, key): ...

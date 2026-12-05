@@ -4,11 +4,25 @@
 
 把每个点的绝对高度与本地地面高度相减，才能区分坡面和地面上的障碍。算法输出相对高度障碍点，不自动给出全部可通行语义。
 
+## 在完整导航链路中的位置
+
+本算法读取配准扫描 \(\mathcal P_k^W\) 及所需的时空信息，提供局部证据或地形建模的一部分。结果还须形成完整 \(\mathcal T_k\)，再与本车能力 \(\boldsymbol\rho\) 共同生成通行查询 \(\chi_k\)。
+
+共同坐标、变量和输入输出见[导航数学链路](../navigation/NAVIGATION_OVERVIEW.md#navigation-model)。本篇推导中的局部变量仅在相应算法范围内使用。
+
 ## 1. 地面是需要估计的量
 
 对网格 j 收集候选高度 Zⱼ={z₁,…,zₙ}，用低分位数或最小值估计地面 hⱼ，再计算点相对地面的高度 dᵢ=zᵢ−hⱼ。
 
-<div class="equation">hⱼ = quantile_q(Zⱼ)<br>可选限制：hⱼ ← min(hⱼ, min(Zⱼ)+max_ground_lift)<br>障碍示意：min_obstacle_height ≤ dᵢ &lt; ceiling_clearance</div>
+
+$$
+\begin{aligned}
+h_j&=\operatorname{quantile}_{q}(Z_j),\\
+h_j&\leftarrow\min(h_j,\min(Z_j)+h_{\mathrm{lift},\max}),\\
+h_{\mathrm{obs},\min}&\le d_i<h_{\mathrm{ceiling}}.
+\end{aligned}
+$$
+
 
 当前实现把点加入邻域 3×3 格，改善稀疏采样；代价是边界可能跨格混合。高度带是地面相对量，地面候选的 `ground_floor_z` 却是 odom 绝对高度，两者不能互换。
 

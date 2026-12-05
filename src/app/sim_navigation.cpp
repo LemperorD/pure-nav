@@ -7,6 +7,9 @@
 #include <thread>
 
 #include "debug_snapshot.hpp"
+#ifdef PURE_NAV_SIM_AUTOAIM
+#include "autoaim_simulation.hpp"
+#endif
 #include "gazebo_classic.hpp"
 #include "gazebo_sim.hpp"
 #include "nav_common/controller.hpp"
@@ -14,6 +17,7 @@
 #include "nav_common/planner.hpp"
 #include "nav_common/runtime/goal_command.hpp"
 #include "nav_common/terrain_guard.hpp"
+#include "navigation_frames.hpp"
 
 namespace {
   volatile std::sig_atomic_t stopping = 0;
@@ -48,6 +52,7 @@ int main(int argc, char** argv) {
   try {
     std::filesystem::path config = PURE_NAV_SIM_NAVIGATION_CONFIG;
     std::filesystem::path snapshot = PURE_NAV_SIM_SNAPSHOT;
+    std::filesystem::path autoaim_config, autoaim_snapshot;
     std::string controller_name = "mpc";
     double duration = 0;
     bool trace = false, render_sensors = false;
@@ -58,7 +63,8 @@ int main(int argc, char** argv) {
       if (arg == "--help") {
         std::cout
             << "Usage: pure_nav_sim_navigation [--config simulation.yaml] "
-               "[--snapshot FILE] "
+               "[--snapshot FILE] [--autoaim-config FILE] [--autoaim-snapshot "
+               "FILE] "
                "[--controller mpc|omni_pid] [--goal X Y] [--duration SECONDS] "
                "[--fast] [--trace] [--render-sensors] [--require-arrival] "
                "[--check-config]\n";
@@ -91,6 +97,10 @@ int main(int argc, char** argv) {
         config = argv[i];
       } else if (arg == "--snapshot") {
         snapshot = argv[i];
+      } else if (arg == "--autoaim-config") {
+        autoaim_config = argv[i];
+      } else if (arg == "--autoaim-snapshot") {
+        autoaim_snapshot = argv[i];
       } else if (arg == "--controller") {
         controller_name = argv[i];
       } else if (arg == "--duration") {
@@ -113,7 +123,44 @@ int main(int argc, char** argv) {
           "invalid goal/duration; fast requires bounded duration; "
           "require-arrival requires goal");
     }
+    if (!autoaim_snapshot.empty() && autoaim_config.empty()) {
+      throw std::invalid_argument("autoaim-snapshot requires autoaim-config");
+    }
+    if (!autoaim_config.empty() && autoaim_snapshot.empty()) {
+      autoaim_snapshot = snapshot.parent_path() / "autoaim.json";
+    }
     auto sim_config = simulation::loadConfig(config);
+#ifdef PURE_NAV_SIM_AUTOAIM
+    simulation::AutoAimSimulationConfig aim_config;
+    if (!autoaim_config.empty()) {
+      if (sim_config.backend != "gazebosim") {
+        throw std::invalid_argument(
+            "autoaim simulation requires Gazebo Sim joint control");
+      }
+      aim_config = simulation::loadAutoAimSimulationConfig(autoaim_config);
+      const auto output = std::filesystem::weakly_canonical(autoaim_snapshot);
+      for (const auto& source :
+           {config, sim_config.world, autoaim_config, snapshot,
+            std::filesystem::path(snapshot.string() + ".goal.json")}) {
+        if (output == std::filesystem::weakly_canonical(source)) {
+          throw std::invalid_argument(
+              "autoaim snapshot must not overwrite configs, world or "
+              "navigation outputs");
+        }
+      }
+      if (std::filesystem::weakly_canonical(snapshot)
+              == std::filesystem::weakly_canonical(autoaim_config)
+          || std::filesystem::weakly_canonical(snapshot.string() + ".goal.json")
+                 == std::filesystem::weakly_canonical(autoaim_config)) {
+        throw std::invalid_argument(
+            "navigation outputs must not overwrite autoaim config");
+      }
+    }
+#else
+    if (!autoaim_config.empty()) {
+      throw std::invalid_argument("autoaim simulation is not built");
+    }
+#endif
     sim_config.render_sensors = sim_config.render_sensors || render_sensors;
     if (sim_config.backend == "ignition") {
       throw std::invalid_argument(
@@ -166,6 +213,16 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 1000; ++i) {
       simulation.step();
     }
+    simulation::NavigationFrames navigation_frames(sim_config.base_height_m);
+    navigation_frames.initialize(simulation.state());
+#ifdef PURE_NAV_SIM_AUTOAIM
+    std::unique_ptr<simulation::AutoAimSimulation> autoaim;
+    if (!autoaim_config.empty()) {
+      autoaim = std::make_unique<simulation::AutoAimSimulation>(
+          aim_config, dynamic_cast<simulation::GazeboSim&>(simulation),
+          autoaim_snapshot);
+    }
+#endif
     core::RobotCapability robot;
     robot.configured = true;
     robot.length_m = .5;
@@ -183,20 +240,33 @@ int main(int argc, char** argv) {
                        + getpid() % 1000;
     core::NavigationState state;
     core::TerrainMap terrain;
-    core::PointCloudMap cloud;
+    std::shared_ptr<const core::GridMap2D> surface;
+    core::PointCloudMap cloud, esdf;
     core::Trajectory global, local;
     core::NavigationGoal goal;
     goal.task_id = 1;
     goal.task = has_goal ? core::NavigationTask::kGoTo
                          : core::NavigationTask::kHold;
     goal.target.position = target;
-    goal.target.position.z() = simulation.state().pose.position.z()
-                             - sim_config.base_height_m;
+    goal.target.position.z() =
+        navigation_frames.basePose(simulation.state()).position.z();
     goal.position_tolerance_m = .12;
     goal.heading_tolerance_rad = .12;
     app::GoalMailbox mailbox;
     perception::RogMap occupancy_mapper;
     std::shared_ptr<const core::GridMap3D> occupancy;
+    auto debugFrames = [&]() {
+      std::vector<ui::DebugFrame> frames{
+          { "map",                              {}},
+          {"odom", navigation_frames.mapFromOdom()}
+      };
+      if (auto* sim = dynamic_cast<simulation::GazeboSim*>(product.get())) {
+        for (const auto& frame : sim->controlState().frames) {
+          frames.push_back({frame.first, frame.second});
+        }
+      }
+      return frames;
+    };
     const auto start = std::chrono::steady_clock::now();
     const auto clock_origin = nowNs();
     const auto initial_pose = simulation.state().pose;
@@ -214,29 +284,39 @@ int main(int argc, char** argv) {
                          ? clock_origin
                                + static_cast<core::Timestamp>(tick) * 20000000
                          : nowNs();
-      state.header = {now, tick + 1, session, core::Frame::kMap};
-      state.scan_sequence = state.header.sequence;
-      state.scan_session = session;
-      state.state = core::LocalizationState::kTracking;
-      state.valid_until_ns = now + 300000000;
-      state.pose = truth.pose;
-      state.pose.position.z() -= sim_config.base_height_m;
-      state.linear_velocity = truth.linear_velocity;
-      state.angular_velocity = truth.pose.orientation.conjugate()
-                             * truth.angular_velocity;
+      const auto odom = navigation_frames.odometry(
+          truth, {now, tick + 1, session, core::Frame::kOdom});
+      state = navigation_frames.mapState(odom);
+#ifdef PURE_NAV_SIM_AUTOAIM
+      if (autoaim) {
+        autoaim->update(state.header);
+      }
+#endif
       goal.header = state.header;
       goal.valid_until_ns = now + 500000000;
       if (tick % 10 == 0) {
         terrain = terrainTruth(state.header);
+        surface = std::make_shared<const core::GridMap2D>(terrain.surface);
         cloud = scan(state.header);
         core::TerrainInput input;
         input.state = state;
         input.robot = robot;
         input.registered_scan = cloud;
-        input.sensor_pose = state.pose;
-        input.sensor_pose.position += state.pose.orientation
-                                    * core::Vec3d(0, 0, .5);
-        occupancy = occupancy_mapper.update(input);
+        // 与扫描生产者使用同一物理雷达挂载，避免射线清空从虚构的底盘点出发。
+        input.sensor_pose = truth.pose;
+        input.sensor_pose.position += truth.pose.orientation
+                                    * core::Vec3d(0, 0, .35);
+        if (auto* sim = dynamic_cast<simulation::GazeboSim*>(product.get())) {
+          for (const auto& frame : sim->controlState().frames) {
+            if (frame.first == "lidar") {
+              input.sensor_pose = frame.second;
+            }
+          }
+        }
+        if (cloud.complete && !cloud.points.empty()) {
+          occupancy = occupancy_mapper.update(input);
+          esdf = occupancy_mapper.distanceSlice(state.pose.position.z() + .2);
+        }
         if (!fast) {
           if (const auto web_goal = mailbox.poll(
                   snapshot.string() + ".goal.json", state, wallMs(), now)) {
@@ -298,7 +378,8 @@ int main(int argc, char** argv) {
       arrived = local.status == core::PlanStatus::kArrived;
       if (tick % 2 == 0) {
         ui::writeDebugSnapshot(snapshot, state, cloud, global, local,
-                               {occupancy, goal, !fast, goal_status});
+                               {occupancy, goal, !fast, goal_status, surface,
+                                esdf, debugFrames()});
       }
       for (int i = 0; i < 20; ++i) {
         simulation.step();
@@ -312,18 +393,27 @@ int main(int argc, char** argv) {
     simulation.setVelocity(core::Vec3d::Zero(), core::Vec3d::Zero());
     simulation.step();
     const auto final = simulation.state();
+#ifdef PURE_NAV_SIM_AUTOAIM
+    if (autoaim) {
+      autoaim->stop(
+          {fast ? clock_origin + static_cast<core::Timestamp>(tick) * 20000000
+                : nowNs(),
+           tick + 1, session, core::Frame::kCamera});
+    }
+#endif
     simulation.stop();
     // Publish a terminal non-tracking frame so a closed simulation cannot
     // accept further goals during the HTTP service's stale-data grace period.
     state.header.stamp_ns =
         fast ? clock_origin + static_cast<core::Timestamp>(tick) * 20000000
              : nowNs();
-    state.pose = final.pose;
-    state.pose.position.z() -= sim_config.base_height_m;
+    state = navigation_frames.mapState(
+        navigation_frames.odometry(final, state.header));
     state.state = core::LocalizationState::kLost;
     state.valid_until_ns = 0;
-    ui::writeDebugSnapshot(snapshot, state, cloud, {}, {},
-                           {occupancy, goal, false, "stopped"});
+    ui::writeDebugSnapshot(
+        snapshot, state, cloud, {}, {},
+        {occupancy, goal, false, "stopped", surface, esdf, debugFrames()});
     const double distance = (final.pose.position - target).head<2>().norm();
     std::cout << "{\"steps\":" << tick * 20
               << ",\"valid_commands\":" << valid_commands
@@ -333,7 +423,14 @@ int main(int argc, char** argv) {
               << ",\"arrived\":" << (arrived ? "true" : "false")
               << ",\"position\":[" << final.pose.position.x() << ','
               << final.pose.position.y() << ',' << final.pose.position.z()
-              << "]}\n";
+              << "]"
+#ifdef PURE_NAV_SIM_AUTOAIM
+              << ",\"autoaim_valid_solutions\":"
+              << (autoaim ? autoaim->validSolutions() : 0)
+              << ",\"autoaim_angular_error_rad\":"
+              << (autoaim ? autoaim->angularError() : 0)
+#endif
+              << "}\n";
     return require_arrival && (!arrived || distance > .2) ? 2 : 0;
   } catch (const std::exception& e) {
     std::cerr << "simulation navigation: " << e.what() << '\n';

@@ -285,11 +285,16 @@ int main(int argc, char** argv) {
       if (!config.debug_snapshot.empty()) {
         try {
           const auto snapshot = runtime.debugSnapshot();
-          pure::ui::writeDebugSnapshot(
-              config.debug_snapshot, snapshot.state, snapshot.map,
-              snapshot.global_route, snapshot.trajectory,
-              {snapshot.occupancy, snapshot.goal, snapshot.accepts_goals,
-               snapshot.goal_status});
+          pure::ui::writeDebugSnapshot(config.debug_snapshot, snapshot.state,
+                                       snapshot.map, snapshot.global_route,
+                                       snapshot.trajectory,
+                                       {snapshot.occupancy,
+                                        snapshot.goal,
+                                        snapshot.accepts_goals,
+                                        snapshot.goal_status,
+                                        snapshot.surface,
+                                        snapshot.esdf,
+                                        {}});
           debug_failed = false;
         } catch (const std::exception& error) {
           if (!debug_failed) {

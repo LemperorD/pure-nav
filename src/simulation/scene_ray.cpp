@@ -173,7 +173,8 @@ namespace pure::simulation {
   }
 
   void SceneRay::intersect(int index, const gz::math::Vector3d& direction,
-                           double& distance, bool& hit) const {
+                           double& distance, bool& hit,
+                           gz::math::Vector3d* normal) const {
     const auto& node = nodes_[index];
     double lo = 0, hi = distance;
     for (int axis = 0; axis < 3; ++axis) {
@@ -195,8 +196,8 @@ namespace pure::simulation {
       }
     }
     if (node.left >= 0) {
-      intersect(node.left, direction, distance, hit);
-      intersect(node.right, direction, distance, hit);
+      intersect(node.left, direction, distance, hit, normal);
+      intersect(node.right, direction, distance, hit, normal);
       return;
     }
     // Two-sided Möller–Trumbore intersection: STL winding must not hide floors.
@@ -217,18 +218,25 @@ namespace pure::simulation {
           && d <= distance) {
         distance = d;
         hit = true;
+        if (normal) {
+          *normal = e1.Cross(e2).Normalized();
+          if (normal->Z() < 0) {
+            *normal = -*normal;
+          }
+        }
       }
     }
   }
 
-  void SceneRay::GetIntersection(double& distance, std::string& entity) const {
+  void SceneRay::GetIntersection(double& distance, std::string& entity,
+                                 gz::math::Vector3d* normal) const {
     distance = (to_ - from_).Length();
     entity.clear();
     if (distance <= 1e-12) {
       return;
     }
     bool hit = false;
-    intersect(0, (to_ - from_) / distance, distance, hit);
+    intersect(0, (to_ - from_) / distance, distance, hit, normal);
     if (hit) {
       entity = "static_collision";
     }

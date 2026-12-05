@@ -19,6 +19,20 @@ server_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(server_module)
 
 
+class PriorMapTest(unittest.TestCase):
+    def test_pgm_coordinates_and_whitespace_pixel(self):
+        from prior_map import load_prior_map
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)
+            (path/'map.yaml').write_text('image: map.pgm\nresolution: 0.1\norigin: [2, 3, 1.57]\n')
+            (path/'map.pgm').write_bytes(b'P5\n# comment\n2 1\n255\n\x0a\xff')
+            result=load_prior_map(path/'map.yaml')
+            self.assertEqual(result['origin'],[2,3,1.57])
+            self.assertEqual(result['width'],2)
+            self.assertTrue(result['data_url'].startswith('data:image/png;base64,'))
+            (path/'map.pgm').write_bytes(b'P5\n2 1\n255\n\x0a')
+            with self.assertRaises(ValueError): load_prior_map(path/'map.yaml')
+
 class WebTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

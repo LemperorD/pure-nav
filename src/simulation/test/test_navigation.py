@@ -36,7 +36,10 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-web-sim-') as directory:
     snapshot = Path(directory) / 'nav.json'
     log = (Path(directory) / 'sim.log').open('w+')
     config = Path(sys.argv[2]) if len(sys.argv) > 2 else root / 'config/simulation_classic.yaml'
-    process = subprocess.Popen([sys.argv[1], '--config', str(config), '--snapshot', str(snapshot), '--duration', '25'], stdout=log, stderr=log)
+    aim_snapshot = Path(directory) / 'aim.json'
+    aim_args = (['--autoaim-config', str(root / 'config/simulation_autoaim.yaml'),
+                 '--autoaim-snapshot', str(aim_snapshot)] if '--autoaim' in sys.argv else [])
+    process = subprocess.Popen([sys.argv[1], '--config', str(config), '--snapshot', str(snapshot), '--duration', '25'] + aim_args, stdout=log, stderr=log)
     server = ThreadingHTTPServer(('127.0.0.1', 0), partial(web.Handler, snapshot=snapshot))
     worker = threading.Thread(target=server.serve_forever)
     worker.start()
@@ -49,6 +52,13 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-web-sim-') as directory:
         return value if value.get('accepts_goals') else None
     try:
         first = until(ready)
+        if aim_args:
+            def aim_ready():
+                data = web.load_snapshot(aim_snapshot, 'autoaim')
+                return data if not data['stale'] and data['solution']['status'] == 1 else None
+            aim = until(aim_ready)
+            assert aim['source'] == 'simulation_virtual_camera'
+            assert aim['image']['session'] == first['state']['session']
         origin = first['state']['position']
         def submit(action):
             body = dict(action=action, x=origin[0] + 1, y=origin[1], z=origin[2], yaw=0,
@@ -64,6 +74,12 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-web-sim-') as directory:
             return value if value['goal']['task_id'] == task and math.dist(p[:2], origin[:2]) > .35 else None
         moving = until(moved, 10)
         assert moving['global_route']['status'] == 1
+        assert moving['state']['frame'] == moving['map']['frame'] == moving['surface']['frame'] == 1
+        frames = {frame['name']: frame for frame in moving.get('frames', [])}
+        assert frames['map']['position'] == frames['odom']['position'] == [0, 0, 0]
+        assert frames['map']['orientation'] == frames['odom']['orientation'] == [0, 0, 0, 1]
+        if 'base_footprint' in frames:
+            assert math.dist(moving['state']['position'], frames['base_footprint']['position']) < 1e-8
         task = submit('cancel')
         def cancelled():
             value = read()

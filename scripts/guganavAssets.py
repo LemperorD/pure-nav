@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 
 import yaml
 
-ROOT = Path(__file__).resolve().parents[1] / 'assets' / 'guganav'
+ROOT = Path(__file__).resolve().parents[1] / 'assets' / 'simulation'
 
 
 def digest(path):
@@ -66,7 +66,8 @@ def verify(root, extract=False):
             raise ValueError(f'asset checksum/size mismatch: {path}')
 
     # SDF/xmacro include paths and mesh/texture paths must all resolve locally.
-    for path in root.rglob('*'):
+    for entry in manifest['files']:
+        path = root / entry['path']
         if path.suffix not in ('.sdf', '.xmacro', '.dae', '.config'):
             continue
         text = path.read_text()

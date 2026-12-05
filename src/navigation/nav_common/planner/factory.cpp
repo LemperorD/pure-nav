@@ -2,6 +2,7 @@
 #include "config/yaml.hpp"
 #include "jps_planner/jps_algorithm.hpp"
 #include "nav_common/planner.hpp"
+#include "recovery.hpp"
 #include "terrain_guard.hpp"
 
 namespace pure::planner {
@@ -92,7 +93,22 @@ namespace pure::planner {
                             ? start
                             : in.goal.target.position;
         if (!guard.point(start.x(), start.y())
-            || !guard.point(goal.x(), goal.y())) {
+            && in.goal.task != NavigationTask::kHold) {
+          if (const auto exit = recoveryExit(g, in.robot, now, c_.cell_age,
+                                             start)) {
+            out.recovering = true;
+            out.status = PlanStatus::kReady;
+            TrajectoryPoint first, last;
+            first.pose = in.state.pose;
+            last.pose = first.pose;
+            last.pose.position = *exit;
+            last.time_from_start_s = (*exit - start).norm()
+                                   / std::min(.12, in.robot.max_speed_mps);
+            out.waypoints = {first, last};
+          }
+          return out;
+        }
+        if (!guard.point(goal.x(), goal.y())) {
           return out;
         }
         if (in.goal.task == NavigationTask::kHold) {

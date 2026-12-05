@@ -12,6 +12,7 @@
 #include "autoaim_common/solver.hpp"
 #include "autoaim_common/tracker.hpp"
 #include "log/log.hpp"
+#include "autoaim_snapshot.hpp"
 
 namespace {
   volatile std::sig_atomic_t stopping = 0;
@@ -105,6 +106,7 @@ int main(int argc, char** argv) {
                 " predictor=", config.predictor_algorithm,
                 " gimbal=", config.gimbal_algorithm);
 
+    auto last_debug = std::chrono::steady_clock::now() - std::chrono::seconds(1);
     while (!stopping) {
       pure::core::AutoAimInput input;
       const auto status = backend_handle->next(input);
@@ -115,9 +117,16 @@ int main(int argc, char** argv) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
         continue;
       }
+      const auto started = std::chrono::steady_clock::now();
       const auto detections = detect->detect(input.image);
+      const auto detected = std::chrono::steady_clock::now();
+      auto debug_detections = detections;
       if (parallel) {
         const auto targets = parallel->process(input, detections);
+        if (!config.debug_snapshot.empty()) {
+          debug_detections.detections.insert(debug_detections.detections.end(),
+              targets.rune_detections.detections.begin(), targets.rune_detections.detections.end());
+        }
         if (backend_handle->publish_targets) {
           backend_handle->publish_targets(targets);
         }
@@ -134,6 +143,18 @@ int main(int argc, char** argv) {
                                        : track->predict(request);
       const auto solution = solve->solve(prediction, input.observer, now_ns);
       backend_handle->publish(solution);
+      const auto finished = std::chrono::steady_clock::now();
+      if (!config.debug_snapshot.empty() && finished - last_debug >= std::chrono::milliseconds(50)) {
+        last_debug = finished;
+        try {
+          pure::ui::writeAutoAimSnapshot(config.debug_snapshot, input, debug_detections,
+              prediction, solution,
+              std::chrono::duration<double, std::milli>(finished-started).count(),
+              std::chrono::duration<double, std::milli>(detected-started).count());
+        } catch (const std::exception& error) {
+          PN_LOG_WARN("auto_aim", "debug snapshot: ", error.what());
+        }
+      }
     }
 
     PN_LOG_INFO("auto_aim", "auto aim stopped");

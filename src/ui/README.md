@@ -1,4 +1,4 @@
-# 导航调试界面
+# 导航与自瞄调试界面
 
 原始 Livox 点云、IMU 和 Hik 相机的驱动共享内存测试使用 `bin/test/test_driver_ui`，
 不需要启动 SLAM；使用步骤见 [驱动共享内存可视化验证](../driver/README.md#驱动共享内存可视化验证)。
@@ -20,13 +20,55 @@ bin/pure_nav_ui_process --config config/ui.yaml
 普通构建默认关闭 Pangolin。如需本地窗口，用 `-DPURE_NAV_UI_VISUAL=ON`
 构建，并将 `config/ui.yaml` 的 `visual.enabled` 改为 `true`；需先安装 Pangolin 到
 `build/thirdparty/install`，或设置 `Pangolin_DIR`。各独立验证模式默认关闭图形
-构建，可显式传入 `-DPURE_NAV_UI_VISUAL=ON`。Web 依赖 Python 3 与 PyYAML（参数表单解析），
+构建，可显式传入 `-DPURE_NAV_UI_VISUAL=ON`。快照图像编码依赖 libjpeg 开发库（Ubuntu：`libjpeg-dev`）。Web 依赖 Python 3 与 PyYAML（参数表单解析），
 无 npm、外部字体或 CDN 资源。默认 `visual.enabled: false`、`web.enabled: true`，适合无桌面的机器人主机。
 
 总入口 `config/pure_nav.yaml` 默认启用 UI 进程，运行 `bin/pure_nav` 即可一同
 启动。首次访问时打开 `http://<导航主机的局域网IP>:8080`，地址和端口在
 `config/ui.yaml` 配置。`0.0.0.0` 表示监听本机所有 IPv4 接口，不是客户端地址。
 这个服务面向可信局域网，提供调试数据和自主模式目标接口，无登录。默认遥控建图不接受目标。
+
+## 两套网络调试工作台
+
+UI 进程统一启动两个 HTTP 监听端口，任一端口绑定失败会退出并释放另一个端口。
+停止 UI 进程会同时释放两个端口；导航或自瞄进程停止不影响参数页面使用。
+
+| 工作台 | 实时调试 | 参数调试 | 默认快照 |
+| --- | --- | --- | --- |
+| 导航 | `http://<主机IP>:8080/` | `http://<主机IP>:8080/parameters` | `run/navigation.json` |
+| 自瞄 | `http://<主机IP>:8081/` | `http://<主机IP>:8081/parameters` | `run/autoaim.json` |
+
+`config/ui.yaml` 中 `web.port` 和 `web.autoaim_port` 必须不同；
+`autoaim_snapshot` 与 `config/autoaim.yaml` 的 `debug_snapshot` 应指向同一文件。
+后者留空可关闭发布。旧自瞄配置缺少该字段时保持关闭，旧 UI 配置缺少新字段时
+使用 8081 和相对 UI 配置的 `../run/autoaim.json`。
+
+自瞄工作台显示检测框、类别/颜色/置信度、关键点、目标 ID、跟踪状态、
+预测 XY 轨迹、图像会话与帧号、标定和同步状态、云台反馈/指令、角速度、
+检测与处理耗时。并行模式包含装甲与符检测框；轨迹为当前模式的预测。
+图像区域直接显示本帧输入图像，并叠加同帧检测框、类别、置信度与关键点。
+支持 RGB8、BGR8、Mono8 和带行填充的相机缓冲；保持比例缩小至最长边 1280，
+编码 JPEG（质量 80）后内嵌于同一 JSON 的 `image.data_url`，图像与检测不会跨帧配对。
+网页先解码图像再整体更新，暂停时图像和叠加同时冻结。无效图像只显示框和不可用提示，
+不沿用其他帧的图像。原始图像缓冲不会被调试编码修改。
+刷新可选 20/10/5 Hz，支持暂停和快照下载；快照或图像超过 3 秒显示过期，
+连接失败保留最后一帧。解算结果不代表设备已执行。
+
+自瞄进程每帧解算完成后最多 20 Hz 原子发布，检测框最多 256 个、每框最多
+32 个关键点，预测最多 201 点；64 位 ID/时间使用十进制字符串，非有限数值
+使用 `null`。诊断发布失败只告警，不中断设备输出。未安装设备后端或未运行
+自瞄时，工作台显示等待数据，参数页面仍可使用。
+
+参数列表和读取/校验/保存接口按工作台隔离：导航端口只提供导航模块，自瞄
+端口只提供自瞄模块；驱动选择、海康相机、进程入口、UI 配置为两边共用。
+自瞄端口不接受导航目标接口。修改同一共用文件仍受 SHA-256 版本冲突检查保护。
+
+单独启动某一套服务（不启动设备）：
+
+```bash
+python3 src/ui/web/server.py --workspace autoaim --snapshot run/autoaim.json --port 8081
+python3 src/ui/web/server.py --snapshot run/navigation.json --port 8080
+```
 
 ## 功能
 
@@ -152,7 +194,7 @@ UI 参数使用 `pure_nav_ui_process --check-config` 检查，包括当前构建
 ROG-Map/仿真配置，以及 `src/navigation/nav_common/` 中的其他 SLAM、规划和
 控制模块内部 `config.yaml`。页面不会迁移这些文件或新建第二套参数。
 自瞄进程、颜色检测、TensorRT/CUDA、ONNX Runtime、OpenVINO 检测及跟踪、
-云台解算配置也在白名单内。上游原始配置及 Livox SDK 网络 JSON 不在白名单内。
+云台解算配置在 8081 自瞄参数服务的白名单内。上游原始配置及 Livox SDK 网络 JSON 不在白名单内。
 
 表单只提交改动字段，服务根据读取版本的语法树定位值，拒绝未知字段、类型错误、
 不支持的枚举和只读标识修改。定点替换保留其余字段、注释与排版；列表长度变化
@@ -191,3 +233,24 @@ ctest --test-dir build --output-on-failure
 `ui_parameters` 在隔离临时目录中使用真实校验程序，覆盖 17 个配置文件、
 表单类型/枚举/只读字段校验、定点写回/坐标/布尔/列表、注释及字符串语义保留、
 有效保存和备份、非法范围/重复键/未知键/算法归属/组合约束、旧版本冲突及 HTTP 边界。
+
+## 20261203 导航图层
+
+地图选择器支持点云、三维概率占据、实际规划地形及 ROG-Map 原生 ESDF 水平切片。
+地形按语义着色；ESDF 按真实距离（m）红近蓝远，未知和未更新区域不填色。
+距离切片在当前跟踪参考点高度上方 0.2 m（仿真为底盘参考点），由占据建图线程采样，最多 20000 点。
+它是三维 ESDF 的一个截面，不能作为完整车体碰撞距离。
+
+先验二维栅格独立开关，支持 map-server 的 P5 PGM/YAML，保留分辨率、原点、yaw
+和图像上下方向。`runSimulation.sh --world` 自动选择对应先验；普通 UI 在
+`config/ui.yaml` 的 `web.prior_map` 填写二维地图 YAML（相对 UI 配置文件）。
+自定义 HTTP 启动也可传入 `--prior-map /path/to/map.yaml`。未配置时明确显示不可用。
+先验栅格仅供参考；当前 JPS 全局规划实际读取 `TerrainMap.surface`，不直接读取 PGM。
+
+坐标系开关包括 map、odom、base_footprint、chassis、gimbal、gimbal_yaw、gimbal_pitch、lidar、imu、camera。
+仿真从实际 ECM link 世界位姿发布传感器和机构坐标；导航落地后以已知出生位姿
+初始化 Odom（车辆位姿保留出生点平移和姿态），固定 World/Map/Odom 重合，
+未接入重定位。Map/Odom 根坐标由导航层发布，不由物理桥伪造；
+缺少变换的坐标系禁用开关，避免把没有标定的传感器画在底盘原点。
+快照增加 `surface`、`esdf`、`frames` 与路径 `recovering` 字段，保持版本 1 的已有字段兼容。
+验证结果及截图见 [20261203 实施报告](../../assets/docs/research/IMPLEMENTATION_20261203.md)。

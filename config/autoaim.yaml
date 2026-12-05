@@ -13,3 +13,6 @@ backend: ""
 special_targets:
   enabled: true
   rune_detector: rune_onnxruntime
+
+# 原子发布网页诊断快照；留空关闭，不影响设备输出。
+debug_snapshot: ../run/autoaim.json

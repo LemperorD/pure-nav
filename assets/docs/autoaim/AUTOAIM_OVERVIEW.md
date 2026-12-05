@@ -40,3 +40,18 @@
 有效空检测表示“这一帧推理成功但没看到目标”，推理失败表示“没有可靠的新观测”。跟踪器可在有限窗口预测，超期应丢失；未来预测点不能续期原始观测。解算应拒绝参考系错配、反馈过期、目标身份变化或预测覆盖不足。
 
 下一章：[视觉几何与相机建模](VISION_GEOMETRY.md)，之后是[目标状态估计](TARGET_ESTIMATION.md)和[云台控制](AIM_CONTROL.md)。
+
+
+## 在自瞄章节内继续学习
+
+自瞄相关模型、算法、云台接入和研究记录都归在左侧“自瞄”目录下。按检测、几何、状态估计和控制逐层学习，避免把推理后端、目标模型与执行器模型混为一种算法。
+
+| 模块 | 概念入口 | 独立算法与实践 |
+|---|---|---|
+| 图像检测 | [视觉量测与相机模型](VISION_GEOMETRY.md) | [颜色检测](../autoaim-algorithms/COLOR_DETECTOR.md)、[装甲板网络](../autoaim-algorithms/ARMOR_NETWORK.md) |
+| 几何估计 | [像素到三维](VISION_GEOMETRY.md) | [PnP / IPPE](../autoaim-algorithms/PNP_IPPE.md) |
+| 目标跟踪与预测 | [目标状态估计](TARGET_ESTIMATION.md) | [恒速卡尔曼](../autoaim-algorithms/CONSTANT_VELOCITY.md)、[整车 EKF](../autoaim-algorithms/VEHICLE_EKF.md)、[前哨站 EKF](../autoaim-algorithms/OUTPOST_EKF.md)、[小符](../autoaim-algorithms/RUNE_SMALL.md)、[大符](../autoaim-algorithms/RUNE_LARGE.md) |
+| 云台控制 | [控制与拦截模型](AIM_CONTROL.md) | [几何云台](../autoaim-algorithms/GEOMETRIC_GIMBAL.md)、[PID](../autoaim-algorithms/GIMBAL_PID.md)、[MPC](../autoaim-algorithms/GIMBAL_MPC.md) |
+| 设备接入 | [实车硬件确认](../getting-started/HARDWARE_QUICK_START.md) | [云台接入与调试](../guides/GIMBAL_CONTROL.md)、[自瞄接口参考](../reference/AUTO_AIM_API.md) |
+
+每篇算法保留独立的模型、参数、失败条件和论文入口。研究记录用于理解方案与实验边界，不能代替当前配置和设备验收。

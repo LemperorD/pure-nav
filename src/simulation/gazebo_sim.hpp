@@ -1,11 +1,16 @@
 #pragma once
 
+#include <optional>
+
+#include "data/autoaim_ds.hpp"
 #include "data/nav_ds.hpp"
 #include "simulation.hpp"
 
 namespace pure::simulation {
   /// @brief 独立于导航状态的底盘/云台物理反馈，用于控制诊断。
   struct RobotControlState {
+    std::vector<std::pair<std::string, core::Pose3D>>
+        frames;                  ///< 实际物理坐标及投影/参考坐标的世界位姿。
     std::string chassis_link;    ///< 实际受控 link 名。
     std::string canonical_link;  ///< 模型 canonical link 名，仅用于诊断。
     double gimbal_yaw_rad{0};    ///< 云台相对底盘的 yaw 关节角，rad。
@@ -48,6 +53,12 @@ namespace pure::simulation {
     /// @brief 返回底盘/云台最近物理反馈；初始化前抛 logic_error。
     RobotControlState controlState() const;
 
+    /** @brief 最近的真实 Gazebo 相机帧；无渲染、无帧或超过 0.3 s 返回空。
+     * @param header 主机时间和会话；输出采用 Camera 系并保留传感器帧序号。
+     */
+    std::optional<core::Image> camera(const core::DataHeader& header) const;
+    /// @brief 当前是否启用了真实渲染传感器。
+    bool rendersSensors() const noexcept;
     /**
      * @brief 用静态 SDF 碰撞几何射线生成瞬时三维雷达扫描，坐标为世界 Map 系。
      * @param header 主机单调时间和会话，frame 必须为 Map。
@@ -59,8 +70,9 @@ namespace pure::simulation {
     /**
      * @brief 在场地碰撞包围盒内用竖直射线查询 0.2 m 地形真值。
      * @param header 主机时间、会话和 Map 参考系。
-     * @note 覆盖范围由物理几何确定，单轴最多 1024 格；高差 >0.08 m、坡度 >0.15
-     * rad 或未知均阻塞。 明确属于仿真真值适配，不能替代实车地形估计。
+     * @note 覆盖范围由物理几何确定，单轴最多 1024 格；法向识别连续坡面，坡度
+     * >0.15 rad、未知和洞口均不直接放行。
+     * 明确属于仿真真值适配，不能替代实车地形估计。
      */
     core::TerrainMap terrainTruth(const core::DataHeader& header) const;
 

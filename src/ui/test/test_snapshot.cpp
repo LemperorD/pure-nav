@@ -5,6 +5,7 @@
 #include <iostream>
 #include <limits>
 
+#include "autoaim_snapshot.hpp"
 #include "debug_snapshot.hpp"
 
 int main() {
@@ -12,6 +13,35 @@ int main() {
                        / ("pure-nav-snapshot-" + std::to_string(getpid()));
   try {
     const auto path = directory / "state.json";
+    pure::core::AutoAimInput input;
+    input.image.width = 16;
+    input.image.height = 16;
+    input.image.stride_bytes = 48;
+    input.image.format = pure::core::PixelFormat::kRgb8;
+    input.image.pixels.assign(16 * 16 * 3, 120);
+    input.image.header.sequence = 18446744073709551615ULL;
+    pure::core::DetectionFrame detections;
+    detections.detections.resize(300);
+    detections.detections[0].confidence =
+        std::numeric_limits<double>::quiet_NaN();
+    pure::core::TargetPrediction prediction;
+    prediction.points.resize(220);
+    pure::ui::writeAutoAimSnapshot(path, input, detections, prediction, {}, 1.2,
+                                   0.5);
+    const auto aim = YAML::LoadFile(path.string());
+    if (aim["image"]["data_url"].as<std::string>().find(
+            "data:image/jpeg;base64,")
+        != 0) {
+      throw std::runtime_error("debug pixels missing from snapshot");
+    }
+    if (aim["kind"].as<std::string>() != "autoaim"
+        || aim["image"]["sequence"].as<std::string>() != "18446744073709551615"
+        || aim["detections"].size() != 256
+        || aim["prediction"]["points"].size() != 201
+        || !aim["detections"][0]["confidence"].IsNull()) {
+      throw std::runtime_error(
+          "invalid autoaim snapshot bounds or numeric encoding");
+    }
     pure::core::NavigationState state;
     state.header.session = 18446744073709551615ULL;
     state.pose.position.x() = std::numeric_limits<double>::quiet_NaN();
@@ -44,11 +74,32 @@ int main() {
                      pure::core::Occupancy::kOccupied};
     pure::ui::SnapshotExtras extras;
     extras.occupancy = volume;
+    auto surface = std::make_shared<pure::core::GridMap2D>();
+    surface->header.frame = pure::core::Frame::kOdom;
+    surface->width = surface->height = 1;
+    surface->resolution_m = .2;
+    surface->cells.resize(1);
+    surface->cells[0].ground_z = .3;
+    surface->cells[0].type = pure::core::TerrainType::kSlope;
+    extras.surface = surface;
+    extras.esdf.header.frame = pure::core::Frame::kMap;
+    pure::core::LidarPoint distance;
+    distance.position = {1, 2, .3};
+    distance.intensity = .7;
+    extras.esdf.points.push_back(distance);
+    extras.frames.push_back({"camera", {}});
     extras.accepts_goals = true;
     extras.goal.task_id = 42;
     extras.goal_status = "accepted";
     pure::ui::writeDebugSnapshot(path, state, {}, {}, {}, extras);
     data = YAML::LoadFile(path.string());
+    if (data["surface"]["frame"].as<int>() != 2
+        || data["surface"]["types"][0].as<int>() != 2
+        || std::abs(data["esdf"]["distances_m"][0].as<double>() - .7) > 1e-5
+        || data["frames"][0]["name"].as<std::string>() != "camera") {
+      throw std::runtime_error(
+          "invalid surface frame or distance/frame debug layers");
+    }
     if (data["occupancy"]["points"].size() != 1
         || std::abs(data["occupancy"]["points"][0][0].as<double>() - 1.5) > 1e-8
         || !data["accepts_goals"].as<bool>()

@@ -4,11 +4,25 @@
 
 运动点检测要先区分传感器自身运动与环境变化。M-detector 利用点流的时空与遮挡关系判定运动事件；它不是从两帧点坐标差直接得到完整目标速度。
 
+## 在完整导航链路中的位置
+
+本算法读取配准扫描 \(\mathcal P_k^W\) 及所需的时空信息，提供局部证据或地形建模的一部分。结果还须形成完整 \(\mathcal T_k\)，再与本车能力 \(\boldsymbol\rho\) 共同生成通行查询 \(\chi_k\)。 本篇仍为未完整接入的动态点检测方法，不代表当前闭环已有对应输出。
+
+共同坐标、变量和输入输出见[导航数学链路](../navigation/NAVIGATION_OVERVIEW.md#navigation-model)。本篇推导中的局部变量仅在相应算法范围内使用。
+
 ## 1. 什么叫静态一致性
 
 对静态世界点 P，观察者运动后，它在传感器系的坐标会变化，但变回共同参考系后应与过去几何相容。位姿与时间错误也会造成不相容，因此动态检测依赖可靠自运动补偿。
 
-<div class="equation">静态假设：Pᵂ ≈ T_WL(t)pᴸ(t)<br>历史视角投影：p_old = T_LW(t_old)Pᵂ<br>距离比较量：Δr = ‖p_old‖ − r_history(direction)</div>
+
+$$
+\begin{aligned}
+\bar{\mathbf P}^W&\approx\mathbf T_{WL}(t)\bar{\mathbf p}^L(t),\\
+\bar{\mathbf p}_{\mathrm{old}}^L&=\mathbf T_{LW}(t_{\mathrm{old}})\bar{\mathbf P}^W,\\
+\Delta r&=\|\mathbf p_{\mathrm{old}}^L\|-r_{\mathrm{history}}(\mathrm{direction}).
+\end{aligned}
+$$
+
 
 这些式子只是解释可见性比较的几何基础，不是论文全部事件规则。要在相近方向、相容时间及遮挡条件下分析前后关系；Δr 大并不能直接等同“目标速度”。
 

@@ -6,7 +6,9 @@
 
 #include "robot_control.hpp"
 #include "scene_ray.hpp"
+#include "terrain_truth.hpp"
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
+#include <gz/msgs/image.pb.h>
 #include <gz/msgs/laserscan.pb.h>
 
 #include <gz/sim/Link.hh>
@@ -43,6 +45,12 @@ namespace pure::simulation {
       std::shared_ptr<const gz::msgs::LaserScan> latest;
     };
     std::shared_ptr<ScanInbox> scan_inbox = std::make_shared<ScanInbox>();
+    struct ImageInbox {
+      std::mutex mutex;
+      std::shared_ptr<const gz::msgs::Image> latest;
+      std::uint64_t sequence{0};
+    };
+    std::shared_ptr<ImageInbox> image_inbox = std::make_shared<ImageInbox>();
     std::unique_ptr<gz::transport::Node> sensor_node;
 #endif
   };
@@ -67,6 +75,7 @@ namespace pure::simulation {
     impl_->sensor_node.reset();
     impl_->server.reset();
     impl_->scan_inbox = std::make_shared<Impl::ScanInbox>();
+    impl_->image_inbox = std::make_shared<Impl::ImageInbox>();
     gz::sim::addResourcePaths(
         {PURE_NAV_GUGANAV_MODELS, PURE_NAV_SIM_RESOURCES});
     sdf::ParserConfig parser;
@@ -123,6 +132,30 @@ namespace pure::simulation {
             std::lock_guard<std::mutex> lock(inbox->mutex);
             inbox->latest = std::move(message);
           });
+    }
+    if (impl_->config.render_sensors) {
+      if (!impl_->sensor_node) {
+        impl_->sensor_node = std::make_unique<gz::transport::Node>();
+      }
+      // Imported worlds retain the standard scoped camera topic. Also accept
+      // an explicit model topic for custom camera configurations.
+      const auto topic = "/world/" + world->Name() + "/model/"
+                       + impl_->config.model
+                       + "/link/front_industrial_camera/sensor/"
+                         "front_industrial_camera/image";
+      auto receive =
+          [inbox = impl_->image_inbox](const gz::msgs::Image& image) {
+            if (image.data().size() > 32 * 1024 * 1024) {
+              return;
+            }
+            auto message = std::make_shared<gz::msgs::Image>(image);
+            std::lock_guard<std::mutex> lock(inbox->mutex);
+            inbox->latest = std::move(message);
+            ++inbox->sequence;
+          };
+      impl_->sensor_node->Subscribe<gz::msgs::Image>(topic, receive);
+      impl_->sensor_node->Subscribe<gz::msgs::Image>(
+          "/model/" + impl_->config.model + "/camera/image", receive);
     }
     cfg.SetUpdateRate(1e9);
     impl_->server = std::make_unique<gz::sim::Server>(cfg);
@@ -287,6 +320,47 @@ namespace pure::simulation {
     return scan;
   }
 
+  bool GazeboSim::rendersSensors() const noexcept {
+    return impl_->config.render_sensors;
+  }
+  std::optional<core::Image> GazeboSim::camera(
+      const core::DataHeader& header) const {
+#ifdef PURE_NAV_HAS_GAZEBO_SIM
+    if (!impl_->initialized || !impl_->config.render_sensors) {
+      return {};
+    }
+    std::lock_guard<std::mutex> lock(impl_->image_inbox->mutex);
+    const auto& source = impl_->image_inbox->latest;
+    if (!source) {
+      return {};
+    }
+    const double time = source->header().stamp().sec()
+                      + source->header().stamp().nsec() * 1e-9;
+    const double age = state().time_s - time;
+    if (age < -1e-6 || age > .3 || source->width() == 0 || source->height() == 0
+        || source->width() > 8192 || source->height() > 8192
+        || source->step() < source->width() * 3
+        || source->data().size()
+               != std::size_t(source->step()) * source->height()
+        || source->pixel_format_type() != gz::msgs::PixelFormatType::RGB_INT8) {
+      return {};
+    }
+    core::Image result;
+    result.header = header;
+    result.header.frame = core::Frame::kCamera;
+    result.header.sequence = impl_->image_inbox->sequence;
+    result.header.stamp_ns -= static_cast<core::Timestamp>(std::max(0., age)
+                                                           * 1e9);
+    result.width = source->width();
+    result.height = source->height();
+    result.stride_bytes = source->step();
+    result.format = core::PixelFormat::kRgb8;
+    result.pixels.assign(source->data().begin(), source->data().end());
+    return result;
+#else
+    return {};
+#endif
+  }
   core::TerrainMap GazeboSim::terrainTruth(
       const core::DataHeader& header) const {
     [[maybe_unused]] const auto truth = state();
@@ -318,72 +392,9 @@ namespace pure::simulation {
     g.valid_until_ns = header.stamp_ns + 500000000;
     g.cells.resize(g.width * g.height);
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
-    const double ground = truth.pose.position.z() - impl_->config.base_height_m;
-    const double ray_top = maximum.Z() + 1;
-    const double ray_bottom = minimum.Z() - 1;
-
-    for (std::size_t y = 0; y < g.height; ++y) {
-      for (std::size_t x = 0; x < g.width; ++x) {
-        const double wx = g.origin.x + (x + .5) * g.resolution_m;
-        const double wy = g.origin.y + (y + .5) * g.resolution_m;
-        auto& cell = g.cells[y * g.width + x];
-        impl_->ray->SetPoints({wx, wy, ray_top}, {wx, wy, ray_bottom});
-        double distance = ray_top - ray_bottom;
-        std::string entity;
-        impl_->ray->GetIntersection(distance, entity);
-        const double top = ray_top - distance;
-        if (entity.empty() || !std::isfinite(top)) {
-          continue;
-        }
-        cell.observed_ns = header.stamp_ns;
-        cell.ground_z = top;
-        cell.normal = {0, 0, 1};
-        cell.slope_rad = 0;
-        cell.roughness_m = 0;
-        cell.step_up_m = 0;
-        cell.drop_down_m = 0;
-        cell.clearance_m = std::numeric_limits<double>::infinity();
-        cell.confidence = 1;
-        cell.traversal_cost = 0;
-        cell.support = core::GroundSupport::kSupported;
-        const bool flat = std::abs(top - ground) <= .08;
-        cell.type = flat ? core::TerrainType::kFlat
-                         : core::TerrainType::kObstacle;
-        cell.traversal = flat ? core::Traversability::kTraversable
-                              : core::Traversability::kBlocked;
-      }
-    }
-    // Estimate slope only across continuous support surfaces. Differencing a
-    // floor against the top of an adjacent wall invents a slope on the floor
-    // and blocks the original spawn points before footprint checking runs.
-    for (std::size_t y = 1; y + 1 < g.height; ++y) {
-      for (std::size_t x = 1; x + 1 < g.width; ++x) {
-        auto& cell = g.cells[y * g.width + x];
-        if (cell.traversal != core::Traversability::kTraversable) {
-          continue;
-        }
-        auto derivative = [&](const auto& before, const auto& after) {
-          const bool a = std::isfinite(before.ground_z)
-                      && std::abs(before.ground_z - cell.ground_z) <= .08;
-          const bool b = std::isfinite(after.ground_z)
-                      && std::abs(after.ground_z - cell.ground_z) <= .08;
-          if (a && b) {
-            return (after.ground_z - before.ground_z) / (.4);
-          }
-          if (a) {
-            return (cell.ground_z - before.ground_z) / (.2);
-          }
-          return b ? (after.ground_z - cell.ground_z) / (.2) : 0.;
-        };
-        const double dx = derivative(g.at(x - 1, y), g.at(x + 1, y));
-        const double dy = derivative(g.at(x, y - 1), g.at(x, y + 1));
-        cell.normal = core::Vec3d(-dx, -dy, 1).normalized();
-        cell.slope_rad = std::atan(std::hypot(dx, dy));
-        if (cell.slope_rad > .15) {
-          cell.traversal = core::Traversability::kBlocked;
-        }
-      }
-    }
+    g = sampleTerrainTruth(
+        *impl_->ray, header,
+        truth.pose.position.z() - impl_->config.base_height_m);
     terrain.status = core::DataStatus::kValid;
 #endif
     return terrain;

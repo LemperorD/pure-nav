@@ -18,6 +18,10 @@
 #include "simulation.hpp"
 #endif
 
+#ifdef PURE_NAV_CONFIG_SIM_AUTOAIM
+#include "autoaim_simulation.hpp"
+#endif
+
 // 只创建配置工厂，不启动设备、算法线程或仿真。
 int main(int argc, char** argv) {
   try {
@@ -45,6 +49,10 @@ int main(int argc, char** argv) {
       pure::slam::defaultConfigPath(c.slam_algorithm);
       pure::planner::defaultConfigPath(c.planner_algorithm);
       pure::controller::defaultConfigPath(c.controller_algorithm);
+#ifdef PURE_NAV_CONFIG_SIM_AUTOAIM
+    } else if (kind == "simulation_autoaim") {
+      pure::simulation::loadAutoAimSimulationConfig(path);
+#endif
     } else if (kind == "driver") {
       pure::app::loadDriverConfig(path);
     } else if (kind == "processes") {

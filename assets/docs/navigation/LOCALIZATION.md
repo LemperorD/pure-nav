@@ -1,52 +1,92 @@
-# LIO：位姿估计与配准扫描
+# 定位建模：传感器输入到状态与配准扫描
 
-LiDAR-Inertial Odometry（激光惯性里程计）融合雷达几何与 IMU 高频运动信息。它估计传感器如何运动，并把不同时刻的点对齐。这里关注供下游使用的模型边界，再理解后端差异。
+这一层把统一输入 \(\mathcal Z_k\) 转成后续需要的底盘状态 \(\mathcal S_k\) 和当前扫描 \(\mathcal P_k^W\)。先验 \(\mathcal M_0\) 是否存在，决定几何匹配是依靠已有地图还是逐步建立的地图；不会改变点、IMU、外参和时间需要一致这一前提。
 
-## 1. 状态与 IMU 模型
+## 1. 本层输入输出
 
-一个常见 LIO 状态写为 x={R_WI,p_WI,v_WI,b_g,b_a,g_W}：IMU 的姿态、位置、速度、陀螺和加速度偏置，以及重力。具体算法还可能估计外参等变量。
-
-<div class="equation">ω_meas = ω_true + b_g + n_g<br>a_meas = R_WIᵀ(a_world − g_W) + b_a + n_a<br>ṗ = v，v̇ = R_WI(a_meas − b_a) + g_W</div>
-
-加速度计测的是比力。静止时读数不应被直接解释成机器人正在加速；旋转更新应在旋转群上进行，不能把三个欧拉角无条件当普通向量相加。
-
-## 2. 点云为何需要去畸变
-
-扫描期间机器人仍在运动。每个点 pᵢ 有自己的采样时刻 tᵢ，要使用该时刻姿态变换：pᵂᵢ=T_WI(tᵢ)T_IL pᴸᵢ。把整帧都用一个姿态变换，在快速旋转时会弯曲墙面；点的时间、IMU 覆盖与外参均参与误差。
-
-一种常见几何残差是点到平面距离 rᵢ=nᵢᵀ(pᵂᵢ−qᵢ)，qᵢ、nᵢ 来自局部地图平面。滤波或优化利用这些残差修正惯性预测。走廊、单一平面与运动不足会造成某些方向约束弱，视觉上“地图很整齐”不保证全部自由度可靠。
-
-## 3. 三类输出不能混用
-
-| 输出 | 下游用途 | 不能据此推断 |
+| 输入 | 物理含义 | 输出 |
 |---|---|---|
-| 状态估计 | 底盘位姿、坐标变换、反馈控制 | 一定无漂移或永远有效 |
-| 当前帧配准扫描 + 真实雷达位姿 | 射线占据更新、同帧地形分析 | 所有未命中位置都是空闲 |
-| 累计点云地图 | 匹配、展示、保存先验 | 可用当前原点重放所有历史射线 |
+| 扫描点及 \(t_{k,i}\) | 每个点在 L 系及其采样时刻 | 去畸变并配准的 \(\mathcal P_k^W\) |
+| 比力 \(\mathbf a_m\)、角速度 \(\boldsymbol\omega_m\) | 高频运动观测 | IMU 状态 \(\hat{\mathbf x}_k\) |
+| 固定 \(\mathbf T_{IL}\)、安装链 \(\mathbf T_{IB}(t)\) | 雷达 / IMU / 底盘的关系 | 底盘状态 \(\mathcal S_k\)、扫描原点 \(\mathbf o_k^W\) |
+| 先验或建图中的匹配地图 | 几何约束来源 | 误差修正与定位健康状态 |
 
-ROG-Map 需要当前观测与该帧传感器原点；累计点云的每一点来自不同历史位置，不能当一次扫描输入。先验地图用于定位，也需要在线证据处理变化场景。
+完整记号见[数学链路](NAVIGATION_OVERVIEW.md#navigation-model)。输出继续进入[感知与 Map 分类](PERCEPTION.md)，再根据任务选择[地图表示](MAP_REPRESENTATIONS.md)。
 
-## 4. 后端差异应怎样学习
+## 2. 状态与惯性传播
 
-本仓库接入 `pointlio`、`superlio`、`fasterlio`，共用下游合同。比较时应关注处理粒度、状态更新方式、地图数据结构、实时性和退化条件，而不是只比较最终点数。
+下游所需的状态可简写为 IMU 姿态、位置、速度、两类零偏和重力：
 
-| 后端 | 入门关注点 | 本仓库阅读入口 |
+$$
+\mathbf x=(\mathbf R_{WI},\mathbf p_{WI},\mathbf v_{WI},\mathbf b_g,\mathbf b_a,\mathbf g^W).
+$$
+
+连续时间惯性模型为：
+
+$$
+\begin{aligned}
+\dot{\mathbf R}_{WI}&=\mathbf R_{WI}[\boldsymbol\omega_m-\mathbf b_g-\mathbf n_g]_\times,\\
+\dot{\mathbf p}_{WI}&=\mathbf v_{WI},\\
+\dot{\mathbf v}_{WI}&=\mathbf R_{WI}(\mathbf a_m-\mathbf b_a-\mathbf n_a)+\mathbf g^W,\\
+\dot{\mathbf b}_g&=\mathbf n_{bg},\qquad
+\dot{\mathbf b}_a=\mathbf n_{ba}.
+\end{aligned}
+$$
+
+\([\cdot]_\times\) 是叉乘矩阵，\(\mathbf n\) 表示相应噪声。加速度计测比力；静止读数必须经姿态旋转并与重力组合，不能直接当作世界系加速度。旋转应在旋转群上更新，不能直接累加欧拉角。
+
+## 3. 逐点时刻与几何修正
+
+一帧点云采集期间机器人在运动，所以点的配准使用 \(t_{k,i}\) 的姿态。展开平移与旋转后：
+
+$$
+\begin{aligned}
+\mathbf p_{k,i}^W
+ &=\mathbf R_{WI}(t_{k,i})
+   \bigl(\mathbf R_{IL}\mathbf p_{k,i}^L+\mathbf t_{IL}\bigr)
+   +\mathbf p_{WI}(t_{k,i}),\\
+r_{k,i}&=\mathbf n_i^\mathsf T(\mathbf p_{k,i}^W-\mathbf a_i^W).
+\end{aligned}
+$$
+
+\(\mathbf a_i^W\) 是匹配地图中局部平面上的一点，\(\mathbf n_i\) 是单位法向，\(r_{k,i}\) 是点面距离。用这些残差修正 IMU 预测；建图时再把合适的新几何累积到地图。扫描末更新与逐点时间组更新在数值组织上不同，但都不能忽略点的实际时序。
+
+长走廊或单一平面会使部分自由度约束变弱；看起来平整的点云不保证定位所有方向都可靠。应共同观察残差、状态健康、时间覆盖、运动及返回误差。
+
+## 4. 从 IMU 恢复底盘状态
+
+设 \(\mathbf r^I=\mathbf t_{IB}\) 是 IMU 到底盘参考点的杆臂。一般运动安装链的速度关系为：
+
+$$
+\begin{aligned}
+\mathbf R_{WB}&=\mathbf R_{WI}\mathbf R_{IB},\\
+\mathbf p_{WB}&=\mathbf p_{WI}+\mathbf R_{WI}\mathbf r^I,\\
+\mathbf v_{WB}^W
+ &=\mathbf v_{WI}^W+\mathbf R_{WI}
+ \left(\boldsymbol\omega_{WI}^I\times\mathbf r^I+\dot{\mathbf r}^I\right).
+\end{aligned}
+$$
+
+底盘安装时，\(\mathbf T_{IB}\) 固定且 \(\dot{\mathbf r}^I=0\)；云台安装时，安装变换及其导数来自同一时刻的关节反馈。角速度也需加入底盘相对 IMU 的运动并变换到消息约定的坐标系。仅乘一个姿态变换而复制 IMU 速度，会让原地转动产生错误底盘速度。
+
+当前 `frames.lidar_mount` 指定分支，`tracking_from_base` 提供同步变换与相对运动。定位失效、变换时间错配或期限无效时，不能继续把上次状态作为有效底盘反馈。
+
+## 5. 当前扫描与累计地图分别交给谁
+
+| 结果 | 正确用途 | 需要保留的区别 |
 |---|---|---|
-| Point-LIO | 点级更新怎样利用逐点时序；采样时间为何重要 | `src/navigation/slam/Point-LIO` 与 `config/slam/pointlio.yaml` |
-| Faster-LIO | 论文 iVox 与迭代误差状态滤波；原生产品使用统一 KD-tree 地图 | `src/navigation/slam/faster-lio` |
-| Super-LIO | 论文 OctVox/HKNN 与 ESKF；原生产品仅接入滤波内核和统一匹配 | `src/navigation/slam/Super-LIO` |
+| \(\mathcal S_k\) | 反馈与地图配准 | 位姿属于 IMU 还是底盘；观测时刻与有效期 |
+| \((\mathcal P_k^W,\mathbf o_k^W)\) | 射线占据与地形分析 | 当前帧、真实原点、同一扫描身份 |
+| 累计地图 / \(\mathcal M_0\) | 匹配、展示、保存与载入 | 不包含单次扫描的统一射线起点；无显式支撑语义 |
 
-**原生接入边界：** 三种产品均采用公共体素去重地图、PCL KD-tree 与点面残差。Point-LIO 按不同逐点时间组更新；另外两者扫描末迭代。Faster-LIO 的上游专用 iVox、Super-LIO 的 OctVox 概率/混合残差、Point-LIO 的 30 维 output-state/饱和 IMU 模型和在线外参估计未完整接入。
+初始位姿需要与先验对齐，载入文件不等于完成全局重定位。建图保存与导航局部更新的区别见[模式说明](NAVIGATION_OVERVIEW.md#navigation-modes)。
 
-上述为阅读重点，不是性能排名；原始算法机制以各源码及[论文索引](../research/PAPERS.md)为依据。统一数据上比较漂移、时延、失定位和资源使用，不能直接搬用上游设备上的指标。
+## 6. 原生 LIO 后端的共同边界
 
-## 5. 从 IMU 状态恢复底盘状态
+三种产品均采用公共体素去重地图、PCL KD-tree 与点面残差。Point-LIO 按不同逐点时间组更新；另外两者扫描末迭代。Faster-LIO 的专用 iVox、Super-LIO 的 OctVox 概率 / 混合残差、Point-LIO 的 30 维 output-state / 饱和 IMU 模型和在线外参估计未完整接入。
 
-T_WB=T_WI T_IB。雷达固定底盘时 T_IB 固定；固定云台时还依赖曝光/扫描时刻的关节反馈。位置和姿态变换之外，还要处理旋转杆臂引起的线速度变化。
+这不是性能排名。比较时固定传感器、外参和数据，记录漂移、退化、时延、失定位与资源使用；不能搬用上游设备上的性能数字。接设备先读[实车安装链](../getting-started/HARDWARE_QUICK_START.md)。
 
-当前工程用 `frames.lidar_mount` 明确安装方式，状态健康、会话与有效期沿链路传播。定位降级后不能继续拿上次有效位姿行驶。验证先做静止、直线、原地旋转，再测闭环返回误差与时间错配。
-
-下一章：[地图表示](MAP_REPRESENTATIONS.md)。接设备前读[快速上手中的坐标链](../getting-started/QUICK_START.md)。
 
 ## 逐个算法深入阅读
 

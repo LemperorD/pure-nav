@@ -1,0 +1,119 @@
+# 仿真快速上手：先分清引擎与验证链路
+
+第一次接触本仓库，建议先运行 **Gazebo Sim 8 / Harmonic 导航演示**。它可以在没有真实雷达、相机和底盘的条件下，观察环境表示、规划、底盘控制与 Web 调试。先明确引擎版本和输入来源，再解释运行结果。
+
+## 第一步：选择引擎，核对当前能力
+
+Gazebo Classic、Ignition Gazebo 和 Gazebo Sim 不是本项目同一个可执行后端的三个别名。仓库分别编译对应 C++ SDK；YAML 中选择后端，并不会下载引擎或切换已链接的 SDK。
+
+| 路线 | 本项目使用的 SDK / CMake 开关 | 配置与当前用途 |
+|---|---|---|
+| **首次导航演示：Harmonic** | Gazebo Sim 8，`PURE_NAV_WITH_GAZEBO_SIM=ON` | `backend: gazebosim`；`config/simulation.yaml` 默认 RMUL 2026；可运行现有导航、Web、GUI 与渲染雷达链路 |
+| **独立同步后端：Fortress** | Ignition Gazebo 6，`PURE_NAV_WITH_IGNITION_GAZEBO=ON` | `backend: ignition`；`config/simulation_ignition.yaml`；当前验证同步步进、刚体速度与真值反馈 |
+| **已有兼容路线：Classic** | Gazebo Classic 11，`PURE_NAV_WITH_GAZEBO_CLASSIC=ON` | `backend: gazebo_classic`；`config/simulation_classic.yaml`；保留已有后端，不是 `runSimulation.sh` 的默认路线 |
+
+原迁入仿真资源来自使用 Fortress 的工程，当前完整导航演示的适配目标是 Harmonic。资源来源、当前 C++ 后端和你机器上安装的 GUI 版本应分别确认。
+
+**Fortress 必须使用独立构建目录并关闭 Harmonic / Classic。** 项目对此有显式检查，避免混用不同 SDF 等依赖。SDK 可以安装在同一台机器上；构建产物和输出目录仍须隔离，防止互相覆盖。Harmonic 需要 `gz-sim8` 开发库，Fortress 需要 `ignition-gazebo6` 开发库；只有运行程序或 GUI，不足以编译 C++ 后端。
+
+## 第二步：先理解正在验证哪条链路
+
+现有导航演示的主链路是：
+
+<div class="flow"><span>仿真世界与机器人<br><small>碰撞 / 刚体 / 安装关系</small></span><b>→</b><span>导航输入<br><small>真值位姿 / 地形 / 扫描</small></span><b>→</b><span>地图与规划控制<br><small>ROG-Map / JPS / PID 或 MPC</small></span><b>→</b><span>仿真底盘与反馈<br><small>速度跟踪 / 状态快照</small></span></div>
+
+- **定位与地形**：当前使用仿真真值位姿与地形信息，不经过实车 LIO 和完整实车地形感知链。
+- **无渲染传感器模式**：使用静态场景 BVH 的 CPU 瞬时真值扫描，适合先验证规划控制，不依赖 GPU 雷达渲染。
+- **开启渲染传感器模式**：使用 Ogre2 生成的雷达扫描并按采样时刻位姿变换到世界系；无有效扫描时不会冒充有效雷达输入。`--gui` 会自动打开这一模式，需要图形与渲染环境。
+- **IMU 与渲染相机**：模型保留原生传感器话题，尚未作为本项目实机 LIO / 自瞄设备后端的完整输入。自瞄另有默认开启的理想虚拟相机闭环：颜色检测 → 恒速跟踪 → 几何解算 → 真实云台关节，输入来源在工作台明确标注。
+
+因此，仿真到达目标可以帮助检查规划、控制与坐标关系；真实传感器同步、LIO 漂移、相机标定、目标预测和云台跟踪还需独立验证。
+
+## 第三步：构建 Harmonic 导航路线
+
+按[构建说明](BUILD.md)准备公共依赖及 Harmonic 开发库。从仓库根目录执行：
+
+```bash
+bash scripts/autoBuild.sh project --tests \
+  -D PURE_NAV_WITH_GAZEBO_SIM=ON \
+  -D PURE_NAV_WITH_IGNITION_GAZEBO=OFF \
+  -D PURE_NAV_WITH_GAZEBO_CLASSIC=OFF
+bin/pure_nav_sim_navigation --check-config
+```
+
+脚本使用默认 `build/` 与 `bin/`，并清除独立构建模式。配置检查结果中的 `gazebo=1` 表示已编译对应 SDK；静态配置通过仍不保证实际世界、渲染驱动或端口可用。若 CMake 找不到 `gz-sim8`，应补齐对应开发库，不能通过将 YAML 改成 `ignition` 解决。
+
+## 第四步：先跑无 GUI 导航，再开启渲染
+
+```bash
+bash scripts/runSimulation.sh --world rmul_2026
+```
+
+打开 [本机 Web 调试页](http://127.0.0.1:8080)，观察机器人、地图和状态；切到目标选择后，在已显示且可通行的位置选择一个近距离目标，检查规划轨迹和车辆是否跟随。脚本同时启动 C++ 导航/自瞄联合仿真与两个 Web 端口，关闭时用 `Ctrl+C` 统一回收子进程。
+
+同时打开 [自瞄工作台](http://127.0.0.1:8081) 查看检测框、预测轨迹和云台反馈，
+在 [自瞄参数页](http://127.0.0.1:8081/parameters) 选择“自瞄虚拟相机仿真”调整移动
+目标参数。默认目标为虚拟相机中的蓝色矩形，场地 GUI 不创建该目标实体，也不经过
+渲染相机或神经网络检测。可设置 `dropout_duration_s` 验证丢失恢复，修改后重启仿真。
+仅需导航时使用 `bash scripts/runSimulation.sh --no-autoaim`；自瞄端口可通过
+`PURE_NAV_SIM_AUTOAIM_PORT` 修改，默认 8081，必须与导航端口不同。
+详见[联合仿真能力与限制](../../../src/simulation/README.md#导航与自瞄联合仿真)。
+
+确认基础链路后，再运行：
+
+```bash
+bash scripts/runSimulation.sh --world rmul_2026 --gui
+# 更换场地、整车和出生方
+bash scripts/runSimulation.sh --world rmuc_2025 \
+  --robot pb2025_sentry_robot --team blue --gui
+```
+
+`--gui` 连接同一个仿真实例的场景，并自动启用渲染传感器。它需要可用的 Harmonic `gz sim -g` 和 Ogre2 环境。不同模型的传感器并不相同；例如 PB 步兵没有实例化 MID360，不能把切换整车理解为仅更换外观。模型与原安装关系见[仿真模块说明](../../../src/simulation/README.md)。
+
+首次验收应记录：选用的世界、机器人、出生方、是否开启渲染、控制器，以及起点和目标。观察坐标是否对齐、轨迹是否绕障、停车是否稳定；不要只以“程序没有退出”作为通过标准。
+
+### 不使用 Web 的定时实验
+
+脚本面向实时交互，不接受 `--fast`。有界加速实验直接调用二进制，并使用独立快照路径：
+
+```bash
+bin/pure_nav_sim_navigation --config config/simulation.yaml \
+  --duration 10 --fast --snapshot /tmp/pure-nav-sim-check.json
+```
+
+该命令只运行一个有界实验，不会自动创建 Web 页面或给出新目标。固定目标实验可使用 `--goal X Y`，目标必须依据所选场地确认，不能把其他场地的坐标直接复制过来。
+
+## 第五步：如需 Fortress，单独构建同步后端
+
+这条路线用于研究 `ISimulation` 的同步步进与反馈，当前不能替代上述导航演示。项目尚未为 Fortress 提供导航所需的雷达和地形扩展，`pure_nav_sim_navigation` 会明确拒绝 `backend: ignition`。
+
+```bash
+cmake -S . -B build/ignition \
+  -DPURE_NAV_SIMULATION_ONLY=ON \
+  -DPURE_NAV_BUILD_TESTS=ON \
+  -DPURE_NAV_WITH_IGNITION_GAZEBO=ON \
+  -DPURE_NAV_WITH_GAZEBO_SIM=OFF \
+  -DPURE_NAV_WITH_GAZEBO_CLASSIC=OFF \
+  -DPURE_NAV_BIN_DIR="$PWD/build/ignition/bin"
+cmake --build build/ignition \
+  --target pure_nav_simulation_cli test_ignition_gazebo -j4
+ctest --test-dir build/ignition \
+  -R '^ignition_gazebo_contracts$' --output-on-failure
+./build/ignition/bin/pure_nav_simulation_cli \
+  --config config/simulation_ignition.yaml --steps 1000 --fast
+```
+
+这里配置的小世界、受控模型和 link 与默认比赛场地不同。速度命令在配置的 `chassis_link` 中表达，位姿与速度反馈在世界系表达。不要将这个独立输出目录的程序复制覆盖 Harmonic 的 `bin/`。
+
+## 常见现象怎样定位
+
+| 现象 | 先检查什么 |
+|---|---|
+| 配置通过，启动提示后端未编译 | 编译开关、SDK 和实际运行二进制是否一致；仅改 YAML 不会重新编译 |
+| GUI 有场景，但 Web 等待或不更新 | 导航进程、`run/navigation.json` 的时间与状态、Web 服务是否属于同次启动 |
+| 无 GUI 正常，`--gui` 无扫描或渲染失败 | Harmonic GUI 版本、Ogre2 / 显示环境、模型是否包含 MID360 |
+| Web 端口被占用 | 结束旧实例，或设置 `PURE_NAV_SIM_PORT` 后重新运行脚本 |
+| 修改 `use_sim` 仍没有预期演示 | 该开关只选择总入口启动的进程；现有导航演示使用 `runSimulation.sh`，不是自动的仿真设备 IPC 接入 |
+| 想验证自瞄，但只看到相机或云台动作 | 还需相机、目标及云台反馈的设备适配；当前没有开箱即用的完整自瞄仿真入口 |
+
+完成后进入[导航模块](../navigation/NAVIGATION_OVERVIEW.md)理解各层模型；需要真实传感器与云台时，转到[实车快速上手](HARDWARE_QUICK_START.md)。
