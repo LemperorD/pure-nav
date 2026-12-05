@@ -1,6 +1,6 @@
 version: 1
 backend: ignition
-world: ../assets/simulation/worlds/ignition.sdf
+world: ../../assets/simulation/worlds/ignition.sdf
 model: robot
 step_size_s: 0.001
 base_height_m: 0.15

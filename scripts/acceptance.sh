@@ -10,5 +10,5 @@ ctest --test-dir build/standalone --output-on-failure --output-junit "$report_di
 for scenario in navigation supply blocked sensor-loss; do
     ./bin/pure_nav_simulation_cli --scenario "$scenario" --output "$report_dir/$scenario.csv" | tee "$report_dir/$scenario.log"
 done
-./bin/pure_nav_simulation_cli --map assets/maps/rmul_2025.yaml --start 0.775,-5.525,0 --goal 10.525,0.225,0 --plan-only --output "$report_dir/rmul_2025_route.csv" | tee "$report_dir/map.log"
+./bin/pure_nav_simulation_cli --map assets/simulation/maps/rmul_2025.yaml --start 0.775,-5.525,0 --goal 10.525,0.225,0 --plan-only --output "$report_dir/rmul_2025_route.csv" | tee "$report_dir/map.log"
 python3 scripts/render_acceptance.py "$report_dir"

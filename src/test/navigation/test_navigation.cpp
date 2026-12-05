@@ -110,7 +110,8 @@ TEST(Navigation, GameGateStaleAndMissingScan) {
 #include <filesystem>
 #include <fstream>
 TEST(MapIO, OriginalMapAndOrigin) {
-    auto map = loadMap(std::string(PURE_NAV_SOURCE_DIR) + "/assets/maps/rmul_2025.yaml");
+    auto map = loadMap(std::string(PURE_NAV_SOURCE_DIR)
+                       + "/assets/simulation/maps/rmul_2025.yaml");
     EXPECT_NEAR(map.resolution, .05, 1e-9);
     EXPECT_NEAR(map.origin_x, -1.25, 1e-9);
     EXPECT_NEAR(map.origin_y, -7.55, 1e-9);

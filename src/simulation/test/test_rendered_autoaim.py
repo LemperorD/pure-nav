@@ -28,7 +28,7 @@ def main():
         env=dict(os.environ,GZ_PARTITION=f'pure_nav_rendered_aim_{os.getpid()}')
         with (directory/'simulation.log').open('w+') as log:
             process=subprocess.Popen([args.binary,'--config',str(config),'--duration','5',
-                '--autoaim-config',str(ROOT/'config/simulation_autoaim.yaml'),
+                '--autoaim-config',str(ROOT/'config/simulation/autoaim.yaml'),
                 '--autoaim-snapshot',str(snapshot),'--snapshot',str(directory/'nav.json')],
                 stdout=log,stderr=log,env=env)
             observed=set(); best=None; deadline=time.monotonic()+75

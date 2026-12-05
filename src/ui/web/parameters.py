@@ -46,7 +46,7 @@ CONFIGS = {
     "gimbal_mpc": ("云台 MPC 控制", "src/auto_aim/autoaim_common/solver/backends/gimbal_mpc/config.yaml", "solver:gimbal_mpc"),
     "processes": ("进程总入口", "config/pure_nav.yaml", "processes"),
     "ui": ("调试界面", "config/ui.yaml", "ui"),
-    "simulation_autoaim": ("自瞄虚拟相机仿真", "config/simulation_autoaim.yaml", "simulation_autoaim"),
+    "simulation_autoaim": ("自瞄虚拟相机仿真", "config/simulation/autoaim.yaml", "simulation_autoaim"),
     "simulation": ("guganav 场景仿真", "config/simulation.yaml", "simulation"),
 }
 

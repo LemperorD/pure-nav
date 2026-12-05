@@ -35,9 +35,9 @@ def until(callback, seconds=8):
 with tempfile.TemporaryDirectory(prefix='pure-nav-web-sim-') as directory:
     snapshot = Path(directory) / 'nav.json'
     log = (Path(directory) / 'sim.log').open('w+')
-    config = Path(sys.argv[2]) if len(sys.argv) > 2 else root / 'config/simulation_classic.yaml'
+    config = Path(sys.argv[2]) if len(sys.argv) > 2 else root / 'config/simulation/classic.yaml'
     aim_snapshot = Path(directory) / 'aim.json'
-    aim_args = (['--autoaim-config', str(root / 'config/simulation_autoaim.yaml'),
+    aim_args = (['--autoaim-config', str(root / 'config/simulation/autoaim.yaml'),
                  '--autoaim-snapshot', str(aim_snapshot)] if '--autoaim' in sys.argv else [])
     process = subprocess.Popen([sys.argv[1], '--config', str(config), '--snapshot', str(snapshot), '--duration', '25'] + aim_args, stdout=log, stderr=log)
     server = ThreadingHTTPServer(('127.0.0.1', 0), partial(web.Handler, snapshot=snapshot))

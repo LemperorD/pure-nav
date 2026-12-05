@@ -222,7 +222,7 @@ Web 访问 [本机调试页面](http://127.0.0.1:8080)，选点按钮自动切�
 `PURE_NAV_SIM_HOST/PORT` 控制导航监听，`PURE_NAV_SIM_AUTOAIM_PORT` 控制自瞄端口（默认 8081）；不要同时启动写入 `run/navigation.json` 的多个实例。
 当前脚本在任一子进程退出后统一清理，因此关闭 GUI 也会结束这次仿真。
 
-默认 `config/simulation.yaml`，兼容配置 `simulation_gazebosim.yaml` 使用相同世界。
+默认 `config/simulation.yaml`，兼容配置 `config/simulation/gazebosim.yaml` 使用相同世界。
 `--config` 不能与场景选择参数同时指定。`prepareGuganavSimulation.py` 生成选定场景，
 只需 Python 3 + PyYAML；重新展开整车另需原工程使用的 xmacro 包。
 
@@ -253,7 +253,7 @@ CPU 真值地形仍在静态碰撞包围盒内以 0.2 m 采样，单轴最多 10
 保持 Restricted，不自动授权多层通道穿行。这是本项目的真值适配，
 不是原地图使用流程，也不能验证真实 LIO、地形估计、噪声建模或麦轮动力学精度。
 
-Classic 11 工厂和 `config/simulation_classic.yaml` 最小 fixture 保留用于兼容；
+Classic 11 工厂和 `config/simulation/classic.yaml` 最小 fixture 保留用于兼容；
 原 arena 已删除。两个 SDK 开关默认 OFF，未启用的后端在初始化时明确报错。
 
 ## 导航与自瞄联合仿真
@@ -295,14 +295,14 @@ Gazebo 云台物理关节 → 下一帧相机姿态**。检测、跟踪、预测
 但不会在场地里出现这块虚拟目标。当前适用于算法接线、时序、丢失恢复与控制闭环验证。
 
 在 8081 参数页选择“自瞄虚拟相机仿真”，编辑原文件
-`config/simulation_autoaim.yaml`，重启仿真后生效。可调初始相对位置、运动幅度/
+`config/simulation/autoaim.yaml`，重启仿真后生效。可调初始相对位置、运动幅度/
 周期、实际尺寸，以及 `dropout_start_s`/`dropout_duration_s` 连续黑帧区间。
 目标尺寸应与恒速跟踪器的 `target_size_m` 匹配；颜色检测应保留蓝色目标。
 使用原生二进制时自瞄为显式选项，保留旧导航实验行为：
 
 ```bash
 bin/pure_nav_sim_navigation --config config/simulation.yaml \
-  --autoaim-config config/simulation_autoaim.yaml \
+  --autoaim-config config/simulation/autoaim.yaml \
   --autoaim-snapshot /tmp/pure-nav-aim.json \
   --snapshot /tmp/pure-nav-nav.json --duration 3 --fast
 ctest --test-dir build --output-on-failure \
@@ -335,7 +335,7 @@ cmake -S . -B build/ignition \
 cmake --build build/ignition --target pure_nav_simulation_cli test_ignition_gazebo -j4
 ctest --test-dir build/ignition -R '^ignition_gazebo_contracts$' --output-on-failure
 ./build/ignition/bin/pure_nav_simulation_cli \
-  --config config/simulation_ignition.yaml --steps 1000 --fast
+  --config config/simulation/ignition.yaml --steps 1000 --fast
 ```
 
 需要 `libignition-gazebo6-dev`。示例世界 `assets/simulation/worlds/ignition.sdf`

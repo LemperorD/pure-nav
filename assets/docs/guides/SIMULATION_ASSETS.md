@@ -1,7 +1,19 @@
 # 仿真静态资源目录
 
 仿真资源统一按用途放在 `assets/simulation/`，不再设置 `guganav/` 中间目录。
-入口脚本仍在 `scripts/`，运行参数仍在 `config/simulation*.yaml`。
+入口脚本在 `scripts/`，默认仿真入口为 `config/simulation.yaml`，后端与自瞄参数集中在 `config/simulation/`：
+
+| 配置文件 | 用途 |
+| --- | --- |
+| `../simulation.yaml` | 默认 Gazebo Sim 场景，供启动脚本和主进程使用 |
+| `autoaim.yaml` | 理想虚拟相机自瞄闭环的目标运动与遮断参数 |
+| `gazebosim.yaml` | Gazebo Sim 后端兼容与测试配置 |
+| `classic.yaml` | Gazebo Classic 后端最小测试配置 |
+| `ignition.yaml` | Ignition Gazebo 后端配置 |
+
+配置中的 `world` 相对配置文件所在目录解析：顶层入口使用 `../assets/simulation/worlds/`，
+子目录配置使用 `../../assets/simulation/worlds/`。原 `simulation_*.yaml` 已迁移，
+手动启动命令应使用上述新路径。
 
 | 目录 | 内容 | 维护方式 |
 | --- | --- | --- |
@@ -26,8 +38,8 @@
 
 自定义配置若引用旧的 `assets/guganav/` 或 `assets/simulation/guganav/`，
 应改为 `assets/simulation/`；旧 GUI 参考文件改为 `gui/fortress.config`。
-通用导航地图 `assets/maps/`、检测器权重 `assets/models/` 和文档截图
-`assets/docs/simulation_render/` 继续按各自用途管理。
+RMUL 2025 导航地图统一使用 `assets/simulation/maps/rmul_2025.yaml`。
+检测器权重在 `assets/models/`，文档截图在 `assets/docs/simulation_render/`。
 
 在仓库根目录验证和离线还原点云：
 

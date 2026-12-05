@@ -1360,7 +1360,7 @@ IMU 标定 CLI 退出 0 成功、1 参数/格式/求解错误、2 输入结束�
 | `gimbal_mpc` | 云台 MPC 控制 | [src/auto_aim/autoaim_common/solver/backends/gimbal_mpc/config.yaml](../../../src/auto_aim/autoaim_common/solver/backends/gimbal_mpc/config.yaml) | `solver:gimbal_mpc` |
 | `processes` | 进程总入口 | [config/pure_nav.yaml](../../../config/pure_nav.yaml) | `processes` |
 | `ui` | 调试界面 | [config/ui.yaml](../../../config/ui.yaml) | `ui` |
-| `simulation_autoaim` | 自瞄虚拟相机仿真 | [config/simulation_autoaim.yaml](../../../config/simulation_autoaim.yaml) | `simulation_autoaim` |
+| `simulation_autoaim` | 自瞄虚拟相机仿真 | [config/simulation/autoaim.yaml](../../../config/simulation/autoaim.yaml) | `simulation_autoaim` |
 | `simulation` | guganav 场景仿真 | [config/simulation.yaml](../../../config/simulation.yaml) | `simulation` |
 
 完整字段规则见各模块章节和 [参数体系](../guides/CONFIGURATION.md)。

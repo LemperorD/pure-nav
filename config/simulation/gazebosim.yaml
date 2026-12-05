@@ -1,6 +1,6 @@
 version: 1
 backend: gazebosim
-world: ../assets/simulation/worlds/rmul_2026.sdf
+world: ../../assets/simulation/worlds/rmul_2026.sdf
 model: red_standard_robot1
 step_size_s: 0.001
 base_height_m: 0.076

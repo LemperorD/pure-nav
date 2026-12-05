@@ -70,7 +70,7 @@ for arg in "$@"; do
 done
 SIM_AIM_ARGS=()
 if (( SIM_AUTOAIM )); then
-  SIM_AIM_ARGS+=(--autoaim-config "$SIM_ROOT/config/simulation_autoaim.yaml"
+  SIM_AIM_ARGS+=(--autoaim-config "$SIM_ROOT/config/simulation/autoaim.yaml"
                 --autoaim-snapshot "$SIM_RUN_DIR/autoaim.json")
 fi
 "$SIM_ROOT/bin/pure_nav_sim_navigation" "${SIM_AIM_ARGS[@]}" --config "$SIM_CONFIG" --snapshot "$SIM_RUN_DIR/navigation.json" "$@" &

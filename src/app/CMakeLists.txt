@@ -36,7 +36,7 @@ if(TARGET pure_nav_simulation)
         find_package(Python3 REQUIRED COMPONENTS Interpreter)
         add_test(NAME app_simulation COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/../simulation/test/test_cli.py
-            $<TARGET_FILE:pure_nav_simulation_cli> "${PROJECT_SOURCE_DIR}/config/simulation_classic.yaml")
+            $<TARGET_FILE:pure_nav_simulation_cli> "${PROJECT_SOURCE_DIR}/config/simulation/classic.yaml")
         set_tests_properties(app_simulation PROPERTIES TIMEOUT 30)
     endif()
 endif()
@@ -56,12 +56,12 @@ if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav
         add_test(NAME sim_navigation_config COMMAND pure_nav_sim_navigation --check-config)
         if(PURE_NAV_WITH_GAZEBO_SIM)
             add_test(NAME gazebosim_navigation_arrival COMMAND pure_nav_sim_navigation
-                --config "${PROJECT_SOURCE_DIR}/config/simulation_gazebosim.yaml"
+                --config "${PROJECT_SOURCE_DIR}/config/simulation/gazebosim.yaml"
                 --goal -3.8 3.5 --duration 10 --fast --require-arrival
                 --snapshot "${CMAKE_CURRENT_BINARY_DIR}/test_gazebosim_navigation.json")
             set_tests_properties(gazebosim_navigation_arrival PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
             add_test(NAME gazebosim_navigation_config COMMAND pure_nav_sim_navigation
-                --config "${PROJECT_SOURCE_DIR}/config/simulation_gazebosim.yaml" --check-config)
+                --config "${PROJECT_SOURCE_DIR}/config/simulation/gazebosim.yaml" --check-config)
             add_test(NAME gazebosim_web_navigation COMMAND ${Python3_EXECUTABLE}
                 "${PROJECT_SOURCE_DIR}/src/simulation/test/test_navigation.py"
                 $<TARGET_FILE:pure_nav_sim_navigation> "${PROJECT_SOURCE_DIR}/config/simulation.yaml")
@@ -80,7 +80,7 @@ if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav
             endif()
         endif()
         if(PURE_NAV_WITH_GAZEBO_CLASSIC)
-            add_test(NAME sim_navigation_arrival COMMAND pure_nav_sim_navigation --config "${PROJECT_SOURCE_DIR}/config/simulation_classic.yaml" --goal 1 0 --duration 22 --fast --require-arrival
+            add_test(NAME sim_navigation_arrival COMMAND pure_nav_sim_navigation --config "${PROJECT_SOURCE_DIR}/config/simulation/classic.yaml" --goal 1 0 --duration 22 --fast --require-arrival
                 --snapshot "${CMAKE_CURRENT_BINARY_DIR}/test_sim_navigation.json")
             add_test(NAME sim_web_navigation COMMAND ${Python3_EXECUTABLE}
                 "${PROJECT_SOURCE_DIR}/src/simulation/test/test_navigation.py" $<TARGET_FILE:pure_nav_sim_navigation>)
