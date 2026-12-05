@@ -25,3 +25,6 @@ run/
 /assets/test_videos/
 
 /assets/models/robotpilots/rune_v8.*
+
+# Retired submodule checkout; current transport uses POSIX shared memory.
+/src/thirdparty/iceoryx/

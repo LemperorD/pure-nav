@@ -3,3 +3,6 @@ cache/
 
 # Restored lossless point clouds; archives remain tracked.
 /pointclouds/*.pcd
+
+# Legacy visual cache from before the cache/ directory migration.
+/pure_nav_visuals/

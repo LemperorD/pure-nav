@@ -254,7 +254,12 @@ CPU 真值地形仍在静态碰撞包围盒内以 0.2 m 采样，单轴最多 10
 不是原地图使用流程，也不能验证真实 LIO、地形估计、噪声建模或麦轮动力学精度。
 
 Classic 11 工厂和 `config/simulation_classic.yaml` 最小 fixture 保留用于兼容；
-原 arena 已删除。两个 SDK 开关默认 OFF，未启用的后端在初始化时明确报错。
+原 arena 已删除。SDK 开关支持 `AUTO/ON/OFF`，默认 `AUTO`：自动检测开发库，缺失时禁用；
+`ON` 表示必须启用，缺少 SDK 时配置失败，`OFF` 禁用探测。旧构建缓存中的 OFF 保持有效。
+检测日志位于构建目录的 `src/simulation/probe-<引擎>/configure.log`。
+Fortress 与其他后端的 SDF 依赖不兼容：显式开启 Fortress 时跳过其他 AUTO 后端；
+全部 AUTO 时优先 Harmonic/Classic，仅在两者均不可用时选择 Fortress。
+没有 SDK 时仍保留配置检查 CLI，创建不可用后端的工厂会明确报错。
 
 ## 导航与自瞄联合仿真
 
@@ -347,8 +352,7 @@ ctest --test-dir build/ignition -R '^ignition_gazebo_contracts$' --output-on-fai
 目前仅实现基础 `ISimulation` 接口，不提供 Gazebo Sim 8 产品的雷达、地形和
 云台扩展，因此通过 `pure_nav_simulation_cli` 或工厂 API 使用；
 `pure_nav_sim_robot` 和 `pure_nav_sim_navigation` 仍需各自支持的扩展后端。
-`render_sensors: true` 会明确报错。未启用 SDK 时工厂仍可创建产品、检查配置，
-`init()` 会给出需要开启的构建选项。
+`render_sensors: true` 会明确报错。未启用 SDK 时保留后端桩实现以兼容直接接口；仍可检查配置，但工厂拒绝创建该后端。
 
 原生 Link 命令和反馈语义见
 [Fortress Link API](https://gazebosim.org/api/gazebo/6/classignition_1_1gazebo_1_1Link.html)。

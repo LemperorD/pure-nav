@@ -196,16 +196,28 @@ int main(int argc, char** argv) {
     auto product = simulation::makeFactory(sim_config)->createTypedProduct();
     auto& simulation = *product;
     auto scan = [&](const core::DataHeader& h) {
+#ifdef PURE_NAV_HAS_GAZEBO_SIM
       if (auto* sim = dynamic_cast<simulation::GazeboSim*>(product.get())) {
         return sim->lidar(h);
       }
+#endif
+#ifdef PURE_NAV_HAS_GAZEBO_CLASSIC
       return dynamic_cast<simulation::GazeboClassic&>(*product).lidar(h);
+#else
+      throw std::runtime_error("simulation backend unavailable");
+#endif
     };
     auto terrainTruth = [&](const core::DataHeader& h) {
+#ifdef PURE_NAV_HAS_GAZEBO_SIM
       if (auto* sim = dynamic_cast<simulation::GazeboSim*>(product.get())) {
         return sim->terrainTruth(h);
       }
+#endif
+#ifdef PURE_NAV_HAS_GAZEBO_CLASSIC
       return dynamic_cast<simulation::GazeboClassic&>(*product).terrainTruth(h);
+#else
+      throw std::runtime_error("simulation backend unavailable");
+#endif
     };
     simulation.init();
     simulation.start();
