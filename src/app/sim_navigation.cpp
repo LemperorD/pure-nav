@@ -53,6 +53,7 @@ int main(int argc, char** argv) {
     std::filesystem::path config = PURE_NAV_SIM_NAVIGATION_CONFIG;
     std::filesystem::path snapshot = PURE_NAV_SIM_SNAPSHOT;
     std::filesystem::path autoaim_config, autoaim_snapshot;
+    std::string planner_name = "jps_bspline";
     std::string controller_name = "mpc";
     double duration = 0;
     bool trace = false, render_sensors = false;
@@ -65,6 +66,7 @@ int main(int argc, char** argv) {
             << "Usage: pure_nav_sim_navigation [--config simulation.yaml] "
                "[--snapshot FILE] [--autoaim-config FILE] [--autoaim-snapshot "
                "FILE] "
+               "[--planner astar|astar_bspline|jps|jps_bspline] "
                "[--controller mpc|omni_pid] [--goal X Y] [--duration SECONDS] "
                "[--fast] [--trace] [--render-sensors] [--require-arrival] "
                "[--check-config]\n";
@@ -101,6 +103,8 @@ int main(int argc, char** argv) {
         autoaim_config = argv[i];
       } else if (arg == "--autoaim-snapshot") {
         autoaim_snapshot = argv[i];
+      } else if (arg == "--planner") {
+        planner_name = argv[i];
       } else if (arg == "--controller") {
         controller_name = argv[i];
       } else if (arg == "--duration") {
@@ -181,7 +185,7 @@ int main(int argc, char** argv) {
       throw std::invalid_argument(
           "navigation simulation requires 0.001 s physics step");
     }
-    auto planner = create<core::IPlan>(*planner::makeFactoryFor("jps_bspline"));
+    auto planner = create<core::IPlan>(*planner::makeFactoryFor(planner_name));
     auto controller = create<core::IControl>(
         *controller::makeFactoryFor(controller_name));
     if (check) {

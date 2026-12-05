@@ -9,6 +9,7 @@ HEADERS = [
     'src/core/factory/navigation_factory.hpp',
     'src/navigation/nav_common/slam.hpp',
     'src/navigation/nav_common/planner.hpp',
+    'src/navigation/planner/astar/include/astar_planner/astar_algorithm.hpp',
     'src/navigation/nav_common/controller.hpp',
     'src/navigation/nav_common/map_io.hpp',
     'src/navigation/nav_common/point_cloud.hpp',

@@ -68,9 +68,10 @@ PlanningInput fixture() {
   r.max_cross_slope_rad = .2;
   return in;
 }
-int main() {
+int main(int argc, char** argv) {
   try {
-    auto pf = pure::planner::makeFactoryFor("jps_bspline");
+    const std::string algorithm = argc > 1 ? argv[1] : "jps_bspline";
+    auto pf = pure::planner::makeFactoryFor(algorithm);
     CHECK(pure::planner::makeFactoryFor("jps")->createTypedProduct()
           != nullptr);
     throws([&] { pure::planner::makeFactoryFor("../../arbitrary"); });
@@ -142,7 +143,8 @@ int main() {
                   .status
               != DataStatus::kValid);
       }
-      // A forged retreat toward the wall is rejected by latest-map validation.
+      // A forged retreat toward the wall is rejected by latest-map
+      // validation.
       product->init();
       local_escape.waypoints.back().pose.position.x() = 1.5;
       CHECK(control
@@ -202,6 +204,13 @@ int main() {
     CHECK(
         (local.waypoints.back().pose.position - in.goal.target.position).norm()
         < 1e-8);
+    if (algorithm == "astar") {
+      CHECK(route.waypoints.size() == 21);
+      CHECK(local.waypoints.size() == route.waypoints.size());
+    } else if (algorithm == "astar_bspline") {
+      CHECK(route.waypoints.size() == 21);
+      CHECK(local.waypoints.size() == 100);
+    }
     // An off-center pose must advance under repeated local replanning. Spline
     // search anchors at cell centers used to create a stationary attractor.
     auto moving = fixture();
@@ -238,8 +247,9 @@ int main() {
     }
     CHECK((moving.state.pose.position - initial_moving).head<2>().norm() > .5);
     mpc_product->init();
-    // Cached global geometry survives the original pose/terrain lease, while a
-    // refreshed local trajectory remains bounded by the latest observations.
+    // Cached global geometry survives the original pose/terrain lease, while
+    // a refreshed local trajectory remains bounded by the latest
+    // observations.
     auto short_lived = in;
     short_lived.state.valid_until_ns = 1050000000;
     short_lived.terrain.surface.valid_until_ns = 1050000000;
@@ -361,7 +371,7 @@ int main() {
     throws([&] { dynamic_cast<IPlan&>(*p2).globalPlan(in); });
     // Configuration is read once by the factory, not at product creation.
     const auto tmp = std::filesystem::temp_directory_path()
-                   / "pure_nav_motion_config_test.yaml";
+                   / ("pure_nav_motion_config_test_" + algorithm + ".yaml");
     std::ifstream source(pure::planner::defaultConfigPath());
     std::ostringstream contents;
     contents << source.rdbuf();
@@ -409,7 +419,7 @@ int main() {
     bad = in;
     bad.goal.target.position.x() = std::numeric_limits<double>::quiet_NaN();
     CHECK(planner.globalPlan(bad).status != PlanStatus::kReady);
-    std::cout << "motion factory contracts passed\n";
+    std::cout << algorithm << " motion factory contracts passed\n";
   } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';
     return 1;

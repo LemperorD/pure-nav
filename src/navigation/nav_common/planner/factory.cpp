@@ -1,3 +1,4 @@
+#include "astar_planner/astar_algorithm.hpp"
 #include "bspline_optimizer/bspline_optimizer.hpp"
 #include "config/yaml.hpp"
 #include "jps_planner/jps_algorithm.hpp"
@@ -14,6 +15,7 @@ namespace pure::planner {
       Timestamp validity, cell_age;
       int samples;
       bool smooth;
+      bool astar;
     };
     class Planner final : public IPlan {
     public:
@@ -134,10 +136,8 @@ namespace pure::planner {
             }
           }
         }
-        jps_planner::JPSState state;
-        state.costmap_data = costs.data();
-        state.size_x = static_cast<int>(g.width);
-        state.size_y = static_cast<int>(g.height);
+        const int width = static_cast<int>(g.width);
+        const int height = static_cast<int>(g.height);
         const auto gridX = [&](double x) {
           return static_cast<int>((x - g.origin.x) / g.resolution_m);
         };
@@ -145,18 +145,30 @@ namespace pure::planner {
           return static_cast<int>((y - g.origin.y) / g.resolution_m);
         };
         std::vector<std::pair<double, double>> path;
-        if (!jps_planner::JPSAlgorithm::generatePath(
-                {}, state, gridX(start.x()), gridY(start.y()), gridX(goal.x()),
-                gridY(goal.y()), path)) {
+        bool found = false;
+        if (c_.astar) {
+          found = astar_planner::generatePath(
+              costs, width, height, gridX(start.x()), gridY(start.y()),
+              gridX(goal.x()), gridY(goal.y()), path);
+        } else {
+          jps_planner::JPSState state;
+          state.costmap_data = costs.data();
+          state.size_x = width;
+          state.size_y = height;
+          found = jps_planner::JPSAlgorithm::generatePath(
+              {}, state, gridX(start.x()), gridY(start.y()), gridX(goal.x()),
+              gridY(goal.y()), path);
+          // JPS allows a diagonal with one blocked side; replace it with an
+          // orthogonal detour before continuous checks. A* already forbids it.
+          if (found) {
+            path = jps_planner::JPSAlgorithm::detourCornerHuggingDiagonals(
+                path, costs.data(), width, height, false);
+          }
+        }
+        if (!found) {
           out.status = PlanStatus::kUnreachable;
           return out;
         }
-        // JPS permits diagonals with one blocked side. Insert the free
-        // orthogonal cell before continuous footprint checks, matching the
-        // kernel's corner detour contract rather than rejecting an otherwise
-        // reachable route.
-        path = jps_planner::JPSAlgorithm::detourCornerHuggingDiagonals(
-            path, costs.data(), state.size_x, state.size_y, false);
         auto convert = [&](const auto& points) {
           std::vector<Vec3d> result{start};
           // Start/goal cell centers are search anchors, not motion targets.
@@ -194,8 +206,8 @@ namespace pure::planner {
           if (optimizer.fit(anchored)) {
             // fit() resets optimizer state; install the map after fitting.
             optimizer.state().costmap_data = costs.data();
-            optimizer.state().costmap_w = state.size_x;
-            optimizer.state().costmap_h = state.size_y;
+            optimizer.state().costmap_w = width;
+            optimizer.state().costmap_h = height;
             auto candidate = convert(
                 optimizer.optimize(c_.samples).smoothed_path);
             if (!candidate.empty()) {
@@ -235,7 +247,8 @@ namespace pure::planner {
     };
   }  // namespace
   std::filesystem::path defaultConfigPath(const std::string& algorithm) {
-    if (algorithm != "jps" && algorithm != "jps_bspline") {
+    if (algorithm != "jps" && algorithm != "jps_bspline" && algorithm != "astar"
+        && algorithm != "astar_bspline") {
       throw std::invalid_argument("unknown planner algorithm: " + algorithm);
     }
     return common::config::moduleFile(
@@ -262,7 +275,8 @@ namespace pure::planner {
            "planner");
       const auto algorithm = value<std::string>(root, "algorithm");
       if (value<int>(root, "version") != 1
-          || (algorithm != "jps" && algorithm != "jps_bspline")) {
+          || (algorithm != "jps" && algorithm != "jps_bspline"
+              && algorithm != "astar" && algorithm != "astar_bspline")) {
         throw std::invalid_argument("unsupported planner version or algorithm");
       }
       const double validity = number(root, "validity_s"),
@@ -273,12 +287,14 @@ namespace pure::planner {
         throw std::invalid_argument(
             "planner duration or sample count out of range");
       }
-      const Config config{number(root, "frequency_hz"),
-                          number(root, "cruise_speed_mps"),
-                          static_cast<Timestamp>(validity * 1e9),
-                          static_cast<Timestamp>(age * 1e9),
-                          samples,
-                          algorithm == "jps_bspline"};
+      const Config config{
+          number(root, "frequency_hz"),
+          number(root, "cruise_speed_mps"),
+          static_cast<Timestamp>(validity * 1e9),
+          static_cast<Timestamp>(age * 1e9),
+          samples,
+          algorithm == "jps_bspline" || algorithm == "astar_bspline",
+          algorithm == "astar" || algorithm == "astar_bspline"};
       return std::make_unique<NavigationFactory<Planner>>(
           [config] { return std::make_unique<Planner>(config); });
     } catch (const YAML::Exception& e) {

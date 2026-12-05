@@ -24,6 +24,7 @@
 <li><a href="#srccorefactorynavigation_factoryhpp">src/core/factory/navigation_factory.hpp</a></li>
 <li><a href="#srcnavigationnav_commonslamhpp">src/navigation/nav_common/slam.hpp</a></li>
 <li><a href="#srcnavigationnav_commonplannerhpp">src/navigation/nav_common/planner.hpp</a></li>
+<li><a href="#srcnavigationplannerastarincludeastar_plannerastar_algorithmhpp">src/navigation/planner/astar/include/astar_planner/astar_algorithm.hpp</a></li>
 <li><a href="#srcnavigationnav_commoncontrollerhpp">src/navigation/nav_common/controller.hpp</a></li>
 <li><a href="#srcnavigationnav_commonmap_iohpp">src/navigation/nav_common/map_io.hpp</a></li>
 <li><a href="#srcnavigationnav_commonpoint_cloudhpp">src/navigation/nav_common/point_cloud.hpp</a></li>
@@ -262,7 +263,7 @@ step_up_m、drop_down_m、clearance_m、confidence、traversal_cost、observed_n
 <tbody>
 <tr>
 <td>pure::planner::defaultConfigPath(algorithm="jps_bspline")</td>
-<td>支持 jps / jps_bspline</td>
+<td>支持 astar / astar_bspline / jps / jps_bspline</td>
 </tr>
 <tr>
 <td>pure::planner::makeFactoryFor(algorithm)</td>
@@ -282,6 +283,11 @@ step_up_m、drop_down_m、clearance_m、confidence、traversal_cost、observed_n
 </tr>
 </tbody>
 </table>
+<p><code>astar</code> 使用禁止切角的八邻域 A<em>，按几何长度搜索并保留逐格路径点。
+<code>astar_bspline</code> 在局部 A</em> 路径至少 8 点时进行 B 样条优化；平滑结果未通过
+连续足迹检查则回退到原路径。参数位于规划模块 <code>backends/astar*/config.yaml</code>。
+通过导航配置 <code>algorithms.planner: astar_bspline</code> 或仿真参数
+<code>--planner astar_bspline</code> 启用；默认算法仍为 <code>jps_bspline</code>。</p>
 <p>未知、无支撑、坡度/台阶/净空超限会拒绝。全局几何路线不是底盘运动授权；
 局部轨迹期限受最新定位、地形、任务限制，控制端再复核地形版本。
 当前平面后端支持 Hold、GoTo、ReturnToSupply；Patrol 的点位切换和
@@ -533,7 +539,7 @@ bin/pure_nav_sim_navigation --goal -3.8 3.5 --duration 10 --fast \
 <p>二进制支持 --config、--snapshot、--controller、--goal X Y、--duration、--fast、--trace、
 --require-arrival、--check-config；fast 必须有时长且禁止 Web 目标。
 <code>pure_nav_simulation_cli --steps N --fast</code> 为基础物理入口。
-保留 Classic 11 工厂及 <code>config/simulation_classic.yaml</code> 最小 fixture；
+保留 Classic 11 工厂及 <code>config/simulation/classic.yaml</code> 最小 fixture；
 两个后端须分别启用对应 SDK，未启用的后端在 init 明确报错。
 定位、地形和扫描使用仿真真值；未验证真实 LIO、动态障碍感知、麦轮/电机动力学或旧裁判插件。</p>
 <h2 id="11">11. 接入与验证索引</h2>
@@ -547,7 +553,7 @@ bin/pure_nav_sim_navigation --goal -3.8 3.5 --duration 10 --fast \
 <tbody>
 <tr>
 <td>工厂、路径、PID/MPC 合同</td>
-<td>motion_factories、nav_jps、nav_pid、mpc_tracking</td>
+<td>motion_factories、motion_factories_astar、motion_factories_astar_bspline、nav_astar、nav_jps、nav_pid、mpc_tracking</td>
 </tr>
 <tr>
 <td>占据与运行时</td>
@@ -1144,6 +1150,34 @@ namespace pure::planner {
   std::unique_ptr&lt;core::INavigationFactory&gt; makeFactory(
       const std::filesystem::path&amp; config_path = defaultConfigPath());
 }  // namespace pure::planner
+</code></pre>
+<h3 id="srcnavigationplannerastarincludeastar_plannerastar_algorithmhpp">src/navigation/planner/astar/include/astar_planner/astar_algorithm.hpp</h3>
+<p><a href="../../../src/navigation/planner/astar/include/astar_planner/astar_algorithm.hpp">查看源文件</a></p>
+<pre><code class="language-cpp">#pragma once
+
+#include &lt;utility&gt;
+#include &lt;vector&gt;
+
+namespace astar_planner {
+  /**
+   * @brief 在八邻域栅格上搜索最短几何路径，保留每个经过的格元中心。
+   * @param[in] costs 行优先代价图，0..252 可通行，253..255 不可通行。
+   * @param[in] width 地图宽度，单位为格，必须为正。
+   * @param[in] height 地图高度，单位为格，必须为正。
+   * @param[in] sx 起点列索引。
+   * @param[in] sy 起点行索引。
+   * @param[in] gx 终点列索引。
+   * @param[in] gy 终点行索引。
+   * @param[out] path 栅格坐标路径（索引 + 0.5），包含首尾；失败时清空。
+   * @return 输入有效且存在路径时返回 true，否则返回 false。
+   * @note 对角步的两个正交邻格必须均可通行。直行代价为 1，对角代价为
+   * sqrt(2)，不使用软代价值加权；地图膨胀与连续足迹复核由调用方负责。
+   */
+  [[nodiscard]] bool generatePath(const std::vector&lt;unsigned char&gt;&amp; costs,
+                                  int width, int height, int sx, int sy, int gx,
+                                  int gy,
+                                  std::vector&lt;std::pair&lt;double, double&gt;&gt;&amp; path);
+}  // namespace astar_planner
 </code></pre>
 <h3 id="srcnavigationnav_commoncontrollerhpp">src/navigation/nav_common/controller.hpp</h3>
 <p><a href="../../../src/navigation/nav_common/controller.hpp">查看源文件</a></p>

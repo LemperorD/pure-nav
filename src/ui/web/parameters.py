@@ -24,6 +24,8 @@ CONFIGS = {
     "superlio": ("Super-LIO", "src/navigation/nav_common/slam/backends/superlio/config.yaml", "slam:superlio"),
     "fasterlio": ("Faster-LIO", "src/navigation/nav_common/slam/backends/fasterlio/config.yaml", "slam:fasterlio"),
     "rog_map": ("ROG-Map 占据地图", "config/perception/rog_map.yaml", "rog_map"),
+    "astar": ("A* 规划", "src/navigation/nav_common/planner/backends/astar/config.yaml", "planner:astar"),
+    "astar_bspline": ("A* B-Spline 规划", "src/navigation/nav_common/planner/backends/astar_bspline/config.yaml", "planner:astar_bspline"),
     "jps": ("JPS 规划", "src/navigation/nav_common/planner/backends/jps/config.yaml", "planner:jps"),
     "jps_bspline": ("JPS B-Spline 规划", "src/navigation/nav_common/planner/backends/jps_bspline/config.yaml", "planner:jps_bspline"),
     "omni_pid": ("全向 PID 控制", "src/navigation/nav_common/controller/backends/omni_pid/config.yaml", "controller:omni_pid"),

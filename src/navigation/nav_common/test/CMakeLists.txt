@@ -1,6 +1,12 @@
+add_executable(test_nav_astar ../../planner/astar/test/test_astar.cpp)
+target_link_libraries(test_nav_astar PRIVATE pure_nav_planner)
+add_test(NAME nav_astar COMMAND test_nav_astar)
+
 add_executable(test_motion_factories test_motion_factories.cpp)
 target_link_libraries(test_motion_factories PRIVATE pure_nav_planner pure_nav_controller)
 add_test(NAME motion_factories COMMAND test_motion_factories)
+add_test(NAME motion_factories_astar COMMAND test_motion_factories astar)
+add_test(NAME motion_factories_astar_bspline COMMAND test_motion_factories astar_bspline)
 
 # Exercise the original kernels through their relocated build bridges when
 # GTest is available. Factory contracts above do not require GTest.

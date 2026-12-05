@@ -1,0 +1,8 @@
+# 模块自行读取；不在进程 YAML 中配置路径。
+version: 1
+algorithm: astar_bspline
+frequency_hz: 10
+validity_s: 0.5
+max_cell_age_s: 1.0
+cruise_speed_mps: 0.5
+smoothing_samples: 100

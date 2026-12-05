@@ -19,6 +19,11 @@ auto local = planner.localPlan(input, global);
 B 样条优化位于 `src/common/bspline`，由公共库 `pure_nav_bspline` 提供，
 规划器仅依赖该库；其他模块可独立链接复用。
 
+- `algorithm: astar`：八邻域 A*，全局与局部保留逐格路径点。直行/对角边长分别
+  为 1 和 √2，使用 octile 启发式；两个正交邻格均安全才允许对角移动。
+- `algorithm: astar_bspline`：全局 A*；局部 A* 后复用 B 样条优化。逐格输出
+  避免 JPS 跳点过少导致跳过平滑；少于 8 点时保留原路径。平滑后逐段复核
+  车体足迹，失败则回退到已验证的 A* 路径。
 - `algorithm: jps`：全局、局部均使用 JPS。
 - `algorithm: jps_bspline`：全局 JPS；局部针对最新地形重新规划后进行 B-spline
   平滑。平滑结果复核失败则回退到已通过检查的 JPS 路径。
@@ -42,6 +47,15 @@ ctest --test-dir build-motion --output-on-failure
 ```
 
 JPS 参数位于 `backends/jps/config.yaml`，JPS+B 样条参数位于 `backends/jps_bspline/config.yaml`。
+A* 参数分别位于 `backends/astar/config.yaml` 和 `backends/astar_bspline/config.yaml`。
+各搜索算法使用地形生成的可通行掩码，A* 按几何长度优化，不对软代价加权。
+路径间距取决于地图分辨率（直行一格、对角 √2 格），`smoothing_samples` 控制
+平滑输出采样数；A* 不会自动改变地图分辨率。
+
+在 `config/navigation.yaml` 中设置 `algorithms.planner: astar_bspline` 即可启用。
+仿真可用 `bin/pure_nav_sim_navigation --planner astar_bspline`，或通过
+`scripts/runGazeboSim.sh --planner astar_bspline` 启动；默认仍为 `jps_bspline`。
+
 进程只填写算法名；`makeFactory(path)` 保留供模块单独调试与测试使用。
 
 ## 障碍重叠脱困

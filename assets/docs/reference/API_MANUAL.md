@@ -311,11 +311,17 @@ RogMap 需 `registered_scan.complete`、Map/Odom 坐标、同帧 sequence/sessio
 
 | API | 行为 |
 | --- | --- |
-| pure::planner::defaultConfigPath(algorithm="jps_bspline") | 支持 jps / jps_bspline |
+| pure::planner::defaultConfigPath(algorithm="jps_bspline") | 支持 astar / astar_bspline / jps / jps_bspline |
 | pure::planner::makeFactoryFor(algorithm) | 按模块默认参数创建工厂 |
 | pure::planner::makeFactory(config_path=defaultConfigPath()) | 显式调参文件工厂 |
 | IPlan::globalPlan(PlanningInput) | 最新定位、任务、地形、能力 → 几何全局路线 |
 | IPlan::localPlan(PlanningInput, global_route) | 校验任务和地图会话，在最新地形重规划并生成短期有效轨迹 |
+
+`astar` 使用禁止切角的八邻域 A*，按几何长度搜索并保留逐格路径点。
+`astar_bspline` 在局部 A* 路径至少 8 点时进行 B 样条优化；平滑结果未通过
+连续足迹检查则回退到原路径。参数位于规划模块 `backends/astar*/config.yaml`。
+通过导航配置 `algorithms.planner: astar_bspline` 或仿真参数
+`--planner astar_bspline` 启用；默认算法仍为 `jps_bspline`。
 
 未知、无支撑、坡度/台阶/净空超限会拒绝。全局几何路线不是底盘运动授权；
 局部轨迹期限受最新定位、地形、任务限制，控制端再复核地形版本。
@@ -410,7 +416,7 @@ JSON 版本 1；64 位时间/标识编码为字符串，非有限数为 null。�
 
 | 功能 | 测试/说明 |
 | --- | --- |
-| 工厂、路径、PID/MPC 合同 | motion_factories、nav_jps、nav_pid、mpc_tracking |
+| 工厂、路径、PID/MPC 合同 | motion_factories、motion_factories_astar、motion_factories_astar_bspline、nav_astar、nav_jps、nav_pid、mpc_tracking |
 | 占据与运行时 | rog_map、rog_map_runtime、app_runtime、app_backend |
 | Web 与任务 | ui_snapshot、ui_web、ui_web_client、goal_command |
 | 原场地网格与闭环 | simulation_mesh_rays、gazebosim_contracts、gazebosim_navigation_arrival、guganav_asset_scenarios |
@@ -1338,6 +1344,8 @@ IMU 标定 CLI 退出 0 成功、1 参数/格式/求解错误、2 输入结束�
 | `superlio` | Super-LIO | [src/navigation/nav_common/slam/backends/superlio/config.yaml](../../../src/navigation/nav_common/slam/backends/superlio/config.yaml) | `slam:superlio` |
 | `fasterlio` | Faster-LIO | [src/navigation/nav_common/slam/backends/fasterlio/config.yaml](../../../src/navigation/nav_common/slam/backends/fasterlio/config.yaml) | `slam:fasterlio` |
 | `rog_map` | ROG-Map 占据地图 | [config/perception/rog_map.yaml](../../../config/perception/rog_map.yaml) | `rog_map` |
+| `astar` | A* 规划 | [src/navigation/nav_common/planner/backends/astar/config.yaml](../../../src/navigation/nav_common/planner/backends/astar/config.yaml) | `planner:astar` |
+| `astar_bspline` | A* B-Spline 规划 | [src/navigation/nav_common/planner/backends/astar_bspline/config.yaml](../../../src/navigation/nav_common/planner/backends/astar_bspline/config.yaml) | `planner:astar_bspline` |
 | `jps` | JPS 规划 | [src/navigation/nav_common/planner/backends/jps/config.yaml](../../../src/navigation/nav_common/planner/backends/jps/config.yaml) | `planner:jps` |
 | `jps_bspline` | JPS B-Spline 规划 | [src/navigation/nav_common/planner/backends/jps_bspline/config.yaml](../../../src/navigation/nav_common/planner/backends/jps_bspline/config.yaml) | `planner:jps_bspline` |
 | `omni_pid` | 全向 PID 控制 | [src/navigation/nav_common/controller/backends/omni_pid/config.yaml](../../../src/navigation/nav_common/controller/backends/omni_pid/config.yaml) | `controller:omni_pid` |
@@ -2050,6 +2058,38 @@ namespace pure::planner {
   std::unique_ptr<core::INavigationFactory> makeFactory(
       const std::filesystem::path& config_path = defaultConfigPath());
 }  // namespace pure::planner
+```
+
+### src/navigation/planner/astar/include/astar_planner/astar_algorithm.hpp
+
+[查看源文件](../../../src/navigation/planner/astar/include/astar_planner/astar_algorithm.hpp)
+
+```cpp
+#pragma once
+
+#include <utility>
+#include <vector>
+
+namespace astar_planner {
+  /**
+   * @brief 在八邻域栅格上搜索最短几何路径，保留每个经过的格元中心。
+   * @param[in] costs 行优先代价图，0..252 可通行，253..255 不可通行。
+   * @param[in] width 地图宽度，单位为格，必须为正。
+   * @param[in] height 地图高度，单位为格，必须为正。
+   * @param[in] sx 起点列索引。
+   * @param[in] sy 起点行索引。
+   * @param[in] gx 终点列索引。
+   * @param[in] gy 终点行索引。
+   * @param[out] path 栅格坐标路径（索引 + 0.5），包含首尾；失败时清空。
+   * @return 输入有效且存在路径时返回 true，否则返回 false。
+   * @note 对角步的两个正交邻格必须均可通行。直行代价为 1，对角代价为
+   * sqrt(2)，不使用软代价值加权；地图膨胀与连续足迹复核由调用方负责。
+   */
+  [[nodiscard]] bool generatePath(const std::vector<unsigned char>& costs,
+                                  int width, int height, int sx, int sy, int gx,
+                                  int gy,
+                                  std::vector<std::pair<double, double>>& path);
+}  // namespace astar_planner
 ```
 
 ### src/navigation/nav_common/controller.hpp
