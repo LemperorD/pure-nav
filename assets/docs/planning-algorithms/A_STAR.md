@@ -1,6 +1,45 @@
 # A*：用启发式引导图搜索
 
+## 先读来源：论文与实现关系
+
+- [P. E. Hart, N. J. Nilsson & B. Raphael, A Formal Basis for the Heuristic Determination of Minimum Cost Paths (1968)](https://ai.stanford.edu/~nilsson/OnlinePubs-Nils/PublishedPapers/astar.pdf)：作者机构托管的原始论文。
+
+论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
+
 > **实现状态：原理对比，未提供独立产品。** 先读[规划算法总览](../navigation/PLANNING.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+
+## 参数概要：先确定哪些量能调
+
+参数名按随附代码/配置核对。表中的数学符号只用于推导；上游原字段、本仓库适配键和未接入项分开说明，不为追求统一而改名。
+
+
+本仓库尚无对应产品和经核验的作者代码参数映射，以下仅为数学设计量；不把教学符号伪装成上游 YAML 名称。
+
+| 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
+| --- | --- | --- |
+| `h(v)` | `可采纳下界` | 需与 c 同单位；一致性影响关闭集与重开策略。 |
+| `c(u,v)` | `≥0` | 实际边代价。 |
+| `w` | `原版取 1` | 若 f=g+w·h 且 w>1，则是加权变体，不能照搬原最优性承诺。 |
+
+### 概括性的调参顺序
+
+先固定网格、足迹和代价单位，以 Dijkstra 为最短路基线；再验证 A* 启发式下界，比较展开节点而非只比较一条路径外观。
+
+## 输入输出的数学合同
+
+| 边界 | 数据与语义 |
+| --- | --- |
+| 输入 | 有限图 G=(V,E)、c:E→R≥0、起终点；A* 另外接收启发式 h:V→R≥0。 |
+| 输出 | 最短路径、代价或搜索失败；当前无独立工厂，因此没有可直接填写的 YAML 参数。 |
+
+<div class="equation">松弛：g(v)←min(g(v),g(u)+c(u,v))；Dijkstra 优先键 g，A* 优先键 g+h。</div>
+<div class="equation">h(v)≤h*(v) 是可采纳性；一致性为 h(u)≤c(u,v)+h(v)。</div>
+
+坐标变换、时间与失效语义详见[模块输入输出与数学模型](../architecture/MODULE_CONTRACTS.md)。下文在这些输入输出前提下解释算法，不能把无效数据当作零误差。
+
+### 参数怎样进入计算
+
+本页 h、c、分辨率与预算是数学/设计量，没有已核实的上游代码配置键。加权 f=g+w·h 中 w>1 会改变最优性条件，不能将更快搜索直接称为原版 A* 同等保证。
 
 A* 在已走代价之外估计离目标还有多远。启发式减少搜索，但不能任意放大，否则“更快找到”与“找到最优”之间的关系会变化。
 
@@ -57,11 +96,5 @@ A* 不要求三维地图，要求的是可靠的节点、边与代价查询。�
 当前没有可选择的产品；本页用于理解算法取舍与后续设计。
 
 当前无 `astar` 产品；相关概念帮助理解当前 JPS 搜索与代价设计。
-
-## 论文与进一步阅读
-
-- [P. E. Hart, N. J. Nilsson & B. Raphael, A Formal Basis for the Heuristic Determination of Minimum Cost Paths (1968)](https://ai.stanford.edu/~nilsson/OnlinePubs-Nils/PublishedPapers/astar.pdf)：作者机构托管的原始论文。
-
-论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
 返回[算法目录](../learning/ALGORITHMS.md)。

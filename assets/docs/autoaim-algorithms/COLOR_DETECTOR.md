@@ -1,6 +1,48 @@
 # 颜色连通域检测：从 RGB 到目标候选框
 
+## 先读来源：论文与实现关系
+
+- [A. Rosenfeld & J. L. Pfaltz, Sequential Operations in Digital Picture Processing (1966)](https://www.cs.virginia.edu/~jlp/66.sequential.op.pdf)：作者机构托管论文；连通区域处理的历史背景，当前实现为简单 BFS。
+
+论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
+
 > **实现状态：已接入原型 color_detector。** 先读[自瞄算法总览](../autoaim/AUTOAIM_OVERVIEW.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+
+## 参数概要：先确定哪些量能调
+
+参数名按随附代码/配置核对。表中的数学符号只用于推导；上游原字段、本仓库适配键和未接入项分开说明，不为追求统一而改名。
+
+
+当前配置：[ `src/auto_aim/autoaim_common/detector/backends/color_detector/config.yaml` ](../../../src/auto_aim/autoaim_common/detector/backends/color_detector/config.yaml)。下表保留配置键的大小写与层级；默认值是仓库示例，不是跨设备推荐值。
+
+| 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
+| --- | --- | --- |
+| `version` | `1` | 配置格式版本，不是滤波状态或物理参数。 |
+| `algorithm` | `color_detector` | 工厂选择标识；必须与加载器支持的算法一致。 |
+| `frequency_hz` | `30` | 产品期望更新频率 Hz；实际 dt 仍来自时间戳/调用周期，提高此值不会创造新观测。 |
+| `target_rgb` | `[0, 0, 255]` | 目标 RGB 三分量，范围 0..255；不能按 BGR 顺序填写。 |
+| `tolerance` | `80` | RGB 欧氏距离门限，单位为像素通道数值；范围不超过 255√3。 |
+| `min_area` | `16` | 连通域像素数下限；过大漏掉远距离目标。 |
+| `max_detections` | `8` | 单帧输出数量上限；截断不保证保留所有真实目标。 |
+
+### 概括性的调参顺序
+
+先锁定曝光/白平衡和 RGB 顺序，再采样目标颜色，调 tolerance，最后按最远目标像素面积调 min_area。
+
+## 输入输出的数学合同
+
+| 边界 | 数据与语义 |
+| --- | --- |
+| 输入 | RGB/BGR/灰度图像及目标 RGB、容差、面积门限。 |
+| 输出 | 原图像素坐标检测框和分数集合；无可靠四角点合同，不能直接当成 IPPE 观测。 |
+
+<div class="equation">对像素 c∈[0,255]³，M(u,v)=1[‖c−target_rgb‖₂≤tolerance]；连通分量大小 A≥min_area 后输出外接框。</div>
+
+坐标变换、时间与失效语义详见[模块输入输出与数学模型](../architecture/MODULE_CONTRACTS.md)。下文在这些输入输出前提下解释算法，不能把无效数据当作零误差。
+
+### 参数怎样进入计算
+
+`tolerance` 增大会连上背景颜色；`min_area` 过大漏远处目标；`max_detections` 限制输出量但不解决误检。该距离是 RGB 数值距离，不是感知均匀色差或概率。
 
 这是最直接的视觉检测基线：颜色接近指定值的像素形成前景，空间相连的前景组成候选物体。它便于理解检测合同，却不等同真实装甲板关键点检测。
 
@@ -42,11 +84,5 @@
 - [src/auto_aim/autoaim_common/detector/product.cpp](../../../src/auto_aim/autoaim_common/detector/product.cpp)
 
 选择 `algorithms.detector: color_detector`，参数见 [color_detector/config.yaml](../../../src/auto_aim/autoaim_common/detector/backends/color_detector/config.yaml)。
-
-## 论文与进一步阅读
-
-- [A. Rosenfeld & J. L. Pfaltz, Sequential Operations in Digital Picture Processing (1966)](https://www.cs.virginia.edu/~jlp/66.sequential.op.pdf)：作者机构托管论文；连通区域处理的历史背景，当前实现为简单 BFS。
-
-论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
 返回[算法目录](../learning/ALGORITHMS.md)。

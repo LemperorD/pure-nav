@@ -1,6 +1,74 @@
 # ROG-Map：概率占据与滑动局部地图
 
+## 先读来源：论文与实现关系
+
+- [Y. Ren et al., ROG-Map: An Efficient Robocentric Occupancy Grid Map for Large-scene and High-resolution LiDAR-based Motion Planning](https://arxiv.org/abs/2302.14819)：原始算法；重点阅读局部地图管理与增量膨胀。
+- [ROG-Map 本地 PDF](../research/papers/rog-map.pdf)：离线阅读。
+
+论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
+
 > **实现状态：已原生接入概率占据内核。** 先读[感知算法总览](../navigation/PERCEPTION.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+
+## 参数概要：先确定哪些量能调
+
+参数名按随附代码/配置核对。表中的数学符号只用于推导；上游原字段、本仓库适配键和未接入项分开说明，不为追求统一而改名。
+
+### 上游参数命名规则
+
+[上游 Config 加载器](../../../src/navigation/perception/ROG-Map/rog_map/include/rog_map/rog_map_core/config.hpp)
+使用 `rog_map/raycasting/p_hit` 等斜杠路径；下面表格的 `rog_map.raycasting.p_hit` 只是在文档中展开 YAML 层级，
+没有重命名末级参数。`NativeParameters` 按斜杠读取同一棵 YAML 树。
+`p_hit/p_miss/p_min/p_max/p_occ/p_free` 保持原名；`esdf.enable=false` 等限制是当前适配层施加，
+不是论文声称没有 ESDF 功能。上游 ROS 回调、可视化、加载 PCD 等参数未在本产品开放。
+
+当前配置：[ `config/perception/rog_map.yaml` ](../../../config/perception/rog_map.yaml)。下表保留配置键的大小写与层级；默认值是仓库示例，不是跨设备推荐值。
+
+| 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
+| --- | --- | --- |
+| `rog_map.resolution` | `0.2` | 原始占据体素边长 m；体素数随三轴分辨率变细迅速增长。 |
+| `rog_map.inflation_resolution` | `0.2` | 膨胀网格分辨率 m，当前验证要求不小于占据分辨率。 |
+| `rog_map.map_size` | `[20.0, 20.0, 6.0]` | 三维局部窗口边长 [x,y,z] m；影响内存和可见范围。 |
+| `rog_map.map_sliding.enable` | `true` | 启用局部地图随传感器滚动，当前适配要求 true。 |
+| `rog_map.map_sliding.threshold` | `0.2` | 地图中心移动触发阈值 m；较小意味着更频繁滚动。 |
+| `rog_map.inflation_step` | `1` | 以膨胀网格计的离散膨胀步数；近似膨胀尺度=步数×inflation_resolution。 |
+| `rog_map.unk_inflation_en` | `false` | 未知区膨胀开关，当前适配只接受 false。 |
+| `rog_map.frontier_extraction_en` | `false` | 边界提取开关，当前适配只接受 false。 |
+| `rog_map.point_filt_num` | `1` | 点抽稀步数，1 表示不按此步长抽稀。 |
+| `rog_map.intensity_thresh` | `-1` | 反射强度筛选门限；不能将写入时间/高度的自定义 intensity 当反射强度。 |
+| `rog_map.virtual_ground_height` | `-100.0` | 固定参考系虚拟地板高度 m，不是局部估计地面。 |
+| `rog_map.virtual_ceil_height` | `100.0` | 固定参考系虚拟顶棚高度 m。 |
+| `rog_map.raycasting.enable` | `true` | 启用射线自由空间更新，当前适配要求 true。 |
+| `rog_map.raycasting.batch_update_size` | `1` | 概率更新批次大小，当前适配要求 1。 |
+| `rog_map.raycasting.ray_range` | `[0.3, 15.0]` | 射线可用距离 [min,max] m。 |
+| `rog_map.raycasting.local_update_box` | `[20.0, 20.0, 6.0]` | 单次更新三维范围 m，不能大于局部地图范围。 |
+| `rog_map.raycasting.p_hit` | `0.7` | 命中更新概率，>0.5，logit(p_hit)>0 增加占据证据。 |
+| `rog_map.raycasting.p_miss` | `0.35` | 穿越更新概率，<0.5，logit(p_miss)<0 增加自由证据。 |
+| `rog_map.raycasting.p_min` | `0.12` | 概率下截断，避免无限积累自由证据。 |
+| `rog_map.raycasting.p_max` | `0.97` | 概率上截断，避免无限积累占据证据。 |
+| `rog_map.raycasting.p_occ` | `0.8` | 占据分类阈值；需多次命中才可能跨过此阈值。 |
+| `rog_map.raycasting.p_free` | `0.3` | 自由分类阈值；介于分类阈值之间不能直接视为自由。 |
+| `rog_map.raycasting.unk_thresh` | `0.7` | 未知分类相关比例阈值，保持上游原名；不等同 p_occ 或单次命中概率。 |
+| `rog_map.esdf.enable` | `false` | 当前适配要求 false，不能通过改成 true 获得 ESDF。 |
+
+### 概括性的调参顺序
+
+先设置地图范围、雷达有效距离和正确原点，再调分辨率/膨胀尺度；用静态墙与移走物体测试命中累积、清除速度，最后调概率门限。
+
+## 输入输出的数学合同
+
+| 边界 | 数据与语义 |
+| --- | --- |
+| 输入 | 世界系点集 P∈R^(N×3) 与真实雷达原点 o∈R³；位姿、帧序号和会话必须相容。 |
+| 输出 | 三维概率占据内核与 `GridMap3D` 三态快照；快照输出 Unknown/Free/Occupied，不直接输出每格概率或 ESDF。 |
+
+<div class="equation">l=log(p/(1−p))；命中更新 l←clip(l+logit(p_hit),logit(p_min),logit(p_max))，穿越以 p_miss 更新。</div>
+<div class="equation">索引 i=floor((p−origin)/resolution)；对 o→p 的射线更新经过格与端点。</div>
+
+坐标变换、时间与失效语义详见[模块输入输出与数学模型](../architecture/MODULE_CONTRACTS.md)。下文在这些输入输出前提下解释算法，不能把无效数据当作零误差。
+
+### 参数怎样进入计算
+
+`p_hit` 增大使障碍更快建立，`p_miss` 远离 0.5 向下使清除更强；`p_min/p_max` 控制证据饱和后的恢复时间。`p_occ/p_free` 是分类门限，不是观测模型。`map_sliding.threshold` 影响窗口滚动；`inflation_step` 与 `inflation_resolution` 共同定义离散安全余量，不能只看步数。
 
 ROG-Map 维护机器人附近的三维占据证据。它把射线观测变成 unknown/free/occupied，适合高频空间查询，但不能单独回答地面能否承载车轮。
 
@@ -56,12 +124,5 @@ $$
 - [src/navigation/nav_common/perception/README.md](../../../src/navigation/nav_common/perception/README.md)
 
 `occupancy_mapping: true` 启用，集中参数见 [rog_map.yaml](../../../config/perception/rog_map.yaml)。
-
-## 论文与进一步阅读
-
-- [Y. Ren et al., ROG-Map: An Efficient Robocentric Occupancy Grid Map for Large-scene and High-resolution LiDAR-based Motion Planning](https://arxiv.org/abs/2302.14819)：原始算法；重点阅读局部地图管理与增量膨胀。
-- [ROG-Map 本地 PDF](../research/papers/rog-map.pdf)：离线阅读。
-
-论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
 返回[算法目录](../learning/ALGORITHMS.md)。

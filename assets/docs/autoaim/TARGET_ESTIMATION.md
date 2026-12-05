@@ -1,5 +1,22 @@
 # 目标状态估计：关联、滤波与运动模型
 
+## 本模块的输入、输出与数学边界
+
+输入真实三维量测及同步观察者状态，输出 `TargetState` 与可选 vehicle/outpost/rune 模型。
+恒速模型 x=[pᵀ,vᵀ]ᵀ∈R⁶；整车模型 11 维；前哨模型 5 维；符模型为三维圆周加连续相位拟合。
+不同模型的状态不能用相同数组布局互换。
+
+<div class="equation">x⁻=f(x,Δt)，P⁻=F P Fᵀ+Q<br>r=z−h(x⁻)，S=H P⁻ Hᵀ+R，K=P⁻ HᵀS⁻¹<br>x⁺=x⁻+Kr，P⁺=(I−KH)P⁻(I−KH)ᵀ+KRKᵀ<br>d²=rᵀS⁻¹r；角度创新先 wrap</div>
+
+这些是滤波关系；各产品是否返回协方差及所用更新形式应以具体实现为准。
+`TargetPredictionRequest` 请求 t_k=start_ns+k·step_ns，共 count 个样本；预测器使用自己的
+非线性模型产生同一 track_id、同一面或扇叶的 `TargetPrediction`。
+有效期来自最后一次真实有效观测；未来预测点、空帧或调用次数不能刷新它。
+预测尾部超过期限时截断，控制器不得用线性外推伪造缺少的样本。
+详见[目标估计](../autoaim/TARGET_ESTIMATION.md)及各模型页。
+
+统一符号、模块上下游与失效条件见[模块输入输出总表](../architecture/MODULE_CONTRACTS.md)。
+
 跟踪不是给每帧检测加一条平滑曲线。它需要识别同一目标、融合多次有噪声量测，并估计短期不可见时的运动与不确定度。
 
 ## 1. 从恒速模型学会卡尔曼滤波

@@ -1,6 +1,46 @@
 # PnP / IPPE：平面关键点到三维位姿
 
+## 先读来源：论文与实现关系
+
+- [T. Collins & A. Bartoli, Infinitesimal Plane-Based Pose Estimation (2014)](https://doi.org/10.1007/s11263-014-0725-5)：当前所用平面位姿算法的原始论文。
+- [IPPE 作者实现](https://github.com/tobycollins/IPPE)：作者说明、书目及平面多解背景。
+- [OpenCV PnP 官方说明](https://docs.opencv.org/4.x/d5/d1f/calib3d_solvePnP.html)：核对变换方向、方法与输入要求。
+
+论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
+
 > **实现状态：已用于装甲板几何估计。** 先读[自瞄算法总览](../autoaim/AUTOAIM_OVERVIEW.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+
+## 参数概要：先确定哪些量能调
+
+参数名按随附代码/配置核对。表中的数学符号只用于推导；上游原字段、本仓库适配键和未接入项分开说明，不为追求统一而改名。
+
+
+| 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
+| --- | --- | --- |
+| `intrinsics` | `3×3` | 相机内参 K，fx/fy/cx/cy 以 px 表示。 |
+| `distortion` | `空或 4/5/8/12/14 项` | OpenCV 支持的畸变模型系数；数量与标定模型一致。 |
+| `size_m` | `[w,h]` | 角点之间真实宽高 m，由所选目标类型给定。 |
+| `max_reprojection_error_px` | `调用者给定` | 四点欧氏残差的 RMS 上限 px；不是单个角点坐标差。 |
+| `corners` | `4×2` | 固定点序的原图像素坐标，须为有限凸四边形。 |
+
+### 概括性的调参顺序
+
+先标定 K/D 和真实尺寸，固定点序，再测静态多角度重投影分布，最后设 max_reprojection_error_px 并结合时序角门控。
+
+## 输入输出的数学合同
+
+| 边界 | 数据与语义 |
+| --- | --- |
+| 输入 | 4 个凸四边形角点 [左上,左下,右下,右上]∈R^(4×2)，真实宽高 size_m，K∈R^(3×3)，D 与 RMS 门限。 |
+| 输出 | `optional<ArmorPose>`：p_C∈R³、q_CO、reprojection_rmse_px；无有效解返回 nullopt。 |
+
+<div class="equation">P_i=(±w/2,±h/2,0)，z_i=π_K,D(R_CO P_i+t_CO)；求平面候选姿态，拒绝负深度，再取 RMS 最小的合法解。</div>
+
+坐标变换、时间与失效语义详见[模块输入输出与数学模型](../architecture/MODULE_CONTRACTS.md)。下文在这些输入输出前提下解释算法，不能把无效数据当作零误差。
+
+### 参数怎样进入计算
+
+`intrinsics/distortion/size_m/max_reprojection_error_px` 是当前函数参数原名；它调用 OpenCV IPPE，不把这四个名称说成论文作者代码的全套配置。尺寸误差引起尺度偏差，调大 RMS 门限无法修正。
 
 PnP 使用已知三维点及对应像素求相机相对物体的姿态。当前装甲板内核使用平面 IPPE 候选求解，并通过深度、朝向与重投影筛选。
 
@@ -42,13 +82,5 @@ PnP 使用已知三维点及对应像素求相机相对物体的姿态。当前�
 - [src/auto_aim/autoaim_common/tracker/vehicle_product.cpp](../../../src/auto_aim/autoaim_common/tracker/vehicle_product.cpp)
 
 `vehicle_ekf` / `outpost` 的板尺寸和 `max_reprojection_error_px` 在各跟踪后端配置；相机标定由输入设备提供。
-
-## 论文与进一步阅读
-
-- [T. Collins & A. Bartoli, Infinitesimal Plane-Based Pose Estimation (2014)](https://doi.org/10.1007/s11263-014-0725-5)：当前所用平面位姿算法的原始论文。
-- [IPPE 作者实现](https://github.com/tobycollins/IPPE)：作者说明、书目及平面多解背景。
-- [OpenCV PnP 官方说明](https://docs.opencv.org/4.x/d5/d1f/calib3d_solvePnP.html)：核对变换方向、方法与输入要求。
-
-论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
 返回[算法目录](../learning/ALGORITHMS.md)。

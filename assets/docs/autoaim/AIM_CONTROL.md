@@ -1,5 +1,20 @@
 # 云台控制：视线、执行器与拦截边界
 
+## 本模块的输入、输出与数学边界
+
+输入目标/预测序列、当前车体与云台反馈和安装偏移。令 d_B=R_BW(p_target,W−p_base,W)−offset_B，
+输出 `AimSolution` 的 yaw/pitch、角速度、control_mode、track_id 和有效期限。
+
+<div class="equation">ρ=√(d_x²+d_y²)，yaw=atan2(d_y,d_x)，pitch=atan2(d_z,ρ)<br>yaw_dot=(d_x·v_y−d_y·v_x)/ρ²<br>pitch_dot=(ρ·v_z−d_z·ρ_dot)/(ρ²+d_z²)</div>
+
+速度公式用于解释角速度前馈，须先正确计算相对速度并处理观察者运动；ρ≈0 时几何奇异，不能硬除。
+几何产品输出位置模式；PID/MPC 输出速度模式，设备按 control_mode 解释字段。
+当前几何跟随不等于弹道解算，不会自动考虑重力下坠、空气阻力、弹速与开火授权。
+详见 [几何云台](../autoaim-algorithms/GEOMETRIC_GIMBAL.md)、[PID](../autoaim-algorithms/GIMBAL_PID.md)、
+[MPC](../autoaim-algorithms/GIMBAL_MPC.md)。
+
+统一符号、模块上下游与失效条件见[模块输入输出总表](../architecture/MODULE_CONTRACTS.md)。
+
 云台控制把目标预测转换成角度参考，再利用反馈驱动执行器。必须区分几何参考、设备位置环指令与设备速度环指令。
 
 ## 1. 从相对位置求视线

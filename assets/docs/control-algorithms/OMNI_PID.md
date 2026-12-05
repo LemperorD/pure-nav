@@ -1,6 +1,61 @@
 # 全向底盘 PID：轨迹误差到车体系速度
 
+## 先读来源：论文与实现关系
+
+- [K. J. Åström & T. Hägglund, The Future of PID Control (2001)](https://doi.org/10.1016/S0967-0661(01)00062-4)：PID 设计与局限的理论背景；当前产品不是论文完整控制系统的复现。
+
+论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
+
 > **实现状态：已接入 omni_pid 产品。** 先读[底盘控制算法总览](../navigation/MOTION_CONTROL.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+
+## 参数概要：先确定哪些量能调
+
+参数名按随附代码/配置核对。表中的数学符号只用于推导；上游原字段、本仓库适配键和未接入项分开说明，不为追求统一而改名。
+
+### 复用代码原名
+
+[PID 构造/计算代码](../../../src/navigation/controller/omni_pid/src/core/pid.cpp) 使用
+`dt,max,min,kp,kd,ki,min_max_sum_error`；成员相应为 `dt_,max_,min_,kp_,kd_,ki_,min_max_sum_error_`。
+项目配置 `translation_kp/ki/kd` 与 `rotation_kp/ki/kd` 是适配层分轴命名，分别传入原参数。
+当前平移控制先算标量距离误差，再沿目标方向形成世界系速度，不是对 x/y 各运行一个独立 PID。
+PID 论文是理论背景，不能将这组工程参数归为论文作者原始软件接口。
+
+当前配置：[ `src/navigation/nav_common/controller/backends/omni_pid/config.yaml` ](../../../src/navigation/nav_common/controller/backends/omni_pid/config.yaml)。下表保留配置键的大小写与层级；默认值是仓库示例，不是跨设备推荐值。
+
+| 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
+| --- | --- | --- |
+| `version` | `1` | 配置格式版本，不是滤波状态或物理参数。 |
+| `algorithm` | `omni_pid` | 工厂选择标识；必须与加载器支持的算法一致。 |
+| `frequency_hz` | `50` | 产品期望更新频率 Hz；实际 dt 仍来自时间戳/调用周期，提高此值不会创造新观测。 |
+| `validity_s` | `0.1` | 输出有效时长 s；应小于系统可容忍的失联延迟，不是模型预测精度保证。 |
+| `max_cell_age_s` | `1.0` | 地形单格证据最大年龄 s；调大可减少拒绝，但会允许更旧的障碍信息。 |
+| `lookahead_m` | `0.3` | 跟踪目标的前视距离 m；大值平滑但可能切角，小值对局部噪声更敏感。 |
+| `position_tolerance_m` | `0.1` | 终点位置误差容差 m；不能小于定位噪声导致反复调整。 |
+| `translation_kp` | `1.0` | 平移 PID 比例增益；速度/位置量纲为 s⁻¹。 |
+| `translation_ki` | `0.0` | 平移积分增益，速度命令场景单位 s⁻²。 |
+| `translation_kd` | `0.05` | 平移微分增益，在位置误差到速度命令模型中为无量纲。 |
+| `rotation_kp` | `2.0` | 航向 PID 比例增益；(rad/s)/rad=s⁻¹。 |
+| `rotation_ki` | `0.0` | 航向积分增益，速度命令场景单位 s⁻²。 |
+| `rotation_kd` | `0.1` | 航向微分增益，在角度误差到角速度命令模型中为无量纲。 |
+
+### 概括性的调参顺序
+
+先确认轴向、单位和限速，令 ki=kd=0 调 kp，再加 kd 抑制振荡，最后仅用少量 ki 抵消持续偏差；测试停启和饱和恢复。
+
+## 输入输出的数学合同
+
+| 边界 | 数据与语义 |
+| --- | --- |
+| 输入 | `ControlInput`：T_WB、带时间轨迹、now_ns/dt_s、地形与车辆速度/通行能力。 |
+| 输出 | `ChassisCommand`：车体系 (vx,vy,0) m/s、yaw_rate_rps rad/s、状态与期限；失败返回无效零速。 |
+
+<div class="equation">e=set_point−pv；integral←clip(integral+e·dt,±min_max_sum_error)；u=clip(kp·e+ki·integral+kd·(e−pre_error)/dt,min,max)。</div>
+
+坐标变换、时间与失效语义详见[模块输入输出与数学模型](../architecture/MODULE_CONTRACTS.md)。下文在这些输入输出前提下解释算法，不能把无效数据当作零误差。
+
+### 参数怎样进入计算
+
+上游 PID 构造参数顺序为 `dt,max,min,kp,kd,ki,min_max_sum_error`，不是常见的 kp,ki,kd 顺序。项目 `translation_*` 和 `rotation_*` 分别传入相应控制器；前视距离决定误差输入，积分限幅决定长期误差累积范围。
 
 全向底盘可以独立控制平面平移与航向。PID 根据参考误差纠偏，控制输出的物理意义取决于设备接受位置、速度还是力矩；当前产品输出速度。
 
@@ -72,11 +127,5 @@ P 大通常响应快，但延迟和惯性下易振荡；I 抵消持续偏差，�
 - [src/navigation/nav_common/controller/README.md](../../../src/navigation/nav_common/controller/README.md)
 
 选择 `algorithms.controller: omni_pid`，参数见 [omni_pid/config.yaml](../../../src/navigation/nav_common/controller/backends/omni_pid/config.yaml)。控制线程独立于规划周期。
-
-## 论文与进一步阅读
-
-- [K. J. Åström & T. Hägglund, The Future of PID Control (2001)](https://doi.org/10.1016/S0967-0661(01)00062-4)：PID 设计与局限的理论背景；当前产品不是论文完整控制系统的复现。
-
-论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
 返回[算法目录](../learning/ALGORITHMS.md)。

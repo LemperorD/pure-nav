@@ -1,6 +1,48 @@
 # ESDF：距离查询与梯度避障
 
+## 先读来源：论文与实现关系
+
+- [H. Oleynikova et al., Voxblox: Incremental 3D Euclidean Signed Distance Fields for On-Board MAV Planning (2017)](https://arxiv.org/abs/1611.03631)：相关距离场方法，不是当前工程实现来源声明。
+
+论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
+
 > **实现状态：公共样条库有可选接口，ROG 原生适配未开放。** 先读[感知算法总览](../navigation/PERCEPTION.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+
+## 参数概要：先确定哪些量能调
+
+参数名按随附代码/配置核对。表中的数学符号只用于推导；上游原字段、本仓库适配键和未接入项分开说明，不为追求统一而改名。
+
+
+| 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
+| --- | --- | --- |
+| `esdf_distance` | `nullptr` | 调用者拥有的米制距离数组，非空时才有距离证据。 |
+| `esdf_gradient_x / esdf_gradient_y` | `nullptr` | 可选空间导数数组；与距离场同网格。 |
+| `esdf_w / esdf_h` | `0` | 二维数组列/行数。 |
+| `esdf_resolution` | `0.05` | 米/格，影响插值和梯度尺度。 |
+| `esdf_origin_x / esdf_origin_y` | `0` | 网格原点 m。 |
+| `esdf_max_distance` | `2.0` | 距离场最大距离约定 m。 |
+| `esdf_safe_distance / esdf_weight` | `0.3 / 100` | 安全距离 m 与软代价权重，见 B 样条页。 |
+| `enable_esdf` | `true` | 公共库开关；ROG 产品中 rog_map.esdf.enable 仍必须 false。 |
+
+### 概括性的调参顺序
+
+先用解析墙/圆验证距离与梯度方向，检查地图平移和分辨率缩放，再调 esdf_safe_distance 和 esdf_weight。
+
+## 输入输出的数学合同
+
+| 边界 | 数据与语义 |
+| --- | --- |
+| 输入 | 调用者提供的距离数组 d、可选梯度 ∇d、宽高、分辨率和原点；必须声明 unknown 的语义。 |
+| 输出 | 连续查询距离（m）、梯度及样条避障代价/梯度；本仓库没有可启用的 ROG ESDF 生成产品。 |
+
+<div class="equation">d(x)=min_y∈O ‖x−y‖（障碍外）；J=w·max(0,d_safe−d(x))²。</div>
+<div class="equation">∂J/∂P_i=−2w·max(0,d_safe−d)·∇d·N_i(u)。</div>
+
+坐标变换、时间与失效语义详见[模块输入输出与数学模型](../architecture/MODULE_CONTRACTS.md)。下文在这些输入输出前提下解释算法，不能把无效数据当作零误差。
+
+### 参数怎样进入计算
+
+`esdf_resolution` 把米制位置映到数组；`esdf_origin_x/y` 平移查询起点。`esdf_safe_distance` 是希望保留的距离，`esdf_weight` 只改变软代价；没有输入距离场时开启 enable_esdf 不会自动建图。
 
 占据图回答是不是障碍，距离场进一步回答离障碍多远。它可帮助轨迹优化连续地远离障碍，但不会自动建立支撑或多层道路关系。
 
@@ -54,11 +96,5 @@ Voxblox 是研究增量构建 ESDF 的相关系统，本文没有把它当作本
 - [src/navigation/nav_common/perception/README.md](../../../src/navigation/nav_common/perception/README.md)
 
 当前无可直接启用的 ROG ESDF 产品；公共库接口仅供调用方在明确数据来源后使用。
-
-## 论文与进一步阅读
-
-- [H. Oleynikova et al., Voxblox: Incremental 3D Euclidean Signed Distance Fields for On-Board MAV Planning (2017)](https://arxiv.org/abs/1611.03631)：相关距离场方法，不是当前工程实现来源声明。
-
-论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
 返回[算法目录](../learning/ALGORITHMS.md)。

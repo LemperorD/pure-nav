@@ -1,6 +1,65 @@
 # B 样条优化：从 JPS 路径到平滑曲线
 
+## 先读来源：论文与实现关系
+
+- [M. G. Cox, The Numerical Evaluation of B-Splines (1972)](https://doi.org/10.1093/imamat/10.2.134)：基函数递推的数学基础，不是当前规划产品的完整来源声明。
+- [C. de Boor, On Calculating with B-Splines (1972)](https://doi.org/10.1016/0021-9045(72)90080-9)：样条计算基础；当前优化目标以本地源码为准。
+
+论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
+
 > **实现状态：公共库与 jps_bspline 产品已接入。** 先读[规划算法总览](../navigation/PLANNING.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+
+## 参数概要：先确定哪些量能调
+
+参数名按随附代码/配置核对。表中的数学符号只用于推导；上游原字段、本仓库适配键和未接入项分开说明，不为追求统一而改名。
+
+
+当前配置：[ `src/navigation/nav_common/planner/backends/jps_bspline/config.yaml` ](../../../src/navigation/nav_common/planner/backends/jps_bspline/config.yaml)。下表保留配置键的大小写与层级；默认值是仓库示例，不是跨设备推荐值。
+
+| 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
+| --- | --- | --- |
+| `version` | `1` | 配置格式版本，不是滤波状态或物理参数。 |
+| `algorithm` | `jps_bspline` | 工厂选择标识；必须与加载器支持的算法一致。 |
+| `frequency_hz` | `10` | 产品期望更新频率 Hz；实际 dt 仍来自时间戳/调用周期，提高此值不会创造新观测。 |
+| `validity_s` | `0.5` | 输出有效时长 s；应小于系统可容忍的失联延迟，不是模型预测精度保证。 |
+| `max_cell_age_s` | `1.0` | 地形单格证据最大年龄 s；调大可减少拒绝，但会允许更旧的障碍信息。 |
+| `cruise_speed_mps` | `0.5` | 路径时间参数化使用的巡航速度 m/s；增大意味着更短的段时间。 |
+| `smoothing_samples` | `100` | 样条输出采样数；增加能细化离散检查但增加计算，不是连续无碰撞证明。 |
+
+公共库额外参数（来自 [BSplineConfig](../../../src/common/bspline/include/bspline_optimizer/bspline_optimizer.hpp)，不是当前产品 YAML 的新增键）：
+
+| 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
+| --- | --- | --- |
+| `degree` | `7` | 曲线次数 p，与 Eigen 类型匹配；短路径可降低有效次数，不是自由改成任意值。 |
+| `smoothness_weight` | `0.1` | 参数域二阶导平方积分权重。 |
+| `distance_weight` | `1.0` | 相对原始航点的距离误差权重。 |
+| `esdf_weight` | `100.0` | ESDF 软避障权重，仅在数据和开关都有效时作用。 |
+| `max_iterations` | `200` | 梯度下降预算。 |
+| `enable_gradient_descent` | `true` | 是否做几何优化。 |
+| `enable_esdf` | `true` | 公共库请求使用 ESDF；当前产品不提供 ESDF 数据。 |
+| `esdf_safe_distance` | `0.3` | 希望保留的障碍距离 m。 |
+| `corridor_halfwidth` | `2.5` | 控制点可偏移走廊半宽，单位格元。 |
+| `max_control_points` | `200` | 控制点数量配置，不能误当输出采样数量。 |
+
+### 概括性的调参顺序
+
+先确认 JPS 原路径可行，再以距离保持为主逐步增加平滑；最后加入可用的避障项，逐段复核，失败回退原路径。
+
+## 输入输出的数学合同
+
+| 边界 | 数据与语义 |
+| --- | --- |
+| 输入 | `PlanningInput`：起始状态、目标、二维地形证据和车辆能力；内核可抽象为 G=(V,E)、非负边代价 c 和起终点 s,g。，以及 JPS 初始路径和可选二维代价图。 |
+| 输出 | 有序路径 π=[v₀,…,vₙ]；已接入产品还输出 `Trajectory` 的位姿、参考速度、相对时间和任务/地形版本。；优化统计包括初末代价、迭代数、曲率等。 |
+
+<div class="equation">C(u)=Σ N_i,p(u)P_i，u∈[0,1]；控制点 P∈R^(2×M)。</div>
+<div class="equation">J=w_s∫‖C″(u)‖²du+w_dΣ‖C(u_i)−q_i‖²+w_eΣmax(0,d_safe−d(C(u)))²。</div>
+
+坐标变换、时间与失效语义详见[模块输入输出与数学模型](../architecture/MODULE_CONTRACTS.md)。下文在这些输入输出前提下解释算法，不能把无效数据当作零误差。
+
+### 参数怎样进入计算
+
+`smoothness_weight` 惩罚参数曲线二阶导，不直接代表真实时间加速度；`distance_weight` 防止曲线偏离原路径。`corridor_halfwidth` 是格元，必须乘地图分辨率才是米。`max_iterations` 与 `max_control_points` 控制开销；`smoothing_samples` 决定产品输出采样密度。
 
 折线路径可行却可能包含尖角。B 样条用少量控制点表达连续曲线，优化其形状；曲线变平滑后仍必须重新检查碰撞和执行可行性。
 
@@ -64,12 +123,5 @@ $$
 - [src/navigation/nav_common/planner/factory.cpp](../../../src/navigation/nav_common/planner/factory.cpp)
 
 选择 `algorithms.planner: jps_bspline`，配置见 [jps_bspline/config.yaml](../../../src/navigation/nav_common/planner/backends/jps_bspline/config.yaml)。
-
-## 论文与进一步阅读
-
-- [M. G. Cox, The Numerical Evaluation of B-Splines (1972)](https://doi.org/10.1093/imamat/10.2.134)：基函数递推的数学基础，不是当前规划产品的完整来源声明。
-- [C. de Boor, On Calculating with B-Splines (1972)](https://doi.org/10.1016/0021-9045(72)90080-9)：样条计算基础；当前优化目标以本地源码为准。
-
-论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
 返回[算法目录](../learning/ALGORITHMS.md)。

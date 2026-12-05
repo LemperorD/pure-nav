@@ -1,6 +1,49 @@
 # 历史体素累积：PersistentVoxelMap
 
+## 先读来源：论文与实现关系
+
+- [P. Fankhauser et al., Robot-Centric Elevation Mapping with Uncertainty Estimates (2014)](https://doi.org/10.3929/ethz-a-010173654)：相关地形建模背景；本文代表点累积不是该文不确定度融合算法。
+
+论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
+
 > **实现状态：已有地形算法内核。** 先读[感知算法总览](../navigation/PERCEPTION.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+
+## 参数概要：先确定哪些量能调
+
+参数名按随附代码/配置核对。表中的数学符号只用于推导；上游原字段、本仓库适配键和未接入项分开说明，不为追求统一而改名。
+
+
+这些是当前内核结构体字段，保留原拼写；不是论文配置键。来源：[config.hpp](../../../src/navigation/perception/terrain/include/terrain_analysis/config.hpp)。
+
+| 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
+| --- | --- | --- |
+| `scan_voxel_size` | `0.1` | 水平融合叶尺寸 m，决定 x/y 去重粒度。 |
+| `scan_voxel_size_z` | `0.05` | 垂直叶尺寸 m，小障碍与地面必须避免落到同一叶。 |
+| `decay_time` | `2.0` | 历史点寿命 s，控制残留时间。 |
+| `min_relative_z` | `-1.5` | 相对雷达的接收带下沿 m。 |
+| `max_relative_z` | `0.2` | 相对雷达的接收带上沿 m。 |
+| `distance_ratio_z` | `0.2` | 高度带随水平距离的扩展比例，无量纲。 |
+| `terrain_voxel_size` | `1.0` | 滚动地形格边长 m，同时影响接收窗口尺度。 |
+
+### 概括性的调参顺序
+
+先按需要保留的最小台阶设置垂直叶尺寸，再设置水平叶尺寸和接收带；最后以动态目标离开实验调 decay_time。
+
+## 输入输出的数学合同
+
+| 边界 | 数据与语义 |
+| --- | --- |
+| 输入 | odom 系点集 Pₖ、雷达位置 oₖ∈R³ 和 timestamp_sec；不能拿 base 位置替代雷达锚点。 |
+| 输出 | 滚动窗口内的历史代表点云和本帧裁剪点云；累计点 intensity 在这里承载相对观测时间，不再是反射强度。 |
+
+<div class="equation">体素键 v=(floor(x/scan_voxel_size),floor(y/scan_voxel_size),floor(z/scan_voxel_size_z))。</div>
+<div class="equation">每叶保留最近观测代表点；过期判据由当前时间与点时间差对比 decay_time。</div>
+
+坐标变换、时间与失效语义详见[模块输入输出与数学模型](../architecture/MODULE_CONTRACTS.md)。下文在这些输入输出前提下解释算法，不能把无效数据当作零误差。
+
+### 参数怎样进入计算
+
+`scan_voxel_size_z` 过大会把地面与低障碍落入同一叶，新的地面点覆盖障碍点。`decay_time` 增大有助补足稀疏观察，却会延长历史障碍残留。`min_relative_z/max_relative_z` 是相对雷达的高度带，`distance_ratio_z` 随水平距离扩展高度范围，不是地面高度阈值。
 
 单帧点云稀疏且受遮挡影响。历史累积用短时空间记忆提高地形覆盖，但必须控制运动物体残留与坐标误差；本算法存的是代表点，不是占据概率。
 
@@ -60,11 +103,5 @@ $$
 - [src/navigation/perception/terrain/include/terrain_analysis/config.hpp](../../../src/navigation/perception/terrain/include/terrain_analysis/config.hpp)
 
 当前参数由调用方注入，见 `PersistentVoxelConfig`；不是独立导航工厂算法名，也不直接生成完整的 `TerrainMap.surface`。
-
-## 论文与进一步阅读
-
-- [P. Fankhauser et al., Robot-Centric Elevation Mapping with Uncertainty Estimates (2014)](https://doi.org/10.3929/ethz-a-010173654)：相关地形建模背景；本文代表点累积不是该文不确定度融合算法。
-
-论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
 返回[算法目录](../learning/ALGORITHMS.md)。

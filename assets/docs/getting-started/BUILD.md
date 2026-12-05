@@ -1,6 +1,7 @@
 # 自定义脚本构建
 
 默认入口是 `scripts/autoBuild.sh`，可在任意工作目录调用。
+发布在线文档见 [GitHub Pages 配置与本地预览](PUBLISHING.md)。
 当前驱动使用 `SharedRingBuffer<T>` 的 POSIX 共享内存，不依赖 iceoryx、RouDi 或 ACL 开发头文件。
 旧 iceoryx 子模块、封装和测试已删除。
 
