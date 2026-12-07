@@ -1339,6 +1339,7 @@ IMU 标定 CLI 退出 0 成功、1 参数/格式/求解错误、2 输入结束�
 | `fasterlio` | Faster-LIO | [src/navigation/nav_common/slam/backends/fasterlio/config.yaml](../../../src/navigation/nav_common/slam/backends/fasterlio/config.yaml) | `slam:fasterlio` |
 | `rog_map` | ROG-Map 占据地图 | [config/perception/rog_map.yaml](../../../config/perception/rog_map.yaml) | `rog_map` |
 | `jps` | JPS 规划 | [src/navigation/nav_common/planner/backends/jps/config.yaml](../../../src/navigation/nav_common/planner/backends/jps/config.yaml) | `planner:jps` |
+| `grid_esdf_ego` | 2D ESDF + EGO 局部规划 | [src/navigation/nav_common/planner/backends/grid_esdf_ego/config.yaml](../../../src/navigation/nav_common/planner/backends/grid_esdf_ego/config.yaml) | `planner:grid_esdf_ego` |
 | `jps_bspline` | JPS B-Spline 规划 | [src/navigation/nav_common/planner/backends/jps_bspline/config.yaml](../../../src/navigation/nav_common/planner/backends/jps_bspline/config.yaml) | `planner:jps_bspline` |
 | `omni_pid` | 全向 PID 控制 | [src/navigation/nav_common/controller/backends/omni_pid/config.yaml](../../../src/navigation/nav_common/controller/backends/omni_pid/config.yaml) | `controller:omni_pid` |
 | `mpc` | MPC 控制 | [src/navigation/nav_common/controller/backends/mpc/config.yaml](../../../src/navigation/nav_common/controller/backends/mpc/config.yaml) | `controller:mpc` |
@@ -1685,13 +1686,22 @@ namespace pure::core {
     GroundSupport support{GroundSupport::kUnknown};      ///< 通道内支撑证据。
     Timestamp observed_ns{0};                            ///< 最近一次确认时刻。
   };
+  /// @brief 常速度动态障碍预测，位置为世界系包围球中心，单位 m、m/s。
+  struct DynamicObstacle {
+    DataHeader header;              ///< 观测时刻、参考系和定位会话。
+    Vec3d position{Vec3d::Zero()};  ///< 包围球中心，m。
+    Vec3d velocity{Vec3d::Zero()};  ///< 常速度预测，m/s。
+    double radius_m{0};             ///< 包围球半径，包含检测误差。
+    Timestamp valid_until_ns{0};    ///< 预测可信期限，超期禁止沿用。
+  };
   /// @brief 地形处理结果，区分地面坑洞与可穿行洞口。
   struct TerrainMap {
     GridMap2D surface;  ///< 地面、坡面、台阶、坑洞和落差。
     std::shared_ptr<const GridMap3D>
-        volume;                     ///< 可选的只读三维快照，空表示无证据。
-    std::vector<Passage> passages;  ///< 通道及洞口几何。
-    DataStatus status{DataStatus::kUnavailable};  ///< 数据健康状态。
+        volume;  ///< 可选的只读三维快照，空表示无证据。
+    std::vector<DynamicObstacle> dynamic_obstacles;  ///< 当前跟踪目标。
+    std::vector<Passage> passages;                   ///< 通道及洞口几何。
+    DataStatus status{DataStatus::kUnavailable};     ///< 数据健康状态。
   };
   /// @brief 哨兵自主导航任务类别。
   enum class NavigationTask : std::uint8_t {
@@ -2039,7 +2049,7 @@ namespace pure::planner {
   /// @brief 返回模块内部参数路径，不依赖启动目录。
   /// @param algorithm 已支持的算法名称。
   std::filesystem::path defaultConfigPath(
-      const std::string& algorithm = "jps_bspline");
+      const std::string& algorithm = "grid_esdf_ego");
   /// @brief 按名称选择算法，由模块定位自己的内部参数。
   /// @param algorithm 已支持的算法名称。
   std::unique_ptr<core::INavigationFactory> makeFactoryFor(
@@ -2250,6 +2260,34 @@ namespace pure::perception {
 }  // namespace pure::perception
 ```
 
+### src/navigation/nav_common/perception/dynamic_tracker.hpp
+
+[查看源文件](../../../src/navigation/nav_common/perception/dynamic_tracker.hpp)
+
+```cpp
+#pragma once
+#include "data/nav_ds.hpp"
+
+namespace pure::perception {
+  /**
+   * @brief 配准点云的保守平面聚类/最近邻速度跟踪器，供地面车辆默认后端使用。
+   * @note 过滤地面和车体；仅对可关联的小型聚类输出常速度预测。
+   *       不具备遮挡重识别或语义检测能力；设备可通过 track_obstacles 替换。
+   *       单实例由感知线程独占，定位会话切换时清空。
+   */
+  class DynamicTracker {
+  public:
+    /// @brief 输入同帧世界系点云和底盘状态，返回带误差余量的动态包围球。
+    std::vector<core::DynamicObstacle> update(const core::TerrainInput& input);
+
+  private:
+    core::DataHeader previous_header_;
+    std::vector<core::DynamicObstacle> previous_;
+    std::vector<core::DynamicObstacle> moving_;
+  };
+}  // namespace pure::perception
+```
+
 ### src/navigation/nav_common/runtime/navigation_backend.hpp
 
 [查看源文件](../../../src/navigation/nav_common/runtime/navigation_backend.hpp)
@@ -2296,6 +2334,8 @@ namespace pure::app {
         register_scan;  ///< 同帧去畸变和坐标变换。
     std::function<TrackingFromBase(core::Timestamp, LidarMount)>
         tracking_from_base;  ///< 显式安装配置下自主模式必需，由定位线程调用。
+    std::function<std::vector<core::DynamicObstacle>(const core::TerrainInput&)>
+        track_obstacles;  ///< 可选动态跟踪器；同帧世界系位置、速度与预测期限。
     core::RobotCapability robot;  ///< 已标定的车体通行能力。
   };
 
@@ -2337,7 +2377,6 @@ namespace pure::app {
 
 ```cpp
 #pragma once
-
 #include <filesystem>
 #include <functional>
 #include <limits>
@@ -2345,6 +2384,7 @@ namespace pure::app {
 #include <string>
 #include <vector>
 
+#include "nav_common/perception/dynamic_tracker.hpp"
 #include "nav_common/perception/rog_map.hpp"
 #include "nav_common/runtime/goal_command.hpp"
 #include "nav_common/runtime/livox_input.hpp"
@@ -2377,12 +2417,12 @@ namespace pure::app {
     bool mapping{true};                      ///< 启用建图及退出保存。
     bool autonomous{false};                  ///< 启用自主决策、规划和控制。
     std::string slam_algorithm{"superlio"};  ///< 定位与建图算法名。
-    std::string planner_algorithm{"jps_bspline"};  ///< 两级规划使用的算法名。
-    std::string controller_algorithm{"omni_pid"};  ///< 控制算法名。
-    std::filesystem::path prior_map;               ///< 可选先验，自主模式必填。
-    std::filesystem::path output_map;              ///< 建图输出，禁止覆盖先验。
-    std::filesystem::path backend;                 ///< 设备适配动态库路径。
-    bool use_livox{false};                         ///< 内置实时 SLAM 输入。
+    std::string planner_algorithm{"grid_esdf_ego"};  ///< 两级规划使用的算法名。
+    std::string controller_algorithm{"omni_pid"};    ///< 控制算法名。
+    std::filesystem::path prior_map;   ///< 可选先验，自主模式必填。
+    std::filesystem::path output_map;  ///< 建图输出，禁止覆盖先验。
+    std::filesystem::path backend;     ///< 设备适配动态库路径。
+    bool use_livox{false};             ///< 内置实时 SLAM 输入。
     LivoxInputConfig livox;
     std::vector<std::filesystem::path>
         scans;                     ///< 离线扫描文件，不与实时输入混用。
@@ -2472,6 +2512,7 @@ namespace pure::app {
     /// @brief 在已持有快照锁时构造一致的规划输入并检查任务有效性。
     bool planningInput(core::PlanningInput& input) const;
 
+    perception::DynamicTracker dynamic_tracker_;
     GoalMailbox goal_mailbox_;
     std::string goal_status_{"idle"};
     NavigationConfig config_;

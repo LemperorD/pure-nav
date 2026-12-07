@@ -18,8 +18,7 @@
 [上游 Config 加载器](../../../src/navigation/perception/ROG-Map/rog_map/include/rog_map/rog_map_core/config.hpp)
 使用 `rog_map/raycasting/p_hit` 等斜杠路径；下面表格的 `rog_map.raycasting.p_hit` 只是在文档中展开 YAML 层级，
 没有重命名末级参数。`NativeParameters` 按斜杠读取同一棵 YAML 树。
-`p_hit/p_miss/p_min/p_max/p_occ/p_free` 保持原名；`esdf.enable=false` 等限制是当前适配层施加，
-不是论文声称没有 ESDF 功能。上游 ROS 回调、可视化、加载 PCD 等参数未在本产品开放。
+`p_hit/p_miss/p_min/p_max/p_occ/p_free` 保持原名；当前适配已支持 ESDF 计算与距离切片导出。上游 ROS 回调、可视化、加载 PCD 等参数未在本产品开放。
 
 当前配置：[ `config/perception/rog_map.yaml` ](../../../config/perception/rog_map.yaml)。下表保留配置键的大小写与层级；默认值是仓库示例，不是跨设备推荐值。
 
@@ -48,7 +47,7 @@
 | `rog_map.raycasting.p_occ` | `0.8` | 占据分类阈值；需多次命中才可能跨过此阈值。 |
 | `rog_map.raycasting.p_free` | `0.3` | 自由分类阈值；介于分类阈值之间不能直接视为自由。 |
 | `rog_map.raycasting.unk_thresh` | `0.7` | 未知分类相关比例阈值，保持上游原名；不等同 p_occ 或单次命中概率。 |
-| `rog_map.esdf.enable` | `false` | 当前适配要求 false，不能通过改成 true 获得 ESDF。 |
+| `rog_map.esdf.enable` | `false` | 可选三维距离场与调试切片；默认局部 EGO 不需要，全局自行构建二维 ESDF。 |
 
 ### 概括性的调参顺序
 
@@ -116,7 +115,7 @@ $$
 
 分辨率降低一半，在相同三维窗口下格数约增至八倍；窗口大小、射线范围与更新频率要一起预算。阈值影响清除速度与噪声残留；高低边界应与场地和安装匹配。
 
-测一面静止墙的重复命中、移走障碍后的清除、遮挡后未知保留、跨窗大位移以及失定位清图。当前适配不开放 ESDF，不能通过打开配置假定可用。
+测一面静止墙的重复命中、移走障碍后的清除、遮挡后未知保留、跨窗大位移以及失定位清图。三维 ESDF 默认关闭，启用后可导出调试切片；默认全局规划使用由二维代价栅格构建的 ESDF。
 
 ## 仓库实现与配置
 

@@ -13,6 +13,7 @@ HEADERS = [
     'src/navigation/nav_common/map_io.hpp',
     'src/navigation/nav_common/point_cloud.hpp',
     'src/navigation/nav_common/perception/rog_map.hpp',
+    'src/navigation/nav_common/perception/dynamic_tracker.hpp',
     'src/navigation/nav_common/runtime/navigation_backend.hpp',
     'src/navigation/nav_common/runtime/navigation_runtime.hpp',
     'src/navigation/nav_common/runtime/livox_input.hpp',

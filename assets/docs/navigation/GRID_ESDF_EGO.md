@@ -1,0 +1,109 @@
+# 默认两级规划：2D Grid / ESDF 与 3D Grid / EGO
+
+默认算法为 `grid_esdf_ego`，适用于单层地面车辆。入口是
+`planner::makeFactoryFor("grid_esdf_ego")`，实车配置位于
+`config/navigation.yaml`，Gazebo 导航程序也使用同一后端。
+旧的 `jps`、`jps_bspline` 保留，可显式选择。
+
+## 数据流
+
+1. 全局：`TerrainMap::surface` → 按车体能力膨胀的二维代价栅格 → JPS →
+   二维有符号欧氏距离场 → B 样条优化 → 地形与扫掠复核 → 全局路径。
+2. 局部：全局路径前方约两秒的参考段 + 最新 `TerrainMap::volume` +
+   `dynamic_obstacles` → 局部可通行引导路径 → 无 ESDF 反弹优化与三次样条 →
+   三维车体扫掠和动态预测复核 → 最多两秒的局部轨迹。
+3. 控制：沿用现有 PID/MPC、任务身份、定位和地形租约检查。
+   局部轨迹租约最多 200 ms，业务输入无效或找不到已验证路径时停车。
+
+两级规划仍用独立实例运行。全局周期默认 5 Hz，局部调度默认 50 Hz；
+实际吞吐取决于地图大小、传感器频率和机器性能，调度频率不是性能保证。
+
+## 全局二维距离场
+
+距离场来自**车体膨胀后的二维通行代价格**，不是三维 ESDF 的高度切片。
+采用两个方向的一维抛物线下包络变换，计算复杂度 O(width × height)。
+自由格为正、障碍格为负，距离单位为米。二维路径点仍以格坐标传给优化器，
+并显式设置 ESDF 的分辨率与原点，避免米和格元混用。
+
+全局样条候选必须通过原有地表、足迹和线段检查，否则保留安全 JPS 路径。
+少于八个搜索点的短路径保留折线；无法安全平滑时不会宣称优化成功。
+当前地表模型每个 XY 只有一个支撑高度，不支持多层路径或飞行器规划。
+
+## 无局部 ESDF 的地面 EGO 适配
+
+本仓库新增的是 **EGO 风格的地面车辆适配实现**，不是直接编译上游 ROS
+飞行器 EGO-Planner。参考其“碰撞段引导路径 + 障碍支撑点/方向 + 反弹优化”的
+思想，局部搜索使用已有 JPS，优化采用有界迭代的平滑/引导/方向避障梯度，
+输出三次 B 样条。源码在 `src/navigation/nav_common/planner/grid_ego.cpp`。
+上游实现参见 [EGO-Planner](https://github.com/ZJU-FAST-Lab/ego-planner)。
+
+局部优化不分配、不查询 ESDF。`config/perception/rog_map.yaml` 中三维
+`esdf.enable` 默认改为 `false`；因此调试用局部 ESDF 切片默认为空。
+需要研究/展示距离切片时仍可手动启用，它不是新局部规划器的依赖。
+
+三维体素查询使用随高程移动的车体包络，并保留二维地面支撑、坡度、台阶、
+落差与净高检查。未知、越界、陈旧或会话不匹配的体素不放行。连续线段按
+最细地图分辨率的四分之一采样，并给水平包络增加采样余量。
+三维样条不安全时依次尝试引导路径样条、已复核的引导折线；均失败则停车。
+
+适配版不包含上游飞行器的完整动力学可行性求解、时间重分配和拓扑重启；
+时间参数采用车体速度上限，控制动态约束仍由控制器负责。不能据此宣称
+已具备上游所有能力，亦不能以仿真通过替代实车制动距离和控制误差标定。
+
+## 动态障碍输入
+
+`TerrainMap::dynamic_obstacles` 中每项包含：观测时间/参考系/定位会话、
+世界系中心、速度、包含检测误差的包围球半径、预测可信期限。
+局部规划为常速度预测在整个两秒窗口内预留运动包络。因此可能选择绕行，
+也可能停车等待；不通过抢在移动物体前方穿过来提高成功率。
+不合法或过期预测、预测期限短于局部窗口时停止发布可执行路径。
+
+默认 `DynamicTracker` 从配准点云过滤车体和近地回波，以 0.25 m 平面格聚类，
+对相邻帧小型聚类估计速度，并短暂保留丢失目标。检测窗口为当前支撑层上方
+0.12–2 m、水平 12 m；只对至少三个点、半径不超过 1.5 m 的聚类关联。
+速度阈值 0.15–5 m/s，单帧关联距离 0.8 m，球半径增加 0.25 m 余量。
+这是一种基础几何跟踪器，遮挡、密集目标、定位误差和静态物体显露变化
+可能导致漏检或误检，不能保证任意动态场景安全。
+
+设备可通过 `AutonomousModules::track_obstacles` 提供更可靠的跟踪结果替换
+默认实现。新接口改变后端结构布局，外部设备动态库需要重新编译。
+只有位置、没有可靠速度时，应由设备使用保守包络，而非编造运动预测。
+
+## 仿真与复现
+
+Gazebo 的导航验证继续使用物理真值定位和地表。新增的三维真值网格由
+静态碰撞射线测得的单层地面/顶棚保守体素化：障碍列全阻塞、未知列保持
+未知。这适合验证单层车辆规划闭环，不代表真实雷达的体素覆盖率，也不
+验证多层通道。真实运行时仍使用 ROG-Map 三维占据快照；未知体素可能造成
+保守停车，需要真实传感器覆盖验证，不能自动清成自由空间。
+
+```sh
+bash scripts/autoBuild.sh project
+bash scripts/autoBuild.sh project --tests
+cmake --build build --target test_grid_ego test_dynamic_tracker \
+  test_motion_factories test_rog_map pure_nav_sim_navigation -j4
+ctest --test-dir build --output-on-failure \
+  -R '^(grid_esdf_ego|dynamic_tracker|motion_factories|rog_map)$'
+bin/pure_nav_sim_navigation --config config/simulation_gazebosim.yaml \
+  --goal -3.8 3.5 --duration 10 --fast --require-arrival \
+  --snapshot /tmp/grid-ego-simulation.json
+```
+
+`grid_esdf_ego` 测试覆盖距离场尺度与符号、局部轨迹起点/时域、缺少体素、
+未知体素、错会话、仅三维可见的低顶棚，以及常速度动态障碍横穿/恢复。
+动态测试是确定性规划场景，不是 Gazebo 中移动实体的碰撞验证。
+`dynamic_tracker` 检查速度估计、短时遮挡和会话重置。
+
+### 2026-12-06 验证记录
+
+- Gazebo 原生物理到点：10,000 个物理步、360 条有效控制命令，移动 0.90742 m，
+  终点距目标 0.09258 m，`arrived=true`。
+- 默认完整构建和带测试完整构建均实际执行，但被已有海康 SDK 兼容错误阻塞：
+  驱动及 mock 使用的 `MV_E_GC_NODE_NOT_FOUND` 在本机 SDK 头文件中未定义。
+  导航/仿真目标单独构建不受此阻塞影响。不能将其报告为完整项目构建通过。
+- `grid_esdf_ego`、`dynamic_tracker`、`motion_factories`、`rog_map`、
+  `app_runtime`、`rog_map_runtime` 六项回归通过；Gazebo 到点和网页下发/取消
+  物理闭环两项通过；文档检查四项通过。
+  小型确定性动态场景的局部规划平均约 0.43 ms（80 次调用，Release），
+  此数字不代表完整导航管线或大地图的时延。
+- 未进行实车、完整上游 EGO 或物理动态目标测试。
