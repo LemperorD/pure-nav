@@ -7,6 +7,7 @@
 #include "robot_control.hpp"
 #include "scene_ray.hpp"
 #include "terrain_truth.hpp"
+#include "volume_truth.hpp"
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
 #include <gz/msgs/image.pb.h>
 #include <gz/msgs/laserscan.pb.h>
@@ -395,6 +396,8 @@ namespace pure::simulation {
     g = sampleTerrainTruth(
         *impl_->ray, header,
         truth.pose.position.z() - impl_->config.base_height_m);
+    terrain.volume = volumeTruth(
+        g, truth.pose.position.z() - impl_->config.base_height_m);
     terrain.status = core::DataStatus::kValid;
 #endif
     return terrain;

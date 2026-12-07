@@ -107,7 +107,7 @@ OPTIONS = {
     'mode': [('mapping', '建图'), ('navigation', '导航')],
     'motion': [('remote', '遥控'), ('autonomous', '自主')],
     'slam': [('pointlio', 'Point-LIO'), ('superlio', 'Super-LIO'), ('fasterlio', 'Faster-LIO')],
-    'planner': [('jps', 'JPS'), ('jps_bspline', 'JPS B-Spline')],
+    'planner': [('grid_esdf_ego', '2D ESDF + EGO Local'), ('jps', 'JPS'), ('jps_bspline', 'JPS B-Spline')],
     'controller': [('omni_pid', '全向 PID'), ('mpc', 'MPC')],
     'detector': [('color_detector', '颜色阈值检测'), ('cuda', 'TensorRT / CUDA'),
                  ('onnxruntime', 'ONNX Runtime'), ('openvino', 'OpenVINO')],

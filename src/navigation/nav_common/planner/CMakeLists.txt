@@ -5,7 +5,7 @@ add_library(pure_nav_planner STATIC
     ${PURE_NAV_JPS_ROOT}/src/jps_algorithm.cpp
     ${PURE_NAV_JPS_ROOT}/src/detail/jps_obstacle.cpp
     ${PURE_NAV_JPS_ROOT}/src/detail/jps_neighbor.cpp
-    ${PURE_NAV_JPS_ROOT}/src/detail/jps_jump.cpp factory.cpp)
+    ${PURE_NAV_JPS_ROOT}/src/detail/jps_jump.cpp factory.cpp grid_ego.cpp)
 target_include_directories(pure_nav_planner PUBLIC
     ${PURE_NAV_JPS_ROOT}/include ${PURE_NAV_NAV_COMMON_ROOT}/.. ${PURE_NAV_NAV_COMMON_ROOT})
 target_link_libraries(pure_nav_planner PUBLIC pure_nav_core PRIVATE pure_nav_config pure_nav_bspline)

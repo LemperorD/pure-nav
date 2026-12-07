@@ -26,7 +26,8 @@ rog_map:
     p_occ: 0.8
     p_free: 0.3
     unk_thresh: 0.7
+  # 局部 EGO 不需要三维 ESDF；全局距离场由二维通行栅格生成。
   esdf:
-    enable: true
+    enable: false
     resolution: 0.2
     local_update_box: [10.0, 10.0, 4.0]

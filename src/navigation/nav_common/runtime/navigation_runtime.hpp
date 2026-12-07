@@ -1,5 +1,4 @@
 #pragma once
-
 #include <filesystem>
 #include <functional>
 #include <limits>
@@ -7,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "nav_common/perception/dynamic_tracker.hpp"
 #include "nav_common/perception/rog_map.hpp"
 #include "nav_common/runtime/goal_command.hpp"
 #include "nav_common/runtime/livox_input.hpp"
@@ -39,12 +39,12 @@ namespace pure::app {
     bool mapping{true};                      ///< 启用建图及退出保存。
     bool autonomous{false};                  ///< 启用自主决策、规划和控制。
     std::string slam_algorithm{"superlio"};  ///< 定位与建图算法名。
-    std::string planner_algorithm{"jps_bspline"};  ///< 两级规划使用的算法名。
-    std::string controller_algorithm{"omni_pid"};  ///< 控制算法名。
-    std::filesystem::path prior_map;               ///< 可选先验，自主模式必填。
-    std::filesystem::path output_map;              ///< 建图输出，禁止覆盖先验。
-    std::filesystem::path backend;                 ///< 设备适配动态库路径。
-    bool use_livox{false};                         ///< 内置实时 SLAM 输入。
+    std::string planner_algorithm{"grid_esdf_ego"};  ///< 两级规划使用的算法名。
+    std::string controller_algorithm{"omni_pid"};    ///< 控制算法名。
+    std::filesystem::path prior_map;   ///< 可选先验，自主模式必填。
+    std::filesystem::path output_map;  ///< 建图输出，禁止覆盖先验。
+    std::filesystem::path backend;     ///< 设备适配动态库路径。
+    bool use_livox{false};             ///< 内置实时 SLAM 输入。
     LivoxInputConfig livox;
     std::vector<std::filesystem::path>
         scans;                     ///< 离线扫描文件，不与实时输入混用。
@@ -134,6 +134,7 @@ namespace pure::app {
     /// @brief 在已持有快照锁时构造一致的规划输入并检查任务有效性。
     bool planningInput(core::PlanningInput& input) const;
 
+    perception::DynamicTracker dynamic_tracker_;
     GoalMailbox goal_mailbox_;
     std::string goal_status_{"idle"};
     NavigationConfig config_;

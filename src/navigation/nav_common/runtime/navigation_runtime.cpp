@@ -187,6 +187,11 @@ namespace pure::app {
     terrain_input.robot = modules_.robot;
     // 算法计算期间不持有快照锁，控制线程可以继续读取状态。
     auto terrain = modules_.terrain->analyze(terrain_input);
+    if (modules_.track_obstacles) {
+      terrain.dynamic_obstacles = modules_.track_obstacles(terrain_input);
+    } else {
+      terrain.dynamic_obstacles = dynamic_tracker_.update(terrain_input);
+    }
     core::PointCloudMap esdf;
     if (occupancy_mapper_) {
       // A localization interruption invalidates accumulated evidence even when

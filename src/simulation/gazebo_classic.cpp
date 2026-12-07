@@ -5,6 +5,8 @@
 #include <limits>
 #include <utility>
 
+#include "volume_truth.hpp"
+
 #ifdef PURE_NAV_HAS_GAZEBO_CLASSIC
 #include <gazebo/gazebo.hh>
 #include <gazebo/physics/physics.hh>
@@ -312,6 +314,8 @@ namespace pure::simulation {
         }
       }
     }
+    terrain.volume = volumeTruth(
+        g, truth.pose.position.z() - impl_->config.base_height_m);
     terrain.status = core::DataStatus::kValid;
 #endif
     return terrain;

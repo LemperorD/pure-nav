@@ -1,5 +1,6 @@
 #include "bspline_optimizer/bspline_optimizer.hpp"
 #include "config/yaml.hpp"
+#include "grid_ego.hpp"
 #include "jps_planner/jps_algorithm.hpp"
 #include "nav_common/planner.hpp"
 #include "recovery.hpp"
@@ -14,6 +15,7 @@ namespace pure::planner {
       Timestamp validity, cell_age;
       int samples;
       bool smooth;
+      bool ego;
     };
     class Planner final : public IPlan {
     public:
@@ -26,7 +28,7 @@ namespace pure::planner {
         return c_.frequency;
       }
       Trajectory globalPlan(const PlanningInput& in) override {
-        return plan(in, false, true);
+        return plan(in, c_.ego, true);
       }
       Trajectory localPlan(const PlanningInput& in,
                            const Trajectory& route) override {
@@ -40,6 +42,9 @@ namespace pure::planner {
             || !fresh(route.header, route.valid_until_ns, now)
             || route.waypoints.empty()) {
           return {};
+        }
+        if (c_.ego) {
+          return detail::egoLocalPlan(in, route, c_.cell_age, c_.speed);
         }
         // Replan against the latest surface; never smooth an obsolete collision
         // map.
@@ -184,6 +189,11 @@ namespace pure::planner {
         if (points.empty()) {
           return out;
         }
+        std::vector<float> distance;
+        if (global && c_.ego) {
+          distance = detail::signedDistance2D(costs, state.size_x, state.size_y,
+                                              g.resolution_m);
+        }
         if (smooth && path.size() >= 8) {
           bspline_optimizer::BSplineOptimizer optimizer;
           auto anchored = path;
@@ -196,6 +206,14 @@ namespace pure::planner {
             optimizer.state().costmap_data = costs.data();
             optimizer.state().costmap_w = state.size_x;
             optimizer.state().costmap_h = state.size_y;
+            if (!distance.empty()) {
+              optimizer.state().esdf_distance = distance.data();
+              optimizer.state().esdf_w = state.size_x;
+              optimizer.state().esdf_h = state.size_y;
+              optimizer.state().esdf_resolution = g.resolution_m;
+              optimizer.state().esdf_origin_x = g.origin.x;
+              optimizer.state().esdf_origin_y = g.origin.y;
+            }
             auto candidate = convert(
                 optimizer.optimize(c_.samples).smoothed_path);
             if (!candidate.empty()) {
@@ -235,7 +253,8 @@ namespace pure::planner {
     };
   }  // namespace
   std::filesystem::path defaultConfigPath(const std::string& algorithm) {
-    if (algorithm != "jps" && algorithm != "jps_bspline") {
+    if (algorithm != "jps" && algorithm != "jps_bspline"
+        && algorithm != "grid_esdf_ego") {
       throw std::invalid_argument("unknown planner algorithm: " + algorithm);
     }
     return common::config::moduleFile(
@@ -262,7 +281,8 @@ namespace pure::planner {
            "planner");
       const auto algorithm = value<std::string>(root, "algorithm");
       if (value<int>(root, "version") != 1
-          || (algorithm != "jps" && algorithm != "jps_bspline")) {
+          || (algorithm != "jps" && algorithm != "jps_bspline"
+              && algorithm != "grid_esdf_ego")) {
         throw std::invalid_argument("unsupported planner version or algorithm");
       }
       const double validity = number(root, "validity_s"),
@@ -278,7 +298,8 @@ namespace pure::planner {
                           static_cast<Timestamp>(validity * 1e9),
                           static_cast<Timestamp>(age * 1e9),
                           samples,
-                          algorithm == "jps_bspline"};
+                          algorithm == "jps_bspline",
+                          algorithm == "grid_esdf_ego"};
       return std::make_unique<NavigationFactory<Planner>>(
           [config] { return std::make_unique<Planner>(config); });
     } catch (const YAML::Exception& e) {

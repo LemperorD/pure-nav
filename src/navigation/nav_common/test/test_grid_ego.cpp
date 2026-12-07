@@ -1,0 +1,186 @@
+#include <chrono>
+#include <iostream>
+#include <stdexcept>
+
+#include "nav_common/planner.hpp"
+#include "nav_common/planner/grid_ego.hpp"
+
+using namespace pure::core;
+namespace {
+  void check(bool value, const char* message) {
+    if (!value) {
+      throw std::runtime_error(message);
+    }
+  }
+  PlanningInput fixture() {
+    PlanningInput in;
+    in.state.header = {1000000000, 1, 1, Frame::kMap};
+    in.state.valid_until_ns = 2000000000;
+    in.state.state = LocalizationState::kTracking;
+    in.state.pose.position = {1.05, 2.05, 0};
+    in.goal.header = in.state.header;
+    in.goal.task_id = 7;
+    in.goal.task = NavigationTask::kGoTo;
+    in.goal.target.position = {4.05, 2.05, 0};
+    in.goal.valid_until_ns = 10000000000;
+    auto& g = in.terrain.surface;
+    g.header = in.state.header;
+    g.valid_until_ns = 2000000000;
+    g.width = 60;
+    g.height = 50;
+    g.resolution_m = .1;
+    TerrainCell cell;
+    cell.type = TerrainType::kFlat;
+    cell.support = GroundSupport::kSupported;
+    cell.traversal = Traversability::kTraversable;
+    cell.ground_z = 0;
+    cell.normal = {0, 0, 1};
+    cell.slope_rad = 0;
+    cell.roughness_m = 0;
+    cell.step_up_m = 0;
+    cell.drop_down_m = 0;
+    cell.clearance_m = 10;
+    cell.confidence = 1;
+    cell.traversal_cost = 0;
+    cell.observed_ns = 1000000000;
+    g.cells.assign(g.width * g.height, cell);
+    in.terrain.status = DataStatus::kValid;
+    auto v = std::make_shared<GridMap3D>();
+    v->header = in.state.header;
+    v->width = g.width;
+    v->height = g.height;
+    v->depth = 10;
+    v->resolution_m = .1;
+    v->cells.assign(30000, Occupancy::kFree);
+    in.terrain.volume = v;
+    auto& r = in.robot;
+    r.configured = true;
+    r.length_m = .2;
+    r.width_m = .2;
+    r.height_m = .3;
+    r.max_speed_mps = .6;
+    r.max_yaw_rate_rps = 1;
+    r.max_uphill_rad = .3;
+    r.max_downhill_rad = .3;
+    r.max_cross_slope_rad = .2;
+    return in;
+  }
+}  // namespace
+int main() {
+  try {
+    std::vector<unsigned char> costs(25, 0);
+    costs[12] = 254;
+    const auto d = pure::planner::detail::signedDistance2D(costs, 5, 5, .2);
+    check(std::abs(d[0] - std::sqrt(8.) * .2) < 1e-6,
+          "Euclidean diagonal distance");
+    check(d[12] < 0 && std::abs(d[13] - .2) < 1e-6, "signed metric distance");
+    auto product =
+        pure::planner::makeFactoryFor("grid_esdf_ego")->createTypedProduct();
+    product->init();
+    auto& planner = dynamic_cast<IPlan&>(*product);
+    auto in = fixture();
+    auto route = planner.globalPlan(in);
+    check(route.status == PlanStatus::kReady, "default global planner");
+    auto local = planner.localPlan(in, route);
+    check(local.status == PlanStatus::kReady && local.waypoints.size() > 2,
+          "cubic local path");
+    check(local.waypoints.back().time_from_start_s <= 2.,
+          "bounded local horizon");
+    check(
+        (local.waypoints.front().pose.position - in.state.pose.position).norm()
+            < 1e-9,
+        "exact start");
+    auto obstacle_volume = std::make_shared<GridMap3D>(*in.terrain.volume);
+    for (int z = 0; z < 5; ++z) {
+      for (int y = 18; y <= 22; ++y) {
+        obstacle_volume->cells[(z * 50 + y) * 60 + 15] = Occupancy::kOccupied;
+      }
+    }
+    in.terrain.volume = obstacle_volume;
+    local = planner.localPlan(in, route);
+    check(local.status == PlanStatus::kReady, "3D-only obstacle detour");
+    bool detoured = false;
+    for (const auto& p : local.waypoints) {
+      detoured = detoured || std::abs(p.pose.position.y() - 2.05) > .25;
+    }
+    check(detoured, "3D obstacle changes local geometry");
+    in.terrain.volume.reset();
+    check(planner.localPlan(in, route).status == PlanStatus::kUnsafe,
+          "missing volume fails closed");
+    in = fixture();
+    auto volume = std::make_shared<GridMap3D>(*in.terrain.volume);
+    volume->header.session = 2;
+    in.terrain.volume = volume;
+    check(planner.localPlan(in, route).status == PlanStatus::kUnsafe,
+          "wrong volume session");
+    volume->header = in.state.header;
+    // A low ceiling exists only in 3D: global 2D route stays ready, local
+    // stops.
+    for (int y = 0; y < 50; ++y) {
+      for (int x = 0; x < 60; ++x) {
+        volume->cells[(2 * 50 + y) * 60 + x] = Occupancy::kOccupied;
+      }
+    }
+    check(planner.globalPlan(in).status == PlanStatus::kReady,
+          "global stays 2D");
+    check(planner.localPlan(in, route).status == PlanStatus::kUnsafe,
+          "3D ceiling rejection");
+    volume->cells.assign(30000, Occupancy::kUnknown);
+    check(planner.localPlan(in, route).status == PlanStatus::kUnsafe,
+          "unknown not free");
+    in = fixture();
+    DynamicObstacle obstacle;
+    obstacle.header = in.state.header;
+    obstacle.position = {1.8, 1.0, .2};
+    obstacle.velocity = {0, 1, 0};
+    obstacle.radius_m = .2;
+    obstacle.valid_until_ns = 4000000000;
+    in.terrain.dynamic_obstacles = {obstacle};
+    local = planner.localPlan(in, route);
+    check(local.status != PlanStatus::kReady,
+          "crossing sweep blocks short route");
+    obstacle.position = {4.5, 4., .2};
+    obstacle.velocity.setZero();
+    in.terrain.dynamic_obstacles = {obstacle};
+    check(planner.localPlan(in, route).status == PlanStatus::kReady,
+          "distant dynamic obstacle");
+    in.terrain.dynamic_obstacles[0].valid_until_ns = in.state.header.stamp_ns;
+    check(planner.localPlan(in, route).status == PlanStatus::kUnsafe,
+          "expired dynamic evidence");
+    // Deterministic moving-obstacle simulation, including stop and recovery.
+    int ready = 0, stopped = 0;
+    const auto begin = std::chrono::steady_clock::now();
+    for (int tick = 0; tick < 80; ++tick) {
+      in = fixture();
+      obstacle.header = in.state.header;
+      obstacle.position = {1.8, .5 + tick * .05, .2};
+      obstacle.velocity = {0, 1, 0};
+      obstacle.valid_until_ns = 4000000000;
+      in.terrain.dynamic_obstacles = {obstacle};
+      local = planner.localPlan(in, route);
+      if (local.status != PlanStatus::kReady) {
+        ++stopped;
+        continue;
+      }
+      ++ready;
+      for (const auto& p : local.waypoints) {
+        const auto center = p.pose.position + Vec3d(0, 0, .15);
+        const Vec3d predicted = obstacle.position
+                              + p.time_from_start_s * obstacle.velocity;
+        check((center - predicted).norm() > .2 + .5 * std::sqrt(.17),
+              "moving-object collision");
+      }
+    }
+    check(ready > 0 && stopped > 0, "crossing simulation stops and resumes");
+    const double ms = std::chrono::duration<double, std::milli>(
+                          std::chrono::steady_clock::now() - begin)
+                          .count()
+                    / 80.;
+    std::cout << "grid_esdf_ego: 2D ESDF, 3D ceiling/unknown, dynamic crossing "
+                 "passed; mean local ms="
+              << ms << '\n';
+  } catch (const std::exception& e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+  }
+}

@@ -13,6 +13,7 @@
 #include "gazebo_classic.hpp"
 #include "gazebo_sim.hpp"
 #include "nav_common/controller.hpp"
+#include "nav_common/perception/dynamic_tracker.hpp"
 #include "nav_common/perception/rog_map.hpp"
 #include "nav_common/planner.hpp"
 #include "nav_common/runtime/goal_command.hpp"
@@ -181,7 +182,8 @@ int main(int argc, char** argv) {
       throw std::invalid_argument(
           "navigation simulation requires 0.001 s physics step");
     }
-    auto planner = create<core::IPlan>(*planner::makeFactoryFor("jps_bspline"));
+    auto planner = create<core::IPlan>(
+        *planner::makeFactoryFor("grid_esdf_ego"));
     auto controller = create<core::IControl>(
         *controller::makeFactoryFor(controller_name));
     if (check) {
@@ -252,6 +254,7 @@ int main(int argc, char** argv) {
                        + getpid() % 1000;
     core::NavigationState state;
     core::TerrainMap terrain;
+    perception::DynamicTracker dynamic_tracker;
     std::shared_ptr<const core::GridMap2D> surface;
     core::PointCloudMap cloud, esdf;
     core::Trajectory global, local;
@@ -325,6 +328,7 @@ int main(int argc, char** argv) {
             }
           }
         }
+        terrain.dynamic_obstacles = dynamic_tracker.update(input);
         if (cloud.complete && !cloud.points.empty()) {
           occupancy = occupancy_mapper.update(input);
           esdf = occupancy_mapper.distanceSlice(state.pose.position.z() + .2);

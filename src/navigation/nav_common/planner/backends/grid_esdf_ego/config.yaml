@@ -1,0 +1,8 @@
+# 2D JPS + ESDF 全局优化；3D 占据约束的无 ESDF 局部反弹规划。
+version: 1
+algorithm: grid_esdf_ego
+frequency_hz: 50
+validity_s: 0.5
+max_cell_age_s: 1.0
+cruise_speed_mps: 0.5
+smoothing_samples: 100

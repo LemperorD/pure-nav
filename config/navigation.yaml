@@ -12,7 +12,7 @@ web_goals: false
 # 只选择算法；参数由模块从自身目录读取。
 algorithms:
   slam: pointlio            # superlio | pointlio | fasterlio
-  planner: jps_bspline      # jps | jps_bspline
+  planner: grid_esdf_ego    # grid_esdf_ego | jps | jps_bspline
   controller: omni_pid
 # 应用调度频率；控制频率由控制模块自身配置提供。
 scheduling:

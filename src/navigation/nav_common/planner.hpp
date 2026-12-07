@@ -8,7 +8,7 @@ namespace pure::planner {
   /// @brief 返回模块内部参数路径，不依赖启动目录。
   /// @param algorithm 已支持的算法名称。
   std::filesystem::path defaultConfigPath(
-      const std::string& algorithm = "jps_bspline");
+      const std::string& algorithm = "grid_esdf_ego");
   /// @brief 按名称选择算法，由模块定位自己的内部参数。
   /// @param algorithm 已支持的算法名称。
   std::unique_ptr<core::INavigationFactory> makeFactoryFor(
