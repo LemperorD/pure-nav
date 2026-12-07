@@ -1,6 +1,46 @@
 # 几何云台解算：三维位置到视线角度
 
+## 先读来源：论文与实现关系
+
+- [S. Hutchinson, G. D. Hager & P. I. Corke, A Tutorial on Visual Servo Control (1996)](https://doi.org/10.1109/70.538972)：视觉几何到反馈闭环的背景；本页视线 atan2 是通用几何，未声称实现论文全部视觉伺服。
+
+论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
+
 > **实现状态：已接入 gimbal 位置模式。** 先读[自瞄算法总览](../autoaim/AUTOAIM_OVERVIEW.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+
+## 参数概要：先确定哪些量能调
+
+参数名按随附代码/配置核对。表中的数学符号只用于推导；上游原字段、本仓库适配键和未接入项分开说明，不为追求统一而改名。
+
+
+当前配置：[ `src/auto_aim/autoaim_common/solver/backends/gimbal/config.yaml` ](../../../src/auto_aim/autoaim_common/solver/backends/gimbal/config.yaml)。下表保留配置键的大小写与层级；默认值是仓库示例，不是跨设备推荐值。
+
+| 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
+| --- | --- | --- |
+| `version` | `1` | 配置格式版本，不是滤波状态或物理参数。 |
+| `algorithm` | `gimbal` | 工厂选择标识；必须与加载器支持的算法一致。 |
+| `frequency_hz` | `100` | 产品期望更新频率 Hz；实际 dt 仍来自时间戳/调用周期，提高此值不会创造新观测。 |
+| `gimbal_offset_m` | `[0, 0, 0]` | 云台原点相对 base 的三维平移 m；应标定而不是为降低误差随意微调。 |
+| `validity_s` | `0.1` | 输出有效时长 s；应小于系统可容忍的失联延迟，不是模型预测精度保证。 |
+
+### 概括性的调参顺序
+
+先验证坐标轴正方向与零位，再标定安装偏移；用多个距离/方位靶点验证，不通过改控制增益掩盖外参误差。
+
+## 输入输出的数学合同
+
+| 边界 | 数据与语义 |
+| --- | --- |
+| 输入 | 固定参考系目标/预测序列、当前车体/云台状态、安装偏移；反馈时间须有效且与控制时刻相容。 |
+| 输出 | 位置模式 AimSolution：yaw_rad、pitch_rad、track_id 与期限，不是开火或弹道命令。 |
+
+<div class="equation">d_B=R_BW(p_target,W−p_base,W)−gimbal_offset_m；yaw=atan2(d_y,d_x)，pitch=atan2(d_z,√(d_x²+d_y²))。</div>
+
+坐标变换、时间与失效语义详见[模块输入输出与数学模型](../architecture/MODULE_CONTRACTS.md)。下文在这些输入输出前提下解释算法，不能把无效数据当作零误差。
+
+### 参数怎样进入计算
+
+`gimbal_offset_m` 改变视线起点，近距离影响更显著。`validity_s` 限制命令生命周期；`frequency_hz` 仅是产品期望节拍。目标在竖直奇异方向或失效时应拒绝，而非返回任意角度。
 
 几何解算只回答云台应指向哪里。能否实际到达、如何处理惯性和速度限制，还依赖设备位置环或额外控制器。
 
@@ -40,11 +80,5 @@
 - [src/auto_aim/autoaim_common/solver/product.cpp](../../../src/auto_aim/autoaim_common/solver/product.cpp)
 
 选择 `algorithms.gimbal: gimbal`，配置见 [gimbal/config.yaml](../../../src/auto_aim/autoaim_common/solver/backends/gimbal/config.yaml)。输出 `kPosition`。
-
-## 论文与进一步阅读
-
-- [S. Hutchinson, G. D. Hager & P. I. Corke, A Tutorial on Visual Servo Control (1996)](https://doi.org/10.1109/70.538972)：视觉几何到反馈闭环的背景；本页视线 atan2 是通用几何，未声称实现论文全部视觉伺服。
-
-论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
 返回[算法目录](../learning/ALGORITHMS.md)。

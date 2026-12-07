@@ -1,4 +1,8 @@
+#include <unistd.h>
+#include <yaml-cpp/yaml.h>
+
 #include <cmath>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 
@@ -51,7 +55,19 @@ namespace {
 }  // namespace
 int main() {
   try {
-    pure::perception::RogMap map;
+    pure::perception::RogMap disabled;
+    disabled.update(frame(1));
+    check(disabled.distanceSlice(.1).points.empty());
+    const auto path = std::filesystem::temp_directory_path()
+                    / ("pure-nav-esdf-" + std::to_string(getpid()) + ".yaml");
+    auto config = YAML::LoadFile(PURE_NAV_ROG_MAP_CONFIG);
+    config["rog_map"]["esdf"]["enable"] = true;
+    {
+      std::ofstream output(path);
+      output << config;
+    }
+    pure::perception::RogMap map(path);
+    std::filesystem::remove(path);
     pure::perception::RogMap independent;
     std::shared_ptr<const pure::core::GridMap3D> grid;
     for (int i = 1; i <= 4; ++i) {

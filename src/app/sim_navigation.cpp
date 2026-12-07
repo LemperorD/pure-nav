@@ -13,6 +13,7 @@
 #include "gazebo_classic.hpp"
 #include "gazebo_sim.hpp"
 #include "nav_common/controller.hpp"
+#include "nav_common/perception/dynamic_tracker.hpp"
 #include "nav_common/perception/rog_map.hpp"
 #include "nav_common/planner.hpp"
 #include "nav_common/runtime/goal_command.hpp"
@@ -53,7 +54,7 @@ int main(int argc, char** argv) {
     std::filesystem::path config = PURE_NAV_SIM_NAVIGATION_CONFIG;
     std::filesystem::path snapshot = PURE_NAV_SIM_SNAPSHOT;
     std::filesystem::path autoaim_config, autoaim_snapshot;
-    std::string planner_name = "jps_bspline";
+    std::string planner_name = "grid_esdf_ego";
     std::string controller_name = "mpc";
     double duration = 0;
     bool trace = false, render_sensors = false;
@@ -66,7 +67,7 @@ int main(int argc, char** argv) {
             << "Usage: pure_nav_sim_navigation [--config simulation.yaml] "
                "[--snapshot FILE] [--autoaim-config FILE] [--autoaim-snapshot "
                "FILE] "
-               "[--planner astar|astar_bspline|jps|jps_bspline] "
+               "[--planner grid_esdf_ego|astar|astar_bspline|jps|jps_bspline] "
                "[--controller mpc|omni_pid] [--goal X Y] [--duration SECONDS] "
                "[--fast] [--trace] [--render-sensors] [--require-arrival] "
                "[--check-config]\n";
@@ -200,16 +201,28 @@ int main(int argc, char** argv) {
     auto product = simulation::makeFactory(sim_config)->createTypedProduct();
     auto& simulation = *product;
     auto scan = [&](const core::DataHeader& h) {
+#ifdef PURE_NAV_HAS_GAZEBO_SIM
       if (auto* sim = dynamic_cast<simulation::GazeboSim*>(product.get())) {
         return sim->lidar(h);
       }
+#endif
+#ifdef PURE_NAV_HAS_GAZEBO_CLASSIC
       return dynamic_cast<simulation::GazeboClassic&>(*product).lidar(h);
+#else
+      throw std::runtime_error("simulation backend unavailable");
+#endif
     };
     auto terrainTruth = [&](const core::DataHeader& h) {
+#ifdef PURE_NAV_HAS_GAZEBO_SIM
       if (auto* sim = dynamic_cast<simulation::GazeboSim*>(product.get())) {
         return sim->terrainTruth(h);
       }
+#endif
+#ifdef PURE_NAV_HAS_GAZEBO_CLASSIC
       return dynamic_cast<simulation::GazeboClassic&>(*product).terrainTruth(h);
+#else
+      throw std::runtime_error("simulation backend unavailable");
+#endif
     };
     simulation.init();
     simulation.start();
@@ -244,6 +257,7 @@ int main(int argc, char** argv) {
                        + getpid() % 1000;
     core::NavigationState state;
     core::TerrainMap terrain;
+    perception::DynamicTracker dynamic_tracker;
     std::shared_ptr<const core::GridMap2D> surface;
     core::PointCloudMap cloud, esdf;
     core::Trajectory global, local;
@@ -317,6 +331,7 @@ int main(int argc, char** argv) {
             }
           }
         }
+        terrain.dynamic_obstacles = dynamic_tracker.update(input);
         if (cloud.complete && !cloud.points.empty()) {
           occupancy = occupancy_mapper.update(input);
           esdf = occupancy_mapper.distanceSlice(state.pose.position.z() + .2);

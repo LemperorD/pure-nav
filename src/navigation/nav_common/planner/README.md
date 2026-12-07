@@ -7,7 +7,7 @@
 
 ```cpp
 #include "nav_common/planner.hpp"
-auto factory = pure::planner::makeFactoryFor("jps_bspline");
+auto factory = pure::planner::makeFactoryFor("grid_esdf_ego");
 auto product = factory->createTypedProduct();
 product->init();
 auto& planner = dynamic_cast<pure::core::IPlan&>(*product);
@@ -19,6 +19,9 @@ auto local = planner.localPlan(input, global);
 B 样条优化位于 `src/common/bspline`，由公共库 `pure_nav_bspline` 提供，
 规划器仅依赖该库；其他模块可独立链接复用。
 
+- `algorithm: grid_esdf_ego`（默认）：二维 JPS + 二维 ESDF 全局优化，
+  三维占据与动态障碍约束下的 EGO 风格局部规划，不构建局部 ESDF。
+  [设计、适配边界及仿真记录](../../../../assets/docs/navigation/GRID_ESDF_EGO.md)。
 - `algorithm: astar`：八邻域 A*，全局与局部保留逐格路径点。直行/对角边长分别
   为 1 和 √2，使用 octile 启发式；两个正交邻格均安全才允许对角移动。
 - `algorithm: astar_bspline`：全局 A*；局部 A* 后复用 B 样条优化。逐格输出
@@ -59,6 +62,9 @@ A* 参数分别位于 `backends/astar/config.yaml` 和 `backends/astar_bspline/c
 进程只填写算法名；`makeFactory(path)` 保留供模块单独调试与测试使用。
 
 ## 障碍重叠脱困
+
+以下脱困策略适用于旧 `jps` / `jps_bspline` 后端。默认 `grid_esdf_ego`
+在车体三维包络已重叠或未知时保守停车，不绕过体素检查执行脱困。
 
 当当前车体膨胀包络与已知障碍重叠时，规划器按障碍重叠势场的外法线搜索最多 1 m
 的退出直线。只允许经过起点已经重叠的障碍格，重叠深度逐采样不增加；未知、坑洞、

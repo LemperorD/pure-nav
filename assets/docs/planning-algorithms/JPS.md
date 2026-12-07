@@ -1,6 +1,50 @@
 # JPS：跳点剪枝与地形代价
 
+## 先读来源：论文与实现关系
+
+- [D. Harabor & A. Grastien, Online Graph Pruning for Pathfinding on Grid Maps (2011)](https://users.cecs.anu.edu.au/~dharabor/data/papers/harabor-grastien-aaai11.pdf)：原始 JPS 论文，先确认剪枝假设。
+- [JPS 本地 PDF](../research/papers/jps.pdf)：离线阅读。
+
+论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
+
 > **实现状态：已接入自有二维实现。** 先读[规划算法总览](../navigation/PLANNING.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+
+## 参数概要：先确定哪些量能调
+
+参数名按随附代码/配置核对。表中的数学符号只用于推导；上游原字段、本仓库适配键和未接入项分开说明，不为追求统一而改名。
+
+
+当前配置：[ `src/navigation/nav_common/planner/backends/jps/config.yaml` ](../../../src/navigation/nav_common/planner/backends/jps/config.yaml)。下表保留配置键的大小写与层级；默认值是仓库示例，不是跨设备推荐值。
+
+| 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
+| --- | --- | --- |
+| `version` | `1` | 配置格式版本，不是滤波状态或物理参数。 |
+| `algorithm` | `jps` | 工厂选择标识；必须与加载器支持的算法一致。 |
+| `frequency_hz` | `10` | 产品期望更新频率 Hz；实际 dt 仍来自时间戳/调用周期，提高此值不会创造新观测。 |
+| `validity_s` | `0.5` | 输出有效时长 s；应小于系统可容忍的失联延迟，不是模型预测精度保证。 |
+| `max_cell_age_s` | `1.0` | 地形单格证据最大年龄 s；调大可减少拒绝，但会允许更旧的障碍信息。 |
+| `cruise_speed_mps` | `0.5` | 路径时间参数化使用的巡航速度 m/s；增大意味着更短的段时间。 |
+| `smoothing_samples` | `100` | 样条输出采样数；增加能细化离散检查但增加计算，不是连续无碰撞证明。 |
+
+### 概括性的调参顺序
+
+先验证足迹、角点穿越和未知区，再调巡航速度与新鲜度；性能问题用节点数与时间分布分析，不先放宽安全判据。
+
+## 输入输出的数学合同
+
+| 边界 | 数据与语义 |
+| --- | --- |
+| 输入 | `PlanningInput`：起始状态、目标、二维地形证据和车辆能力；内核可抽象为 G=(V,E)、非负边代价 c 和起终点 s,g。 |
+| 输出 | 有序路径 π=[v₀,…,vₙ]；已接入产品还输出 `Trajectory` 的位姿、参考速度、相对时间和任务/地形版本。 |
+
+<div class="equation">f(v)=g(v)+h(v)；均匀八邻域可用 h=D(dx+dy)+(D₂−2D)min(dx,dy)，D₂=√2D。</div>
+<div class="equation">跳点剪枝压缩对称路径；当前非均匀地形代价处理不得直接继承经典均匀网格最优性。</div>
+
+坐标变换、时间与失效语义详见[模块输入输出与数学模型](../architecture/MODULE_CONTRACTS.md)。下文在这些输入输出前提下解释算法，不能把无效数据当作零误差。
+
+### 参数怎样进入计算
+
+`cruise_speed_mps` 影响输出 τ_k，不改变 JPS 的栅格最短路定义。`max_cell_age_s` 决定哪些边允许存在，`validity_s` 控制已输出路径能用多久。`smoothing_samples` 属于共用配置，纯 jps 路径不进行 B 样条平滑。
 
 JPS 不通过加粗地图来加速，而是在规则网格上跳过许多具有对称替代路径的中间节点。它仍需要检查跳跃经过的区域，不是可以跨过障碍。
 
@@ -56,12 +100,5 @@ $$
 - [src/navigation/nav_common/terrain_guard.hpp](../../../src/navigation/nav_common/terrain_guard.hpp)
 
 选择 `algorithms.planner: jps`，配置见 [jps/config.yaml](../../../src/navigation/nav_common/planner/backends/jps/config.yaml)。
-
-## 论文与进一步阅读
-
-- [D. Harabor & A. Grastien, Online Graph Pruning for Pathfinding on Grid Maps (2011)](https://users.cecs.anu.edu.au/~dharabor/data/papers/harabor-grastien-aaai11.pdf)：原始 JPS 论文，先确认剪枝假设。
-- [JPS 本地 PDF](../research/papers/jps.pdf)：离线阅读。
-
-论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
 返回[算法目录](../learning/ALGORITHMS.md)。

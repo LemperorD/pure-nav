@@ -1,6 +1,59 @@
 # 云台 PID：角速度前馈与反馈阻尼
 
+## 先读来源：论文与实现关系
+
+- [K. J. Åström & T. Hägglund, The Future of PID Control (2001)](https://doi.org/10.1016/S0967-0661(01)00062-4)：PID 设计背景；本页双轴参考前馈和重置合同以代码为准。
+- [S. Hutchinson, G. D. Hager & P. I. Corke, A Tutorial on Visual Servo Control (1996)](https://doi.org/10.1109/70.538972)：视觉参考到执行器闭环的背景。
+
+论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
+
 > **实现状态：已接入 gimbal_pid 速度模式。** 先读[自瞄算法总览](../autoaim/AUTOAIM_OVERVIEW.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+
+## 参数概要：先确定哪些量能调
+
+参数名按随附代码/配置核对。表中的数学符号只用于推导；上游原字段、本仓库适配键和未接入项分开说明，不为追求统一而改名。
+
+
+当前配置：[ `src/auto_aim/autoaim_common/solver/backends/gimbal_pid/config.yaml` ](../../../src/auto_aim/autoaim_common/solver/backends/gimbal_pid/config.yaml)。下表保留配置键的大小写与层级；默认值是仓库示例，不是跨设备推荐值。
+
+| 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
+| --- | --- | --- |
+| `version` | `1` | 配置格式版本，不是滤波状态或物理参数。 |
+| `algorithm` | `gimbal_pid` | 工厂选择标识；必须与加载器支持的算法一致。 |
+| `frequency_hz` | `100` | 产品期望更新频率 Hz；实际 dt 仍来自时间戳/调用周期，提高此值不会创造新观测。 |
+| `gimbal_offset_m` | `[0, 0, 0]` | 云台原点相对 base 的三维平移 m；应标定而不是为降低误差随意微调。 |
+| `validity_s` | `0.03` | 输出有效时长 s；应小于系统可容忍的失联延迟，不是模型预测精度保证。 |
+| `control.max_yaw_rate_rps` | `6.0` | yaw 速度指令上限 rad/s，应不超过设备能力。 |
+| `control.max_pitch_rate_rps` | `4.0` | pitch 速度指令上限 rad/s，应不超过设备能力。 |
+| `control.max_feedback_age_s` | `0.1` | 云台反馈最大年龄 s；超龄拒绝控制。 |
+| `control.reset_interval_s` | `0.1` | 控制间隔超过该值时重置历史状态，单位 s，避免跨断流继续积分/热启动。 |
+| `pid.yaw.kp` | `8.0` | 比例增益：将误差变成纠偏速度；单位取决于该轴输入/输出。 |
+| `pid.yaw.ki` | `1.0` | 积分增益：将误差时间积分变成速度；过大会积累饱和误差。 |
+| `pid.yaw.kd` | `0.1` | 微分增益：抑制误差快速变化；对采样抖动与噪声敏感。 |
+| `pid.yaw.integral_limit_rps` | `1.0` | 积分项输出限幅 rad/s，限制积分贡献而非原始积分状态的角度。 |
+| `pid.pitch.kp` | `10.0` | 比例增益：将误差变成纠偏速度；单位取决于该轴输入/输出。 |
+| `pid.pitch.ki` | `1.0` | 积分增益：将误差时间积分变成速度；过大会积累饱和误差。 |
+| `pid.pitch.kd` | `0.1` | 微分增益：抑制误差快速变化；对采样抖动与噪声敏感。 |
+| `pid.pitch.integral_limit_rps` | `0.8` | 积分项输出限幅 rad/s，限制积分贡献而非原始积分状态的角度。 |
+
+### 概括性的调参顺序
+
+先标定反馈方向与最大速度，关闭积分调比例，再调微分/前馈，最后加入积分并测试饱和、换目标和反馈断流。
+
+## 输入输出的数学合同
+
+| 边界 | 数据与语义 |
+| --- | --- |
+| 输入 | 固定参考系目标/预测序列、当前车体/云台状态、安装偏移；反馈时间须有效且与控制时刻相容。 |
+| 输出 | 速度模式 AimSolution：目标角和有界 yaw/pitch 速度指令 rad/s；反馈或目标失效时不给有效控制。 |
+
+<div class="equation">e=wrap(θ_ref−θ_meas)，u=θ̇_ref+kp·e+I+kd·(θ̇_ref−θ̇_meas)；积分贡献按 integral_limit_rps 限幅并处理饱和。</div>
+
+坐标变换、时间与失效语义详见[模块输入输出与数学模型](../architecture/MODULE_CONTRACTS.md)。下文在这些输入输出前提下解释算法，不能把无效数据当作零误差。
+
+### 参数怎样进入计算
+
+`pid.yaw.*` 与 `pid.pitch.*` 分别调轴。`integral_limit_rps` 限制积分输出，`control.reset_interval_s` 防止跨长间隔保留旧状态，`max_feedback_age_s` 是时效门控。不能把调大有效期当作解决延迟。
 
 与几何位置参考相比，云台 PID 显式读取角度及角速度反馈，输出给设备速度环。目标模型产生参考，PID 不重新估计目标未来轨迹。
 
@@ -43,12 +96,5 @@
 - [assets/docs/guides/GIMBAL_CONTROL.md](../../../assets/docs/guides/GIMBAL_CONTROL.md)
 
 选择 `algorithms.gimbal: gimbal_pid`，配置见 [gimbal_pid/config.yaml](../../../src/auto_aim/autoaim_common/solver/backends/gimbal_pid/config.yaml)。设备必须按 `kVelocity` 执行。
-
-## 论文与进一步阅读
-
-- [K. J. Åström & T. Hägglund, The Future of PID Control (2001)](https://doi.org/10.1016/S0967-0661(01)00062-4)：PID 设计背景；本页双轴参考前馈和重置合同以代码为准。
-- [S. Hutchinson, G. D. Hager & P. I. Corke, A Tutorial on Visual Servo Control (1996)](https://doi.org/10.1109/70.538972)：视觉参考到执行器闭环的背景。
-
-论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
 返回[算法目录](../learning/ALGORITHMS.md)。

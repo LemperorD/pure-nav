@@ -84,15 +84,25 @@ namespace pure::simulation {
   std::unique_ptr<core::ISimulationFactory> makeFactory(
       const SimulationConfig& config) {
     validateConfig(config);
+#ifdef PURE_NAV_HAS_IGNITION_GAZEBO
     if (config.backend == "ignition") {
       return std::make_unique<IgnitionGazeboFactory>(
           [config] { return std::make_unique<IgnitionGazebo>(config); });
     }
+#endif
+#ifdef PURE_NAV_HAS_GAZEBO_SIM
     if (config.backend == "gazebosim") {
       return std::make_unique<GazeboSimFactory>(
           [config] { return std::make_unique<GazeboSim>(config); });
     }
-    return std::make_unique<GazeboClassicFactory>(
-        [config] { return std::make_unique<GazeboClassic>(config); });
+#endif
+#ifdef PURE_NAV_HAS_GAZEBO_CLASSIC
+    if (config.backend == "gazebo_classic") {
+      return std::make_unique<GazeboClassicFactory>(
+          [config] { return std::make_unique<GazeboClassic>(config); });
+    }
+#endif
+    throw std::runtime_error("simulation backend unavailable: " + config.backend
+                             + "; install its SDK and reconfigure CMake");
   }
 }  // namespace pure::simulation

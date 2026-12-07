@@ -1,4 +1,83 @@
-# 地图建模：先验、局部地图与 2D / 2.5D / 3D
+# 地图总览：感知输出、先验导入与全局 / 局部规划
+
+
+## 先回答最关心的四个问题
+
+以下按 **2026-12-06 当前仓库实现**说明。这里的“层”指不同用途的数据，不是楼层；单张地形图里的高程、坡度等字段也不各算一张地图。
+
+| 问题 | 当前实现的答案 |
+|---|---|
+| 感知层输出几层地图？ | 自主运行的合同是 **2 类地图快照：`surface` 地表 + 可选 `volume` 三维占据**；另外有 **1 类可选 ESDF 距离调试切片**。不是三个独立的规划地图。各层是否有有效数据取决于模式、配置和后端。 |
+| 导航先验导入几张？ | 自主运行框架要求 **1 份 XYZ / XYZI 点云先验**供 SLAM 使用；网页可额外加载 **1 套 YAML + PGM 底图**作背景。没有另行导入“全局规划地图”和“局部规划地图”的配置。 |
+| 全局规划用什么？ | 当前 `TerrainMap.surface`，经 `TerrainGuard` 与车体能力检查后生成临时二维代价数组，再交给 JPS，默认后端随后用同一栅格构建二维 ESDF 优化。不是直接使用先验点云、网页 PGM 或 ROG 三维占据。 |
+| 局部规划用什么？ | 默认 `grid_esdf_ego` 使用最新 `surface`、`volume`、动态预测和全局近端子目标，进行无局部 ESDF 的反弹优化。旧 `jps_bspline` 仍为二维重规划。 |
+
+**“全局 / 局部”目前是规划阶段的名字，不意味着已经拥有“全场静态地图 + 车旁滚动地图”两套规划地图。** 全局规划能走多远，取决于地形后端实际提供的 `surface` 范围和有效证据。
+
+## A. 导航启动时到底读了什么
+
+![先验点云与网页底图的用途分流](../media/map-inputs.svg)
+
+- `config/navigation.yaml → prior_map`：读取为 `PointCloudMap`，调用 `slam_->setPriorMap(map_)`。`NavigationRuntime` 没有把它自动投影为 `TerrainMap.surface`，也没有用它初始化 ROG 的全场占据。
+- `config/ui.yaml → web.prior_map`：可选的二维显示底图。YAML 保存分辨率、原点及图像引用，PGM 保存像素；这是同一套地图的两个文件。网页提示也明确写着“仅作参考，规划使用实时地形”。
+- `output_map`：建图保存的输出点云，**不是第三份输入先验**，也不保存完整地形语义、占据快照或 ESDF。
+
+默认配置是 `mode: mapping`、`motion: remote`、`prior_map: ""`，因此默认遥控建图不要求加载先验。上表的“1 份必填”针对自主运行；不能理解为所有模式启动都自动加载一张地图。
+
+## B. 感知输出如何计数
+
+![地表、三维占据和距离切片的来源与用途](../media/map-perception.svg)
+
+| 数据 | 内容和来源 | 当前规划是否直接使用 |
+|---|---|---|
+| `TerrainMap.surface` / `GridMap2D` | 地形后端 `analyze()` 产生。每个 x/y 格子保存一层地表及高程、法向、坡度、支撑、净空、台阶、落差、通行性、代价与时效 | **是**，全局和局部都读它 |
+| `TerrainMap.volume` / `GridMap3D` | ROG 当前扫描射线更新生成三态体素快照；默认分辨率 0.2 m、滑动窗口配置 20 × 20 × 6 m，实际格数由内核调整 | **是**，默认局部规划检查三维车体包络；旧二维后端不使用 |
+| `distanceSlice(z)` / 调试 `esdf` | ROG ESDF 在一个高度上的距离采样，距离存入点的 `intensity`；运行时请求高度为状态 z + 0.2 m，内核对齐到体素中心 | **否**，默认全局 ESDF 直接来自二维代价图，局部不需要 ESDF |
+| SLAM 点云 `map` | 建图累计几何或定位用的先验几何，属于定位 / 建图链路 | **否**，不等同可通行地形 |
+| `TerrainMap.passages` | 通道几何列表，是合同扩展字段，不是一张已打通的独立地图 | 当前二维产品不支持 Passage / Overhang 通行 |
+
+因此，**网页有点云、占据、地形、ESDF 四种可选显示数据，不等于感知输出四张规划地图**。ROG 的概率层、膨胀层是内部表示；导出的 `volume` 是原始占据分类，没有把膨胀层另算成规划输入。`surface` 本身也不是高程图之外再附加一张坡度图、一张支撑图：这些信息存于同一 `TerrainCell`。
+
+三维 ESDF 在 `config/perception/rog_map.yaml` 中默认关闭。默认全局规划自行构建二维 ESDF，局部使用三维占据与动态预测；详见[两级规划](GRID_ESDF_EGO.md)。
+
+## C. 全局与局部规划实际怎样读地图
+
+![共同的地形输入与两个规划阶段](../media/map-planners.svg)
+
+`NavigationRuntime::planningInput()` 将当前 `terrain_` 放入 `PlanningInput`；`planGlobal()` 和 `planLocal()` 都调用这个入口。两个规划器是独立实例以避免并发访问同一算法对象，**不是两套独立地图源**。由于调用时刻不同，它们可能拿到不同版本的同源地形快照。
+
+以下描述保留的旧 `jps` / `jps_bspline` 后端；默认后端的全局、局部流程已经分开：
+
+1. 读取 `in.terrain.surface`，检查地图、状态、任务及车体参数有效性。
+2. `TerrainGuard` 检查支撑、地形类别、坡度、台阶、落差、净空、格子年龄和保守车体足迹；未知不直接放行。
+3. 创建与 `surface` 同尺寸的临时 `costs[]`：默认 254；检查通过的格子使用 `traversal_cost`，上限 252。这才是 JPS 实际读取的二维代价图。
+4. JPS 搜索，并对输出路径做足迹与沿边复核。局部 `jps_bspline` 还尝试平滑；失败或复核不通过时保留已检查的 JPS 路径。
+
+**旧二维后端没有从全局路线中截取前方一段作为子目标。** 它先检查传入路线的任务、会话、时效等，再对最新地形调用同一个规划过程，仍搜索当前状态到同一最终目标。默认 `grid_esdf_ego` 则沿全局路线截取约两秒的近端子目标，在局部窗口中使用三维占据和动态预测绕障。
+
+若目标在 `surface` 覆盖外，或途中地表未知 / 过期，即使先验点云和网页背景画出了道路，当前规划也不能据此补出通路。要实现更完整的远距离导航，还需明确全局可通行地图的构建、在线更新；局部子目标已实现，但全场通行图构建不属于先验加载功能。
+
+## D. 为什么仿真看起来已经有全场地图
+
+![遥控建图、实车自主和仿真三条地图链路](../media/map-modes.svg)
+
+`sim_navigation.cpp` 使用真值定位和 `terrainTruth()`；Gazebo 地形来自场景碰撞几何采样，全局读取这份 `surface`，默认局部还读取由静态碰撞真值保守体素化的 `volume`。仿真雷达另行生成 ROG 占据和可选 ESDF 显示数据。**仿真通路不是从网页 PGM 先验中读出来的，也不能证明实车的点云到完整地形语义转换已经完成。**
+
+实车自主框架要求后端提供 `terrain`、配准扫描和车体能力；`PersistentVoxelMap` / `PerFrameHeightMap` 算法内核本身不等于完整有效的 `TerrainMap`。遥控建图则只运行 SLAM 和可选占据更新，不会调用自主 `terrain->analyze()`。
+
+## E. 对照代码的位置
+
+| 要验证的结论 | 源码入口 |
+|---|---|
+| 地图字段与单层地表合同 | [`nav_ds.hpp`](../../../src/core/data/nav_ds.hpp)：`TerrainCell`、`TerrainMap`、`PlanningInput` |
+| 先验只交给 SLAM；感知快照；两个规划入口 | [`navigation_runtime.cpp`](../../../src/navigation/nav_common/runtime/navigation_runtime.cpp)：构造函数、`perceive`、`planningInput`、`planGlobal`、`planLocal` |
+| JPS 真正的地图输入和局部重规划行为 | [`planner/factory.cpp`](../../../src/navigation/nav_common/planner/factory.cpp)：`globalPlan`、`localPlan`、`plan` |
+| ROG 占据与距离切片 | [`rog_map.cpp`](../../../src/navigation/nav_common/perception/rog_map.cpp)、[`rog_map.yaml`](../../../config/perception/rog_map.yaml) |
+| 网页先验及显示图层 | [`ui.yaml`](../../../config/ui.yaml)、[`web/app.js`](../../../src/ui/web/app.js) |
+| 仿真真值来源 | [`sim_navigation.cpp`](../../../src/app/sim_navigation.cpp)、[`gazebo_sim.cpp`](../../../src/simulation/gazebo_sim.cpp) |
+
+以下继续解释地图职责及 2D / 2.5D / 3D 的建模差别。
+
 
 [感知模块](PERCEPTION.md)先按任务把环境处理结果分成不同类型的 Map。本篇进一步说明地图的职责与维度是两回事。\(\mathcal M_0\) 表示“事先获得的资料”，\(\mathcal M_k^{\mathrm{loc}}\) 表示“当前在线维护的局部证据”；它们都可能采用点云、栅格或体素。规划最终需要的是可查询的地形 \(\mathcal T_k\)，不是仅凭地图文件存在就能运行。
 
@@ -75,7 +154,7 @@ ESDF 为位置提供到障碍的距离 \(d(\mathbf p)\)；有梯度的查询可�
 | 2D 障碍 / 代价 | 节点和边可行性 | 高度与朝向信息 | JPS 内部输入 |
 | 单层 2.5D | 高程、法向、台阶、净高 | 多层表面与连接 | `TerrainMap.surface` |
 | 3D 占据 | 体积碰撞证据 | 支撑、地表、运动约束 | ROG-Map → `volume` |
-| ESDF | 距离与可能的梯度 | 支撑、未知与时间策略 | 当前适配未开放 |
+| ESDF | 距离与可能的梯度 | 支撑、未知与时间策略 | 默认全局已接入二维 ESDF；三维调试切片可选 |
 | 多层地表 | 不同层的行驶区域 | 连通图与跨层运动约束 | 当前二维产品未支持 |
 
 将不同 Map 按查询需求组合后，继续阅读[规划建模](PLANNING.md)，理解路径和轨迹如何使用这些环境信息。

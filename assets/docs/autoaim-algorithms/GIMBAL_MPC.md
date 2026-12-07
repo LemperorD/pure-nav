@@ -1,6 +1,61 @@
 # 云台 MPC：一阶速度环与盒约束 QP
 
+## 先读来源：论文与实现关系
+
+- [D. Q. Mayne et al., Constrained Model Predictive Control: Stability and Optimality (2000)](https://doi.org/10.1016/S0005-1098(99)00214-9)：有限时域约束控制背景；当前有限迭代、未收敛拒绝与模型假设需单独验证。
+
+论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
+
 > **实现状态：已接入 gimbal_mpc 速度模式。** 先读[自瞄算法总览](../autoaim/AUTOAIM_OVERVIEW.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+
+## 参数概要：先确定哪些量能调
+
+参数名按随附代码/配置核对。表中的数学符号只用于推导；上游原字段、本仓库适配键和未接入项分开说明，不为追求统一而改名。
+
+
+当前配置：[ `src/auto_aim/autoaim_common/solver/backends/gimbal_mpc/config.yaml` ](../../../src/auto_aim/autoaim_common/solver/backends/gimbal_mpc/config.yaml)。下表保留配置键的大小写与层级；默认值是仓库示例，不是跨设备推荐值。
+
+| 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
+| --- | --- | --- |
+| `version` | `1` | 配置格式版本，不是滤波状态或物理参数。 |
+| `algorithm` | `gimbal_mpc` | 工厂选择标识；必须与加载器支持的算法一致。 |
+| `frequency_hz` | `100` | 产品期望更新频率 Hz；实际 dt 仍来自时间戳/调用周期，提高此值不会创造新观测。 |
+| `gimbal_offset_m` | `[0, 0, 0]` | 云台原点相对 base 的三维平移 m；应标定而不是为降低误差随意微调。 |
+| `validity_s` | `0.03` | 输出有效时长 s；应小于系统可容忍的失联延迟，不是模型预测精度保证。 |
+| `control.max_yaw_rate_rps` | `6.0` | yaw 速度指令上限 rad/s，应不超过设备能力。 |
+| `control.max_pitch_rate_rps` | `4.0` | pitch 速度指令上限 rad/s，应不超过设备能力。 |
+| `control.max_feedback_age_s` | `0.1` | 云台反馈最大年龄 s；超龄拒绝控制。 |
+| `control.reset_interval_s` | `0.1` | 控制间隔超过该值时重置历史状态，单位 s，避免跨断流继续积分/热启动。 |
+| `mpc.horizon` | `20` | 预测步数 N；总时域 N·step_s，增加会扩大优化规模。 |
+| `mpc.iterations` | `300` | 求解最大迭代数；增加计算预算，不保证模型正确或任意问题可解。 |
+| `mpc.step_s` | `0.01` | 预测模型离散步长 s；与真实执行周期可不同，参考采样必须使用相同步长。 |
+| `mpc.response_time_s` | `0.04` | 速度执行环一阶时间常数 s；应由阶跃响应辨识，不能当作自由优化权重。 |
+| `mpc.angle_weight` | `100.0` | 角度跟踪误差平方权重；增大追随更强，也更依赖反馈与模型准确性。 |
+| `mpc.rate_weight` | `1.0` | 角速度参考误差权重；需与角度权重和设备响应共同调整。 |
+| `mpc.effort_weight` | `0.05` | 速度命令幅值平方权重；严格正值帮助保证优化目标严格凸。 |
+| `mpc.slew_weight` | `0.2` | 相邻指令变化的二次惩罚，增大更平滑；不是硬加速度约束。 |
+| `mpc.terminal_weight` | `3.0` | 终端跟踪项相对倍率；改善末端偏好，不自动给出稳定性保证。 |
+| `mpc.tolerance` | `1e-05` | 对角缩放投影梯度无穷范数门限 rad/s；未收敛拒绝输出。 |
+
+### 概括性的调参顺序
+
+先辨识 response_time_s，确认预测器覆盖时域，再设 horizon/step_s；随后调跟踪与控制权重，最后通过残差和耗时选择 iterations/tolerance。
+
+## 输入输出的数学合同
+
+| 边界 | 数据与语义 |
+| --- | --- |
+| 输入 | 固定参考系目标/预测序列、当前车体/云台状态、安装偏移；反馈时间须有效且与控制时刻相容。，预测器须提供覆盖 horizon·step_s 的同一目标序列。 |
+| 输出 | 每轴首步有界速度指令、求解有效性/残差，再形成 AimSolution；不收敛拒绝输出。 |
+
+<div class="equation">x=[相对角,实际角速度]ᵀ，θ̇=ω，ω̇=(u−ω)/response_time_s。</div>
+<div class="equation">离散模型 xₖ₊₁=A_d xₖ+B_d uₖ；以角度/角速度跟踪、effort 与 slew 组成有限时域二次目标。</div>
+
+坐标变换、时间与失效语义详见[模块输入输出与数学模型](../architecture/MODULE_CONTRACTS.md)。下文在这些输入输出前提下解释算法，不能把无效数据当作零误差。
+
+### 参数怎样进入计算
+
+`mpc.response_time_s` 进入 A_d/B_d，改它是在改设备模型；`effort_weight` 和 `slew_weight` 分别约束幅值偏好与变化。`tolerance` 是对角缩放投影梯度残差阈值（rad/s），不同于底盘 MPC 的终止量；参数同名不意味着语义完全相同。
 
 云台 MPC 使用预测器提供的未来目标序列，结合实际角速度响应选择后续指令。它优化执行器动作，不重新拟合整车或符的运动。
 
@@ -47,11 +102,5 @@ MPC 必须检查网格首点对齐、步长、完整覆盖、身份和期限。�
 - [assets/docs/guides/GIMBAL_CONTROL.md](../../../assets/docs/guides/GIMBAL_CONTROL.md)
 
 选择 `algorithms.gimbal: gimbal_mpc`，配置见 [gimbal_mpc/config.yaml](../../../src/auto_aim/autoaim_common/solver/backends/gimbal_mpc/config.yaml)。输出 `kVelocity`，没有弹道和发射控制。
-
-## 论文与进一步阅读
-
-- [D. Q. Mayne et al., Constrained Model Predictive Control: Stability and Optimality (2000)](https://doi.org/10.1016/S0005-1098(99)00214-9)：有限时域约束控制背景；当前有限迭代、未收敛拒绝与模型假设需单独验证。
-
-论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
 返回[算法目录](../learning/ALGORITHMS.md)。

@@ -38,3 +38,7 @@ if(TARGET GTest::gtest_main)
         add_test(NAME nav_decision COMMAND test_nav_decision)
     endif()
 endif()
+
+add_executable(test_grid_ego test_grid_ego.cpp)
+target_link_libraries(test_grid_ego PRIVATE pure_nav_planner)
+add_test(NAME grid_esdf_ego COMMAND test_grid_ego)

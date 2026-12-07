@@ -46,7 +46,7 @@ int main(int argc, char** argv) {
         throw std::invalid_argument("unknown option or missing value: " + arg);
       }
     }
-    auto factory = pure::simulation::makeFactory(path);
+    const auto config = pure::simulation::loadConfig(path);
     if (check) {
       std::cout << "simulation config valid; gazebo_classic_available="
                 << pure::simulation::gazeboClassicAvailable()
@@ -58,7 +58,8 @@ int main(int argc, char** argv) {
     }
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
-    auto simulation = factory->createTypedProduct();
+    auto simulation =
+        pure::simulation::makeFactory(config)->createTypedProduct();
     simulation->init();
     simulation->start();
     PN_LOG_INFO("simulation",

@@ -33,6 +33,12 @@ namespace pb_omni_pid_pursuit_controller {
   }
 
   double PID::calculate(double set_point, double pv) {
+    return calculate(set_point, pv, dt_);
+  }
+
+  double PID::calculate(double set_point, double pv, double dt) {
+    if (!std::isfinite(dt) || dt <= 0)
+      throw std::invalid_argument("PID dt must be finite and positive");
     // Calculate error
     double error = set_point - pv;
 
@@ -40,8 +46,7 @@ namespace pb_omni_pid_pursuit_controller {
     double p_out = kp_ * error;
 
     // Integral term
-    integral_ += error * dt_;
-    double i_out = ki_ * integral_;
+    integral_ += error * dt;
 
     if (integral_ > min_max_sum_error_) {
       integral_ = min_max_sum_error_;
@@ -49,8 +54,10 @@ namespace pb_omni_pid_pursuit_controller {
       integral_ = -min_max_sum_error_;
     }
 
+    const double i_out = ki_ * integral_;
+
     // Derivative term
-    double derivative = (error - pre_error_) / dt_;
+    double derivative = (error - pre_error_) / dt;
     double d_out = kd_ * derivative;
 
     // Calculate total output

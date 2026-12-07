@@ -1,6 +1,73 @@
 # M-detector：基于遮挡关系的运动事件检测
 
+## 先读来源：论文与实现关系
+
+- [H. Wu et al., Moving Event Detection from LiDAR Point Streams (2024)](https://www.nature.com/articles/s41467-023-44554-8)：原始论文，注意出版页提供的更正链接。
+- [M-detector 本地 PDF](../research/papers/m-detector.pdf)：离线阅读；更正信息仍以出版页为准。
+
+论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
+
 > **实现状态：仅保留上游源码，未接入默认链路。** 先读[感知算法总览](../navigation/PERCEPTION.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+
+## 参数概要：先确定哪些量能调
+
+参数名按随附代码/配置核对。表中的数学符号只用于推导；上游原字段、本仓库适配键和未接入项分开说明，不为追求统一而改名。
+
+
+上游参数路径由 `dyn_obj` 命名空间限定，以下保留实际键名。来源：
+[MID360 配置](../../../src/navigation/perception/M-detector/config/mid360/mid360.yaml)、
+[DynObjFilter.cpp](../../../src/navigation/perception/M-detector/src/DynObjFilter.cpp)。
+本页聚焦事件判定与窗口参数，ROS 话题、调试坐标和聚类扩展仍按该原配置逐项读取，当前没有项目适配产品。
+
+| 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
+| --- | --- | --- |
+| `dyn_obj.buffer_delay / buffer_size` | `0.1 / 100000` | 输入缓冲延迟 s 与容量；增加延迟改善数据到齐概率但增加端到端延迟。 |
+| `dyn_obj.depth_map_dur / max_depth_map_num` | `0.4 / 5` | 历史深度图时间长度 s 与最多图数，决定比较的历史跨度。 |
+| `dyn_obj.points_num_perframe / max_pixel_points` | `30000 / 20` | 帧点数与每角像素最多存点数，影响容量与保留证据。 |
+| `dyn_obj.frame_dur` | `0.02` | 输入帧时间尺度 s，参与历史缓冲数量计算。 |
+| `dyn_obj.blind_dis` | `0.3` | 近距离盲区 m，排除不可靠近点。 |
+| `dyn_obj.fov_up / fov_down / fov_left / fov_right` | `52 / -7 / 180 / -180` | 视场角，代码以度转换为弧度索引；须对应雷达实际覆盖。 |
+| `dyn_obj.ver_resolution_max / hor_resolution_max` | `0.04 / 0.025` | 角像素分辨率 rad。随附加载器把这两个键分别读入 hor_resolution_max/ver_resolution_max，存在交叉赋值，移植前须确认，不能凭名字推断轴。 |
+| `dyn_obj.depth_thr1` | `0.5` | case1 深度差门限 m。 |
+| `dyn_obj.enter_min_thr1 / enter_max_thr1` | `0.5 / 0.5` | case1 进入事件的深度门限，具体分支见原实现。 |
+| `dyn_obj.map_cons_depth_thr1 / depth_cons_depth_thr1` | `0.5 / 0.5` | case1 地图与深度一致性的深度误差门限 m。 |
+| `dyn_obj.map_cons_hor_thr1 / map_cons_ver_thr1` | `0.05 / 0.05` | case1 角域邻域门限 rad，经角分辨率换成像素数。 |
+| `dyn_obj.occluded_map_thr1` | `3` | case1 所需遮挡地图证据数量。 |
+| `dyn_obj.v_min_thr2 / v_min_thr3` | `0.5 / 0.5` | case2/3 运动速度下门限，结合时间差判定，非逐帧位移。 |
+| `dyn_obj.acc_thr2 / acc_thr3` | `7 / 15` | case2/3 加速度一致性阈值，过松会放入错误事件。 |
+| `dyn_obj.occluded_times_thr2 / occluded_times_thr3` | `3 / 3` | case2/3 重复遮挡证据次数。 |
+| `dyn_obj.case1_interp_en / case2_interp_en / case3_interp_en` | `true / false / false` | 各事件路径是否启用插值证据。 |
+| `dyn_obj.interp_hor_thr / interp_ver_thr` | `0.03 / 0.03` | 深度插值角域邻域 rad。 |
+| `dyn_obj.cluster_Voxel_revolusion` | `0.1` | 聚类体素分辨率；保留上游拼写，不擅改为 resolution。 |
+| `dyn_obj.cluster_thrustable_thresold` | `0.1` | 聚类可信判据参数；保留上游拼写，不将它当作已校准概率。 |
+| `dyn_obj.dyn_filter_en` | `true` | 上游动态过滤开关；本仓库默认管线未接入它。 |
+
+### 上游配置与读取代码的已知差异
+
+随附 MID360 YAML 写 `dyn_obj.occluded_times_thr3`，但 `DynObjFilter::init` 实际读取
+`dyn_obj/occluding_times_thr3`。因此前者不会设置后者；本页保留二者原名以便排错，不把它们默认为同一个有效参数。
+同一加载器还交叉读取 `ver_resolution_max/hor_resolution_max`。这些差异说明迁移参数时必须同时看配置文件与读取代码，
+不能只靠名称或某个数据集的 YAML 就宣称逐项复现了上游实验。
+
+### 概括性的调参顺序
+
+先检查静态场景中移动雷达的误报；校正视场、角分辨率与时间缓冲，再分别调 case1/2/3 的几何一致性门限，最后评估聚类。
+
+## 输入输出的数学合同
+
+| 边界 | 数据与语义 |
+| --- | --- |
+| 输入 | 点流 p_iᴸ,t_i 与自运动 T_WL(t_i)，以及历史深度图/时间窗口；这是上游算法输入，未封装成当前产品。 |
+| 输出 | 每点的动态/静态事件判定及可选聚类输出；不等于带身份和速度的完整动态目标轨迹。 |
+
+<div class="equation">p_old=T_LW(t_old)T_WL(t_i)p_iᴸ；r=‖p_old‖，方位 α=atan2(y,x)，仰角 β=atan2(z,√(x²+y²))。</div>
+<div class="equation">以 (α,β) 关联历史深度，比较 Δr=r−r_history；事件判定还需遮挡次数、时间与邻域一致性。</div>
+
+坐标变换、时间与失效语义详见[模块输入输出与数学模型](../architecture/MODULE_CONTRACTS.md)。下文在这些输入输出前提下解释算法，不能把无效数据当作零误差。
+
+### 参数怎样进入计算
+
+`dyn_obj.depth_map_dur` 与 `max_depth_map_num` 决定历史证据时间尺度；`depth_thr1` 与 `depth_cons_depth_thr*` 是深度差门限而非速度。`v_min_thr2/3`、`acc_thr2/3` 进入运动一致性，不能因为名称相近就替换阈值。保留上游 `cluster_Voxel_revolusion`、`cluster_thrustable_thresold` 的原始拼写。
 
 运动点检测要先区分传感器自身运动与环境变化。M-detector 利用点流的时空与遮挡关系判定运动事件；它不是从两帧点坐标差直接得到完整目标速度。
 
@@ -53,12 +120,5 @@ $$
 - [src/navigation/perception/M-detector](../../../src/navigation/perception/M-detector)
 
 没有可直接在 `algorithms` 中启用的默认感知产品。上游配置不能当作本工程自主链路配置。
-
-## 论文与进一步阅读
-
-- [H. Wu et al., Moving Event Detection from LiDAR Point Streams (2024)](https://www.nature.com/articles/s41467-023-44554-8)：原始论文，注意出版页提供的更正链接。
-- [M-detector 本地 PDF](../research/papers/m-detector.pdf)：离线阅读；更正信息仍以出版页为准。
-
-论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
 返回[算法目录](../learning/ALGORITHMS.md)。

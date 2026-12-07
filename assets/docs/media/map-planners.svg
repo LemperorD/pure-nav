@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="430" viewBox="0 0 1120 430" role="img" aria-label="图 3｜旧二维后端：两个规划阶段">
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8" fill="#55718c"/></marker></defs>
+<rect width="1120" height="430" rx="16" fill="#f3f6fb"/>
+<g font-family="sans-serif" fill="#18324d"><text x="36" y="44" font-size="26" font-weight="bold">图 3｜旧二维后端：两个规划阶段</text>
+<rect x="36" y="75" width="316" height="112" rx="12" fill="white" stroke="#5a8ac6" stroke-width="2"/>
+<text x="52" y="104" font-size="19" font-weight="bold">terrain_ 的当前快照</text>
+<text x="52" y="133" font-size="16">PlanningInput.terrain.surface</text>
+<text x="52" y="156" font-size="16">各次调用可能取得不同版本</text>
+<path d="M359 130 H393" stroke="#55718c" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="402" y="75" width="316" height="112" rx="12" fill="white" stroke="#39a58c" stroke-width="2"/>
+<text x="418" y="104" font-size="19" font-weight="bold">TerrainGuard → costs[]</text>
+<text x="418" y="133" font-size="16">无效或不通行格：254</text>
+<text x="418" y="156" font-size="16">可通行格：代价上限 252</text>
+<path d="M725 130 H759" stroke="#55718c" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="768" y="75" width="316" height="112" rx="12" fill="white" stroke="#c18a47" stroke-width="2"/>
+<text x="784" y="104" font-size="19" font-weight="bold">JPS 二维搜索</text>
+<text x="784" y="133" font-size="16">在 surface 覆盖范围内搜索</text>
+<text x="784" y="156" font-size="16">沿边与足迹再次检查</text>
+<rect x="36" y="220" width="316" height="112" rx="12" fill="white" stroke="#5a8ac6" stroke-width="2"/>
+<text x="52" y="249" font-size="19" font-weight="bold">全局 globalPlan</text>
+<text x="52" y="278" font-size="16">当前状态 → 最终目标</text>
+<text x="52" y="301" font-size="16">不启用样条平滑</text>
+<path d="M359 275 H393" stroke="#55718c" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="402" y="220" width="316" height="112" rx="12" fill="white" stroke="#39a58c" stroke-width="2"/>
+<text x="418" y="249" font-size="19" font-weight="bold">全局路线 global_route_</text>
+<text x="418" y="278" font-size="16">任务 / 坐标系 / 会话 / 有效期</text>
+<text x="418" y="301" font-size="16">作为局部调用的前提</text>
+<path d="M725 275 H759" stroke="#55718c" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="768" y="220" width="316" height="112" rx="12" fill="white" stroke="#c18a47" stroke-width="2"/>
+<text x="784" y="249" font-size="19" font-weight="bold">局部 localPlan</text>
+<text x="784" y="278" font-size="16">用最新 surface 重新搜索</text>
+<text x="784" y="301" font-size="16">jps_bspline 再平滑并复核</text>
+<text x="36" y="404" font-size="17">旧 jps / jps_bspline 行为；新默认 grid_esdf_ego 使用近端子目标、三维占据和动态预测。</text></g></svg>

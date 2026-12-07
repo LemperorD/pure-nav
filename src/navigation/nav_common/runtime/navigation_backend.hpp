@@ -39,6 +39,8 @@ namespace pure::app {
         register_scan;  ///< 同帧去畸变和坐标变换。
     std::function<TrackingFromBase(core::Timestamp, LidarMount)>
         tracking_from_base;  ///< 显式安装配置下自主模式必需，由定位线程调用。
+    std::function<std::vector<core::DynamicObstacle>(const core::TerrainInput&)>
+        track_obstacles;  ///< 可选动态跟踪器；同帧世界系位置、速度与预测期限。
     core::RobotCapability robot;  ///< 已标定的车体通行能力。
   };
 

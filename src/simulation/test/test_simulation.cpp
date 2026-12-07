@@ -22,6 +22,13 @@ namespace {
         std::is_base_of_v<pure::core::IFactory, GazeboClassicFactory>);
     const auto config = loadConfig(PURE_NAV_CLASSIC_CONFIG);
     CHECK(config.world.is_absolute());
+    if (!gazeboClassicAvailable()) {
+      CHECK(throws<std::runtime_error>([&] { makeFactory(config); }));
+      auto bad = config;
+      bad.step_size_s = 0;
+      CHECK(throws<std::invalid_argument>([&] { makeFactory(bad); }));
+      return;
+    }
     auto factory = makeFactory(PURE_NAV_CLASSIC_CONFIG);
     auto first = factory->createTypedProduct();
     auto second = factory->createProduct();

@@ -1,6 +1,51 @@
 # 恒速卡尔曼：位置、速度与短期预测
 
+## 先读来源：论文与实现关系
+
+- [R. E. Kalman, A New Approach to Linear Filtering and Prediction Problems (1960)](https://doi.org/10.1115/1.3662552)：线性滤波的原始理论。
+- [G. Welch & G. Bishop, An Introduction to the Kalman Filter, TR 95-041](https://www.cs.utexas.edu/~pstone/Courses/393Rfall15/readings/Welch%2BBishop-TR-95.pdf)：入门推导与非线性扩展背景，不代表当前原型采用全部数值改进。
+
+论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
+
 > **实现状态：已接入 constant_velocity 原型。** 先读[自瞄算法总览](../autoaim/AUTOAIM_OVERVIEW.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+
+## 参数概要：先确定哪些量能调
+
+参数名按随附代码/配置核对。表中的数学符号只用于推导；上游原字段、本仓库适配键和未接入项分开说明，不为追求统一而改名。
+
+
+当前配置：[ `src/auto_aim/autoaim_common/tracker/backends/constant_velocity/config.yaml` ](../../../src/auto_aim/autoaim_common/tracker/backends/constant_velocity/config.yaml)。下表保留配置键的大小写与层级；默认值是仓库示例，不是跨设备推荐值。
+
+| 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
+| --- | --- | --- |
+| `version` | `1` | 配置格式版本，不是滤波状态或物理参数。 |
+| `algorithm` | `constant_velocity` | 工厂选择标识；必须与加载器支持的算法一致。 |
+| `frequency_hz` | `30` | 产品期望更新频率 Hz；实际 dt 仍来自时间戳/调用周期，提高此值不会创造新观测。 |
+| `target_size_m` | `[0.135, 0.055]` | 检测框近似深度用的目标宽高 m；透视侧转会使框宽高测距产生系统偏差。 |
+| `max_prediction_s` | `0.3` | 相对最后有效量测的最大预测时长 s；空帧不得续期。 |
+| `process_noise` | `5.0` | 当前代码将其平方乘连续白噪声积分 Q；头文件标 m/s²，但量纲严格解释应为 m/s^(3/2)，不能照搬离散加速度 σ。 |
+| `measurement_noise` | `0.05` | 位置量测标准差 m；代码平方后形成 R。 |
+| `gate_distance_m` | `1.0` | 位置关联硬门限 m；太小易丢失，太大易串目标。 |
+| `min_confidence` | `0.3` | 接收检测的最低分数 [0,1]；不等于测量方差。 |
+
+### 概括性的调参顺序
+
+先验证框尺寸测距偏差和外参，再用静态数据估 R；运动回放调 process_noise，最后设置关联距离与最大预测年龄。
+
+## 输入输出的数学合同
+
+| 边界 | 数据与语义 |
+| --- | --- |
+| 输入 | 检测框、相机标定、曝光时刻观察者状态与目标尺寸；生成统一参考系的位置量测 z∈R³。 |
+| 输出 | 六维 x=[p_x,p_y,p_z,v_x,v_y,v_z]ᵀ 对应的 TargetState 及有限时长预测。 |
+
+<div class="equation">F=[I,Δt I;0,I]，H=[I,0]；Q=q[Δt³I/3,Δt²I/2;Δt²I/2,Δt I]，q=process_noise²；R=measurement_noise² I。</div>
+
+坐标变换、时间与失效语义详见[模块输入输出与数学模型](../architecture/MODULE_CONTRACTS.md)。下文在这些输入输出前提下解释算法，不能把无效数据当作零误差。
+
+### 参数怎样进入计算
+
+`measurement_noise` 增大使观测权重减小；`process_noise` 增大允许速度更快变化。代码的 Q 是连续白噪声积分形式，与 Δt⁴/4 的分段常加速度模型不同；现有注释单位有差异，按实际 Q 解释，不混拷调参值。
 
 单帧只能看到位置，多帧才能推断速度。恒速模型不是认为目标绝不加速，而是把短期加速度作为过程扰动处理。
 
@@ -42,12 +87,5 @@ Q 大更容易响应加速但预测更不确定；R 大更相信运动预测、�
 - [src/auto_aim/autoaim_common/tracker/product.cpp](../../../src/auto_aim/autoaim_common/tracker/product.cpp)
 
 选择 `algorithms.predictor: constant_velocity`，配置见 [constant_velocity/config.yaml](../../../src/auto_aim/autoaim_common/tracker/backends/constant_velocity/config.yaml)。
-
-## 论文与进一步阅读
-
-- [R. E. Kalman, A New Approach to Linear Filtering and Prediction Problems (1960)](https://doi.org/10.1115/1.3662552)：线性滤波的原始理论。
-- [G. Welch & G. Bishop, An Introduction to the Kalman Filter, TR 95-041](https://www.cs.utexas.edu/~pstone/Courses/393Rfall15/readings/Welch%2BBishop-TR-95.pdf)：入门推导与非线性扩展背景，不代表当前原型采用全部数值改进。
-
-论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
 返回[算法目录](../learning/ALGORITHMS.md)。

@@ -28,8 +28,10 @@ if(TARGET pure_nav_slam)
 endif()
 
 if(TARGET pure_nav_simulation)
-    add_executable(pure_nav_sim_robot sim_robot.cpp)
-    target_link_libraries(pure_nav_sim_robot PRIVATE pure_nav_simulation Threads::Threads)
+    if(PURE_NAV_HAS_GAZEBO_SIM)
+        add_executable(pure_nav_sim_robot sim_robot.cpp)
+        target_link_libraries(pure_nav_sim_robot PRIVATE pure_nav_simulation Threads::Threads)
+    endif()
     add_executable(pure_nav_simulation_cli sim.cpp)
     target_link_libraries(pure_nav_simulation_cli PRIVATE pure_nav_simulation pure_nav_log Threads::Threads)
     if(PURE_NAV_BUILD_TESTS)
@@ -41,7 +43,8 @@ if(TARGET pure_nav_simulation)
     endif()
 endif()
 
-if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav_planner)
+if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav_planner
+   AND (PURE_NAV_HAS_GAZEBO_SIM OR PURE_NAV_HAS_GAZEBO_CLASSIC))
     add_executable(pure_nav_sim_navigation sim_navigation.cpp)
     target_link_libraries(pure_nav_sim_navigation PRIVATE pure_nav_simulation pure_nav_controller
         pure_nav_planner pure_nav_runtime pure_nav_ui_snapshot Threads::Threads)
@@ -54,7 +57,7 @@ if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav
     endif()
     if(PURE_NAV_BUILD_TESTS)
         add_test(NAME sim_navigation_config COMMAND pure_nav_sim_navigation --check-config)
-        if(PURE_NAV_WITH_GAZEBO_SIM)
+        if(PURE_NAV_HAS_GAZEBO_SIM)
             add_test(NAME gazebosim_navigation_arrival COMMAND pure_nav_sim_navigation
                 --config "${PROJECT_SOURCE_DIR}/config/simulation/gazebosim.yaml"
                 --goal -3.8 3.5 --duration 10 --fast --require-arrival
@@ -79,7 +82,7 @@ if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav
                 endif()
             endif()
         endif()
-        if(PURE_NAV_WITH_GAZEBO_CLASSIC)
+        if(PURE_NAV_HAS_GAZEBO_CLASSIC)
             add_test(NAME sim_navigation_arrival COMMAND pure_nav_sim_navigation --config "${PROJECT_SOURCE_DIR}/config/simulation/classic.yaml" --goal 1 0 --duration 22 --fast --require-arrival
                 --snapshot "${CMAKE_CURRENT_BINARY_DIR}/test_sim_navigation.json")
             add_test(NAME sim_web_navigation COMMAND ${Python3_EXECUTABLE}
@@ -157,7 +160,7 @@ if(PURE_NAV_BUILD_TESTS)
         set_tests_properties(app_slam_replay PROPERTIES TIMEOUT 30)
     endif()
 endif()
-if(PURE_NAV_BUILD_TESTS AND PURE_NAV_WITH_GAZEBO_SIM AND TARGET pure_nav_sim_navigation)
+if(PURE_NAV_BUILD_TESTS AND PURE_NAV_HAS_GAZEBO_SIM AND TARGET pure_nav_sim_navigation)
     add_test(NAME guganav_asset_scenarios COMMAND ${Python3_EXECUTABLE}
         "${PROJECT_SOURCE_DIR}/src/simulation/test/test_guganav_scenarios.py"
         $<TARGET_FILE:pure_nav_sim_navigation>)

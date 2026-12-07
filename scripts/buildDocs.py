@@ -5,7 +5,7 @@ import json
 import re
 from html import escape, unescape
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 import markdown
 from docsMath import prepare_math, restore_math
 
@@ -64,7 +64,7 @@ ORDER = ['INTRODUCTION', 'MODELING', 'ALGORITHMS', 'VALIDATION', 'NAVIGATION_OVE
          'RUNE_LARGE', 'GEOMETRIC_GIMBAL', 'GIMBAL_PID', 'GIMBAL_MPC']
 
 
-def build():
+def build(github_repository=None, github_ref='main'):
     paths = [p for group in SOURCE_GROUPS for p in (DOCS / group).glob('*.md')]
     group_for = lambda p: PAGE_GROUPS.get(p.stem, p.parent.name)
     paths.sort(key=lambda p: (next(i for i, g in enumerate(GROUPS) if g[0] == group_for(p)),
@@ -87,6 +87,17 @@ def build():
             resolved = (path.parent / unquote(target)).resolve()
             if resolved in ids:
                 href = '#' + ids[resolved] + ('/' + anchor if anchor else '')
+            elif (github_repository and resolved.exists()
+                  and resolved.is_relative_to(ROOT) and not resolved.is_relative_to(DOCS)):
+                relative = quote(resolved.relative_to(ROOT).as_posix())
+                revision = quote(github_ref, safe="")
+                if attr == 'src':
+                    href = f'https://raw.githubusercontent.com/{github_repository}/{revision}/{relative}'
+                else:
+                    kind = 'tree' if resolved.is_dir() else 'blob'
+                    href = f'https://github.com/{github_repository}/{kind}/{revision}/{relative}'
+                if anchor:
+                    href += '#' + anchor
             elif resolved.exists():
                 import os
                 href = os.path.relpath(resolved, DOCS) + ('#' + anchor if anchor else '')

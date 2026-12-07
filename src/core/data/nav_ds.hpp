@@ -159,13 +159,22 @@ namespace pure::core {
     GroundSupport support{GroundSupport::kUnknown};      ///< 通道内支撑证据。
     Timestamp observed_ns{0};                            ///< 最近一次确认时刻。
   };
+  /// @brief 常速度动态障碍预测，位置为世界系包围球中心，单位 m、m/s。
+  struct DynamicObstacle {
+    DataHeader header;              ///< 观测时刻、参考系和定位会话。
+    Vec3d position{Vec3d::Zero()};  ///< 包围球中心，m。
+    Vec3d velocity{Vec3d::Zero()};  ///< 常速度预测，m/s。
+    double radius_m{0};             ///< 包围球半径，包含检测误差。
+    Timestamp valid_until_ns{0};    ///< 预测可信期限，超期禁止沿用。
+  };
   /// @brief 地形处理结果，区分地面坑洞与可穿行洞口。
   struct TerrainMap {
     GridMap2D surface;  ///< 地面、坡面、台阶、坑洞和落差。
     std::shared_ptr<const GridMap3D>
-        volume;                     ///< 可选的只读三维快照，空表示无证据。
-    std::vector<Passage> passages;  ///< 通道及洞口几何。
-    DataStatus status{DataStatus::kUnavailable};  ///< 数据健康状态。
+        volume;  ///< 可选的只读三维快照，空表示无证据。
+    std::vector<DynamicObstacle> dynamic_obstacles;  ///< 当前跟踪目标。
+    std::vector<Passage> passages;                   ///< 通道及洞口几何。
+    DataStatus status{DataStatus::kUnavailable};     ///< 数据健康状态。
   };
   /// @brief 哨兵自主导航任务类别。
   enum class NavigationTask : std::uint8_t {

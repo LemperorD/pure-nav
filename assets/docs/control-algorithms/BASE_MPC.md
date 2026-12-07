@@ -1,6 +1,58 @@
 # 底盘 MPC：有限时域轨迹跟踪
 
+## 先读来源：论文与实现关系
+
+- [D. Q. Mayne et al., Constrained Model Predictive Control: Stability and Optimality (2000)](https://doi.org/10.1016/S0005-1098(99)00214-9)：约束 MPC 的理论背景；递归可行性与稳定性需要额外假设，当前产品未因此宣称满足全部条件。
+
+论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
+
 > **实现状态：已接入 mpc 产品。** 先读[底盘控制算法总览](../navigation/MOTION_CONTROL.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+
+## 参数概要：先确定哪些量能调
+
+参数名按随附代码/配置核对。表中的数学符号只用于推导；上游原字段、本仓库适配键和未接入项分开说明，不为追求统一而改名。
+
+
+当前配置：[ `src/navigation/nav_common/controller/backends/mpc/config.yaml` ](../../../src/navigation/nav_common/controller/backends/mpc/config.yaml)。下表保留配置键的大小写与层级；默认值是仓库示例，不是跨设备推荐值。
+
+| 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
+| --- | --- | --- |
+| `version` | `1` | 配置格式版本，不是滤波状态或物理参数。 |
+| `algorithm` | `mpc` | 工厂选择标识；必须与加载器支持的算法一致。 |
+| `frequency_hz` | `50` | 产品期望更新频率 Hz；实际 dt 仍来自时间戳/调用周期，提高此值不会创造新观测。 |
+| `validity_s` | `0.1` | 输出有效时长 s；应小于系统可容忍的失联延迟，不是模型预测精度保证。 |
+| `max_cell_age_s` | `1.0` | 地形单格证据最大年龄 s；调大可减少拒绝，但会允许更旧的障碍信息。 |
+| `lookahead_m` | `0.3` | 跟踪目标的前视距离 m；大值平滑但可能切角，小值对局部噪声更敏感。 |
+| `position_tolerance_m` | `0.1` | 终点位置误差容差 m；不能小于定位噪声导致反复调整。 |
+| `horizon` | `20` | 预测步数 N；总时域 N·step_s，增加会扩大优化规模。 |
+| `iterations` | `120` | 求解最大迭代数；增加计算预算，不保证模型正确或任意问题可解。 |
+| `step_s` | `0.05` | 预测模型离散步长 s；与真实执行周期可不同，参考采样必须使用相同步长。 |
+| `position_weight` | `15` | 位置跟踪二次项权重；与米制误差平方相乘，增大加强位置跟踪。 |
+| `heading_weight` | `4` | 航向跟踪二次项权重；与 rad² 误差相乘，不与位置权重直接比较数值。 |
+| `velocity_weight` | `0.2` | 参考速度偏差权重；抑制偏离给定速度的解。 |
+| `slew_weight` | `0.5` | 相邻指令变化的二次惩罚，增大更平滑；不是硬加速度约束。 |
+| `terminal_weight` | `3` | 终端跟踪项相对倍率；改善末端偏好，不自动给出稳定性保证。 |
+| `tolerance` | `1e-05` | 输入迭代变化终止阈值；达到预算时仍可能给有限可行近似解。 |
+
+### 概括性的调参顺序
+
+先用实测速度验证积分器近似，再选 horizon·step_s 覆盖主要跟踪时域，之后调位置/航向/速度权重，最后调变化惩罚与求解预算。
+
+## 输入输出的数学合同
+
+| 边界 | 数据与语义 |
+| --- | --- |
+| 输入 | `ControlInput`：T_WB、带时间轨迹、now_ns/dt_s、地形与车辆速度/通行能力。 |
+| 输出 | `ChassisCommand`：车体系 (vx,vy,0) m/s、yaw_rate_rps rad/s、状态与期限；失败返回无效零速。 内核同时输出预测状态序列与残差。 |
+
+<div class="equation">x=[x_W,y_W,ψ]ᵀ∈R³，u=[vx_W,vy_W,ω]ᵀ∈R³；xₖ₊₁=xₖ+step_s·uₖ。</div>
+<div class="equation">min Σ‖x−r‖²_Q+‖u−u_ref‖²_R+‖u−u_prev‖²_S；约束 ‖u_xy‖≤vmax, |ω|≤ωmax。</div>
+
+坐标变换、时间与失效语义详见[模块输入输出与数学模型](../architecture/MODULE_CONTRACTS.md)。下文在这些输入输出前提下解释算法，不能把无效数据当作零误差。
+
+### 参数怎样进入计算
+
+`position_weight/heading_weight` 构成 Q，`velocity_weight` 构成 R，`slew_weight` 构成 S。`terminal_weight` 放大末端状态项；`tolerance` 是输入迭代变化阈值。当前模型无轮胎动力学，碰撞是优化后的独立复核。
 
 MPC 把“接下来怎样运动”写成有限长度优化，每次只执行首个输入。当前底盘模型是一阶速度运动学，与云台的角速度滞后模型不同。
 
@@ -79,11 +131,5 @@ $$
 - [src/navigation/nav_common/controller/README.md](../../../src/navigation/nav_common/controller/README.md)
 
 选择 `algorithms.controller: mpc`，参数见 [mpc/config.yaml](../../../src/navigation/nav_common/controller/backends/mpc/config.yaml)。使用原生凸二次优化，不需要 acados。
-
-## 论文与进一步阅读
-
-- [D. Q. Mayne et al., Constrained Model Predictive Control: Stability and Optimality (2000)](https://doi.org/10.1016/S0005-1098(99)00214-9)：约束 MPC 的理论背景；递归可行性与稳定性需要额外假设，当前产品未因此宣称满足全部条件。
-
-论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
 返回[算法目录](../learning/ALGORITHMS.md)。
