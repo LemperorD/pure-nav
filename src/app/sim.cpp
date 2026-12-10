@@ -53,7 +53,9 @@ int main(int argc, char** argv) {
                 << "; gazebosim_available="
                 << pure::simulation::gazeboSimAvailable()
                 << "; ignition_available="
-                << pure::simulation::ignitionGazeboAvailable() << '\n';
+                << pure::simulation::ignitionGazeboAvailable()
+                << "; mujoco_available="
+                << pure::simulation::mujocoAvailable() << '\n';
       return 0;
     }
     std::signal(SIGINT, onSignal);

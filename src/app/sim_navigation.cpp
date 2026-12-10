@@ -12,6 +12,7 @@
 #endif
 #include "gazebo_classic.hpp"
 #include "gazebo_sim.hpp"
+#include "mujoco.hpp"
 #include "nav_common/controller.hpp"
 #include "nav_common/perception/dynamic_tracker.hpp"
 #include "nav_common/perception/rog_map.hpp"
@@ -187,12 +188,14 @@ int main(int argc, char** argv) {
     auto controller = create<core::IControl>(
         *controller::makeFactoryFor(controller_name));
     if (check) {
+      const bool available = sim_config.backend == "gazebosim"
+                                 ? simulation::gazeboSimAvailable()
+                             : sim_config.backend == "mujoco"
+                                 ? simulation::mujocoAvailable()
+                                 : simulation::gazeboClassicAvailable();
       std::cout << "simulation navigation config valid; truth localization and "
-                   "terrain; gazebo="
-                << (sim_config.backend == "gazebosim"
-                        ? simulation::gazeboSimAvailable()
-                        : simulation::gazeboClassicAvailable())
-                << '\n';
+                   "terrain; backend="
+                << sim_config.backend << "; available=" << available << '\n';
       return 0;
     }
     auto product = simulation::makeFactory(sim_config)->createTypedProduct();
@@ -200,6 +203,11 @@ int main(int argc, char** argv) {
     auto scan = [&](const core::DataHeader& h) {
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
       if (auto* sim = dynamic_cast<simulation::GazeboSim*>(product.get())) {
+        return sim->lidar(h);
+      }
+#endif
+#ifdef PURE_NAV_HAS_MUJOCO
+      if (auto* sim = dynamic_cast<simulation::MujocoSim*>(product.get())) {
         return sim->lidar(h);
       }
 #endif
@@ -212,6 +220,11 @@ int main(int argc, char** argv) {
     auto terrainTruth = [&](const core::DataHeader& h) {
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
       if (auto* sim = dynamic_cast<simulation::GazeboSim*>(product.get())) {
+        return sim->terrainTruth(h);
+      }
+#endif
+#ifdef PURE_NAV_HAS_MUJOCO
+      if (auto* sim = dynamic_cast<simulation::MujocoSim*>(product.get())) {
         return sim->terrainTruth(h);
       }
 #endif

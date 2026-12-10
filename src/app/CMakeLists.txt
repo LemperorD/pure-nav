@@ -44,7 +44,7 @@ if(TARGET pure_nav_simulation)
 endif()
 
 if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav_planner
-   AND (PURE_NAV_HAS_GAZEBO_SIM OR PURE_NAV_HAS_GAZEBO_CLASSIC))
+   AND (PURE_NAV_HAS_GAZEBO_SIM OR PURE_NAV_HAS_GAZEBO_CLASSIC OR PURE_NAV_HAS_MUJOCO))
     add_executable(pure_nav_sim_navigation sim_navigation.cpp)
     target_link_libraries(pure_nav_sim_navigation PRIVATE pure_nav_simulation pure_nav_controller
         pure_nav_planner pure_nav_runtime pure_nav_ui_snapshot Threads::Threads)
@@ -91,6 +91,15 @@ if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav
                 ENVIRONMENT "GAZEBO_MASTER_URI=http://127.0.0.1:11369;GAZEBO_MODEL_DATABASE_URI=" RUN_SERIAL TRUE)
             set_tests_properties(sim_navigation_arrival PROPERTIES TIMEOUT 120
                 ENVIRONMENT "GAZEBO_MASTER_URI=http://127.0.0.1:11367;GAZEBO_MODEL_DATABASE_URI=" RUN_SERIAL TRUE)
+        endif()
+        if(PURE_NAV_HAS_MUJOCO)
+            add_test(NAME mujoco_navigation_config COMMAND pure_nav_sim_navigation
+                --config "${PROJECT_SOURCE_DIR}/config/simulation_mujoco.yaml" --check-config)
+            add_test(NAME mujoco_navigation_arrival COMMAND pure_nav_sim_navigation
+                --config "${PROJECT_SOURCE_DIR}/config/simulation_mujoco.yaml"
+                --goal -3.8 3.5 --duration 10 --fast --require-arrival
+                --snapshot "${CMAKE_CURRENT_BINARY_DIR}/test_mujoco_navigation.json")
+            set_tests_properties(mujoco_navigation_arrival PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
         endif()
     endif()
 endif()
