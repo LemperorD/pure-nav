@@ -22,6 +22,7 @@ namespace pure::simulation {
   using GazeboClassicConfig = SimulationConfig;
   using GazeboSimConfig = SimulationConfig;
   using IgnitionGazeboConfig = SimulationConfig;
+  using MujocoConfig = SimulationConfig;
 
   /// @brief 默认原场地 Gazebo Sim 配置的绝对路径。
   std::filesystem::path defaultConfigPath();
@@ -35,6 +36,8 @@ namespace pure::simulation {
   /// @brief 当前构建是否包含 Ignition Gazebo 6 (Fortress) SDK。
   bool ignitionGazeboAvailable() noexcept;
   bool gazeboClassicAvailable() noexcept;
+  /// @brief 当前构建是否包含 MuJoCo SDK。
+  bool mujocoAvailable() noexcept;
   /// @brief 从已校验的配置快照创建原生仿真工厂。
   std::unique_ptr<core::ISimulationFactory> makeFactory(
       const SimulationConfig& config);

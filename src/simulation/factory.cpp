@@ -4,6 +4,7 @@
 #include "gazebo_classic.hpp"
 #include "gazebo_sim.hpp"
 #include "ignition_gazebo.hpp"
+#include "mujoco.hpp"
 #include "simulation.hpp"
 
 namespace pure::simulation {
@@ -13,7 +14,7 @@ namespace pure::simulation {
 
   void validateConfig(const GazeboClassicConfig& config) {
     if (config.backend != "gazebo_classic" && config.backend != "gazebosim"
-        && config.backend != "ignition") {
+        && config.backend != "ignition" && config.backend != "mujoco") {
       throw std::invalid_argument("unsupported simulation backend");
     }
     if ((config.backend == "gazebosim" || config.backend == "ignition")
@@ -21,9 +22,10 @@ namespace pure::simulation {
       throw std::invalid_argument(
           "Gazebo Sim / Ignition requires an explicit chassis link");
     }
-    if (config.backend == "ignition" && config.render_sensors) {
+    if ((config.backend == "ignition" || config.backend == "mujoco")
+        && config.render_sensors) {
       throw std::invalid_argument(
-          "Ignition backend does not expose rendering sensors");
+          "Ignition / MuJoCo backend does not expose rendering sensors");
     }
     if (config.world.empty()
         || !std::filesystem::is_regular_file(config.world)) {
@@ -53,7 +55,7 @@ namespace pure::simulation {
     cfg::version(root);
     const auto backend = cfg::value<std::string>(root, "backend");
     if (backend != "gazebo_classic" && backend != "gazebosim"
-        && backend != "ignition") {
+        && backend != "ignition" && backend != "mujoco") {
       throw std::invalid_argument("unsupported simulation backend");
     }
     GazeboClassicConfig config;
@@ -100,6 +102,12 @@ namespace pure::simulation {
     if (config.backend == "gazebo_classic") {
       return std::make_unique<GazeboClassicFactory>(
           [config] { return std::make_unique<GazeboClassic>(config); });
+    }
+#endif
+#ifdef PURE_NAV_HAS_MUJOCO
+    if (config.backend == "mujoco") {
+      return std::make_unique<MujocoFactory>(
+          [config] { return std::make_unique<MujocoSim>(config); });
     }
 #endif
     throw std::runtime_error("simulation backend unavailable: " + config.backend
