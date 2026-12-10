@@ -5,6 +5,12 @@ const vm = require('node:vm');
 const path = require('node:path');
 const elements = new Map();
 const drawing = new Proxy({}, {get: () => () => {}});
+const mapDraws = [];
+const mapDrawing = new Proxy({
+  clearRect() { mapDraws.length = 0; },
+  fillRect() { mapDraws.push(this.fillStyle); },
+}, {get: (target, key) => key in target ? target[key] : drawing[key]});
+const layerSettings = new Map();
 let box = {width: 0, height: 0, left:0, top:0};
 const handlers = new Map();
 let resize;
@@ -14,12 +20,14 @@ function element(id) {
     classList: {toggle() {}}, setAttribute() {},
     setPointerCapture() {},
     addEventListener(event,handler) {handlers.set(id+':'+event,handler);},
-    getContext: () => drawing, getBoundingClientRect: () => box,
+    getContext: () => id === 'mapLayers' ? mapDrawing : drawing, getBoundingClientRect: () => box,
   });
   return elements.get(id);
 }
 const context = vm.createContext({
   document: {getElementById: element}, devicePixelRatio: 1, performance,
+  sessionStorage: {getItem: key => layerSettings.get(key) ?? null,
+    setItem: (key, value) => layerSettings.set(key, value)},
   AbortController, AbortSignal, fetch: () => new Promise(() => {}),
   setTimeout: () => 1, clearTimeout() {}, setInterval() {},
   ResizeObserver: class {constructor(callback) {resize = callback;} observe() {}},
@@ -47,11 +55,23 @@ vm.runInContext('update(snapshot)', context);
 assert.equal(vm.runInContext('hasFit', context), true, 'first real map must trigger auto-fit');
 console.log('Web client startup timing and map visibility passed');
 
-// Occupancy and 3D projection must use z and the actual selected map layer.
-context.snapshot.occupancy={frame:1,resolution_m:.2,points:[[0,0,1]]};
-element('view').value='3d'; element('elevation').value='45'; element('mapType').value='occupancy';
-vm.runInContext('update(snapshot)',context);
-assert.equal(vm.runInContext('selectedLayer().resolution_m',context),.2);
+// Layers render together, and toggling or losing one does not affect the others.
+context.snapshot.occupancy = {frame:1, resolution_m:.2, points:[[0,0,1]]};
+context.snapshot.surface = {frame:1, points:[null, [0,0,0]], types:[0, 2]};
+context.snapshot.esdf = {frame:1, points:[[0,0,0]], distances_m:[1]};
+vm.runInContext('update(snapshot)', context);
+assert.equal(element('count').textContent, '4 个地图图层');
+assert.deepEqual(mapDraws, ['#e9c75b', 'hsl(110 75% 55%)', '#589ab6', '#e5c282', '#e5c282']);
+element('surface').checked = false;
+element('surface').onchange();
+assert.equal(layerSettings.get('pure-nav.map-layer.surface'), 'false');
+assert.equal(element('count').textContent, '3 个地图图层');
+assert.deepEqual(mapDraws, ['hsl(110 75% 55%)', '#589ab6', '#e5c282', '#e5c282']);
+context.snapshot.esdf.frame = 2;
+vm.runInContext('update(snapshot)', context);
+assert.equal(element('esdfStatus').textContent, '坐标系不符');
+assert.equal(element('count').textContent, '2 个地图图层');
+element('view').value = '3d'; element('elevation').value = '45';
 assert.notEqual(vm.runInContext('screen([0,0,0])[1]',context),vm.runInContext('screen([0,0,1])[1]',context));
 // The default 3D view must enter a usable picking mode with one click.
 element('pickGoal').onclick();
@@ -61,7 +81,7 @@ assert.match(element('pickGoal').textContent,/正在选点/);
 assert.match(element('viewHint').textContent,/选点模式/);
 // Dragging a goal changes heading, not the camera; the selected pose belongs
 // to the current localization session and is cleared by a session change.
-element('view').value='top'; element('mapType').value='points';
+element('view').value='top';
 vm.runInContext('pickingGoal=true; measuring=false',context);
 const originalCenter=vm.runInContext('JSON.stringify(center)',context);
 handlers.get('map:pointerdown')({clientX:400,clientY:250,pointerId:1});

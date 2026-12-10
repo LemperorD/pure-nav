@@ -1,5 +1,5 @@
 'use strict';
-// GPU map layer. The HUD and interaction canvas share the same orthographic camera.
+// 点云与体素共享深度缓冲，两张 Canvas 使用相同的正交投影。
 class MapScene {
   constructor(canvas) {
     this.canvas = canvas;
@@ -30,50 +30,67 @@ class MapScene {
       void main() {
         if (roundPoint > .5 && distance(gl_PointCoord, vec2(.5)) > .5) discard;
         float h = clamp(altitude * .12 + .35, 0.0, 1.0);
-        gl_FragColor = vec4(mix(vec3(.12,.55,.85), vec3(.95,.78,.25), h), 1.0);
+        vec3 color = roundPoint > .5 ? mix(vec3(.72,.76,.68), vec3(.98,.78,.40), h)
+          : mix(vec3(.17,.32,.45), vec3(.43,.69,.75), h);
+        gl_FragColor = vec4(color, 1.0);
       }`));
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-    this.buffer = gl.createBuffer(); this.layer = null; this.count = 0;
+    this.buffers = new Map();
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; });
     canvas.addEventListener('webglcontextrestored', () => location.reload());
   }
-  draw(layer, camera) {
+  draw(layers, camera) {
     const gl = this.gl;
     if (this.lost) return false;
-    const {width, height, dpr, center, zoom, azimuth, elevation, top, visible, voxel, pointSize} = camera;
+    const {width, height, dpr, center, zoom, azimuth, elevation, top, pointSize} = camera;
     if (this.canvas.width !== width*dpr || this.canvas.height !== height*dpr) {
       this.canvas.width = width*dpr; this.canvas.height = height*dpr;
     }
     gl.viewport(0,0,this.canvas.width,this.canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    if (!visible || !layer) return true;
-    gl.useProgram(this.program); gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
-    const key = layer.sequence === undefined ? null :
-      `${layer.session}/${layer.frame}/${layer.sequence}/${layer.stamp_ns}/${layer.resolution_m}/${layer.points.length}`;
-    if ((key === null ? this.layer !== layer : this.key !== key) || this.voxel !== voxel) {
-      const vertices = [];
-      const faces = [[0,1,3,0,3,2],[4,6,7,4,7,5],[0,4,5,0,5,1],
-        [2,3,7,2,7,6],[0,2,6,0,6,4],[1,5,7,1,7,3]];
-      for (const p of layer.points) {
-        if (!Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite)) continue;
-        if (voxel && layer.resolution_m > 0) {
-          const h = layer.resolution_m / 2;
-          for (const face of faces) for (const k of face)
-            vertices.push(p[0]+(k&1?h:-h),p[1]+(k&2?h:-h),p[2]+(k&4?h:-h));
-        } else vertices.push(...p);
-      }
-      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.DYNAMIC_DRAW);
-      this.count = vertices.length/3; this.layer = layer; this.key = key; this.voxel = voxel;
-    }
+    if (!layers.length) return true;
+    gl.useProgram(this.program);
     const attr = gl.getAttribLocation(this.program,'position');
-    gl.enableVertexAttribArray(attr); gl.vertexAttribPointer(attr,3,gl.FLOAT,false,0,0);
+    gl.enableVertexAttribArray(attr);
     const u = name => gl.getUniformLocation(this.program,name);
     gl.uniform3fv(u('center'),center); gl.uniform2f(u('viewport'),width,height);
     for (const [name,value] of Object.entries({zoom,azimuth,elevation,top:top?1:0,
-      pointSize:pointSize*dpr,roundPoint:voxel?0:1})) gl.uniform1f(u(name),value);
+      pointSize:pointSize*dpr})) gl.uniform1f(u(name),value);
     gl.enable(gl.DEPTH_TEST);
-    gl.drawArrays(voxel && layer.resolution_m > 0 ? gl.TRIANGLES : gl.POINTS,0,this.count);
+    for (const {id, layer} of layers) {
+      const voxel = id === 'occupancy' && layer.resolution_m > 0;
+      const entry = this.bindLayer(id, layer, voxel);
+      gl.vertexAttribPointer(attr,3,gl.FLOAT,false,0,0);
+      gl.uniform1f(u('roundPoint'), voxel ? 0 : 1);
+      gl.drawArrays(voxel ? gl.TRIANGLES : gl.POINTS, 0, entry.count);
+    }
     return true;
+  }
+
+  bindLayer(id, layer, voxel) {
+    const gl = this.gl;
+    if (!this.buffers.has(id)) this.buffers.set(id, {buffer: gl.createBuffer()});
+    const entry = this.buffers.get(id);
+    gl.bindBuffer(gl.ARRAY_BUFFER, entry.buffer);
+    const key = layer.sequence === undefined ? layer :
+      `${layer.session}/${layer.frame}/${layer.sequence}/${layer.stamp_ns}/${layer.resolution_m}/${layer.points.length}`;
+    if (entry.key === key) return entry;
+
+    const vertices = [];
+    const faces = [[0,1,3,0,3,2],[4,6,7,4,7,5],[0,4,5,0,5,1],
+      [2,3,7,2,7,6],[0,2,6,0,6,4],[1,5,7,1,7,3]];
+    const half = layer.resolution_m / 2;
+    for (const p of layer.points) {
+      if (!Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite)) continue;
+      if (voxel) {
+        for (const face of faces) for (const k of face)
+          vertices.push(p[0]+(k&1?half:-half),p[1]+(k&2?half:-half),p[2]+(k&4?half:-half));
+      } else vertices.push(...p);
+    }
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.DYNAMIC_DRAW);
+    entry.count = vertices.length / 3;
+    entry.key = key;
+    return entry;
   }
 }

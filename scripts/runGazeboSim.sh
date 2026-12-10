@@ -3,9 +3,6 @@
 export QT_QPA_PLATFORM=xcb
 set -Eeuo pipefail
 SIM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# Make the migrated model and mesh resources available to the server and GUI.
-source "$SIM_ROOT/scripts/guganavResources.sh"
-python3 "$SIM_ROOT/scripts/prepareGuganavVisuals.py"
 SIM_GUI=0
 SIM_AUTOAIM=1
 SIM_SELECTION=()
@@ -13,8 +10,23 @@ SIM_NAV_ARGS=()
 SIM_CONFIG="$SIM_ROOT/config/simulation.yaml"
 SIM_CUSTOM_CONFIG=0
 SIM_WORLD=rmul_2026
+SIM_RUN_DIR="${PURE_NAV_SIM_RUN_DIR:-$SIM_ROOT/run}"
 while (( $# )); do
   case "$1" in
+    -h|--help)
+      cat <<'EOF'
+用法：bash scripts/runSimulation.sh [选项] [导航参数]
+  --world NAME         场地（默认 rmul_2026）
+  --robot NAME         整车模型（默认 simulation_robot）
+  --team red|blue      出生方（默认 red）
+  --target-distance M 自瞄目标车距离（默认 1.2 m）
+  --config FILE       改用已有仿真配置，与以上资源选项互斥
+  --no-autoaim        只运行导航工作台
+  --gui               打开 Gazebo GUI 和渲染传感器
+导航参数如 --goal X Y、--duration SECONDS、--planner 和 --controller。
+导航 Web 默认 127.0.0.1:8080，自瞄 Web 默认 127.0.0.1:8081。
+EOF
+      exit 0 ;;
     --no-autoaim) SIM_AUTOAIM=0; shift ;;
     --gui) SIM_GUI=1; shift ;;
     --world|--robot|--team|--target-distance)
@@ -27,16 +39,9 @@ while (( $# )); do
     *) SIM_NAV_ARGS+=("$1"); shift ;;
   esac
 done
-if (( ! SIM_CUSTOM_CONFIG )); then
-  if (( SIM_AUTOAIM )); then SIM_SELECTION+=(--target-robot); fi
-  if (( SIM_GUI )); then SIM_SELECTION+=(--render-sensors); fi
-  SIM_SELECTION+=(--output "${PURE_NAV_SIM_RUN_DIR:-$SIM_ROOT/run}/guganav/simulation.yaml")
-fi
-if (( ${#SIM_SELECTION[@]} )); then
-  if (( SIM_CUSTOM_CONFIG )); then
-    echo '--config 不能与 --world/--robot/--team 同时使用' >&2; exit 1
-  fi
-  SIM_CONFIG="$(python3 "$SIM_ROOT/scripts/prepareGuganavSimulation.py" "${SIM_SELECTION[@]}")"
+if (( SIM_CUSTOM_CONFIG && ${#SIM_SELECTION[@]} )); then
+  echo '--config 不能与 --world/--robot/--team/--target-distance 同时使用' >&2
+  exit 1
 fi
 if (( SIM_GUI )); then SIM_NAV_ARGS+=("--render-sensors"); fi
 set -- "${SIM_NAV_ARGS[@]}"
@@ -50,7 +55,22 @@ if (( SIM_GUI )) && ! command -v gz >/dev/null; then
 fi
 export GZ_PARTITION="${GZ_PARTITION:-pure_nav_sim}"
 
-SIM_RUN_DIR="${PURE_NAV_SIM_RUN_DIR:-$SIM_ROOT/run}"
+# Keep this script's snapshot fixed so the Web command mailbox always matches.
+for arg in "$@"; do
+  if [[ "$arg" == "--autoaim-snapshot" || "$arg" == "--snapshot" || "$arg" == "--fast" || "$arg" == "--check-config" ]]; then
+    echo '本脚本用于实时 Web 仿真；--snapshot/--autoaim-snapshot/--fast/--check-config 请直接调用二进制。' >&2
+    exit 1
+  fi
+done
+# Make the migrated model and mesh resources available to the server and GUI.
+source "$SIM_ROOT/scripts/guganavResources.sh"
+python3 "$SIM_ROOT/scripts/prepareGuganavVisuals.py"
+if (( ! SIM_CUSTOM_CONFIG )); then
+  if (( SIM_AUTOAIM )); then SIM_SELECTION+=(--target-robot); fi
+  if (( SIM_GUI )); then SIM_SELECTION+=(--render-sensors); fi
+  SIM_SELECTION+=(--output "$SIM_RUN_DIR/guganav/simulation.yaml")
+  SIM_CONFIG="$(python3 "$SIM_ROOT/scripts/prepareGuganavSimulation.py" "${SIM_SELECTION[@]}")"
+fi
 mkdir -p "$SIM_RUN_DIR"
 SIM_CHILDREN=()
 cleanup() {
@@ -61,17 +81,13 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-# Keep this script's snapshot fixed so the Web command mailbox always matches.
-for arg in "$@"; do
-  if [[ "$arg" == "--autoaim-snapshot" || "$arg" == "--snapshot" || "$arg" == "--fast" || "$arg" == "--check-config" ]]; then
-    echo '本脚本用于实时 Web 仿真；--snapshot/--autoaim-snapshot/--fast/--check-config 请直接调用二进制。' >&2
-    exit 1
-  fi
-done
 SIM_AIM_ARGS=()
+SIM_WEB_ARGS=()
 if (( SIM_AUTOAIM )); then
   SIM_AIM_ARGS+=(--autoaim-config "$SIM_ROOT/config/simulation/autoaim.yaml"
                 --autoaim-snapshot "$SIM_RUN_DIR/autoaim.json")
+  SIM_WEB_ARGS+=(--autoaim-snapshot "$SIM_RUN_DIR/autoaim.json"
+                 --autoaim-port "${PURE_NAV_SIM_AUTOAIM_PORT:-8081}")
 fi
 "$SIM_ROOT/bin/pure_nav_sim_navigation" "${SIM_AIM_ARGS[@]}" --config "$SIM_CONFIG" --snapshot "$SIM_RUN_DIR/navigation.json" "$@" &
 SIM_CHILDREN+=("$!")
@@ -79,8 +95,7 @@ SIM_PRIOR_ARGS=()
 if (( ! SIM_CUSTOM_CONFIG )) && [[ -f "$SIM_ROOT/assets/simulation/maps/$SIM_WORLD.yaml" ]]; then
   SIM_PRIOR_ARGS+=(--prior-map "$SIM_ROOT/assets/simulation/maps/$SIM_WORLD.yaml")
 fi
-python3 "$SIM_ROOT/src/ui/web/server.py" "${SIM_PRIOR_ARGS[@]}" --snapshot "$SIM_RUN_DIR/navigation.json" \
-  --autoaim-snapshot "$SIM_RUN_DIR/autoaim.json" --autoaim-port "${PURE_NAV_SIM_AUTOAIM_PORT:-8081}" \
+python3 "$SIM_ROOT/src/ui/web/server.py" "${SIM_PRIOR_ARGS[@]}" "${SIM_WEB_ARGS[@]}" --snapshot "$SIM_RUN_DIR/navigation.json" \
   --host "${PURE_NAV_SIM_HOST:-127.0.0.1}" --port "${PURE_NAV_SIM_PORT:-8080}" &
 SIM_CHILDREN+=("$!")
 if (( SIM_GUI )); then

@@ -97,6 +97,17 @@ class WebTest(unittest.TestCase):
             self.assertLess(len(raw), len(decoded))
             self.assertEqual(len(json.loads(decoded)["map"]["points"]), 2000)
 
+    def test_workbench_navigation(self):
+        for route in ('/', '/parameters'):
+            with urlopen(self.base + route) as response:
+                page = response.read().decode()
+            self.assertIn('导航调试台', page)
+            self.assertIn('class="workbench-tabs"', page)
+            self.assertIn('href="/">可视化' if route == '/parameters' else 'href="/parameters">参数修改', page)
+            self.assertIn(f'href="{route}" aria-current="page"', page)
+        with urlopen(self.base + '/workbench.css') as response:
+            self.assertEqual(response.headers.get_content_type(), 'text/css')
+
     def post_goal(self, goal, headers=None):
         return urlopen(Request(self.base + "/api/goal", data=json.dumps(goal).encode(),
                                headers=headers or {"Content-Type": "application/json", "X-Pure-Nav": "1"}), timeout=3)

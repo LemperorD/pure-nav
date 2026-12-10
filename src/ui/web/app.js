@@ -1,6 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const canvas = $('map'), ctx = canvas.getContext('2d');
+const mapCanvas = $('mapLayers'), mapCtx = mapCanvas.getContext('2d');
 let scene = null;
 try { scene = new MapScene($('scene')); } catch { /* Canvas fallback for older devices. */ }
 let actualHz = 0, rateCount = 0, rateStart = performance.now(), lastPublished = null;
@@ -35,18 +36,26 @@ const screen = p => { const q = project(p); return [width / 2 + q[0] * zoom, hei
 let priorMap = null, priorImage = null;
 const frameNames = ['map','odom','base_footprint','chassis','gimbal','gimbal_yaw','gimbal_pitch','lidar','imu','camera'];
 const frameVisible = new Set(frameNames);
-const selectedLayer = () => ({occupancy:data?.occupancy,surface:data?.surface,esdf:data?.esdf}[$('mapType').value] || ($('mapType').value === 'points' || !$('mapType').value ? data?.map : null));
+const liveLayers = [['surface', 'surface'], ['esdf', 'esdf'], ['occupancy', 'occupancy'], ['points', 'map']];
+const terrainColors = ['#283343','#58b883','#e9c75b','#f1944c','#f15972','#e33f5c','#53dfdc','#a577cc','#8594a8'];
+const matchesFrame = layer => layer && data && layer.frame === data.state.frame;
+function selectedMapLayers() {
+  return liveLayers.flatMap(([id, key]) => {
+    const layer = data?.[key];
+    return $(id).checked && matchesFrame(layer) && layer.points?.length ? [{id, layer}] : [];
+  });
+}
+const priorVisible = () => $('prior').checked && priorImage && matchesFrame(priorMap);
 function priorPoint(x,y) {
   const [ox,oy,a]=priorMap.origin, r=priorMap.resolution_m;
   return [ox+r*(Math.cos(a)*x-Math.sin(a)*y),oy+r*(Math.sin(a)*x+Math.cos(a)*y),0];
 }
 function drawPrior() {
-  if (!priorMap || !priorImage || !$('prior').checked || data?.state.frame!==priorMap.frame) return;
   const a=screen(priorPoint(0,priorMap.height)), b=screen(priorPoint(priorMap.width,priorMap.height)), c=screen(priorPoint(0,0));
-  ctx.save(); ctx.globalAlpha=.48;
-  ctx.transform((b[0]-a[0])/priorMap.width,(b[1]-a[1])/priorMap.width,
+  mapCtx.save(); mapCtx.globalAlpha=.48;
+  mapCtx.transform((b[0]-a[0])/priorMap.width,(b[1]-a[1])/priorMap.width,
     (c[0]-a[0])/priorMap.height,(c[1]-a[1])/priorMap.height,a[0],a[1]);
-  ctx.drawImage(priorImage,0,0,priorMap.width,priorMap.height); ctx.restore();
+  mapCtx.drawImage(priorImage,0,0,priorMap.width,priorMap.height); mapCtx.restore();
 }
 function drawFrame(frame) {
   if (!frameVisible.has(frame.name) || !finite(frame.position)) return;
@@ -70,12 +79,13 @@ function availableFrames() {
 async function loadPrior() {
   try {
     const response=await fetch('/api/prior-map'); const value=await response.json();
-    if (!response.ok || value.unavailable) { $('priorStatus').textContent='未配置先验二维地图'; return; }
+    if (!response.ok || value.unavailable) { $('priorStatus').textContent='未配置'; return; }
     const decoded=new Image(); decoded.src=value.data_url; await decoded.decode();
     priorMap=value; priorImage=decoded;
-    $('priorStatus').textContent=`先验 ${value.name} · ${value.resolution_m} m/格 · 仅作参考，规划使用实时地形`;
+    $('priorStatus').title = `${value.name} · 仅作参考，规划使用实时地形`;
+    if (!hasFit) fit();
     draw();
-  } catch { $('priorStatus').textContent='先验地图读取失败'; }
+  } catch { $('priorStatus').textContent='读取失败'; }
 }
 
 function drawVoxel(p, size) {
@@ -86,9 +96,40 @@ function drawVoxel(p, size) {
   const faces = [[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]];
   const sorted = faces.map((face, i) => ({face, i, depth: face.reduce((n,k) => n + project(corners[k])[2], 0)})).sort((a,b) => a.depth-b.depth);
   for (const {face, i} of sorted) {
-    ctx.fillStyle = ['#284d67','#67a6b8','#386e8a','#457c92','#325b7c','#578eac'][i];
-    ctx.beginPath(); face.forEach((k,j) => {const [x,y]=screen(corners[k]); if (!j) ctx.moveTo(x,y); else ctx.lineTo(x,y);}); ctx.closePath(); ctx.fill();
+    mapCtx.fillStyle = ['#284d67','#67a6b8','#386e8a','#457c92','#325b7c','#578eac'][i];
+    mapCtx.beginPath(); face.forEach((k,j) => {const [x,y]=screen(corners[k]); if (!j) mapCtx.moveTo(x,y); else mapCtx.lineTo(x,y);}); mapCtx.closePath(); mapCtx.fill();
   }
+}
+function drawMapLayer(id, layer, view3d, pointSize) {
+  const samples = [];
+  // 保留原始索引，保证地形类型和距离值在过滤、排序后仍对应同一个点。
+  for (const [index, point] of layer.points.entries()) {
+    if (!finite(point)) continue;
+    const [x, y, depth] = project(point);
+    const sx = width / 2 + x * zoom, sy = height / 2 - y * zoom;
+    if (sx < -50 || sx > width + 50 || sy < -50 || sy > height + 50) continue;
+    samples.push({index, point, depth, sx, sy});
+  }
+  if (view3d) samples.sort((a, b) => a.depth - b.depth);
+  const cellSize = (layer.resolution_m || .2) * zoom;
+  mapCtx.save();
+  mapCtx.globalAlpha = id === 'surface' ? .45 : .85;
+  mapCtx.fillStyle = id === 'points' ? '#e5c282' : '#589ab6';
+  for (const {index, point, sx, sy} of samples) {
+    if (id === 'occupancy' && view3d && layer.resolution_m > 0) {
+      drawVoxel(point, layer.resolution_m);
+      continue;
+    }
+    if (id === 'surface') mapCtx.fillStyle = terrainColors[layer.types?.[index]] || terrainColors[0];
+    if (id === 'esdf') {
+      const distance = layer.distances_m?.[index];
+      if (!Number.isFinite(distance)) continue;
+      mapCtx.fillStyle = `hsl(${Math.min(1, Math.max(0, distance) / 2) * 220} 75% 55%)`;
+    }
+    const size = id === 'points' ? pointSize : Math.max(2, cellSize * (id === 'esdf' ? .45 : 1));
+    mapCtx.fillRect(sx - size / 2, sy - size / 2, size, size);
+  }
+  mapCtx.restore();
 }
 const world = (x, y) => [center[0] + (x - width / 2) / zoom, center[1] - (y - height / 2) / zoom];
 const heading = q => Array.isArray(q) && q.length === 4 && q.every(Number.isFinite)
@@ -112,10 +153,13 @@ function line(points, color, size = 2) {
 function fit() {
   // 首次 fetch 可能早于 ResizeObserver；零尺寸适配会把 zoom 锁死到 .01。
   if (!data || width <= 100 || height <= 100) return;
-  let points = selectedLayer()?.frame === data.state.frame ? selectedLayer().points.filter(finite) : [];
+  const points = selectedMapLayers().flatMap(({layer}) => layer.points.filter(finite));
+  if (priorVisible()) {
+    const {width, height} = priorMap;
+    points.push(priorPoint(0, 0), priorPoint(width, 0), priorPoint(0, height), priorPoint(width, height));
+  }
   if (!points.length) return; // 等地图真正到来再进行首次自动适配。
   if (finite(data.state.position)) points.push(data.state.position);
-  if (!points.length) return;
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (const p of points) { minX = Math.min(minX,p[0]); maxX = Math.max(maxX,p[0]); minY = Math.min(minY,p[1]); maxY = Math.max(maxY,p[1]); }
   center = [(minX+maxX)/2,(minY+maxY)/2];
@@ -128,6 +172,7 @@ function fit() {
 }
 function render() {
   ctx.clearRect(0, 0, width, height);
+  mapCtx.clearRect(0, 0, width, height);
   if (follow && data && finite(data.state.position)) center = data.state.position.slice(0, 2);
   const step = 10 ** Math.ceil(Math.log10(65 / zoom));
   if ($('grid').checked && !is3d()) {
@@ -151,31 +196,25 @@ function render() {
       line([[center[0]-span/2,y,z],[center[0]+span/2,y,z]], '#263447', 1);
   }
   if (!data) return;
-  drawPrior();
-  const layer = selectedLayer();
-  const gpu = scene?.draw(layer, {width,height,dpr:devicePixelRatio || 1,
-    center:[...center,data.state.position?.[2] || 0],zoom,azimuth,
-    elevation:Number($('elevation').value || 45)*Math.PI/180,top:!is3d(),
-    visible:$('points').checked && layer?.frame === data.state.frame && !['surface','esdf'].includes($('mapType').value),
-    voxel:$('mapType').value === 'occupancy',pointSize:Number($('pointSize').value || 3)});
-  $('renderStats').textContent = `${gpu && !['surface','esdf'].includes($('mapType').value) ? 'WebGL' : 'Canvas'} · ${actualHz.toFixed(1)} Hz 数据`;
-
-  if ((!gpu || ['surface','esdf'].includes($('mapType').value)) && $('points').checked && layer?.frame === data.state.frame) {
-    ctx.fillStyle = '#5c86b7';
-    const points = layer.points.filter(finite);
-    if (is3d()) points.sort((a,b) => project(a)[2] - project(b)[2]);
-    for (const [index,p] of points.entries()) {
-      if ($('mapType').value === 'surface') ctx.fillStyle=['#283343','#58b883','#e9c75b','#f1944c','#f15972','#e33f5c','#53dfdc','#a577cc','#8594a8'][layer.types[index]] || '#283343';
-      if ($('mapType').value === 'esdf') {
-        const distance=layer.distances_m[index];
-        ctx.fillStyle=`hsl(${Math.min(1,Math.max(0,distance)/2)*220} 75% 55%)`;
-      }
-      const [x,y] = screen(p);
-      if (x < -50 || x > width+50 || y < -50 || y > height+50) continue;
-      if ($('mapType').value === 'occupancy' && is3d() && layer.resolution_m > 0) drawVoxel(p, layer.resolution_m);
-      else {const size = ['occupancy','surface','esdf'].includes($('mapType').value) ? Math.max(2, (layer.resolution_m || .2)*zoom) : 2; ctx.fillRect(x-size/2,y-size/2,size,size);}
-    }
+  const layers = selectedMapLayers();
+  const spatial = layers.filter(({id}) => id === 'points' || id === 'occupancy');
+  const view3d = is3d(), pointSize = Number($('pointSize').value || 3);
+  const gpu = scene?.draw(spatial, {width, height, dpr: devicePixelRatio || 1,
+    center: [...center, data.state.position?.[2] || 0], zoom, azimuth,
+    elevation: Number($('elevation').value || 45) * Math.PI / 180, top: !view3d, pointSize});
+  const showPrior = priorVisible();
+  if (showPrior) drawPrior();
+  for (const {id, layer} of layers) {
+    if (!gpu || id === 'surface' || id === 'esdf') drawMapLayer(id, layer, view3d, pointSize);
   }
+  $('renderStats').textContent = `${gpu && spatial.length ? 'WebGL' : 'Canvas'} · ${actualHz.toFixed(1)} Hz 数据`;
+  $('count').textContent = `${layers.length + Number(Boolean(showPrior))} 个地图图层`;
+  for (const [id, key] of liveLayers) {
+    const layer = data[key];
+    $(`${id}Status`).textContent = !layer?.points?.length ? '无数据' :
+      matchesFrame(layer) ? layer.points.length.toLocaleString() : '坐标系不符';
+  }
+  if (priorMap) $('priorStatus').textContent = matchesFrame(priorMap) ? `${priorMap.resolution_m} m/格` : '坐标系不符';
   if ($('trail').checked) line(history, '#7389ef', 2);
   if ($('global').checked && routeValid(data.global_route)) line(data.global_route.points, '#eeaf53', 3);
   if ($('local').checked && routeValid(data.trajectory)) line(data.trajectory.points, '#42e2c1', 3);
@@ -245,18 +284,16 @@ function update(next) {
   $('speed').textContent = finite(s.velocity) ? Math.hypot(...s.velocity).toFixed(2) : '无效';
   $('session').textContent = s.session; $('sequence').textContent = s.sequence;
   $('frame').textContent = `参考系 ${frames[s.frame] || '未知'}`;
-  $('count').textContent = `${next.map.points.length.toLocaleString()} 个地图点${next.map.frame !== s.frame ? ' · 坐标系不匹配，已隐藏' : ''}`;
   $('planning').textContent = `${next.trajectory.recovering ? '低速脱困 · ' : ''}${plans[next.global_route.status] || '未知'} / ${plans[next.trajectory.status] || '未知'}`;
   $('mode').textContent = frames[s.frame] || '未知';
-  const layer = selectedLayer();
-  $('count').textContent = `${(layer?.points?.length || 0).toLocaleString()} ${({occupancy:'个占据体素',surface:'个地形采样格',esdf:'个距离采样点'})[$('mapType').value] || '个地图点'}${layer?.frame !== s.frame ? ' · 无匹配地图' : ''}`;
   const unavailable = goalUnavailableReason();
   if (unavailable) $('goalStatus').textContent = unavailable;
   else if (pendingTask && next.goal?.task_id === pendingTask) {
     const status = {accepted:'已接收',cancelled:'已取消并保持停车',expired:'目标已过期',rejected:'请求被拒绝',session_changed:'会话变化，已停车'}[next.goal.status] || next.goal.status;
     $('goalStatus').textContent = `任务 ${pendingTask} · ${status} · ${plans[next.trajectory.status] || '等待规划'}`;
   }
-  if (!hasFit) fit(); else draw();
+  if (!hasFit) fit();
+  draw();
 }
 async function poll() {
   const started = performance.now();
@@ -274,8 +311,11 @@ async function poll() {
 }
 new ResizeObserver(() => {
   const box = canvas.getBoundingClientRect(), dpr = devicePixelRatio || 1;
-  width = box.width; height = box.height; canvas.width = width * dpr; canvas.height = height * dpr;
+  width = box.width; height = box.height;
+  canvas.width = mapCanvas.width = width * dpr;
+  canvas.height = mapCanvas.height = height * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  mapCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (!hasFit) fit();
   draw();
 }).observe(canvas);
@@ -337,7 +377,19 @@ $('follow').onclick = () => { follow = !follow; $('follow').setAttribute('aria-p
 $('pause').onclick = () => { paused = !paused; $('pause').setAttribute('aria-pressed', String(paused)); $('pause').textContent = paused ? '恢复显示' : '暂停显示'; setConnection(); };
 $('measure').onclick = () => { setGoalPicking(false); measuring = !measuring; $('measure').setAttribute('aria-pressed', String(measuring)); };
 $('clear').onclick = () => { marks = []; $('measurement').textContent = '开启测距后在地图上选择两个点。'; draw(); };
-for (const id of ['points', 'trail', 'global', 'local', 'grid','prior']) $(id).onchange = draw;
+for (const id of ['trail', 'global', 'local', 'grid']) $(id).onchange = draw;
+for (const id of [...liveLayers.map(([id]) => id), 'prior']) {
+  const control = $(id), storageKey = `pure-nav.map-layer.${id}`;
+  try {
+    const saved = sessionStorage.getItem(storageKey);
+    if (saved !== null) control.checked = saved === 'true';
+  } catch { /* 图层仍可在当前页面勾选。 */ }
+  control.onchange = () => {
+    try { sessionStorage.setItem(storageKey, String(control.checked)); } catch { /* 可选的页面间偏好。 */ }
+    if (!hasFit) fit();
+    draw();
+  };
+}
 $('export').onclick = () => {
   if (!data) { $('measurement').textContent = '尚无快照可导出。'; return; }
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'}));
@@ -396,7 +448,6 @@ async function sendGoal(action) {
 }
 $('sendGoal').onclick=()=>sendGoal('go'); $('cancelGoal').onclick=()=>sendGoal('cancel');
 $('view').onchange=()=>{setGoalPicking(false); measuring=false; $('measure').setAttribute('aria-pressed','false'); draw();};
-$('mapType').onchange=()=>{hasFit=false; fit(); draw();};
 $('elevation').oninput=draw;
 $('pointSize').oninput=draw;
 canvas.addEventListener('contextmenu', event => event.preventDefault());

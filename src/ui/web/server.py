@@ -29,6 +29,7 @@ ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
           "/parameters.css": ("parameters.css", "text/css; charset=utf-8"),
           "/scene.js": ("scene.js", "text/javascript; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+          "/workbench.css": ("workbench.css", "text/css; charset=utf-8"),
           "/style.css": ("style.css", "text/css; charset=utf-8")}
 
 
@@ -116,8 +117,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; style-src 'self'; script-src 'self'; "
                          "connect-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'")
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            # 页面切换时浏览器会取消仍在进行的快照请求。
+            self.close_connection = True
 
     def parameter_response(self, status, data):
         self.respond(status, json.dumps(data, ensure_ascii=False, allow_nan=False).encode(),
@@ -242,7 +247,7 @@ class Handler(BaseHTTPRequestHandler):
                 name = "autoaim.html" if route == "/" else "autoaim.js"
             body = Path(__file__).with_name(name).read_bytes()
             if self.workspace == "autoaim" and route == "/parameters":
-                body = body.replace("导航工作台".encode(), "自瞄工作台".encode())
+                body = body.replace("导航调试台".encode(), "自瞄调试台".encode())
             self.respond(200, body, content_type)
         else:
             self.respond(404, b"Not found", "text/plain")

@@ -1,12 +1,18 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pure Nav · 参数调试</title><link rel="stylesheet" href="/parameters.css"></head>
-<body>
-<header><a class="brand" href="/">PURE<span>NAV</span></a><span>参数调试工作台</span><a class="back" href="/">导航工作台</a></header>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>导航调试台 · 参数修改</title><link rel="stylesheet" href="/parameters.css"><link rel="stylesheet" href="/workbench.css"></head>
+<body class="parameters-page">
+<header class="workbench-header">
+  <h1>导航调试台</h1>
+  <nav class="workbench-tabs" aria-label="调试台视图">
+    <a href="/">可视化</a>
+    <a href="/parameters" aria-current="page">参数修改</a>
+  </nav>
+</header>
 <main>
 <aside><h1>参数模块</h1><p>选择模块，在右侧调整参数</p><label class="search">查找模块<input id="search" type="search" placeholder="搜索模块"></label><nav id="files" aria-label="参数模块"></nav><p class="footnote">覆盖前执行原生配置校验。每次保存自动备份原文件。</p></aside>
 <section class="workspace">
-  <div class="heading"><div><p class="eyebrow">CONFIGURATION</p><h2 id="title">选择参数文件</h2><p id="path">正在读取文件列表…</p></div><span id="dirty">未修改</span></div>
+  <div class="heading"><div><h2 id="title">选择参数文件</h2><p id="path">正在读取文件列表…</p></div><span id="dirty">未修改</span></div>
   <div class="notice"><b>保存后，重启相关进程生效。</b> 本页不会自动重启设备或导航。相对路径以参数文件所在目录为准。</div>
   <form id="parameterForm" aria-label="参数表单"><div id="fields"><p class="hint">选择模块后显示可调整的参数。</p></div></form>
   <p class="hint">带单位的参数请按显示单位填写。支持 Ctrl / ⌘ + S 保存。</p>

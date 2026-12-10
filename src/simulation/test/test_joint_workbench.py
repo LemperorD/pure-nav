@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""真实统一启动脚本：两个 HTTP 工作台收到同会话数据，退出后释放端口。"""
+"""统一启动脚本：验证导航模式、联合模式和退出时端口回收。"""
 import json
 import base64
 import os
@@ -19,15 +19,22 @@ def port():
 
 
 root = Path(sys.argv[1]).resolve()
-nav_port, aim_port = port(), port()
-while nav_port == aim_port:
-    aim_port = port()
+navigation_only = '--no-autoaim' in sys.argv[2:]
+nav_port = port()
+# 纯导航应忽略自瞄端口，即使它与导航端口相同。
+aim_port = nav_port
+if not navigation_only:
+    while aim_port == nav_port:
+        aim_port = port()
 with tempfile.TemporaryDirectory(prefix='pure-nav-joint-workbench-') as temp:
     log = (Path(temp) / 'simulation.log').open('w+')
     env = dict(os.environ, PURE_NAV_SIM_HOST='127.0.0.1', PURE_NAV_SIM_PORT=str(nav_port),
                PURE_NAV_SIM_AUTOAIM_PORT=str(aim_port), PURE_NAV_SIM_RUN_DIR=temp,
                GZ_PARTITION='pure_nav_joint_workbench_' + str(os.getpid()))
-    process = subprocess.Popen(['bash', str(root / 'scripts/runSimulation.sh'), '--duration', '20'],
+    command = ['bash', str(root / 'scripts/runSimulation.sh'), '--duration', '20']
+    if navigation_only:
+        command.append('--no-autoaim')
+    process = subprocess.Popen(command,
                                cwd=root, env=env, stdout=log, stderr=log)
     try:
         deadline = time.monotonic() + 12
@@ -37,31 +44,37 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-joint-workbench-') as temp:
             try:
                 with urlopen(f'http://127.0.0.1:{nav_port}/api/snapshot', timeout=.5) as response:
                     nav = json.load(response)
-                with urlopen(f'http://127.0.0.1:{aim_port}/api/snapshot', timeout=.5) as response:
-                    aim = json.load(response)
-                if nav['accepts_goals'] and aim['solution']['status'] == 1:
-                    break
+                if nav['accepts_goals'] and not nav['stale']:
+                    if navigation_only:
+                        break
+                    with urlopen(f'http://127.0.0.1:{aim_port}/api/snapshot', timeout=.5) as response:
+                        aim = json.load(response)
+                    if not aim['stale'] and aim['solution']['status'] == 1:
+                        break
             except (OSError, ValueError, KeyError):
                 pass
             time.sleep(.05)
         else:
-            raise AssertionError('two live workbenches did not become ready')
-        assert not nav['stale'] and not aim['stale']
-        assert nav['state']['session'] == aim['image']['session']
-        assert aim['source'] == 'simulation_virtual_camera'
-        image = aim['image']['data_url']
-        assert image.startswith('data:image/jpeg;base64,')
-        assert base64.b64decode(image.split(',', 1)[1]).startswith(b'\xff\xd8')
-        with urlopen(f'http://127.0.0.1:{aim_port}/api/parameters') as response:
-            assert 'simulation_autoaim' in {f['id'] for f in json.load(response)['files']}
+            raise AssertionError('simulation workbench did not become ready')
+        if not navigation_only:
+            assert nav['state']['session'] == aim['image']['session']
+            assert aim['source'] == 'simulation_virtual_camera'
+            image = aim['image']['data_url']
+            assert image.startswith('data:image/jpeg;base64,')
+            assert base64.b64decode(image.split(',', 1)[1]).startswith(b'\xff\xd8')
+            with urlopen(f'http://127.0.0.1:{aim_port}/api/parameters') as response:
+                assert 'simulation_autoaim' in {f['id'] for f in json.load(response)['files']}
         process.terminate()
         process.wait(timeout=6)
-        for number in (nav_port, aim_port):
+        for number in {nav_port, aim_port}:
             with socket.socket() as sock:
                 assert sock.connect_ex(('127.0.0.1', number)) != 0, 'HTTP listener leaked'
-        final = json.loads((Path(temp) / 'autoaim.json').read_text())
-        assert final['solution']['status'] == 0
-        print('Unified simulation: live navigation + autoaim HTTP, shared session, clean shutdown passed')
+        aim_snapshot = Path(temp) / 'autoaim.json'
+        if navigation_only:
+            assert not aim_snapshot.exists()
+        else:
+            assert json.loads(aim_snapshot.read_text())['solution']['status'] == 0
+        print('Simulation workbench started and shut down cleanly')
     except Exception:
         log.seek(0)
         print(log.read()[-6000:], file=sys.stderr)
