@@ -30,3 +30,9 @@ extern "C" void pure_nav_destroy_backend(
   backend->publish({});
   delete backend;
 }
+
+extern "C" bool pure_nav_read_chassis_motion(
+    pure::app::NavigationBackend*, pure::core::ChassisMotion* motion) {
+  *motion = {pure::core::ChassisMotionMode::kSpin, -.5};
+  return true;
+}

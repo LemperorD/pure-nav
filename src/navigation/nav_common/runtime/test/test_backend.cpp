@@ -32,12 +32,19 @@ int main(int argc, char** argv) {
     }
 
     {
-      auto backend = pure::app::loadNavigationBackend(argv[1], marker);
+      pure::app::ReadChassisMotion read_chassis_motion = nullptr;
+      auto backend = pure::app::loadNavigationBackend(argv[1], marker,
+                                                      &read_chassis_motion);
       pure::core::LocalizationInput input;
       check(backend->next(input)
             == pure::app::NavigationInputStatus::kFinished);
       auto moved_backend = std::move(backend);
       check(!backend && moved_backend);
+      pure::core::ChassisMotion motion;
+      check(read_chassis_motion
+            && read_chassis_motion(moved_backend.get(), &motion));
+      check(motion.mode == pure::core::ChassisMotionMode::kSpin
+            && motion.spin_rate_rps == -.5);
     }
     std::ifstream file(marker);
     std::string line;

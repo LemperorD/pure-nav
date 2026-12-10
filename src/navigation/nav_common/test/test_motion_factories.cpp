@@ -68,6 +68,93 @@ PlanningInput fixture() {
   r.max_cross_slope_rad = .2;
   return in;
 }
+
+void checkChassisMotion(IControl& controller, const PlanningInput& in) {
+  controller.init();
+  Trajectory route;
+  route.header = in.state.header;
+  route.task_id = in.goal.task_id;
+  route.terrain_session = in.terrain.surface.header.session;
+  route.terrain_sequence = in.terrain.surface.header.sequence;
+  route.valid_until_ns = in.state.valid_until_ns;
+  route.status = PlanStatus::kReady;
+  TrajectoryPoint start, finish;
+  start.pose = in.state.pose;
+  start.linear_velocity.x() = .4;
+  finish.pose = start.pose;
+  finish.pose.position.x() += 1.;
+  finish.time_from_start_s = 2.5;
+  route.waypoints = {start, finish};
+
+  ControlInput input{1000000000, .02, in.state, route, in.terrain, in.robot};
+  const auto normal = controller.control(input);
+  CHECK(normal.status == DataStatus::kValid);
+  CHECK(normal.linear_velocity.x() > 0);
+  CHECK(normal.yaw_rate_rps > 0 && normal.yaw_rate_rps <= .08 + 1e-9);
+
+  // Rotating the measured chassis leaves the positive map-X direction intact.
+  const auto step = [&] {
+    input.now_ns += 20000000;
+    return controller.control(input);
+  };
+  input.motion = {ChassisMotionMode::kSpin, -2.};
+  double last_rate = normal.yaw_rate_rps;
+  for (int tick = 0; tick < 16; ++tick) {
+    const double yaw = tick % 2 == 0 ? 3.13 : -3.13;
+    input.state.pose.orientation = Eigen::AngleAxisd(yaw, Vec3d::UnitZ());
+    const auto spin = step();
+    CHECK(spin.status == DataStatus::kValid);
+    const Vec3d world = input.state.pose.orientation * spin.linear_velocity;
+    CHECK(world.x() > 0);
+    CHECK(std::abs(world.y()) < 1e-9);
+    CHECK(spin.yaw_rate_rps <= last_rate);
+    CHECK(last_rate - spin.yaw_rate_rps <= .08 + 1e-9);
+    last_rate = spin.yaw_rate_rps;
+  }
+  CHECK(std::abs(last_rate + in.robot.max_yaw_rate_rps) < 1e-9);
+
+  input.state = in.state;
+  input.motion = {ChassisMotionMode::kPathNormal};
+  const auto resume_path = step();
+  CHECK(resume_path.status == DataStatus::kValid);
+  CHECK(resume_path.linear_velocity.x() > 0);
+  CHECK(resume_path.yaw_rate_rps > last_rate);
+  CHECK(resume_path.yaw_rate_rps - last_rate <= .08 + 1e-9);
+
+  input.state.pose = finish.pose;
+  input.motion = {ChassisMotionMode::kSpin, -2.};
+  const auto at_goal = step();
+  CHECK(at_goal.status == DataStatus::kValid);
+  CHECK(at_goal.linear_velocity.isZero());
+  CHECK(std::abs(at_goal.yaw_rate_rps - last_rate) < 1e-9);
+  input.trajectory.status = PlanStatus::kArrived;
+  const auto arrived = step();
+  CHECK(arrived.linear_velocity.isZero() && arrived.yaw_rate_rps == last_rate);
+
+  input.motion = {ChassisMotionMode::kPathNormal};
+  const auto leave_spin = step();
+  CHECK(leave_spin.status == DataStatus::kValid);
+  CHECK(leave_spin.linear_velocity.isZero());
+  CHECK(leave_spin.yaw_rate_rps > last_rate);
+  CHECK(leave_spin.yaw_rate_rps - last_rate <= .08 + 1e-9);
+
+  input.motion = {ChassisMotionMode::kSpin, 1.};
+  input.state.state = LocalizationState::kLost;
+  const auto stop = step();
+  CHECK(stop.status != DataStatus::kValid);
+  CHECK(stop.linear_velocity.isZero() && stop.yaw_rate_rps == 0);
+
+  input.state = in.state;
+  input.trajectory.status = PlanStatus::kReady;
+  input.trajectory.waypoints.back().pose = in.state.pose;
+  input.trajectory.waypoints.back().pose.orientation = Eigen::AngleAxisd(
+      -.5, Vec3d::UnitZ());
+  input.motion = {ChassisMotionMode::kPathNormal};
+  const auto align_goal = step();
+  CHECK(align_goal.status == DataStatus::kValid);
+  CHECK(align_goal.linear_velocity.isZero() && align_goal.yaw_rate_rps < 0);
+}
+
 int main(int argc, char** argv) {
   try {
     const std::string algorithm = argc > 1 ? argv[1] : "jps_bspline";
@@ -96,6 +183,9 @@ int main(int argc, char** argv) {
     CHECK(p->getFreq() == 10);
     CHECK(c->getFreq() == 50);
     CHECK(controller.getCtrlAlg() == ControlAlgorithm::kPid);
+    checkChassisMotion(controller, in);
+    checkChassisMotion(mpc_controller, in);
+    c->init();
     // A footprint overlapping a known wall may back out along its normal;
     // unknown cells and unsupported ground must remain hard stops.
     for (const std::string algorithm : {"omni_pid", "mpc"}) {

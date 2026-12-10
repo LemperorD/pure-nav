@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -244,13 +245,37 @@ namespace pure::core {
     Timestamp valid_until_ns{0};           ///< 命令有效期限。
     DataStatus status{DataStatus::kUnavailable};  ///< 无效或过期必须停车。
   };
+  /// @brief 位置轨迹跟踪时使用的底盘航向策略。
+  enum class ChassisMotionMode : std::uint8_t {
+    kPathNormal,  ///< 车头朝向路径左法线，终点使用任务航向。
+    kSpin         ///< 沿路径移动并持续绕底盘竖轴自转。
+  };
+  /// @brief 独立于导航目标的运动模式请求。
+  struct ChassisMotion {
+    ChassisMotionMode mode{ChassisMotionMode::kPathNormal};  ///< 航向策略。
+    double spin_rate_rps{0};  ///< 小陀螺角速度，rad/s，正值逆时针。
+
+    /// @brief 校验模式及角速度。路径法线要求零，小陀螺要求有限非零。
+    bool valid() const noexcept {
+      switch (mode) {
+        case ChassisMotionMode::kPathNormal:
+          return spin_rate_rps == 0;
+        case ChassisMotionMode::kSpin:
+          return std::isfinite(spin_rate_rps) && spin_rate_rps != 0;
+      }
+      return false;
+    }
+  };
   /// @brief 控制输入，控制周期独立于规划周期。
   struct ControlInput {
-    Timestamp now_ns{0};    ///< 当前单调时钟时间。
-    double dt_s{0};         ///< 本次控制间隔，s，必须有限且为正。
-    NavigationState state;  ///< 有效位姿。
-    Trajectory trajectory;  ///< 当前任务的有效轨迹。
-    TerrainMap terrain;     ///< 碰撞及地形复核依据。
-    RobotCapability robot;  ///< 速度及通行限制。
+    Timestamp now_ns{0};     ///< 当前单调时钟时间。
+    double dt_s{0};          ///< 本次控制间隔，s，必须有限且为正。
+    NavigationState state;   ///< 有效位姿。
+    Trajectory trajectory;   ///< 当前任务的有效轨迹。
+    TerrainMap terrain;      ///< 碰撞及地形复核依据。
+    RobotCapability robot;   ///< 速度及通行限制。
+    ChassisMotion motion{};  ///< 本周期航向策略，轨迹须来自有效移动任务。
+    std::optional<double>
+        goal_position_tolerance_m{};  ///< 缺省使用控制器容差。
   };
 }  // namespace pure::core

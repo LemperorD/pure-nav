@@ -115,6 +115,14 @@ namespace pure::app {
     /// @param dt 距上次控制的时间，s，必须有限且为正。
     core::ChassisCommand control(core::Timestamp now, double dt);
 
+    /// @brief 线程安全地设置下一控制快照的航向策略，可在同一任务内反复调用。
+    /// @param motion 合法的运动模式和有符号角速度，执行时受车体能力限制。
+    /// @return 自主导航接受请求时为 true，其他情况保留原请求。
+    bool setChassisMotion(core::ChassisMotion motion);
+
+    /// @brief 线程安全地读取最近接受的航向策略。
+    core::ChassisMotion chassisMotion() const;
+
     /// @brief 返回控制模块设定的目标频率，Hz；未启用时为零。
     double controllerFrequency() const noexcept;
 
@@ -154,6 +162,7 @@ namespace pure::app {
     core::NavigationGoal goal_;
     core::Trajectory global_route_;
     core::Trajectory trajectory_;
+    core::ChassisMotion chassis_motion_;
 
     core::Timestamp perception_floor_{
         std::numeric_limits<core::Timestamp>::min()};

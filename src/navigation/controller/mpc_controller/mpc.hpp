@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <vector>
 
 #include "data/type_alias.hpp"
@@ -43,16 +44,20 @@ namespace pure::controller::mpc {
     explicit Solver(Options options = {});
     /** @brief 清除热启动和上一控制量，用于重置、换任务及拒绝输入。 */
     void reset();
+    /** @brief 切换航向策略时清除角速度历史，保留平移热启动。 */
+    void resetHeading();
     /**
      * @brief 求解 horizon 个参考点的约束跟踪。
      * @param initial 世界系平面状态，航向须与参考连续展开。
      * @param reference 恰好 horizon 个参考点，所有值须有限。
      * @param max_speed 平移速度上限，m/s，必须正且有限。
      * @param max_yaw_rate 角速度上限，rad/s，必须正且有限。
+     * @param fixed_yaw_rate 小陀螺预测域内的角速度，rad/s，须在上限内。
      */
     Solution solve(const core::Vec3d& initial,
                    const std::vector<Reference>& reference, double max_speed,
-                   double max_yaw_rate);
+                   double max_yaw_rate,
+                   std::optional<double> fixed_yaw_rate = std::nullopt);
 
   private:
     Options options_;

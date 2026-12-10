@@ -59,6 +59,9 @@ namespace pure::app {
 
   using CreateNavigationBackend = NavigationBackend* (*)(const char*);
   using DestroyNavigationBackend = void (*)(NavigationBackend*);
+  /// @brief 可选 pure_nav_read_chassis_motion 导出，由控制线程非阻塞调用。
+  /// @note 仅在写入新请求时返回 true；后端负责同步多线程读写。
+  using ReadChassisMotion = bool (*)(NavigationBackend*, core::ChassisMotion*);
   using NavigationBackendHandle =
       std::unique_ptr<NavigationBackend,
                       std::function<void(NavigationBackend*)>>;
@@ -67,10 +70,13 @@ namespace pure::app {
   /// @param library_path 导出 pure_nav_create_backend/destroy_backend
   /// 的动态库。
   /// @param config_path 交给后端读取的导航配置。
+  /// @param[out] read_chassis_motion 可选模式读取函数，未导出时置空；
+  /// 只能在返回的后端句柄存活时调用。
   /// @return 持有设备适配表和动态库生命周期的句柄。
   /// @note 后端需使用相同编译器/C++ ABI 重编译；销毁函数不得抛异常。
   NavigationBackendHandle loadNavigationBackend(
       const std::filesystem::path& library_path,
-      const std::filesystem::path& config_path);
+      const std::filesystem::path& config_path,
+      ReadChassisMotion* read_chassis_motion = nullptr);
 
 }  // namespace pure::app

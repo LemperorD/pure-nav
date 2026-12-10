@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cmath>
 #include <optional>
 
 #include "config/yaml.hpp"
@@ -12,6 +14,31 @@ namespace pure::controller {
     using namespace core;
     using namespace navigation::detail;
     using PID = pb_omni_pid_pursuit_controller::PID;
+    constexpr double kYawAccelerationRps2 = 4.;
+    const double kPi = std::acos(-1.);
+
+    std::vector<double> pathNormalHeadings(const Trajectory& route) {
+      const auto& points = route.waypoints;
+      double heading = yaw(points.back().pose);
+      std::vector<double> headings(points.size(), heading);
+      bool found_direction = false;
+      // Use the outgoing segment at each waypoint. Repeated planar points
+      // borrow the next usable heading, and the tail uses the incoming one.
+      for (std::size_t i = points.size() - 1; i > 0; --i) {
+        const Vec3d delta = points[i].pose.position
+                          - points[i - 1].pose.position;
+        if (delta.head<2>().norm() > 1e-9) {
+          heading = std::atan2(delta.y(), delta.x()) + kPi / 2;
+          if (!found_direction) {
+            std::fill(headings.begin() + i, headings.end(), heading);
+            found_direction = true;
+          }
+        }
+        headings[i - 1] = heading;
+      }
+      return headings;
+    }
+
     struct Config {
       double frequency, lookahead, tolerance;
       double kp, ki, kd, rkp, rki, rkd;
@@ -29,6 +56,7 @@ namespace pure::controller {
         last_now_.reset();
         task_.reset();
         recovery_started_.reset();
+        motion_mode_ = ChassisMotionMode::kPathNormal;
         initialized_ = true;
       }
       double getFreq() const noexcept override {
@@ -52,7 +80,10 @@ namespace pure::controller {
         };
         const auto& route = in.trajectory;
         const auto& g = in.terrain.surface;
+        const double tolerance = in.goal_position_tolerance_m.value_or(
+            c_.tolerance);
         if (!std::isfinite(in.dt_s) || in.dt_s <= 0 || in.dt_s > 1
+            || !in.motion.valid() || !std::isfinite(tolerance) || tolerance < 0
             || !snapshotValid(in.state, in.terrain, in.robot, in.now_ns)
             || (last_now_ && in.now_ns <= *last_now_)
             || (route.status != PlanStatus::kReady
@@ -63,6 +94,11 @@ namespace pure::controller {
             || route.terrain_session != g.header.session
             || route.waypoints.empty()) {
           return invalid();
+        }
+        // A runtime stop may skip this product. Discard history across that
+        // gap instead of resuming from a yaw rate the chassis no longer uses.
+        if (last_now_ && (in.now_ns - *last_now_) * 1e-9 > in.dt_s + 1e-6) {
+          reset();
         }
         last_now_ = in.now_ns;
         if (!task_ || *task_ != route.task_id) {
@@ -137,11 +173,28 @@ namespace pure::controller {
         out.valid_until_ns = std::min({in.now_ns + c_.validity,
                                        in.state.valid_until_ns,
                                        route.valid_until_ns, g.valid_until_ns});
-        if (route.status == PlanStatus::kArrived) {
-          reset();
+        if (motion_mode_ != in.motion.mode) {
+          // Keep position tracking and the last angular command continuous.
+          resetRotation();
+          solver_.resetHeading();
+          motion_mode_ = in.motion.mode;
+        }
+        const bool spinning = motion_mode_ == ChassisMotionMode::kSpin;
+        const bool arrived = route.status == PlanStatus::kArrived;
+        const auto& destination = route.waypoints.back().pose;
+        const double distance =
+            (destination.position - pose.position).head<2>().norm();
+        const bool at_goal = arrived || distance <= tolerance;
+        const double spin_rate = spinning
+                                   ? limitedYawRate(in, in.motion.spin_rate_rps)
+                                   : 0.;
+        if (arrived || (spinning && at_goal)) {
+          out.yaw_rate_rps = spinning ? spin_rate : limitedYawRate(in, 0.);
+          previous_yaw_rate_ = out.yaw_rate_rps;
           out.status = DataStatus::kValid;
           return out;
         }
+
         std::size_t nearest = 0;
         for (std::size_t i = 1; i < route.waypoints.size(); ++i) {
           if ((route.waypoints[i].pose.position - pose.position).squaredNorm()
@@ -164,15 +217,19 @@ namespace pure::controller {
                            route.waypoints[target].pose.position)) {
           return invalid();
         }
+        const double heading = yaw(pose);
+        const double goal_heading = yaw(destination);
+        const auto path_headings = spinning || at_goal
+                                     ? std::vector<double>{}
+                                     : pathNormalHeadings(route);
         Vec3d world = Vec3d::Zero();
         if (c_.mpc_enabled) {
           // Sample by trajectory time relative to now, not by waypoint density.
-          // Unwrap yaw relative to the current heading to avoid the +/-pi
-          // branch.
+          // Spin holds the issued yaw rate over the prediction window. Normal
+          // yaw is unwrapped relative to the measured heading.
           std::vector<mpc::Reference> reference;
           const double elapsed = (in.now_ns - route.header.stamp_ns) * 1e-9;
-          const double pi = std::acos(-1.0);
-          double previous_yaw = yaw(pose);
+          double previous_yaw = heading;
           std::size_t index = 0;
           for (int k = 0; k < c_.mpc_options.horizon; ++k) {
             const double t = elapsed + (k + 1) * c_.mpc_options.step_s;
@@ -188,25 +245,44 @@ namespace pure::controller {
                 duration > 0
                     ? std::clamp((t - a.time_from_start_s) / duration, 0., 1.)
                     : 0.;
-            const Vec3d position = a.pose.position
-                                 + ratio * (b.pose.position - a.pose.position);
-            const double angle =
-                yaw(a.pose)
-                + ratio * std::remainder(yaw(b.pose) - yaw(a.pose), 2 * pi);
-            previous_yaw += std::remainder(angle - previous_yaw, 2 * pi);
+            const Vec3d position =
+                at_goal ? pose.position
+                        : Vec3d(a.pose.position
+                                + ratio * (b.pose.position - a.pose.position));
             mpc::Reference r;
-            r.pose = {position.x(), position.y(), previous_yaw};
-            if (t < route.waypoints.back().time_from_start_s) {
+            if (!at_goal && t < route.waypoints.back().time_from_start_s) {
               r.velocity = a.linear_velocity
                          + ratio * (b.linear_velocity - a.linear_velocity);
-              r.velocity.z() = a.yaw_rate_rps
-                             + ratio * (b.yaw_rate_rps - a.yaw_rate_rps);
             }
+            if (spinning) {
+              previous_yaw += spin_rate * c_.mpc_options.step_s;
+              r.velocity.z() = spin_rate;
+            } else {
+              double angle = goal_heading;
+              if (!at_goal
+                  && (destination.position - position).head<2>().norm()
+                         > tolerance) {
+                const double start_heading = path_headings[index];
+                const double end_heading = path_headings[std::min(
+                    index + 1, path_headings.size() - 1)];
+                angle = start_heading
+                      + ratio
+                            * std::remainder(end_heading - start_heading,
+                                             2 * kPi);
+              }
+              const double turn = std::remainder(angle - previous_yaw, 2 * kPi);
+              if (k > 0) {
+                r.velocity.z() = turn / c_.mpc_options.step_s;
+              }
+              previous_yaw += turn;
+            }
+            r.pose = {position.x(), position.y(), previous_yaw};
             reference.push_back(r);
           }
           const auto solution = solver_.solve(
-              {pose.position.x(), pose.position.y(), yaw(pose)}, reference,
-              in.robot.max_speed_mps, in.robot.max_yaw_rate_rps);
+              {pose.position.x(), pose.position.y(), heading}, reference,
+              in.robot.max_speed_mps, in.robot.max_yaw_rate_rps,
+              spinning ? std::optional<double>{spin_rate} : std::nullopt);
           if (!solution.valid) {
             return invalid();
           }
@@ -214,37 +290,39 @@ namespace pure::controller {
           // Check the entire optimized rollout, including the circumscribed
           // robot footprint. A feasible QP is not evidence of collision-free
           // terrain.
-          for (const auto& x : solution.predicted) {
-            const Vec3d next(x.x(), x.y(), pose.position.z());
-            if (!guard.segment(previous, next)) {
-              return invalid();
+          if (!at_goal) {
+            for (const auto& x : solution.predicted) {
+              const Vec3d next(x.x(), x.y(), pose.position.z());
+              if (!guard.segment(previous, next)) {
+                return invalid();
+              }
+              previous = next;
             }
-            previous = next;
+            world = {solution.velocity.x(), solution.velocity.y(), 0};
           }
-          world = {solution.velocity.x(), solution.velocity.y(), 0};
-          out.yaw_rate_rps = solution.velocity.z();
+          out.yaw_rate_rps = spinning
+                               ? spin_rate
+                               : limitedYawRate(in, solution.velocity.z());
         } else {
           translation_->setDt(in.dt_s);
-          rotation_->setDt(in.dt_s);
-          const double distance = (route.waypoints.back().pose.position
-                                   - pose.position)
-                                      .head<2>()
-                                      .norm();
-          if (distance > c_.tolerance && delta.head<2>().norm() > 1e-9) {
+          if (!at_goal && delta.head<2>().norm() > 1e-9) {
             const double speed = std::min(
                 in.robot.max_speed_mps,
                 translation_->calculate(
                     std::min(distance, delta.head<2>().norm()), 0));
             world.head<2>() = delta.head<2>().normalized() * speed;
           }
-          const double error = std::remainder(
-              yaw(route.waypoints[target].pose) - yaw(pose),
-              2 * std::acos(-1.0));
-          out.yaw_rate_rps = std::clamp(rotation_->calculate(error, 0),
-                                        -in.robot.max_yaw_rate_rps,
-                                        in.robot.max_yaw_rate_rps);
+          if (spinning) {
+            out.yaw_rate_rps = spin_rate;
+          } else {
+            rotation_->setDt(in.dt_s);
+            const double angle = at_goal ? goal_heading
+                                         : path_headings[nearest];
+            const double error = std::remainder(angle - heading, 2 * kPi);
+            out.yaw_rate_rps = limitedYawRate(in,
+                                              rotation_->calculate(error, 0));
+          }
         }
-        const double heading = yaw(pose);
         out.linear_velocity = {
             std::cos(heading) * world.x() + std::sin(heading) * world.y(),
             -std::sin(heading) * world.x() + std::cos(heading) * world.y(), 0};
@@ -258,22 +336,40 @@ namespace pure::controller {
           out.valid_until_ns = 0;
           return invalid();
         }
+        previous_yaw_rate_ = out.yaw_rate_rps;
         out.status = DataStatus::kValid;
         return out;
       }
 
     private:
+      /// @brief 先应用车体限速，再限制正常控制周期之间的角速度变化。
+      double limitedYawRate(const ControlInput& in, double target) const {
+        const double max_rate = in.robot.max_yaw_rate_rps;
+        const double previous = std::clamp(previous_yaw_rate_, -max_rate,
+                                           max_rate);
+        const double step = kYawAccelerationRps2 * in.dt_s;
+        return std::clamp(std::clamp(target, -max_rate, max_rate),
+                          previous - step, previous + step);
+      }
+
+      void resetRotation() {
+        rotation_ = std::make_unique<PID>(1 / c_.frequency, 1e6, -1e6, c_.rkp,
+                                          c_.rkd, c_.rki);
+      }
+
       void reset() {
         solver_.reset();
         translation_ = std::make_unique<PID>(1 / c_.frequency, 1e6, 0, c_.kp,
                                              c_.kd, c_.ki);
-        rotation_ = std::make_unique<PID>(1 / c_.frequency, 1e6, -1e6, c_.rkp,
-                                          c_.rkd, c_.rki);
+        resetRotation();
+        previous_yaw_rate_ = 0;
       }
       Config c_;
       mpc::Solver solver_;
       bool initialized_{false};
       std::unique_ptr<PID> translation_, rotation_;
+      ChassisMotionMode motion_mode_{ChassisMotionMode::kPathNormal};
+      double previous_yaw_rate_{0};
       std::optional<Timestamp> last_now_, recovery_started_;
       Vec3d recovery_origin_{Vec3d::Zero()};
       std::optional<std::uint64_t> task_;

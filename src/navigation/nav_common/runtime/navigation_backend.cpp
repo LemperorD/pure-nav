@@ -8,7 +8,8 @@ namespace pure::app {
 
   NavigationBackendHandle loadNavigationBackend(
       const std::filesystem::path& library_path,
-      const std::filesystem::path& config_path) {
+      const std::filesystem::path& config_path,
+      ReadChassisMotion* read_chassis_motion) {
     // 销毁回调持有动态库，避免先卸载函数代码再释放后端资源。
     auto library = std::shared_ptr<void>(
         dlopen(library_path.c_str(), RTLD_NOW | RTLD_LOCAL), [](void* handle) {
@@ -41,6 +42,12 @@ namespace pure::app {
     NavigationBackendHandle result(
         backend.get(),
         [library, destroy](NavigationBackend* value) { destroy(value); });
+    // Discover mode input separately so the existing device table layout is
+    // compatible with libraries that only export create and destroy.
+    if (read_chassis_motion) {
+      *read_chassis_motion = reinterpret_cast<ReadChassisMotion>(
+          dlsym(library.get(), "pure_nav_read_chassis_motion"));
+    }
     backend.release();
     return result;
   }

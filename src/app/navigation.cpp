@@ -44,7 +44,8 @@ namespace {
 
   void runAutonomous(pure::app::NavigationRuntime& runtime,
                      const pure::app::NavigationConfig& config,
-                     pure::app::NavigationBackend& backend) {
+                     pure::app::NavigationBackend& backend,
+                     pure::app::ReadChassisMotion read_chassis_motion) {
     using namespace pure::app;
     using Frame = std::shared_ptr<PendingFrame>;
 
@@ -116,6 +117,11 @@ namespace {
                           std::chrono::duration_cast<std::chrono::nanoseconds>(
                               now.time_since_epoch())
                               .count();
+                      pure::core::ChassisMotion motion;
+                      if (read_chassis_motion
+                          && read_chassis_motion(&backend, &motion)) {
+                        runtime.setChassisMotion(motion);
+                      }
                       backend.publish(runtime.control(now_ns, dt));
                     });
       });
@@ -242,11 +248,13 @@ int main(int argc, char** argv) {
     }
 
     pure::app::NavigationBackendHandle backend;
+    pure::app::ReadChassisMotion read_chassis_motion = nullptr;
     if (!backend_path.empty()) {
       if (config.use_livox) {
         throw std::invalid_argument("choose built-in Livox input or --backend");
       }
-      backend = pure::app::loadNavigationBackend(backend_path, path);
+      backend = pure::app::loadNavigationBackend(backend_path, path,
+                                                 &read_chassis_motion);
     } else if (config.use_livox) {
       backend = pure::app::makeLivoxInput(config.livox);
     }
@@ -323,7 +331,7 @@ int main(int argc, char** argv) {
                     "; waiting for synchronized lidar + IMU");
       }
       if (config.autonomous) {
-        runAutonomous(runtime, config, *backend);
+        runAutonomous(runtime, config, *backend, read_chassis_motion);
       } else if (backend) {
         auto last_input = std::chrono::steady_clock::now();
         while (!stopping) {

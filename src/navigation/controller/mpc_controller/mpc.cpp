@@ -27,13 +27,24 @@ namespace pure::controller::mpc {
     previous_.setZero();
   }
 
+  void Solver::resetHeading() {
+    for (auto& input : inputs_) {
+      input.z() = 0;
+    }
+    previous_.z() = 0;
+  }
+
   Solution Solver::solve(const core::Vec3d& initial,
                          const std::vector<Reference>& reference,
-                         double max_speed, double max_yaw_rate) {
+                         double max_speed, double max_yaw_rate,
+                         std::optional<double> fixed_yaw_rate) {
     Solution result;
     if (!initial.allFinite() || reference.size() != inputs_.size()
         || !std::isfinite(max_speed) || max_speed <= 0
-        || !std::isfinite(max_yaw_rate) || max_yaw_rate <= 0) {
+        || !std::isfinite(max_yaw_rate) || max_yaw_rate <= 0
+        || (fixed_yaw_rate
+            && (!std::isfinite(*fixed_yaw_rate)
+                || std::abs(*fixed_yaw_rate) > max_yaw_rate))) {
       reset();
       return result;
     }
@@ -58,7 +69,8 @@ namespace pure::controller::mpc {
       if (speed > max_speed) {
         u.head<2>() *= max_speed / speed;
       }
-      u.z() = std::clamp(u.z(), -max_yaw_rate, max_yaw_rate);
+      u.z() = fixed_yaw_rate.value_or(
+          std::clamp(u.z(), -max_yaw_rate, max_yaw_rate));
       return u;
     };
     // Shift the old plan, then reproject because capability limits may change.

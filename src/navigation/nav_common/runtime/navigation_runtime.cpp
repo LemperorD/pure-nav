@@ -334,7 +334,14 @@ namespace pure::app {
     core::NavigationGoal goal;
     {
       std::lock_guard<std::mutex> lock(snapshot_mutex_);
-      input = {now, dt, state_, trajectory_, terrain_, modules_.robot};
+      input = {now,
+               dt,
+               state_,
+               trajectory_,
+               terrain_,
+               modules_.robot,
+               chassis_motion_,
+               goal_.position_tolerance_m};
       goal = goal_;
     }
 
@@ -362,10 +369,11 @@ namespace pure::app {
       return stop;
     }
 
-    const bool trajectory_valid = trajectory.status == core::PlanStatus::kReady
-                               && !trajectory.waypoints.empty()
-                               && trajectory.header.stamp_ns <= now
-                               && trajectory.valid_until_ns >= now;
+    const bool trajectory_valid =
+        (trajectory.status == core::PlanStatus::kReady
+         || trajectory.status == core::PlanStatus::kArrived)
+        && !trajectory.waypoints.empty() && trajectory.header.stamp_ns <= now
+        && trajectory.valid_until_ns >= now;
     const bool trajectory_matches =
         trajectory.task_id == goal.task_id
         && trajectory.header.frame == state.header.frame
@@ -386,7 +394,23 @@ namespace pure::app {
         || !std::isfinite(command.yaw_rate_rps)) {
       return stop;
     }
+    command.valid_until_ns = std::min(command.valid_until_ns,
+                                      goal.valid_until_ns);
     return command;
+  }
+
+  bool NavigationRuntime::setChassisMotion(core::ChassisMotion motion) {
+    if (!config_.autonomous || !motion.valid()) {
+      return false;
+    }
+    std::lock_guard<std::mutex> lock(snapshot_mutex_);
+    chassis_motion_ = motion;
+    return true;
+  }
+
+  core::ChassisMotion NavigationRuntime::chassisMotion() const {
+    std::lock_guard<std::mutex> lock(snapshot_mutex_);
+    return chassis_motion_;
   }
 
   double NavigationRuntime::controllerFrequency() const noexcept {

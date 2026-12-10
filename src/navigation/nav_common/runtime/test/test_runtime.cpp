@@ -82,6 +82,7 @@ struct Terrain final : core::ITerrain {
 };
 struct Planner final : core::IPlan {
   std::function<void()> before_plan;
+  core::PlanStatus local_status{core::PlanStatus::kReady};
   void init() override {
   }
   double getFreq() const noexcept override {
@@ -101,11 +102,14 @@ struct Planner final : core::IPlan {
   }
   core::Trajectory localPlan(const core::PlanningInput&,
                              const core::Trajectory& t) override {
-    return t;
+    auto local = t;
+    local.status = local_status;
+    return local;
   }
 };
 struct Controller final : core::IControl {
   int calls{0};
+  core::ChassisMotion motion;
   void init() override {
   }
   double getFreq() const noexcept override {
@@ -116,6 +120,7 @@ struct Controller final : core::IControl {
   }
   core::ChassisCommand control(const core::ControlInput& i) override {
     ++calls;
+    motion = i.motion;
     core::ChassisCommand c;
     c.header.frame = core::Frame::kBase;
     c.header.stamp_ns = i.now_ns;
@@ -253,15 +258,18 @@ int main() {
       auto planner = std::make_unique<Planner>();
       auto* observed_planner = planner.get();
       m.planner = std::move(planner);
-      m.local_planner = std::make_unique<Planner>();
+      auto local_planner = std::make_unique<Planner>();
+      auto* observed_local = local_planner.get();
+      m.local_planner = std::move(local_planner);
       auto controller = std::make_unique<Controller>();
       auto* observed = controller.get();
       m.controller = std::move(controller);
       m.robot.configured = true;
-      m.decide = [](const auto&) {
+      core::NavigationTask task = core::NavigationTask::kGoTo;
+      m.decide = [&](const auto&) {
         core::NavigationGoal g;
         g.header.frame = core::Frame::kMap;
-        g.task = core::NavigationTask::kGoTo;
+        g.task = task;
         g.task_id = 12;
         g.valid_until_ns = 100;
         return g;
@@ -307,8 +315,12 @@ int main() {
       runtime.planLocal();
       check(slam->maps == (mapping ? 1 : 0));
       check(runtime.control(1, .02).status == core::DataStatus::kValid);
+      check(observed->motion.mode == core::ChassisMotionMode::kPathNormal);
+      check(runtime.setChassisMotion({core::ChassisMotionMode::kSpin, -1.}));
+      check(!runtime.setChassisMotion({core::ChassisMotionMode::kSpin, NAN}));
+      check(runtime.chassisMotion().spin_rate_rps == -1.);
       check(runtime.control(2, .02).status == core::DataStatus::kValid
-            && observed->calls == 2);
+            && observed->calls == 2 && observed->motion.spin_rate_rps == -1.);
       check(runtime.control(101, .02).status != core::DataStatus::kValid
             && observed->calls == 2);
       check(runtime.control(3, NAN).status != core::DataStatus::kValid);
@@ -335,6 +347,14 @@ int main() {
       check(local_ready == std::future_status::ready);
       check(ready == std::future_status::ready);
       check(controlling.get().status == core::DataStatus::kValid);
+      observed_local->local_status = core::PlanStatus::kArrived;
+      runtime.planLocal();
+      check(runtime.control(5, .02).status == core::DataStatus::kValid
+            && observed->motion.mode == core::ChassisMotionMode::kSpin);
+      task = core::NavigationTask::kHold;
+      runtime.decide();
+      check(runtime.control(6, .02).status != core::DataStatus::kValid);
+      task = core::NavigationTask::kGoTo;
       // A delayed pre-loss perception result must not restore terrain after
       // recovery.
       core::LocalizationInput scan;
