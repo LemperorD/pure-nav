@@ -24,7 +24,7 @@ ctest --test-dir build/imu_calibration --output-on-failure
 ```
 
 也已接入项目顶层 CMake，默认启用 `PURE_NAV_BUILD_IMU_CALIBRATION`；使用项目现有构建目录时，
-构建 `imu_calibration_cli` 目标即可，可执行文件按项目设置输出到 `bin/`。
+构建 `imu_calibration_cli` 目标即可，可执行文件按项目设置输出到 `bin/tools/`。
 `-DPURE_NAV_BUILD_IMU_CALIBRATION=OFF` 可关闭整个模块，
 `-DPURE_NAV_BUILD_TESTS=OFF` 可关闭测试。
 

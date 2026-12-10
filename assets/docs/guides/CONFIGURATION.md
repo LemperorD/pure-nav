@@ -8,7 +8,7 @@
 
 | 文件 | 负责内容 |
 |---|---|
-| `config/pure_nav.yaml` | 进程启用、可执行文件、各进程配置、use_sim |
+| `config/pure_nav.yaml` | 实机进程启用、可执行文件、各进程配置 |
 | `config/navigation.yaml` | 建图/导航模式、算法选择、地图与回放数据、后端库 |
 | `config/driver.yaml` | 启用的驱动模块 |
 | `config/autoaim.yaml` | 自瞄算法、运行模式与设备后端选择 |
@@ -97,9 +97,9 @@ auto serial = pure::driver::loadSerialConfig();
 日常运行 `bin/pure_nav` 即自动读取默认进程配置。单独运行驱动或导航进程也会
 读取自己的外层配置。`--config` 只用于选择另一套进程配置。
 
-`use_sim: false` 跳过名为 simulation 的进程；`use_sim: true` 跳过 driver，
-并要求配置一个已启用、名为 simulation 的进程。总入口不会把真实驱动误当作仿真。
-实际仿真 IPC、标定和导航实时后端仍需对应实现；这个开关只负责选择启动的进程。
+Gazebo 导航仿真由 `bash scripts/runSimulation.sh` 启动。自定义总入口配置仍可使用
+`use_sim` 选择进程。设为 `true` 会跳过 `driver`，并要求已启用的 `simulation` 条目，
+该进程和实机导航之间的数据适配由自定义后端提供。
 当前自瞄进程已有实现，但默认未启用，实时运行还需要相机与云台设备后端；
 UI 的 Web 与三维界面按自身配置启用。首次运行分别参见
 [仿真上手](../getting-started/SIMULATION_QUICK_START.md)和[实车上手](../getting-started/HARDWARE_QUICK_START.md)。

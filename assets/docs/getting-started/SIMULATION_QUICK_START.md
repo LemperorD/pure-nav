@@ -20,7 +20,7 @@ Gazebo Classic、Ignition Gazebo 和 Gazebo Sim 不是本项目同一个可执�
 
 现有导航演示的主链路是：
 
-<div class="flow"><span>仿真世界与机器人<br><small>碰撞 / 刚体 / 安装关系</small></span><b>→</b><span>导航输入<br><small>真值位姿 / 地形 / 扫描</small></span><b>→</b><span>地图与规划控制<br><small>ROG-Map / JPS / PID 或 MPC</small></span><b>→</b><span>仿真底盘与反馈<br><small>速度跟踪 / 状态快照</small></span></div>
+<div class="flow"><span>仿真世界与机器人<br><small>碰撞 / 刚体 / 安装关系</small></span><b>→</b><span>导航输入<br><small>真值位姿 / 地形 / 扫描</small></span><b>→</b><span>地图与规划控制<br><small>ROG-Map / 默认 Grid ESDF + EGO / MPC</small></span><b>→</b><span>仿真底盘与反馈<br><small>速度跟踪 / 状态快照</small></span></div>
 
 - **定位与地形**：当前使用仿真真值位姿与地形信息，不经过实车 LIO 和完整实车地形感知链。
 - **无渲染传感器模式**：使用静态场景 BVH 的 CPU 瞬时真值扫描，适合先验证规划控制，不依赖 GPU 雷达渲染。
@@ -34,7 +34,7 @@ Gazebo Classic、Ignition Gazebo 和 Gazebo Sim 不是本项目同一个可执�
 按[构建说明](BUILD.md)准备公共依赖及 Harmonic 开发库。从仓库根目录执行：
 
 ```bash
-bash scripts/autoBuild.sh project --tests \
+bash scripts/autoBuild.sh project \
   -D PURE_NAV_WITH_GAZEBO_SIM=ON \
   -D PURE_NAV_WITH_IGNITION_GAZEBO=OFF \
   -D PURE_NAV_WITH_GAZEBO_CLASSIC=OFF
@@ -49,13 +49,13 @@ bin/pure_nav_sim_navigation --check-config
 bash scripts/runSimulation.sh --world rmul_2026
 ```
 
-打开 [本机 Web 调试页](http://127.0.0.1:8080)，观察机器人、地图和状态；切到目标选择后，在已显示且可通行的位置选择一个近距离目标，检查规划轨迹和车辆是否跟随。脚本同时启动 C++ 导航/自瞄联合仿真与两个 Web 端口，关闭时用 `Ctrl+C` 统一回收子进程。
+打开 [本机 Web 调试页](http://127.0.0.1:8080)，观察机器人、地图和状态；切到目标选择后，在已显示且可通行的位置选择一个近距离目标，检查规划轨迹和车辆是否跟随。脚本启动一个 C++ 进程运行 Gazebo 物理、导航和自瞄，再启动一个 Python 进程监听两个 Web 端口。按 `Ctrl+C` 统一结束子进程。
 
 同时打开 [自瞄工作台](http://127.0.0.1:8081) 查看检测框、预测轨迹和云台反馈，
 在 [自瞄参数页](http://127.0.0.1:8081/parameters) 选择“自瞄虚拟相机仿真”调整移动
 目标参数。默认目标为虚拟相机中的蓝色矩形，场地 GUI 不创建该目标实体，也不经过
 渲染相机或神经网络检测。可设置 `dropout_duration_s` 验证丢失恢复，修改后重启仿真。
-仅需导航时使用 `bash scripts/runSimulation.sh --no-autoaim`；自瞄端口可通过
+仅需导航时使用 `bash scripts/runSimulation.sh --no-autoaim`，此时只监听导航端口。自瞄端口可通过
 `PURE_NAV_SIM_AUTOAIM_PORT` 修改，默认 8081，必须与导航端口不同。
 详见[联合仿真能力与限制](../../../src/simulation/README.md#导航与自瞄联合仿真)。
 
@@ -99,7 +99,7 @@ cmake --build build/ignition \
   --target pure_nav_simulation_cli test_ignition_gazebo -j4
 ctest --test-dir build/ignition \
   -R '^ignition_gazebo_contracts$' --output-on-failure
-./build/ignition/bin/pure_nav_simulation_cli \
+./build/ignition/bin/tools/pure_nav_simulation_cli \
   --config config/simulation/ignition.yaml --steps 1000 --fast
 ```
 
@@ -113,7 +113,7 @@ ctest --test-dir build/ignition \
 | GUI 有场景，但 Web 等待或不更新 | 导航进程、`run/navigation.json` 的时间与状态、Web 服务是否属于同次启动 |
 | 无 GUI 正常，`--gui` 无扫描或渲染失败 | Harmonic GUI 版本、Ogre2 / 显示环境、模型是否包含 MID360 |
 | Web 端口被占用 | 结束旧实例，或设置 `PURE_NAV_SIM_PORT` 后重新运行脚本 |
-| 修改 `use_sim` 仍没有预期演示 | 该开关只选择总入口启动的进程；现有导航演示使用 `runSimulation.sh`，不是自动的仿真设备 IPC 接入 |
-| 想验证自瞄，但只看到相机或云台动作 | 还需相机、目标及云台反馈的设备适配；当前没有开箱即用的完整自瞄仿真入口 |
+| 从 `bin/pure_nav` 启动后找不到 Gazebo | 默认总入口加载实机进程组，Gazebo 导航演示使用 `bash scripts/runSimulation.sh` |
+| 自瞄工作台中有检测框，但 GUI 中没有目标 | 默认自瞄使用虚拟相机，目标矩形绘制在工作台画面中 |
 
 完成后进入[导航模块](../navigation/NAVIGATION_OVERVIEW.md)理解各层模型；需要真实传感器与云台时，转到[实车快速上手](HARDWARE_QUICK_START.md)。

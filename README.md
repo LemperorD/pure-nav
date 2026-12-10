@@ -32,8 +32,8 @@ scripts/autoBuild.sh all --tests
 ctest --test-dir build --output-on-failure
 ```
 
-正式程序输出到 `bin/`；名称含 `test` 的测试和诊断程序统一输出到 `bin/test/`，
-例如 `bin/test/test_driver_ui`。自定义 `PURE_NAV_BIN_DIR` 时同样使用其 `test/` 子目录。
+应用程序输出到 `bin/`，手动工具输出到 `bin/tools/`，名称含 `test` 的测试和诊断程序
+输出到 `bin/test/`。自定义 `PURE_NAV_BIN_DIR` 时沿用这两个子目录。
 
 `thirdparty` 仅构建第三方库，`project` 仅构建本项目。默认完整构建包含已有驱动、
 三种 SLAM、地形、规划、控制和应用入口；共享内存使用 POSIX 环，不构建 iceoryx。
@@ -59,6 +59,8 @@ Navigation 的算法区与接入层布局见 [导航目录说明](src/navigation
 已接入：[MPC 控制](src/navigation/nav_common/controller/README.md)、
 [Web 选点与三维地图](src/ui/README.md)、[Gazebo 自主仿真](src/simulation/README.md)。
 仿真快速启动：`bash scripts/runSimulation.sh`（需启用 `PURE_NAV_WITH_GAZEBO_SIM=ON` 构建）。
+导航工作台默认在 `127.0.0.1:8080`，自瞄工作台在 `127.0.0.1:8081`。
+`--no-autoaim` 只启动导航工作台，`--gui` 加开 Gazebo GUI。详见[仿真上手](assets/docs/getting-started/SIMULATION_QUICK_START.md)。
 全仓库 API 手册：[Markdown](assets/docs/reference/API_MANUAL.md) / [离线 HTML](assets/docs/reference/API_MANUAL.html)，
 覆盖公共接口、驱动通信、导航、自瞄、仿真、可视化、Web、公共工具及进程管理。
 专题参考：[导航 API](assets/docs/reference/NAVIGATION_API.md)、[自瞄 API](assets/docs/reference/AUTO_AIM_API.md)。

@@ -6,3 +6,10 @@ cache/
 
 # Legacy visual cache from before the cache/ directory migration.
 /pure_nav_visuals/
+
+# RM27_DRONE local assets include CAD derivatives and textures with separate rights.
+/models/rmuc2027_official/
+/models/rmuc2027_energy_unit/
+/models/rm_field/
+/reference/rmuc2027_official/
+/worlds/rmuc2027_official.sdf

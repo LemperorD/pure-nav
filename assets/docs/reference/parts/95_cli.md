@@ -14,11 +14,11 @@
 | `bin/pure_nav_auto_aim_process` | `--config FILE --backend LIB.so --check-config` |
 | `bin/pure_nav_ui_process` | `--config FILE --check-config` |
 | `bin/pure_nav_config_check` | `kind candidate.yaml [original.yaml]`，供参数服务校验临时文件；kind 支持模块归属 |
-| `bin/pure_nav_slam_cli` | `--algorithm superlio|pointlio|fasterlio --config FILE [scan.txt ...]`；模式/先验/输出由配置读取 |
-| `bin/pure_nav_simulation_cli` | `--config FILE --check-config --steps N --fast`，同步物理入口 |
 | `bin/pure_nav_sim_navigation` | config/snapshot/controller/goal/duration/fast/trace/render-sensors/require-arrival/check-config，真值闭环 |
-| `bin/pure_nav_sim_robot` | vx/vy/yaw-rate/gimbal-yaw/gimbal-pitch/duration/output/fast/render-sensors，物理控制诊断 |
-| `bin/imu_calibration_cli` | `--input CSV|- --config FILE --frame-id NAME --output FILE` |
+| `bin/tools/pure_nav_slam_cli` | `--algorithm superlio|pointlio|fasterlio --config FILE [scan.txt ...]`；模式/先验/输出由配置读取 |
+| `bin/tools/pure_nav_simulation_cli` | `--config FILE --check-config --steps N --fast`，同步物理入口 |
+| `bin/tools/pure_nav_sim_robot` | vx/vy/yaw-rate/gimbal-yaw/gimbal-pitch/duration/output/fast/render-sensors，物理控制诊断 |
+| `bin/tools/imu_calibration_cli` | `--input CSV|- --config FILE --frame-id NAME --output FILE` |
 | `bin/test/test_driver_ui` | 驱动共享内存取流与诊断，可选图形能力，见驱动 README |
 | `bin/test/test_armor_inference` | `backend model v5|v8 input_scale [image.rgb width height]`，真实网络检查 |
 
@@ -47,7 +47,7 @@ bash scripts/autoBuild.sh project --tests
 ctest --test-dir build --output-on-failure
 ```
 
-正式程序输出 `bin/`，名称含 test 的程序输出 `bin/test/`，库输出 `build/lib/`。
+应用输出 `bin/`，手动工具输出 `bin/tools/`，名称含 test 的程序输出 `bin/test/`，库输出 `build/lib/`。
 `autoBuild.sh thirdparty` 单独准备第三方，project 使用预编译安装前缀。
 基础依赖为 C++17、CMake≥3.22、Eigen、yaml-cpp；网络检测需 OpenCV core/imgproc，
 SLAM 需 PCL/Boost 等。具体可复现构建规则见 [BUILD](../getting-started/BUILD.md)。
@@ -62,7 +62,7 @@ SLAM 需 PCL/Boost 等。具体可复现构建规则见 [BUILD](../getting-start
 | `PURE_NAV_THIRDPARTY_PREFIX` | 默认 `build/thirdparty/install` |
 | `TENSORRT_ROOT,ONNXRUNTIME_ROOT,OpenVINO_DIR,Pangolin_DIR` | 外部 SDK 查找提示 |
 | `PURE_NAV_BUILD_IMU_CALIBRATION` | IMU 标定库与 CLI |
-| `PURE_NAV_BIN_DIR` | 自定义可执行文件根目录，测试仍分入 test 子目录 |
+| `PURE_NAV_BIN_DIR` | 自定义可执行文件根目录，保留 tools 和 test 子目录 |
 
 `*_ONLY/STANDALONE` 是互斥的独立验证构建方式，不能替代默认完整构建验收。
 脚本会清除部分旧独立模式缓存再应用本次显式 -D，详细行为以 autoBuild.sh 为准。
@@ -74,7 +74,7 @@ SLAM 需 PCL/Boost 等。具体可复现构建规则见 [BUILD](../getting-start
 | `prepareGuganavVisuals.py` | 为异常 STL 法向量生成视觉缓存，保持碰撞原资源 |
 | `guganavAssets.py` / `guganavResources.sh` | 校验/准备仿真资源；目录与清单见 assets/simulation |
 | `fetchArmorModel.py --format all|onnx|openvino --output-dir DIR` | 固定版本模型 SHA256 下载；不会创建 TensorRT engine |
-| `acceptance.sh` | 项目验收入口，使用前查看脚本选项 |
+| `acceptance.sh` | 构建 standalone 并运行 CTest，报告输出到 `build/standalone/acceptance/` |
 | `generateNavigationApi.py/generateAutoAimApi.py/generateApiManual.py` | 专题和统一 API 文档再生成 |
 
 gitPush 等仓库操作脚本属于开发工具，不是机器人运行时 API；第三方原仓库的全部

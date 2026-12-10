@@ -16,7 +16,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 # 生成 build/compile_commands.json，供 clangd / IDE 使用
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# 输出目录：正式程序放 bin/，名称含 test 的程序放 bin/test/，库放 build/lib/
+# 输出目录：应用放 bin/，手动工具放 bin/tools/，测试放 bin/test/，库放 build/lib/
 set(PURE_NAV_BIN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/bin" CACHE PATH "可执行文件输出目录")
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PURE_NAV_BIN_DIR}")
@@ -31,20 +31,23 @@ foreach(_cfg IN ITEMS DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
 endforeach()
 unset(_cfg)
 
-# 等全部子目录创建目标后统一分流，兼容下方独立模式的提前 return()。
-# 不依赖 PURE_NAV_BUILD_TESTS，默认构建的手动诊断程序也遵循此规则。
+function(pure_nav_set_executable_output_directory target subdirectory)
+    set_target_properties("${target}" PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${PURE_NAV_BIN_DIR}/${subdirectory}")
+    foreach(_config IN ITEMS Debug Release RelWithDebInfo MinSizeRel ${CMAKE_CONFIGURATION_TYPES})
+        string(TOUPPER "${_config}" _config_upper)
+        set_target_properties("${target}" PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY_${_config_upper} "${PURE_NAV_BIN_DIR}/${subdirectory}")
+    endforeach()
+endfunction()
+
+# 等全部子目录创建目标后统一分流测试程序，兼容独立模式的提前 return()。
 function(pure_nav_set_test_output_directory directory)
     get_property(_targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
     foreach(_target IN LISTS _targets)
         get_target_property(_type "${_target}" TYPE)
         if(_type STREQUAL "EXECUTABLE" AND _target MATCHES "test")
-            set_target_properties("${_target}" PROPERTIES
-                RUNTIME_OUTPUT_DIRECTORY "${PURE_NAV_BIN_DIR}/test")
-            foreach(_config IN ITEMS Debug Release RelWithDebInfo MinSizeRel ${CMAKE_CONFIGURATION_TYPES})
-                string(TOUPPER "${_config}" _config_upper)
-                set_target_properties("${_target}" PROPERTIES
-                    RUNTIME_OUTPUT_DIRECTORY_${_config_upper} "${PURE_NAV_BIN_DIR}/test")
-            endforeach()
+            pure_nav_set_executable_output_directory("${_target}" test)
         endif()
     endforeach()
     get_property(_subdirectories DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
@@ -159,4 +162,4 @@ endif()
 add_subdirectory(src)
 
 message(STATUS "pure-nav ${PROJECT_VERSION}: C++${CMAKE_CXX_STANDARD}, ${CMAKE_BUILD_TYPE}")
-message(STATUS "正式程序：${PURE_NAV_BIN_DIR}；测试程序：${PURE_NAV_BIN_DIR}/test；静态库：${CMAKE_BINARY_DIR}/lib")
+message(STATUS "应用：${PURE_NAV_BIN_DIR}；工具：${PURE_NAV_BIN_DIR}/tools；测试：${PURE_NAV_BIN_DIR}/test；静态库：${CMAKE_BINARY_DIR}/lib")

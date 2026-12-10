@@ -15,6 +15,7 @@ target_link_libraries(pure_nav_slam PRIVATE pure_nav_superlio pure_nav_pointlio 
 
 add_executable(pure_nav_slam_cli slam_cli.cpp)
 target_link_libraries(pure_nav_slam_cli PRIVATE pure_nav_slam)
+pure_nav_set_executable_output_directory(pure_nav_slam_cli tools)
 if(PURE_NAV_BUILD_TESTS)
     foreach(test_name IN ITEMS slam configuration)
         if(test_name STREQUAL "slam")

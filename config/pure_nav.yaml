@@ -1,4 +1,4 @@
-use_sim: false  # true 时跳过 driver，改用启用的 simulation 进程
+# 实机进程组。Gazebo 导航仿真从 scripts/runSimulation.sh 启动。
 
 processes:
   - name: driver
@@ -10,14 +10,10 @@ processes:
     executable: pure_nav_navigation_process
     config: navigation.yaml
   - name: auto_aim
-    enabled: false  # 当前尚无进程实现，接入后填写对应 config
+    enabled: false  # 实时运行需要相机与云台后端
     executable: pure_nav_auto_aim_process
     config: autoaim.yaml
   - name: ui
     enabled: true
     executable: pure_nav_ui_process
     config: ui.yaml
-  - name: simulation
-    enabled: false  # use_sim=true 时启用，构建时需开启 PURE_NAV_WITH_GAZEBO_SIM
-    executable: pure_nav_simulation_cli
-    config: simulation.yaml

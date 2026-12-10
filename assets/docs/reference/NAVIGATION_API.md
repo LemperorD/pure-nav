@@ -363,6 +363,7 @@ namespace pure::core {
 #include <cstddef>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -603,14 +604,38 @@ namespace pure::core {
     Timestamp valid_until_ns{0};           ///< 命令有效期限。
     DataStatus status{DataStatus::kUnavailable};  ///< 无效或过期必须停车。
   };
+  /// @brief 位置轨迹跟踪时使用的底盘航向策略。
+  enum class ChassisMotionMode : std::uint8_t {
+    kPathNormal,  ///< 车头朝向路径左法线，终点使用任务航向。
+    kSpin         ///< 沿路径移动并持续绕底盘竖轴自转。
+  };
+  /// @brief 独立于导航目标的运动模式请求。
+  struct ChassisMotion {
+    ChassisMotionMode mode{ChassisMotionMode::kPathNormal};  ///< 航向策略。
+    double spin_rate_rps{0};  ///< 小陀螺角速度，rad/s，正值逆时针。
+
+    /// @brief 校验模式及角速度。路径法线要求零，小陀螺要求有限非零。
+    bool valid() const noexcept {
+      switch (mode) {
+        case ChassisMotionMode::kPathNormal:
+          return spin_rate_rps == 0;
+        case ChassisMotionMode::kSpin:
+          return std::isfinite(spin_rate_rps) && spin_rate_rps != 0;
+      }
+      return false;
+    }
+  };
   /// @brief 控制输入，控制周期独立于规划周期。
   struct ControlInput {
-    Timestamp now_ns{0};    ///< 当前单调时钟时间。
-    double dt_s{0};         ///< 本次控制间隔，s，必须有限且为正。
-    NavigationState state;  ///< 有效位姿。
-    Trajectory trajectory;  ///< 当前任务的有效轨迹。
-    TerrainMap terrain;     ///< 碰撞及地形复核依据。
-    RobotCapability robot;  ///< 速度及通行限制。
+    Timestamp now_ns{0};     ///< 当前单调时钟时间。
+    double dt_s{0};          ///< 本次控制间隔，s，必须有限且为正。
+    NavigationState state;   ///< 有效位姿。
+    Trajectory trajectory;   ///< 当前任务的有效轨迹。
+    TerrainMap terrain;      ///< 碰撞及地形复核依据。
+    RobotCapability robot;   ///< 速度及通行限制。
+    ChassisMotion motion{};  ///< 本周期航向策略，轨迹须来自有效移动任务。
+    std::optional<double>
+        goal_position_tolerance_m{};  ///< 缺省使用控制器容差。
   };
 }  // namespace pure::core
 ```
@@ -1218,6 +1243,9 @@ namespace pure::app {
 
   using CreateNavigationBackend = NavigationBackend* (*)(const char*);
   using DestroyNavigationBackend = void (*)(NavigationBackend*);
+  /// @brief 可选 pure_nav_read_chassis_motion 导出，由控制线程非阻塞调用。
+  /// @note 仅在写入新请求时返回 true；后端负责同步多线程读写。
+  using ReadChassisMotion = bool (*)(NavigationBackend*, core::ChassisMotion*);
   using NavigationBackendHandle =
       std::unique_ptr<NavigationBackend,
                       std::function<void(NavigationBackend*)>>;
@@ -1226,11 +1254,14 @@ namespace pure::app {
   /// @param library_path 导出 pure_nav_create_backend/destroy_backend
   /// 的动态库。
   /// @param config_path 交给后端读取的导航配置。
+  /// @param[out] read_chassis_motion 可选模式读取函数，未导出时置空；
+  /// 只能在返回的后端句柄存活时调用。
   /// @return 持有设备适配表和动态库生命周期的句柄。
   /// @note 后端需使用相同编译器/C++ ABI 重编译；销毁函数不得抛异常。
   NavigationBackendHandle loadNavigationBackend(
       const std::filesystem::path& library_path,
-      const std::filesystem::path& config_path);
+      const std::filesystem::path& config_path,
+      ReadChassisMotion* read_chassis_motion = nullptr);
 
 }  // namespace pure::app
 ```
@@ -1357,6 +1388,14 @@ namespace pure::app {
     /// @param dt 距上次控制的时间，s，必须有限且为正。
     core::ChassisCommand control(core::Timestamp now, double dt);
 
+    /// @brief 线程安全地设置下一控制快照的航向策略，可在同一任务内反复调用。
+    /// @param motion 合法的运动模式和有符号角速度，执行时受车体能力限制。
+    /// @return 自主导航接受请求时为 true，其他情况保留原请求。
+    bool setChassisMotion(core::ChassisMotion motion);
+
+    /// @brief 线程安全地读取最近接受的航向策略。
+    core::ChassisMotion chassisMotion() const;
+
     /// @brief 返回控制模块设定的目标频率，Hz；未启用时为零。
     double controllerFrequency() const noexcept;
 
@@ -1396,6 +1435,7 @@ namespace pure::app {
     core::NavigationGoal goal_;
     core::Trajectory global_route_;
     core::Trajectory trajectory_;
+    core::ChassisMotion chassis_motion_;
 
     core::Timestamp perception_floor_{
         std::numeric_limits<core::Timestamp>::min()};
@@ -1492,6 +1532,7 @@ namespace pure::app {
 ```cpp
 #pragma once
 
+#include <optional>
 #include <vector>
 
 #include "data/type_alias.hpp"
@@ -1535,16 +1576,20 @@ namespace pure::controller::mpc {
     explicit Solver(Options options = {});
     /** @brief 清除热启动和上一控制量，用于重置、换任务及拒绝输入。 */
     void reset();
+    /** @brief 切换航向策略时清除角速度历史，保留平移热启动。 */
+    void resetHeading();
     /**
      * @brief 求解 horizon 个参考点的约束跟踪。
      * @param initial 世界系平面状态，航向须与参考连续展开。
      * @param reference 恰好 horizon 个参考点，所有值须有限。
      * @param max_speed 平移速度上限，m/s，必须正且有限。
      * @param max_yaw_rate 角速度上限，rad/s，必须正且有限。
+     * @param fixed_yaw_rate 小陀螺预测域内的角速度，rad/s，须在上限内。
      */
     Solution solve(const core::Vec3d& initial,
                    const std::vector<Reference>& reference, double max_speed,
-                   double max_yaw_rate);
+                   double max_yaw_rate,
+                   std::optional<double> fixed_yaw_rate = std::nullopt);
 
   private:
     Options options_;

@@ -41,6 +41,29 @@
 RMUL 2025 导航地图统一使用 `assets/simulation/maps/rmul_2025.yaml`。
 检测器权重在 `assets/models/`，文档截图在 `assets/docs/simulation_render/`。
 
+## RMUC 2027 静态场地
+
+本地资源来自 [RM27_DRONE 的固定版本](https://github.com/abing-coder/RM27_DRONE/tree/7d5e2cc55b02d864d338c3730a9f726f87ea77ef)。
+STEP 衍生网格和 DJI 贴图保留各自的来源及权利声明，相关文件仅存放在本地工作区。
+`assets/simulation/reference/rmuc2027_official/manifest.json` 记录上游路径、版本、文件大小和 SHA-256。
+
+| 路径（相对 `assets/simulation/`） | 内容 |
+| --- | --- |
+| `worlds/rmuc2027_official.sdf` | 适配 Gazebo Sim Harmonic 的静态世界 |
+| `models/rmuc2027_official/` | 场地模型、DAE 视觉网格和 STL 碰撞网格 |
+| `models/rmuc2027_energy_unit/`、`models/rm_field/` | 独立能量单元、场景使用的面板网格和贴图 |
+| `reference/rmuc2027_official/field_map_official.yaml` | 场地尺寸、三维障碍盒和地面三角面，使用上游 YAML 格式 |
+
+Harmonic 场景用 SDF 材质加载 PNG 贴图和灯条颜色，静态几何沿用上游位姿。
+在仓库根目录运行以下命令可预览场地。
+
+```bash
+source scripts/guganavResources.sh
+gz sim -r assets/simulation/worlds/rmuc2027_official.sdf
+```
+
+## 资源验证
+
 在仓库根目录验证和离线还原点云：
 
 ```bash

@@ -13,6 +13,7 @@
 #
 #   build/                         本项目构建树（CMakeFiles/ lib/ compile_commands.json ...）
 #   bin/                           本项目正式程序
+#   bin/tools/                     手动诊断和标定工具
 #   bin/test/                      名称含 test 的测试和诊断程序
 #
 # 三个第三方库（git submodule，源码在 src/thirdparty/）：
@@ -99,6 +100,7 @@ pure-nav 自动构建脚本
   build/thirdparty/install/   第三方库（与项目模块分开，见脚本头部注释）
   build/lib/                  本项目静态库
   bin/                        本项目正式程序
+  bin/tools/                  手动诊断和标定工具
   bin/test/                   名称含 test 的测试和诊断程序
 
 环境变量:
@@ -508,6 +510,7 @@ cmd_project() {
         "-DCMAKE_CXX_COMPILER=${CXX_COMPILER}"
         # 每次先恢复完整构建，用户显式传入的 -D 仍在后面覆盖。
         "-DPURE_NAV_APP_ONLY=OFF"
+        "-DPURE_NAV_SIMULATION_ONLY=OFF"
         "-DPURE_NAV_DRIVER_ONLY=OFF"
         "-DPURE_NAV_SLAM_ONLY=OFF"
         "-DPURE_NAV_MOTION_ONLY=OFF"
@@ -528,7 +531,7 @@ cmd_project() {
         die "本项目编译失败"
     fi
 
-    log "本项目构建完成：正式程序在 ${BIN_DIR}/，测试程序在 ${BIN_DIR}/test/，静态库在 ${BUILD_DIR}/lib/"
+    log "本项目构建完成：正式程序在 ${BIN_DIR}/，手动工具在 tools/，测试在 test/，静态库在 ${BUILD_DIR}/lib/"
     if [ "$BUILD_TESTS" = "ON" ]; then
         log "运行单元测试：ctest --test-dir ${BUILD_DIR} --output-on-failure"
     fi

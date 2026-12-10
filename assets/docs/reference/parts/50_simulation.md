@@ -98,9 +98,9 @@ CPU 模式通过静态碰撞网格 BVH 生成瞬时扫描，360 方位×16 俯�
 
 ```bash
 bash scripts/runSimulation.sh --world rmuc_2025 --robot pb2025_sentry_robot --team blue --gui
-bin/pure_nav_simulation_cli --config config/simulation.yaml --steps 100 --fast
-bin/pure_nav_sim_robot --vx 0.1 --gimbal-yaw 0.5 --duration 5 --output /tmp/robot.csv
-bin/pure_nav_sim_navigation --goal -3.8 3.5 --duration 10 --fast --require-arrival
+bin/tools/pure_nav_simulation_cli --config config/simulation.yaml --steps 100 --fast
+bin/tools/pure_nav_sim_robot --vx 0.1 --gimbal-yaw 0.5 --duration 5 --output /tmp/robot.csv
+bin/pure_nav_sim_navigation --duration 10 --fast --snapshot /tmp/pure-nav-sim-check.json
 ```
 
 `pure_nav_sim_robot` 用于底盘/云台控制诊断和 CSV；`pure_nav_sim_navigation` 使用

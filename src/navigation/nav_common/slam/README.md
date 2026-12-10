@@ -23,20 +23,18 @@ auto snapshot = slam->map(input);
 ```bash
 ./scripts/autoBuild.sh project -j 2 --tests -D PURE_NAV_SLAM_ONLY=ON
 ctest --test-dir build --output-on-failure
-./bin/pure_nav_slam_cli
-./bin/pure_nav_slam_cli --algorithm superlio
+./bin/tools/pure_nav_slam_cli
+./bin/tools/pure_nav_slam_cli --algorithm superlio
 ```
 
 依赖系统 Eigen3、Boost 头文件、yaml-cpp、PCL common/kdtree；不依赖 ROS、SDK、GUI。
-`PURE_NAV_SLAM_ONLY` 只构建 core、SLAM、工厂主函数和相关测试。
-仓库旧的完整导航/仿真构建仍引用已迁移或缺失的目录、头文件和二维定位实现，
-不属于这个选项的验证范围；`pure_nav` 现为总进程入口，仿真入口为 `pure_nav_simulation_cli`。
-自动脚本的 `-D VAR=VALUE` 和 `-DVAR=VALUE` 已修正为保留 CMake 所需的 `-D` 前缀。
+`PURE_NAV_SLAM_ONLY` 用于离线构建导航算法与入口。实车导航进程直接链接 SLAM 工厂库，
+Gazebo 导航演示使用仿真真值位姿。
 
 CLI 不带扫描文件时只验证工厂创建及初始化；可带多个扫描文件真正执行算法：
 
 ```bash
-./bin/pure_nav_slam_cli --algorithm superlio scan_001.txt scan_002.txt
+./bin/tools/pure_nav_slam_cli --algorithm superlio scan_001.txt scan_002.txt
 ```
 
 每个文件包含一帧，空行及以 `#` 开头的注释会被跳过，字段以空白分隔：

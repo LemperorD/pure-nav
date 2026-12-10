@@ -9,8 +9,10 @@ app/
   navigation.cpp     导航进程：装配算法，直接安排各工作线程
   driver.cpp         驱动进程：选择设备、初始化、运行与退出
   auto_aim.cpp       自瞄进程入口：顺序执行检测、跟踪与云台解算
-  ui.cpp             界面入口：Pangolin 与局域网 Web 同时启动
-  sim.cpp            可选仿真进程入口
+  ui.cpp             界面入口：Web 与可选 Pangolin 面板
+  sim_navigation.cpp Gazebo 导航、自瞄联合仿真入口
+  sim.cpp            同步物理步进工具
+  sim_robot.cpp      底盘与云台诊断工具
   app_common/        通用进程辅助、驱动配置、线程辅助及其测试
 
 navigation/nav_common/
@@ -29,7 +31,13 @@ navigation/nav_common/
 | `ui.cpp` | `pure_nav_ui_process` | `ui.yaml`，同时启动两种视图，见 [UI 说明](../ui/README.md) |
 | `driver.cpp` | `pure_nav_driver_process` | `config/driver.yaml` |
 | `auto_aim.cpp` | `pure_nav_auto_aim_process` | `config/autoaim.yaml`，后端动态库提供图像与云台，见 `../auto_aim/README.md` |
-| `sim.cpp` | `pure_nav_simulation_cli` | 仿真工厂装配、配置校验、单步调度和信号退出，见 `../simulation/README.md` |
+| `sim_navigation.cpp` | `pure_nav_sim_navigation` | `config/simulation.yaml`，由 `scripts/runSimulation.sh` 启动 |
+| `../ui/config_check.cpp` | `pure_nav_config_check` | Web 参数校验时按需调用 |
+
+交互仿真由 `scripts/runSimulation.sh` 启动 `pure_nav_sim_navigation` 和一个 Python Web 服务。
+Gazebo 物理、导航与可选自瞄在同一个 C++ 进程中运行，Web 的导航和自瞄端口由同一个 Python 进程监听。
+`--gui` 另外启动 Gazebo GUI。`--no-autoaim` 只监听导航端口。
+同步物理步进、底盘与云台诊断、SLAM 离线调试和 IMU 标定工具位于 `bin/tools/`。
 
 总入口使用普通函数管理子进程，没有额外的进程管理类。
 导航线程编排直接写在 `navigation.cpp` 的 `runAutonomous()` 中，

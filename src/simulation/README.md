@@ -198,11 +198,11 @@ ROG-Map 射线起点也使用物理雷达挂载位姿。
 原 ROS 的世界姿态稳定、FOLLOW_GIMBAL、射击、裁判电源/灯条等功能未隐式移植。
 轮子仍是原圆柱碰撞/被动滚动模型；这套控制沿用原底盘施力抽象，不是麦轮滚子动力学。
 
-独立程序 [`pure_nav_sim_robot`](../app/sim_robot.cpp) 由默认项目构建产生，可同时
+诊断工具 [`bin/tools/pure_nav_sim_robot`](../app/sim_robot.cpp) 由默认项目构建产生，可同时
 输入底盘速度和云台角度，输出实际刚体、云台及施力 CSV。它创建自己的物理实例：
 
 ```bash
-GZ_PARTITION=pure_nav_robot_demo bin/pure_nav_sim_robot \
+GZ_PARTITION=pure_nav_robot_demo bin/tools/pure_nav_sim_robot \
   --vx 0.25 --vy -0.1 --gimbal-yaw 0.5 --gimbal-pitch 0.2 \
   --duration 1.5 --fast --output /tmp/robot-control.csv
 ```
@@ -229,7 +229,7 @@ Web 访问 [本机调试页面](http://127.0.0.1:8080)，选点按钮自动切�
 ```bash
 python3 scripts/prepareGuganavSimulation.py --expand-robots --output /tmp/simulation.yaml
 bin/pure_nav_sim_navigation --goal -3.8 3.5 --duration 10 --fast \
-  --require-arrival --snapshot /tmp/pure-nav-sim.json
+  --snapshot /tmp/pure-nav-sim.json
 ctest --test-dir build --output-on-failure
 # 默认构建就有的实际 GPU/IMU/相机诊断；需要可用 Ogre2/EGL
 GZ_PARTITION=pure_nav_sensor_check bin/test/test_gazebo_sensors
@@ -339,7 +339,7 @@ cmake -S . -B build/ignition \
   -DPURE_NAV_BIN_DIR="$PWD/build/ignition/bin"
 cmake --build build/ignition --target pure_nav_simulation_cli test_ignition_gazebo -j4
 ctest --test-dir build/ignition -R '^ignition_gazebo_contracts$' --output-on-failure
-./build/ignition/bin/pure_nav_simulation_cli \
+./build/ignition/bin/tools/pure_nav_simulation_cli \
   --config config/simulation/ignition.yaml --steps 1000 --fast
 ```
 

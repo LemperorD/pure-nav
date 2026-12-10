@@ -31,9 +31,11 @@ if(TARGET pure_nav_simulation)
     if(PURE_NAV_HAS_GAZEBO_SIM)
         add_executable(pure_nav_sim_robot sim_robot.cpp)
         target_link_libraries(pure_nav_sim_robot PRIVATE pure_nav_simulation Threads::Threads)
+        pure_nav_set_executable_output_directory(pure_nav_sim_robot tools)
     endif()
     add_executable(pure_nav_simulation_cli sim.cpp)
     target_link_libraries(pure_nav_simulation_cli PRIVATE pure_nav_simulation pure_nav_log Threads::Threads)
+    pure_nav_set_executable_output_directory(pure_nav_simulation_cli tools)
     if(PURE_NAV_BUILD_TESTS)
         find_package(Python3 REQUIRED COMPONENTS Interpreter)
         add_test(NAME app_simulation COMMAND ${Python3_EXECUTABLE}
@@ -78,7 +80,10 @@ if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav
                 if(PURE_NAV_BIN_DIR STREQUAL "${PROJECT_SOURCE_DIR}/bin")
                     add_test(NAME gazebosim_joint_workbench COMMAND ${Python3_EXECUTABLE}
                         "${PROJECT_SOURCE_DIR}/src/simulation/test/test_joint_workbench.py" "${PROJECT_SOURCE_DIR}")
-                    set_tests_properties(gazebosim_joint_workbench PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE)
+                    add_test(NAME gazebosim_navigation_workbench COMMAND ${Python3_EXECUTABLE}
+                        "${PROJECT_SOURCE_DIR}/src/simulation/test/test_joint_workbench.py" "${PROJECT_SOURCE_DIR}" --no-autoaim)
+                    set_tests_properties(gazebosim_joint_workbench gazebosim_navigation_workbench
+                        PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE)
                 endif()
             endif()
         endif()
