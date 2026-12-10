@@ -6,6 +6,8 @@
 #include "terrain_guard.hpp"
 
 namespace pure::navigation::detail {
+  inline constexpr double kRecoverySpeedMps = .12;
+
   /**
    * @brief 在已知障碍物膨胀区中寻找沿外法线退出的短直线。
    * @return 最多 1 m 外的安全终点；未知、坑洞、坡度不合格或无出口返回空。

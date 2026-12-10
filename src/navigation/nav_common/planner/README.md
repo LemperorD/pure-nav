@@ -57,16 +57,18 @@ A* 参数分别位于 `backends/astar/config.yaml` 和 `backends/astar_bspline/c
 
 在 `config/navigation.yaml` 中设置 `algorithms.planner: astar_bspline` 即可启用。
 仿真可用 `bin/pure_nav_sim_navigation --planner astar_bspline`，或通过
-`scripts/runGazeboSim.sh --planner astar_bspline` 启动；默认仍为 `jps_bspline`。
+`scripts/runGazeboSim.sh --planner astar_bspline` 启动，默认使用 `grid_esdf_ego`。
 
 进程只填写算法名；`makeFactory(path)` 保留供模块单独调试与测试使用。
 
 ## 障碍重叠脱困
 
-以下脱困策略适用于旧 `jps` / `jps_bspline` 后端。默认 `grid_esdf_ego`
-在车体三维包络已重叠或未知时保守停车，不绕过体素检查执行脱困。
+`pure_nav_sim_navigation` 对所有规划器使用同一套
+[卡滞脱困状态机](../../../simulation/README.md#卡滞脱困与重规划)。
+常规 `grid_esdf_ego` 局部规划仍会在车体三维包络重叠或未知时停车。
 
-当当前车体膨胀包络与已知障碍重叠时，规划器按障碍重叠势场的外法线搜索最多 1 m
+对直接调用 `astar` / `astar_bspline` / `jps` / `jps_bspline` 的旧规划链路，
+当车体膨胀包络与已知障碍重叠时，规划器按障碍重叠势场的外法线搜索最多 1 m
 的退出直线。只允许经过起点已经重叠的障碍格，重叠深度逐采样不增加；未知、坑洞、
 不合格坡面、无支撑、过期地形及不存在安全出口时保持不安全状态。
 全局、局部轨迹用 `recovering=true` 标记，网页显示“低速脱困”。

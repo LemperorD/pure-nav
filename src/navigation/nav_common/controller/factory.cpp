@@ -136,7 +136,8 @@ namespace pure::controller {
           }
           const double horizon = std::max({in.dt_s, c_.validity * 1e-9, .3});
           const double speed = std::min(
-              {.12, in.robot.max_speed_mps, escape_delta.norm() / horizon});
+              {kRecoverySpeedMps, in.robot.max_speed_mps,
+               escape_delta.norm() / horizon});
           const core::Vec3d world = escape_delta.normalized() * speed;
           const double angle = yaw(in.state.pose);
           out.linear_velocity = {

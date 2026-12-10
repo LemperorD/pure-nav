@@ -393,6 +393,22 @@ python3 src/simulation/test/test_rendered_autoaim.py bin/pure_nav_sim_navigation
 或构建时开启 `PURE_NAV_TEST_RENDERING=ON` 后运行 `gazebosim_rendered_autoaim`。
 更多结果见 [20261203 实施报告](../../assets/docs/research/IMPLEMENTATION_20261203.md)。
 
+## 卡滞脱困与重规划
+
+`pure_nav_sim_navigation` 在移动任务中监控底盘位置。有障碍与车体膨胀包络重叠，
+或者底盘收到平移命令且紧邻障碍时，连续 0.6 s 的位移不足 2 cm 会触发脱困。
+
+- **跟踪 → 确认卡滞**：底盘恢复位移或脱离障碍邻域时，恢复普通跟踪。
+- **后退脱困**：沿附近障碍格估算的外法线寻找退出直线，最多退出 1 m。退出过程中只允许
+  与原先已重叠的障碍格相交，重叠深度不能增加。控制器每周期复核最新地形，平移上限
+  0.12 m/s，偏航命令为零。
+- **重规划**：包络离开障碍后，从当前位置立即刷新全局路线和局部轨迹，继续原目标。
+- **阻塞停车**：没有安全出口、脱困 1.5 s 无进展或达到 8 s / 1 m 上限时停车。
+  新任务或车体离开障碍包络后可继续规划。任务取消会退出脱困，地形失效或移动障碍
+  进入退出方向时暂停推离。
+
+`--trace` 会记录状态切换、控制周期序号和底盘位置。
+
 ## MuJoCo 运动学导航后端
 
 `MujocoSim` 是独立的 `core::ISimulation` 产品，与 Gazebo 后端并排，提供导航闭环所需的
@@ -428,4 +444,3 @@ python3 scripts/sdf2mjcf.py \
 `mujocoAvailable()` 与 `makeFactory()` 的 `backend: mujoco` 分支走同一 `PURE_NAV_HAS_MUJOCO`
 开关。MuJoCo 不与 Fortress 的 SDF 依赖冲突，可与其它后端同构；缺少 SDK 时保留桩实现，
 工厂拒绝创建该后端。
-

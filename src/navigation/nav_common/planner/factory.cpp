@@ -110,7 +110,8 @@ namespace pure::planner {
             last.pose = first.pose;
             last.pose.position = *exit;
             last.time_from_start_s = (*exit - start).norm()
-                                   / std::min(.12, in.robot.max_speed_mps);
+                                   / std::min(kRecoverySpeedMps,
+                                              in.robot.max_speed_mps);
             out.waypoints = {first, last};
           }
           return out;

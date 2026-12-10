@@ -20,6 +20,7 @@
 #include "nav_common/runtime/goal_command.hpp"
 #include "nav_common/terrain_guard.hpp"
 #include "navigation_frames.hpp"
+#include "stuck_recovery.hpp"
 
 namespace {
   volatile std::sig_atomic_t stopping = 0;
@@ -274,6 +275,10 @@ int main(int argc, char** argv) {
     std::shared_ptr<const core::GridMap2D> surface;
     core::PointCloudMap cloud, esdf;
     core::Trajectory global, local;
+    simulation::StuckRecovery recovery;
+    using simulation::RecoveryPhase;
+    auto recovery_phase = RecoveryPhase::kTracking;
+    double previous_tracking_speed = 0.;
     core::NavigationGoal goal;
     goal.task_id = 1;
     goal.task = has_goal ? core::NavigationTask::kGoTo
@@ -357,19 +362,49 @@ int main(int argc, char** argv) {
               global = {};
               local = {};
               controller->init();
+              previous_tracking_speed = 0.;
             }
             goal = *web_goal;
           }
           goal_status = mailbox.status();
         }
       }
-      if (goal.task != core::NavigationTask::kHold) {
+      auto recovery_update = recovery.update(now, state, goal, terrain, robot,
+                                             previous_tracking_speed);
+      if (recovery_update.phase != recovery_phase) {
+        recovery_phase = recovery_update.phase;
+        if (trace) {
+          std::cerr << "recovery="
+                    << simulation::recoveryPhaseName(recovery_phase)
+                    << " tick=" << tick
+                    << " position=" << state.pose.position.transpose() << '\n';
+        }
+        if (recovery_phase == RecoveryPhase::kBackingOff
+            || recovery_phase == RecoveryPhase::kBlocked
+            || recovery_phase == RecoveryPhase::kReplanning) {
+          controller->init();
+        }
+      }
+      if (recovery_phase == RecoveryPhase::kBackingOff) {
+        global = {};
+        local = std::move(recovery_update.trajectory);
+      } else if (goal.task != core::NavigationTask::kHold
+                 && recovery_phase != RecoveryPhase::kBlocked) {
         core::PlanningInput input{state, goal, terrain, robot};
-        if (tick % 10 == 0 || global.status != core::PlanStatus::kReady) {
+        const bool replan = recovery_phase == RecoveryPhase::kReplanning;
+        if (replan || tick % 10 == 0
+            || global.status != core::PlanStatus::kReady) {
           global = planner->globalPlan(input);
         }
-        if (tick % 5 == 0) {
+        if (replan || tick % 5 == 0) {
           local = planner->localPlan(input, global);
+        }
+        // The simulation state machine owns escape attempts for all planners.
+        if (global.recovering) {
+          global = {};
+        }
+        if (local.recovering) {
+          local = {};
         }
       } else {
         global = {};
@@ -387,8 +422,11 @@ int main(int argc, char** argv) {
                   << " global=" << static_cast<int>(global.status)
                   << " local=" << static_cast<int>(local.status) << '\n';
       }
-      const auto command = controller->control(
-          {now, .02, state, local, terrain, robot});
+      const auto& control_robot = recovery_phase == RecoveryPhase::kBackingOff
+                                    ? recovery_update.robot
+                                    : robot;
+      const auto command =
+          controller->control({now, .02, state, local, terrain, control_robot});
       core::Vec3d angular = core::Vec3d::Zero();
       core::Vec3d linear = core::Vec3d::Zero();
       if (command.status == core::DataStatus::kValid
@@ -407,6 +445,7 @@ int main(int argc, char** argv) {
         std::cerr << '\n';
       }
       simulation.setVelocity(linear, angular);
+      previous_tracking_speed = local.recovering ? 0. : linear.head<2>().norm();
       arrived = local.status == core::PlanStatus::kArrived;
       if (tick % 2 == 0) {
         ui::writeDebugSnapshot(snapshot, state, cloud, global, local,
