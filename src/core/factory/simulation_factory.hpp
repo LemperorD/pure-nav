@@ -6,7 +6,7 @@
 namespace pure::core {
   /// @brief 同步仿真产品的物理引擎后端。
   enum class SimulationBackend : std::uint8_t {
-    kGazeboClassic, kGazeboSim, kIgnitionGazebo
+    kGazeboClassic, kGazeboSim, kIgnitionGazebo, kMujoco
   };
 
   /// @brief 同步仿真产品，所有方法由同一装配/调度线程串行调用。

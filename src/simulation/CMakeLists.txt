@@ -1,5 +1,5 @@
 include(cmake/backends.cmake)
-add_library(pure_nav_simulation STATIC factory.cpp ignition_gazebo.cpp gazebo_classic.cpp gazebo_sim.cpp scene_ray.cpp robot_control.cpp lidar_projection.cpp terrain_truth.cpp navigation_frames.cpp)
+add_library(pure_nav_simulation STATIC factory.cpp ignition_gazebo.cpp gazebo_classic.cpp gazebo_sim.cpp mujoco.cpp scene_ray.cpp robot_control.cpp lidar_projection.cpp terrain_truth.cpp navigation_frames.cpp)
 target_include_directories(pure_nav_simulation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(pure_nav_simulation PUBLIC pure_nav_core PRIVATE pure_nav_config)
 target_compile_definitions(pure_nav_simulation PRIVATE
@@ -91,6 +91,21 @@ if(PURE_NAV_BUILD_TESTS AND PURE_NAV_HAS_IGNITION_GAZEBO)
         PURE_NAV_IGNITION_CONFIG="${PROJECT_SOURCE_DIR}/config/simulation/ignition.yaml")
     add_test(NAME ignition_gazebo_contracts COMMAND test_ignition_gazebo)
     set_tests_properties(ignition_gazebo_contracts PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
+endif()
+
+if(PURE_NAV_HAS_MUJOCO)
+    find_package(mujoco REQUIRED)
+    target_compile_definitions(pure_nav_simulation PUBLIC PURE_NAV_HAS_MUJOCO=1)
+    target_link_libraries(pure_nav_simulation PRIVATE mujoco::mujoco)
+endif()
+if(PURE_NAV_BUILD_TESTS AND PURE_NAV_HAS_MUJOCO)
+    add_executable(test_mujoco test/test_mujoco.cpp)
+    target_include_directories(test_mujoco PRIVATE ../test/test_common)
+    target_link_libraries(test_mujoco PRIVATE pure_nav_simulation)
+    target_compile_definitions(test_mujoco PRIVATE
+        PURE_NAV_MUJOCO_CONFIG="${PROJECT_SOURCE_DIR}/config/simulation_mujoco.yaml")
+    add_test(NAME mujoco_contracts COMMAND test_mujoco)
+    set_tests_properties(mujoco_contracts PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
 endif()
 
 # 自瞄闭环适配在完整/standalone 构建中可用；基础仿真独立构建不依赖自瞄。

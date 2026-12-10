@@ -1,5 +1,5 @@
 # Probe SDKs in isolated projects so failed/alternative SDKs do not leak targets.
-set(_engines GAZEBO_SIM GAZEBO_CLASSIC IGNITION_GAZEBO)
+set(_engines GAZEBO_SIM GAZEBO_CLASSIC IGNITION_GAZEBO MUJOCO)
 foreach(_engine IN LISTS _engines)
     set(PURE_NAV_WITH_${_engine} AUTO CACHE STRING "Enable ${_engine}: AUTO, ON or OFF")
     set_property(CACHE PURE_NAV_WITH_${_engine} PROPERTY STRINGS AUTO ON OFF)
@@ -16,7 +16,8 @@ endif()
 foreach(_engine IN LISTS _engines)
     set(PURE_NAV_HAS_${_engine} FALSE)
     set(_skip FALSE)
-    if(_request_IGNITION_GAZEBO STREQUAL "ON" AND NOT _engine STREQUAL "IGNITION_GAZEBO")
+    if(_request_IGNITION_GAZEBO STREQUAL "ON" AND NOT _engine STREQUAL "IGNITION_GAZEBO"
+       AND NOT _engine STREQUAL "MUJOCO")
         set(_skip TRUE)
     elseif(_engine STREQUAL "IGNITION_GAZEBO" AND
            (PURE_NAV_HAS_GAZEBO_SIM OR PURE_NAV_HAS_GAZEBO_CLASSIC))

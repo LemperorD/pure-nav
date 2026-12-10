@@ -1,0 +1,8 @@
+version: 1
+backend: mujoco
+world: ../assets/simulation/mujoco/rmul_2026.xml
+model: chassis
+step_size_s: 0.001
+base_height_m: 0.076
+chassis_link: chassis
+render_sensors: false

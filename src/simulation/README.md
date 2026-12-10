@@ -392,3 +392,40 @@ python3 src/simulation/test/test_rendered_autoaim.py bin/pure_nav_sim_navigation
 
 或构建时开启 `PURE_NAV_TEST_RENDERING=ON` 后运行 `gazebosim_rendered_autoaim`。
 更多结果见 [20261203 实施报告](../../assets/docs/research/IMPLEMENTATION_20261203.md)。
+
+## MuJoCo 运动学导航后端
+
+`MujocoSim` 是独立的 `core::ISimulation` 产品，与 Gazebo 后端并排，提供导航闭环所需的
+`lidar()` 与 `terrainTruth()` 真值扩展。当前阶段只做**运动学速度注入**，不做轮胎/电机
+或地面接触动力学：底盘是带自由关节的刚体，`setVelocity` 直接把车体系线/角速度写到
+世界系 `qvel`，`mj_step` 在重力置零、接触禁用（`contype/conaffinity=0`）下推进，等价于
+平面匀速运动。这是运动学验证，不是物理精度。
+
+MJCF 世界由 [`sdf2mjcf.py`](../../scripts/sdf2mjcf.py) 从展开后的 SDF 生成（或手动维护），
+只保留导航必需的最小几何：场地静态网格 + 底盘自由刚体及其 box 碰撞盒 + 雷达 site。
+轮胎/云台/装甲等铰链与外观几何在运动学阶段省略，做动力学时再补。`mj_ray` 通过
+`bodyexclude` 排除底盘自回波，雷达/地形只命中场地。
+
+```bash
+# 配置（mujoco 安装到系统后 find_package(mujoco) 自动探测）
+cmake -S . -B build -DPURE_NAV_WITH_MUJOCO=ON -DPURE_NAV_BUILD_TESTS=ON
+cmake --build build --target test_mujoco pure_nav_simulation_cli pure_nav_sim_navigation -j4
+# 后端契约（步进/速度/雷达/地形）
+ctest --test-dir build -R '^mujoco_contracts$' --output-on-failure
+# 导航闭环：红方出生点 (-4.8 3.5) 前进到 (-3.8 3.5)
+bin/pure_nav_sim_navigation --config config/simulation_mujoco.yaml \
+  --goal -3.8 3.5 --duration 10 --fast --require-arrival
+# 重新生成 MJCF（不同场地/出生点）
+python3 scripts/sdf2mjcf.py \
+  --robot assets/simulation/robots/simulation_robot.sdf \
+  --field assets/simulation/models/rmul_2026/model.sdf \
+  --spawn "-4.8 3.5 0.55 0 0 0" \
+  --output assets/simulation/mujoco/rmul_2026.xml
+```
+
+`config/simulation_mujoco.yaml` 默认场地 RMUL 2026、受控 body `chassis`、步长 0.001 s、
+`base_height_m` 0.076，与 Gazebo Sim 默认场地一致。`render_sensors: true` 会明确报错，
+`mujocoAvailable()` 与 `makeFactory()` 的 `backend: mujoco` 分支走同一 `PURE_NAV_HAS_MUJOCO`
+开关。MuJoCo 不与 Fortress 的 SDF 依赖冲突，可与其它后端同构；缺少 SDK 时保留桩实现，
+工厂拒绝创建该后端。
+

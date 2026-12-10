@@ -1,0 +1,47 @@
+<!--
+  MuJoCo 导航仿真世界（运动学阶段）。
+
+  由 scripts/sdf2mjcf.py 从展开后的 SDF 生成，或手动维护。底盘是带自由关节的
+  刚体，重力置零、接触禁用（contype/conaffinity=0），仅做运动学速度注入；
+  lidar / terrain 真值用 mj_ray 对静态场地网格做 CPU 射线查询。
+
+  底盘几何仅保留 chassis 的 3 个碰撞盒，轮胎/云台/装甲等铰链与外观几何在
+  运动学阶段省略，做动力学仿真时再补。场地为 RMUL 2026 静态 STL 网格，世界
+  位姿沿用原 SDF 的 link pose（-6 4.5 0），出生点对应红方 (-4.8 3.5 0.55)。
+-->
+<mujoco model="rmul_2026_navigation">
+  <compiler angle="radian"/>
+
+  <!-- 运动学阶段重力置零，避免自由关节下坠；接入动力学时恢复 -9.81 -->
+  <option timestep="0.001" gravity="0 0 0"/>
+
+  <asset>
+    <mesh name="field" file="../models/rmul_2026/meshes/rmul_2026.stl"/>
+  </asset>
+
+  <worldbody>
+    <!-- 静态场地；mesh 顶点按原 SDF link pose 平移到世界系 -->
+    <body name="field" pos="-6 4.5 0">
+      <geom name="field" type="mesh" mesh="field"/>
+    </body>
+
+    <!-- 受控底盘（自由关节）。碰撞盒为 chassis 的三个原始 collision -->
+    <body name="chassis" pos="-4.8 3.5 0.55">
+      <inertial pos="0 0 0.055" mass="15"
+                diaginertia="0.093125 0.183125 0.234"/>
+      <freejoint name="chassis_free"/>
+      <geom name="chassis_base" type="box" size="0.18 0.12 0.065"
+            pos="0 0 0.045" contype="0" conaffinity="0"/>
+      <geom name="chassis_front_wheel_holder" type="box"
+            size="0.0275 0.1835 0.0275" pos="0.208 0 0"
+            contype="0" conaffinity="0"/>
+      <geom name="chassis_rear_wheel_holder" type="box"
+            size="0.0275 0.1835 0.0275" pos="-0.208 0 0"
+            contype="0" conaffinity="0"/>
+
+      <!-- 雷达挂载点；沿用 classic 后端的 base 上方 0.35 m 约定，与
+           sim_navigation 的 sensor_pose 回退保持一致 -->
+      <site name="lidar" pos="0 0 0.35"/>
+    </body>
+  </worldbody>
+</mujoco>
