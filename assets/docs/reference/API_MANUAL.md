@@ -1348,6 +1348,7 @@ IMU 标定 CLI 退出 0 成功、1 参数/格式/求解错误、2 输入结束�
 | `astar_bspline` | A* B-Spline 规划 | [src/navigation/nav_common/planner/backends/astar_bspline/config.yaml](../../../src/navigation/nav_common/planner/backends/astar_bspline/config.yaml) | `planner:astar_bspline` |
 | `jps` | JPS 规划 | [src/navigation/nav_common/planner/backends/jps/config.yaml](../../../src/navigation/nav_common/planner/backends/jps/config.yaml) | `planner:jps` |
 | `grid_esdf_ego` | 2D ESDF + EGO 局部规划 | [src/navigation/nav_common/planner/backends/grid_esdf_ego/config.yaml](../../../src/navigation/nav_common/planner/backends/grid_esdf_ego/config.yaml) | `planner:grid_esdf_ego` |
+| `grid_esdf_minco` | 2D ESDF + MINCO 局部规划 | [src/navigation/nav_common/planner/backends/grid_esdf_minco/config.yaml](../../../src/navigation/nav_common/planner/backends/grid_esdf_minco/config.yaml) | `planner:grid_esdf_minco` |
 | `jps_bspline` | JPS B-Spline 规划 | [src/navigation/nav_common/planner/backends/jps_bspline/config.yaml](../../../src/navigation/nav_common/planner/backends/jps_bspline/config.yaml) | `planner:jps_bspline` |
 | `omni_pid` | 全向 PID 控制 | [src/navigation/nav_common/controller/backends/omni_pid/config.yaml](../../../src/navigation/nav_common/controller/backends/omni_pid/config.yaml) | `controller:omni_pid` |
 | `mpc` | MPC 控制 | [src/navigation/nav_common/controller/backends/mpc/config.yaml](../../../src/navigation/nav_common/controller/backends/mpc/config.yaml) | `controller:mpc` |
@@ -2856,7 +2857,7 @@ namespace pure::core {
 namespace pure::core {
   /// @brief 同步仿真产品的物理引擎后端。
   enum class SimulationBackend : std::uint8_t {
-    kGazeboClassic, kGazeboSim, kIgnitionGazebo
+    kGazeboClassic, kGazeboSim, kIgnitionGazebo, kMujoco
   };
 
   /// @brief 同步仿真产品，所有方法由同一装配/调度线程串行调用。
@@ -2912,6 +2913,7 @@ namespace pure::simulation {
   using GazeboClassicConfig = SimulationConfig;
   using GazeboSimConfig = SimulationConfig;
   using IgnitionGazeboConfig = SimulationConfig;
+  using MujocoConfig = SimulationConfig;
 
   /// @brief 默认原场地 Gazebo Sim 配置的绝对路径。
   std::filesystem::path defaultConfigPath();
@@ -2925,6 +2927,8 @@ namespace pure::simulation {
   /// @brief 当前构建是否包含 Ignition Gazebo 6 (Fortress) SDK。
   bool ignitionGazeboAvailable() noexcept;
   bool gazeboClassicAvailable() noexcept;
+  /// @brief 当前构建是否包含 MuJoCo SDK。
+  bool mujocoAvailable() noexcept;
   /// @brief 从已校验的配置快照创建原生仿真工厂。
   std::unique_ptr<core::ISimulationFactory> makeFactory(
       const SimulationConfig& config);

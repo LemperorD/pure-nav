@@ -1680,7 +1680,7 @@ namespace pure::core {
 namespace pure::core {
   /// @brief 同步仿真产品的物理引擎后端。
   enum class SimulationBackend : std::uint8_t {
-    kGazeboClassic, kGazeboSim, kIgnitionGazebo
+    kGazeboClassic, kGazeboSim, kIgnitionGazebo, kMujoco
   };
 
   /// @brief 同步仿真产品，所有方法由同一装配/调度线程串行调用。
@@ -1736,6 +1736,7 @@ namespace pure::simulation {
   using GazeboClassicConfig = SimulationConfig;
   using GazeboSimConfig = SimulationConfig;
   using IgnitionGazeboConfig = SimulationConfig;
+  using MujocoConfig = SimulationConfig;
 
   /// @brief 默认原场地 Gazebo Sim 配置的绝对路径。
   std::filesystem::path defaultConfigPath();
@@ -1749,6 +1750,8 @@ namespace pure::simulation {
   /// @brief 当前构建是否包含 Ignition Gazebo 6 (Fortress) SDK。
   bool ignitionGazeboAvailable() noexcept;
   bool gazeboClassicAvailable() noexcept;
+  /// @brief 当前构建是否包含 MuJoCo SDK。
+  bool mujocoAvailable() noexcept;
   /// @brief 从已校验的配置快照创建原生仿真工厂。
   std::unique_ptr<core::ISimulationFactory> makeFactory(
       const SimulationConfig& config);

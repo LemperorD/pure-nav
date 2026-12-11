@@ -6,7 +6,8 @@
 
 论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
-> **实现状态：公共样条库有可选接口，ROG 已生成距离调试切片，导航规划尚未接入。** 先读[感知算法总览](../navigation/PERCEPTION.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+全局 B 样条可以消费二维通行栅格的 ESDF。ROG-Map 的三维 ESDF 通过可选调试切片显示。
+[感知算法总览](../navigation/PERCEPTION.md) · [建模基础](../learning/MODELING.md)
 
 ## 参数概要：先确定哪些量能调
 
@@ -48,7 +49,13 @@
 
 ## 在完整导航链路中的位置
 
-本篇是规划可用的距离查询扩展：由占据证据构造 \(d(\mathbf p)\)，为优化提供距离与梯度。它不替代 \(\mathcal T_k\) 的支撑和地形，当前 ROG 已导出距离切片，但没有打通到导航规划的距离 / 梯度输入。
+| 距离场 | 输入 | 当前用途 |
+| --- | --- | --- |
+| 二维 Grid ESDF | `TerrainMap.surface` 经支撑、坡度、台阶、净高、时效和车体膨胀足迹检查后的通行代价栅格 | `grid_esdf_ego` 和 `grid_esdf_minco` 在全局 B 样条拟合成功后按需生成，作为贴障软代价 |
+| ROG-Map 三维 ESDF | 滑动窗口中概率融合后的三维占据 | 默认关闭，启用后通过 `distanceSlice(z)` 输出调试采样 |
+
+二维距离场测量的是 XY 平面上离不可通行格有多远。ROG-Map 的距离字段衡量三维空间中离占据体素有多远，固定高度的切片仍然是对这个三维距离的查询。例如，坑洞上方的空间可能在三维占据图中为空闲，二维地形会将缺少地面支撑的区域标为不可通行。两种距离变换各自使用一维抛物线下包络，ROG-Map 的实现直接访问三维滑动地图缓冲区。
+[二维变换源码](../../../src/navigation/perception/grid_esdf/src/grid_esdf.cpp) · [ROG-Map 变换源码](../../../src/navigation/perception/ROG-Map/rog_map/src/rog_map/esdf_map.cpp)
 
 共同坐标、变量和输入输出见[导航数学链路](../navigation/NAVIGATION_OVERVIEW.md#navigation-model)。本篇推导中的局部变量仅在相应算法范围内使用。
 
@@ -83,7 +90,7 @@ Voxblox 是研究增量构建 ESDF 的相关系统，本文没有把它当作本
 
 公共 B 样条库可接收 ESDF 距离及可选梯度指针。它不会替调用方凭空生成可靠三维距离图；`fit()` 重置内部状态，数据需在拟合后注入并保持有效。
 
-旧 JPS+B 样条适配仅注入二维代价图。默认 `grid_esdf_ego` 全局阶段已注入二维代价栅格生成的 ESDF，局部阶段不使用 ESDF。ROG 三维距离切片仍可选启用，仅供调试显示。地图流向见[地图总览](../navigation/MAP_REPRESENTATIONS.md)。
+旧 JPS+B 样条适配注入二维代价图。`grid_esdf_ego` 和 `grid_esdf_minco` 还向全局样条注入同一栅格的距离数组，两个局部算法直接使用地表、三维占据与动态预测。 [地图总览](../navigation/MAP_REPRESENTATIONS.md)
 
 ## 5. 参数与验证
 
@@ -98,3 +105,4 @@ Voxblox 是研究增量构建 ESDF 的相关系统，本文没有把它当作本
 当前 ROG 配置默认关闭三维 ESDF。默认全局规划已连接二维距离数组与网格尺度；详见[默认两级规划](../navigation/GRID_ESDF_EGO.md)。
 
 返回[算法目录](../learning/ALGORITHMS.md)。
+- [src/navigation/perception/grid_esdf/src/grid_esdf.cpp](../../../src/navigation/perception/grid_esdf/src/grid_esdf.cpp)

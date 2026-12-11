@@ -20,10 +20,11 @@
 
 ## 全局二维距离场
 
-距离场来自**车体膨胀后的二维通行代价格**，不是三维 ESDF 的高度切片。
-采用两个方向的一维抛物线下包络变换，计算复杂度 O(width × height)。
+距离场来自**按车体能力和膨胀足迹筛过的二维通行代价栅格**。规划器在全局样条拟合成功后
+调用感知层的二维距离变换。变换沿行列两轴执行一维抛物线下包络，计算复杂度 O(width × height)。
 自由格为正、障碍格为负，距离单位为米。二维路径点仍以格坐标传给优化器，
 并显式设置 ESDF 的分辨率与原点，避免米和格元混用。
+[二维 Grid ESDF 源码](../../../src/navigation/perception/grid_esdf/src/grid_esdf.cpp)
 
 全局样条候选必须通过原有地表、足迹和线段检查，否则保留安全 JPS 路径。
 少于八个搜索点的短路径保留折线；无法安全平滑时不会宣称优化成功。
@@ -31,11 +32,15 @@
 
 ## 无局部 ESDF 的地面 EGO 适配
 
-本仓库新增的是 **EGO 风格的地面车辆适配实现**，不是直接编译上游 ROS
-飞行器 EGO-Planner。参考其“碰撞段引导路径 + 障碍支撑点/方向 + 反弹优化”的
-思想，局部搜索使用已有 JPS，优化采用有界迭代的平滑/引导/方向避障梯度，
-输出三次 B 样条。源码在 `src/navigation/nav_common/planner/grid_ego.cpp`。
-上游实现参见 [EGO-Planner](https://github.com/ZJU-FAST-Lab/ego-planner)。
+本仓库的地面车辆适配沿用 EGO-Planner 的障碍支撑点、方向及反弹优化思路。
+局部搜索使用 JPS，平滑过程叠加引导路径和方向避障梯度，经有界迭代输出三次 B 样条。
+[EGO-Planner 论文](https://arxiv.org/abs/2008.08835) · [原版源码](https://github.com/ZJU-FAST-Lab/ego-planner)
+
+EGO 算法模块接收已检查的引导路径及碰撞查询。局部栅格规划模块负责搜索、
+三维占据和动态预测复核及轨迹封装。`grid_esdf_minco` 也使用该模块生成局部引导。
+[EGO 算法模块](../../../src/navigation/planner/ego_planner/src/ego_planner.cpp)
+· [局部栅格规划模块](../../../src/navigation/planner/grid_local/src/grid_local.cpp)
+· [MINCO 最小 jerk 轨迹](../planning-algorithms/MINCO.md)
 
 局部优化不分配、不查询 ESDF。`config/perception/rog_map.yaml` 中三维
 `esdf.enable` 默认改为 `false`；因此调试用局部 ESDF 切片默认为空。

@@ -16,12 +16,21 @@ auto local = planner.localPlan(input, global);
 ```
 
 链接 `pure_nav_planner` 即可获得公共头及 core 接口。
+`nav_common/planner` 提供工厂、配置和构建入口，算法实现放在
+[`src/navigation/planner`](../../planner/) 下的 `astar/`、`jps/`、`grid_local/`、
+`ego_planner/` 和 `minco/`。
+全局样条使用[感知层的二维距离变换](../../perception/grid_esdf/)，输入由规划器按车体能力生成的通行栅格。
 B 样条优化位于 `src/common/bspline`，由公共库 `pure_nav_bspline` 提供，
 规划器仅依赖该库；其他模块可独立链接复用。
 
 - `algorithm: grid_esdf_ego`（默认）：二维 JPS + 二维 ESDF 全局优化，
   三维占据与动态障碍约束下的 EGO 风格局部规划，不构建局部 ESDF。
   [设计、适配边界及仿真记录](../../../../assets/docs/navigation/GRID_ESDF_EGO.md)。
+- `algorithm: grid_esdf_minco`：复用同一全局规划和局部 JPS 引导路径。在 XY 平面
+  求解五次 MINCO s=3 多项式，以测得的平面速度衔接起点，末端速度为零。固定引导点，
+  按速度上限调整各段时间，输出最多两秒的轨迹前缀、解析速度及地形高度。三维占据
+  或动态障碍检查未通过时回退到通过碰撞检查的 EGO 路径。
+  [求解、适配边界与原版对照](../../../../assets/docs/planning-algorithms/MINCO.md)。
 - `algorithm: astar`：八邻域 A*，全局与局部保留逐格路径点。直行/对角边长分别
   为 1 和 √2，使用 octile 启发式；两个正交邻格均安全才允许对角移动。
 - `algorithm: astar_bspline`：全局 A*；局部 A* 后复用 B 样条优化。逐格输出
@@ -58,6 +67,8 @@ A* 参数分别位于 `backends/astar/config.yaml` 和 `backends/astar_bspline/c
 在 `config/navigation.yaml` 中设置 `algorithms.planner: astar_bspline` 即可启用。
 仿真可用 `bin/pure_nav_sim_navigation --planner astar_bspline`，或通过
 `scripts/runGazeboSim.sh --planner astar_bspline` 启动，默认使用 `grid_esdf_ego`。
+试用 MINCO 时将 `algorithms.planner` 设为 `grid_esdf_minco`，或在仿真命令中传入
+`--planner grid_esdf_minco`。巡航速度配置位于 `backends/grid_esdf_minco/config.yaml`。
 
 进程只填写算法名；`makeFactory(path)` 保留供模块单独调试与测试使用。
 

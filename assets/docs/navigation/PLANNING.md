@@ -120,6 +120,8 @@ $$
 - [A*：用启发式引导图搜索](../planning-algorithms/A_STAR.md)：原理对比，未提供独立产品。
 - [JPS：跳点剪枝与地形代价](../planning-algorithms/JPS.md)：已接入自有二维实现。
 - [B 样条优化：从 JPS 路径到平滑曲线](../planning-algorithms/BSPLINE.md)：公共库与 jps_bspline 产品已接入。
+- [EGO-Planner 地面适配](GRID_ESDF_EGO.md)：三维占据与动态预测下的局部反弹优化。
+- [MINCO 局部轨迹](../planning-algorithms/MINCO.md)：五次最小 jerk 求解、限速与 GCOPTER 原版对照。
 - [Hybrid A*：把朝向和运动学放进搜索](../planning-algorithms/HYBRID_A_STAR.md)：扩展方向，未接入。
 - [RRT：在连续空间随机扩展可行树](../planning-algorithms/RRT.md)：原理对比，未接入。
 - [RRT*：用重连逐步改善采样路径](../planning-algorithms/RRT_STAR.md)：原理对比，未接入。

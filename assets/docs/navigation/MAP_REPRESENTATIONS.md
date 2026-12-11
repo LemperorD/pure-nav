@@ -38,7 +38,7 @@
 
 因此，**网页有点云、占据、地形、ESDF 四种可选显示数据，不等于感知输出四张规划地图**。ROG 的概率层、膨胀层是内部表示；导出的 `volume` 是原始占据分类，没有把膨胀层另算成规划输入。`surface` 本身也不是高程图之外再附加一张坡度图、一张支撑图：这些信息存于同一 `TerrainCell`。
 
-三维 ESDF 在 `config/perception/rog_map.yaml` 中默认关闭。默认全局规划自行构建二维 ESDF，局部使用三维占据与动态预测；详见[两级规划](GRID_ESDF_EGO.md)。
+三维 ESDF 在 `config/perception/rog_map.yaml` 中默认关闭。全局样条拟合后按需对车体通行栅格做二维距离变换，局部使用三维占据与动态预测。三维占据里的空闲空间可能位于坑洞上方，地表支撑检查会在二维通行栅格中将这里标为障碍。 [两级规划](GRID_ESDF_EGO.md) · [距离场的数据来源](../perception-algorithms/ESDF.md)
 
 ## C. 全局与局部规划实际怎样读地图
 

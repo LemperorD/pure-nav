@@ -47,7 +47,7 @@
 | `rog_map.raycasting.p_occ` | `0.8` | 占据分类阈值；需多次命中才可能跨过此阈值。 |
 | `rog_map.raycasting.p_free` | `0.3` | 自由分类阈值；介于分类阈值之间不能直接视为自由。 |
 | `rog_map.raycasting.unk_thresh` | `0.7` | 未知分类相关比例阈值，保持上游原名；不等同 p_occ 或单次命中概率。 |
-| `rog_map.esdf.enable` | `false` | 可选三维距离场与调试切片；默认局部 EGO 不需要，全局自行构建二维 ESDF。 |
+| `rog_map.esdf.enable` | `false` | 可选三维占据距离场与调试切片。全局样条使用地面通行栅格的二维 ESDF，局部 EGO 和 MINCO 查询占据。 |
 
 ### 概括性的调参顺序
 

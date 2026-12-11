@@ -40,7 +40,7 @@
 | [局部高程与障碍高度：PerFrameHeightMap](../perception-algorithms/HEIGHT_MAP.md) | 已有地形算法内核 | [P. Fankhauser et al., Robot-Centric Elevation Mapping with Uncertainty Estimates (2014)](https://doi.org/10.3929/ethz-a-010173654)；高程地图与不确定度建模背景；当前分位数内核不是论文融合方法的复现。 |
 | [ROG-Map：概率占据与滑动局部地图](../perception-algorithms/ROG_MAP.md) | 已原生接入概率占据内核 | [Y. Ren et al., ROG-Map: An Efficient Robocentric Occupancy Grid Map for Large-scene and High-resolution LiDAR-based Motion Planning](https://arxiv.org/abs/2302.14819)；原始算法；重点阅读局部地图管理与增量膨胀。 |
 | [M-detector：基于遮挡关系的运动事件检测](../perception-algorithms/M_DETECTOR.md) | 仅保留上游源码，未接入默认链路 | [H. Wu et al., Moving Event Detection from LiDAR Point Streams (2024)](https://www.nature.com/articles/s41467-023-44554-8)；原始论文，注意出版页提供的更正链接。 |
-| [ESDF：距离查询与梯度避障](../perception-algorithms/ESDF.md) | 公共样条库有可选接口，ROG 原生适配未开放 | [H. Oleynikova et al., Voxblox: Incremental 3D Euclidean Signed Distance Fields for On-Board MAV Planning (2017)](https://arxiv.org/abs/1611.03631)；相关距离场方法，不是当前工程实现来源声明。 |
+| [ESDF：距离查询与梯度避障](../perception-algorithms/ESDF.md) | 全局样条使用二维通行距离场，ROG-Map 提供可选三维距离调试切片 | [H. Oleynikova et al., Voxblox: Incremental 3D Euclidean Signed Distance Fields for On-Board MAV Planning (2017)](https://arxiv.org/abs/1611.03631)；相关距离场方法。 |
 
 ## 规划算法
 
@@ -50,6 +50,8 @@
 | [A*：用启发式引导图搜索](../planning-algorithms/A_STAR.md) | 原理对比，未提供独立产品 | [P. E. Hart, N. J. Nilsson & B. Raphael, A Formal Basis for the Heuristic Determination of Minimum Cost Paths (1968)](https://ai.stanford.edu/~nilsson/OnlinePubs-Nils/PublishedPapers/astar.pdf)；作者机构托管的原始论文。 |
 | [JPS：跳点剪枝与地形代价](../planning-algorithms/JPS.md) | 已接入自有二维实现 | [D. Harabor & A. Grastien, Online Graph Pruning for Pathfinding on Grid Maps (2011)](https://users.cecs.anu.edu.au/~dharabor/data/papers/harabor-grastien-aaai11.pdf)；原始 JPS 论文，先确认剪枝假设。 |
 | [B 样条优化：从 JPS 路径到平滑曲线](../planning-algorithms/BSPLINE.md) | 公共库与 jps_bspline 产品已接入 | [M. G. Cox, The Numerical Evaluation of B-Splines (1972)](https://doi.org/10.1093/imamat/10.2.134)；基函数递推的数学基础，不是当前规划产品的完整来源声明。 |
+| [EGO-Planner 地面适配](../navigation/GRID_ESDF_EGO.md) | 默认局部后端使用三次 B 样条反弹平滑 | [Zhou 等，EGO-Planner](https://arxiv.org/abs/2008.08835) |
+| [MINCO 地面局部轨迹](../planning-algorithms/MINCO.md) | 可选局部后端使用五次最小 jerk 系数求解 | [Wang 等，GCOPTER](https://arxiv.org/abs/2103.00190) |
 | [Hybrid A*：把朝向和运动学放进搜索](../planning-algorithms/HYBRID_A_STAR.md) | 扩展方向，未接入 | [D. Dolgov et al., Path Planning for Autonomous Vehicles in Unknown Semi-structured Environments (2010)](https://doi.org/10.1177/0278364909359210)；相关原始工作，注意车辆模型与本车差异。 |
 | [RRT：在连续空间随机扩展可行树](../planning-algorithms/RRT.md) | 原理对比，未接入 | [S. M. LaValle, Rapidly-Exploring Random Trees: A New Tool for Path Planning (1998)](https://msl.cs.illinois.edu/~lavalle/papers/Lav98c.pdf)；作者机构托管技术报告。 |
 | [RRT*：用重连逐步改善采样路径](../planning-algorithms/RRT_STAR.md) | 原理对比，未接入 | [S. Karaman & E. Frazzoli, Incremental Sampling-based Algorithms for Optimal Motion Planning](https://arxiv.org/abs/1005.0416)；RRT* 的原始理论工作。 |

@@ -23,7 +23,7 @@ class DocumentationTests(unittest.TestCase):
 
     def test_algorithm_reading_order(self):
         paths = list(DOCS.glob('*-algorithms/*.md'))
-        self.assertEqual(len(paths), 28)
+        self.assertEqual(len(paths), 29)
         for path in paths:
             with self.subTest(page=path.name):
                 source = path.read_text()
@@ -38,7 +38,8 @@ class DocumentationTests(unittest.TestCase):
 
     def test_pages_and_search(self):
         pages = {p['id']: p for p in self.offline['pages']}
-        for name in ['module_contracts', 'publishing', 'point_lio', 'gimbal_mpc']:
+        for name in ['module_contracts', 'publishing', 'point_lio', 'gimbal_mpc',
+                     'grid_esdf_ego', 'minco']:
             self.assertIn(name, pages)
             self.assertTrue(any(s['page'] == name for s in self.offline['search']))
         self.assertIn('上游原名', pages['point_lio']['html'])
