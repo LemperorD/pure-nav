@@ -20,6 +20,7 @@ namespace pure::ui {
     std::shared_ptr<const core::GridMap2D> surface;  ///< 实际规划地形。
     core::PointCloudMap esdf;  ///< ROG-Map 水平切片，intensity 为有符号距离 m。
     std::vector<DebugFrame> frames;  ///< 已知变换，不伪造缺失坐标系。
+    core::PointCloudMap scan{};      ///< 当前配准扫描，已抽样。
   };
   /**
    * @brief 原子发布版本 1 JSON 调试快照；失败抛异常且保留旧文件。

@@ -4,7 +4,30 @@
 #include <chrono>
 #include <utility>
 
+#include "perception/M-detector/m_detector.hpp"
+#include "perception/ROG-Map/rog_map.hpp"
+
 namespace pure::app {
+  namespace {
+    core::PointCloudMap sampleDebugCloud(const core::PointCloudMap& source) {
+      constexpr std::size_t kPointLimit = 20000;
+      core::PointCloudMap sampled;
+      sampled.header = source.header;
+      sampled.complete = source.complete;
+      sampled.end_ns = source.end_ns;
+      const auto count = source.points.size();
+      const auto stride = std::max<std::size_t>(
+          1, count / kPointLimit + (count % kPointLimit != 0));
+      sampled.points.reserve(std::min(count, kPointLimit));
+      for (std::size_t i = 0; i < count; i += stride) {
+        if (source.points[i].position.allFinite()) {
+          sampled.points.push_back(source.points[i]);
+        }
+      }
+      return sampled;
+    }
+  }  // namespace
+
   NavigationRuntime::NavigationRuntime(NavigationConfig config,
                                        const core::INavigationFactory& factory,
                                        AutonomousModules modules)
@@ -31,6 +54,10 @@ namespace pure::app {
     }
     if (config_.occupancy_mapping) {
       occupancy_mapper_ = std::make_unique<perception::RogMap>();
+    }
+    if (config_.autonomous && config_.use_m_detector
+        && !modules_.track_obstacles) {
+      motion_segmentation_ = std::make_unique<perception::MDetector>();
     }
     auto product = factory.createTypedProduct();
     auto* slam = dynamic_cast<core::ISlam*>(product.get());
@@ -110,11 +137,26 @@ namespace pure::app {
 
     std::shared_ptr<const core::GridMap3D> occupancy;
     core::PointCloudMap esdf;
-    if (occupancy_mapper_ && !config_.autonomous) {
+    core::PointCloudMap scan;
+    if (!config_.autonomous
+        && (occupancy_mapper_ || !config_.debug_snapshot.empty())) {
       auto registered = slam_->registeredScan();
+      if (occupancy_mapper_
+          && state.state != core::LocalizationState::kTracking) {
+        occupancy_mapper_->init();
+      }
       if (registered) {
-        occupancy = occupancy_mapper_->update(*registered);
-        esdf = occupancy_mapper_->distanceSlice(state.pose.position.z() + .2);
+        if (occupancy_mapper_
+            && state.state == core::LocalizationState::kTracking) {
+          registered->state = state;
+          occupancy = occupancy_mapper_->update(*registered);
+          esdf = occupancy_mapper_->distanceSlice(state.pose.position.z() + .2);
+        }
+        if (!config_.debug_snapshot.empty()
+            && (state.state == core::LocalizationState::kTracking
+                || state.state == core::LocalizationState::kInitializing)) {
+          scan = sampleDebugCloud(registered->registered_scan);
+        }
       }
     }
 
@@ -129,6 +171,7 @@ namespace pure::app {
       occupancy_.reset();
       surface_.reset();
       esdf_ = {};
+      debug_scan_ = {};
       global_route_ = {};
       trajectory_ = {};
     }
@@ -138,6 +181,7 @@ namespace pure::app {
     if (!config_.autonomous) {
       occupancy_ = std::move(occupancy);
       esdf_ = std::move(esdf);
+      debug_scan_ = std::move(scan);
     }
     state_ = state;
     return state;
@@ -187,23 +231,39 @@ namespace pure::app {
     terrain_input.robot = modules_.robot;
     // 算法计算期间不持有快照锁，控制线程可以继续读取状态。
     auto terrain = modules_.terrain->analyze(terrain_input);
+    if (perception_epoch_ != epoch) {
+      // A localization interruption invalidates the accumulated evidence even
+      // when the estimator reuses its session id after recovery.
+      dynamic_tracker_ = {};
+      if (motion_segmentation_) {
+        motion_segmentation_->init();
+      }
+      if (occupancy_mapper_) {
+        occupancy_mapper_->init();
+      }
+      perception_epoch_ = epoch;
+    }
     if (modules_.track_obstacles) {
       terrain.dynamic_obstacles = modules_.track_obstacles(terrain_input);
+    } else if (motion_segmentation_) {
+      auto moving = motion_segmentation_->movingPoints(terrain_input);
+      core::TerrainInput tracking_input;
+      tracking_input.state = state;
+      tracking_input.robot = modules_.robot;
+      tracking_input.registered_scan = std::move(moving);
+      terrain.dynamic_obstacles = dynamic_tracker_.update(tracking_input);
     } else {
       terrain.dynamic_obstacles = dynamic_tracker_.update(terrain_input);
     }
     core::PointCloudMap esdf;
     if (occupancy_mapper_) {
-      // A localization interruption invalidates accumulated evidence even when
-      // the estimator reuses its session id after recovery.
-      if (occupancy_epoch_ != epoch) {
-        occupancy_mapper_ = std::make_unique<perception::RogMap>();
-        occupancy_epoch_ = epoch;
-      }
       terrain.volume = occupancy_mapper_->update(terrain_input);
       esdf = occupancy_mapper_->distanceSlice(state.pose.position.z() + .2);
     }
     auto surface = std::make_shared<const core::GridMap2D>(terrain.surface);
+    auto scan = config_.debug_snapshot.empty()
+                  ? core::PointCloudMap{}
+                  : sampleDebugCloud(terrain_input.registered_scan);
     std::lock_guard<std::mutex> lock(snapshot_mutex_);
     // 计算期间若失定位或切换会话，拒绝迟到的旧地形结果。
     if (epoch != state_epoch_ || state.header.session != state_.header.session
@@ -213,6 +273,7 @@ namespace pure::app {
     occupancy_ = terrain.volume;
     surface_ = std::move(surface);
     esdf_ = std::move(esdf);
+    debug_scan_ = std::move(scan);
     terrain_ = std::move(terrain);
     ++terrain_epoch_;
   }
@@ -432,17 +493,9 @@ namespace pure::app {
     result.accepts_goals = config_.autonomous && config_.web_goals
                         && !config_.debug_snapshot.empty();
     result.goal_status = result.accepts_goals ? goal_status_ : "disabled";
-    result.map.header = map_.header;
-    result.map.complete = map_.complete;
-    result.map.end_ns = map_.end_ns;
     // 均匀抽样而非复制整幅地图，约束调试线程占锁时间与传输体积。
-    const auto stride = std::max<std::size_t>(
-        1, map_.points.size() / 20000 + (map_.points.size() % 20000 != 0));
-    for (std::size_t i = 0; i < map_.points.size(); i += stride) {
-      if (map_.points[i].position.allFinite()) {
-        result.map.points.push_back(map_.points[i]);
-      }
-    }
+    result.map = sampleDebugCloud(map_);
+    result.scan = debug_scan_;
     auto bounded = [](const core::Trajectory& source) {
       core::Trajectory output;
       output.header = source.header;

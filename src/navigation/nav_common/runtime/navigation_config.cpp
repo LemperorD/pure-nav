@@ -61,8 +61,17 @@ namespace pure::app {
     }
 
     const auto algorithms = root["algorithms"];
-    cfg::keys(algorithms, {"slam", "planner", "controller"},
+    cfg::keys(algorithms,
+              {"slam", "planner", "controller", "dynamic_obstacles"},
               "navigation.algorithms");
+    const auto dynamic_obstacles =
+        algorithms["dynamic_obstacles"].as<std::string>("cluster_tracker");
+    if (dynamic_obstacles != "cluster_tracker"
+        && dynamic_obstacles != "m_detector") {
+      throw std::invalid_argument(
+          "unknown dynamic obstacle segmentation algorithm");
+    }
+    c.use_m_detector = dynamic_obstacles == "m_detector";
     c.slam_algorithm = cfg::value<std::string>(algorithms, "slam");
     if (c.autonomous || algorithms["planner"]) {
       c.planner_algorithm = cfg::value<std::string>(algorithms, "planner");

@@ -71,6 +71,29 @@ namespace pure::core {
     /// @param input 已配准点云、对应位姿和车体约束。
     virtual TerrainMap analyze(const TerrainInput& input) = 0;
   };
+  /// @brief 按去畸变雷达观测维护局部三维占据和距离场。
+  class IOccupancyMap : public INavigationProduct {
+  public:
+    /// @brief 返回感知模块类别。
+    NavigationModule module() const noexcept final {
+      return NavigationModule::kTerrain;
+    }
+    /// @brief 融合当前扫描，返回可跨线程只读共享的占据快照。
+    virtual std::shared_ptr<const GridMap3D> update(
+        const TerrainInput& input) = 0;
+    /// @brief 返回指定世界系高度（m）的有符号距离切片，距离存入点强度。
+    virtual PointCloudMap distanceSlice(double height_m) const = 0;
+  };
+  /// @brief 从当前配准扫描中分割运动点，保持输入坐标系和扫描身份。
+  class IMotionSegmentation : public INavigationProduct {
+  public:
+    /// @brief 返回感知模块类别。
+    NavigationModule module() const noexcept final {
+      return NavigationModule::kTerrain;
+    }
+    /// @brief 按时间顺序接收含雷达位姿的扫描，调用方串行访问实例。
+    virtual PointCloudMap movingPoints(const TerrainInput& input) = 0;
+  };
   /// @brief 地形约束规划接口，分别表达全局路线与局部轨迹。
   class IPlan : public INavigationProduct {
   public:

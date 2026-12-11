@@ -24,6 +24,7 @@
 #pragma once
 
 #include <utils/common_lib.hpp>
+#include "native_parameters.hpp"
 
 namespace rog_map {
     using std::string;
@@ -83,7 +84,7 @@ namespace rog_map {
     public:
         Config(){};
 
-        Config(const ros::NodeHandle &nh,
+        Config(const pure::perception::NativeParameters &nh,
                const string &name_space = "rog_map") : nh_(nh) {
             std::cout<<" -- [ROG Config] Current namespace: "<< nh_.getNamespace()<<std::endl;
             LoadParam(name_space + "/esdf/resolution", esdf_resolution, 0.2);
@@ -93,7 +94,7 @@ namespace rog_map {
 
             if (esdf_en) {
                 if (temp_esdf_update_box.size() != 3) {
-                    ROS_ERROR("Fix map origin size is not 3!");
+                    throw std::invalid_argument("Fix map origin size is not 3!");
                     exit(-1);
                 } else {
                     esdf_local_update_box = Vec3f(temp_esdf_update_box[0], temp_esdf_update_box[1],
@@ -113,7 +114,7 @@ namespace rog_map {
             vector<double> temp_fix_origin;
             LoadParam(name_space + "/fix_map_origin", temp_fix_origin, vector<double>{0, 0, 0});
             if (temp_fix_origin.size() != 3) {
-                ROS_ERROR("Fix map origin size is not 3!");
+                throw std::invalid_argument("Fix map origin size is not 3!");
                 exit(-1);
             } else {
                 fix_map_origin = Vec3f(temp_fix_origin[0], temp_fix_origin[1], temp_fix_origin[2]);
@@ -121,43 +122,18 @@ namespace rog_map {
 
             LoadParam(name_space + "/frontier_extraction_en", frontier_extraction_en, false);
 
-            LoadParam(name_space + "/ros_callback/enable", ros_callback_en, false);
-            LoadParam(name_space + "/ros_callback/cloud_topic", cloud_topic, string("/cloud_registered"));
-            LoadParam(name_space + "/ros_callback/odom_topic", odom_topic, string("/lidar_slam/odom"));
-            LoadParam(name_space + "/ros_callback/odom_timeout", odom_timeout, 0.05);
-
-
-            LoadParam(name_space + "/visualization/enable", visualization_en, false);
-            LoadParam(name_space + "/visualization/use_dynamic_reconfigure", use_dynamic_reconfigure, false);
-            LoadParam(name_space + "/visualization/pub_unknown_map_en", pub_unknown_map_en, false);
-            LoadParam(name_space + "/visualization/frame_id", frame_id, string("world"));
-            LoadParam(name_space + "/visualization/time_rate", viz_time_rate, 0.0);
-            LoadParam(name_space + "/visualization/frame_rate", viz_frame_rate, 0);
-            vector<double> temp_vis_range;
-            LoadParam(name_space + "/visualization/range", temp_vis_range, vector<double>{0, 0, 0});
-            if (temp_vis_range.size() != 3) {
-                ROS_ERROR("Visualization range size is not 3!");
-                exit(-1);
-            } else {
-                visualization_range = Vec3f(temp_vis_range[0], temp_vis_range[1], temp_vis_range[2]);
-                if (visualization_range.minCoeff() <= 0) {
-                    std::cout << YELLOW << " -- [ROG] Visualization range is not set, visualization is disabled"
-                              << RESET << std::endl;
-                    visualization_en = false;
-                }
-            }
 
 
             LoadParam(name_space + "/resolution", resolution, 0.1);
             LoadParam(name_space + "/inflation_resolution", inflation_resolution, 0.1);
             /// Resize the map to ease indexing
             if (resolution > inflation_resolution) {
-                ROS_ERROR("The inflation resolution should be equal or larger than the resolution!");
+                throw std::invalid_argument("The inflation resolution should be equal or larger than the resolution!");
                 exit(-1);
             }
 //    int scale = floor(inflation_resolution / resolution / 2);
 //    inflation_resolution = resolution * (scale * 2 + 1);
-//    ROS_ERROR("The inflation resolution is set to %f", inflation_resolution);
+//    throw std::invalid_argument("The inflation resolution is set to %f", inflation_resolution);
 
 
             /* For unk inflation */
@@ -170,7 +146,7 @@ namespace rog_map {
             vector<double> temp_map_size;
             LoadParam(name_space + "/map_size", temp_map_size, vector<double>{10, 10, 0});
             if (temp_map_size.size() != 3) {
-                ROS_ERROR("Map size dimension is not 3!");
+                throw std::invalid_argument("Map size dimension is not 3!");
                 exit(-1);
             }
             map_size_d = Vec3f(temp_map_size[0], temp_map_size[1], temp_map_size[2]);
@@ -204,7 +180,7 @@ namespace rog_map {
             vector<double> temp_ray_range;
             LoadParam(name_space + "/raycasting/ray_range", temp_ray_range, vector<double>{0.3, 10});
             if (temp_ray_range.size() != 2) {
-                ROS_ERROR("Ray range size is not 2!");
+                throw std::invalid_argument("Ray range size is not 2!");
                 exit(-1);
             }
             raycast_range_min = temp_ray_range[0];
@@ -214,7 +190,7 @@ namespace rog_map {
             vector<double> update_box;
             LoadParam(name_space + "/raycasting/local_update_box", update_box, vector<double>{999, 999, 999});
             if (update_box.size() != 3) {
-                ROS_ERROR("Update box size is not 3!");
+                throw std::invalid_argument("Update box size is not 3!");
                 exit(-1);
             }
             local_update_box_d = Vec3f(update_box[0], update_box[1], update_box[2]);
@@ -300,8 +276,8 @@ namespace rog_map {
         double virtual_ceil_height, virtual_ground_height;
         int virtual_ceil_height_id_g, virtual_ground_height_id_g;
 
-        bool visualization_en{false}, frontier_extraction_en{false},
-                raycasting_en{true}, ros_callback_en{false}, pub_unknown_map_en{false};
+        bool frontier_extraction_en{false},
+                raycasting_en{true};
 
         std::vector<Vec3i> spherical_neighbor;
         std::vector<Vec3i> unk_spherical_neighbor;
@@ -309,10 +285,8 @@ namespace rog_map {
         /* intensity noise filter*/
         int intensity_thresh;
         /* aster properties */
-        string frame_id;
         bool map_sliding_en{true};
         Vec3f fix_map_origin;
-        string odom_topic, cloud_topic;
         /* probability update */
         double raycast_range_min, raycast_range_max;
         double sqr_raycast_range_min, sqr_raycast_range_max;
@@ -325,10 +299,6 @@ namespace rog_map {
         int unk_inflation_step{0};
 
 
-        double odom_timeout;
-        Vec3f visualization_range;
-        double viz_time_rate;
-        int viz_frame_rate;
 
         double unk_thresh;
         double map_sliding_thresh;
@@ -382,7 +352,7 @@ namespace rog_map {
         }
 
 
-        ros::NodeHandle nh_;
+        pure::perception::NativeParameters nh_;
 
     };
 

@@ -5,7 +5,7 @@
 #ifndef FASTER_LIO_IVOX3D_H
 #define FASTER_LIO_IVOX3D_H
 
-#include <glog/logging.h>
+#include <stdexcept>
 // #include <execution>
 #include <list>
 #include <thread>
@@ -236,7 +236,7 @@ void IVox<dim, node_type, PointType>::GenerateNearbyGrids() {
                          KeyType(-1, 1, 1),  KeyType(1, -1, 1),  KeyType(1, 1, -1),  KeyType(-1, -1, 1),
                          KeyType(-1, 1, -1), KeyType(1, -1, -1), KeyType(-1, -1, -1)};
     } else {
-        // LOG(ERROR) << "Unknown nearby_type!";
+        // throw std::invalid_argument("unknown iVox neighborhood");
     }
 }
 

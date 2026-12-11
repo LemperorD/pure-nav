@@ -25,11 +25,7 @@
 using namespace rog_map;
 
 void ProbMap::initProbMap() {
-    static bool init_once{false};
-    if(init_once) {
-        throw std::runtime_error(" -- [ROGMap] ProbMap can only init once.");
-    }
-    init_once = true;
+
     initSlidingMap(cfg_.half_map_size_i, cfg_.resolution,
                                                       cfg_.map_sliding_en, cfg_.map_sliding_thresh,
                                                       cfg_.fix_map_origin);
@@ -58,7 +54,6 @@ void ProbMap::initProbMap() {
     }
 
 
-    posToGlobalIndex(cfg_.visualization_range, sc_.visualization_range_i);
     posToGlobalIndex(cfg_.virtual_ceil_height, sc_.virtual_ceil_height_id_g);
     posToGlobalIndex(cfg_.virtual_ground_height, sc_.virtual_ground_height_id_g);
 
@@ -243,7 +238,6 @@ void ProbMap::writeMapInfoToLog(std::ofstream& log_file) {
     log_file << "\tmap_sliding_thresh: " << cfg_.map_sliding_thresh << endl;
     log_file << "\tmap_sliding_en: " << cfg_.map_sliding_en << endl;
     log_file << "\tfix_map_origin: " << cfg_.fix_map_origin.transpose() << endl;
-    log_file << "\tvisualization_range: " << cfg_.visualization_range.transpose() << endl;
     log_file << "\tvirtual_ceil_height: " << cfg_.virtual_ceil_height << endl;
     log_file << "\tvirtual_ground_height: " << cfg_.virtual_ground_height << endl;
     log_file << "\tbatch_update_size: " << cfg_.batch_update_size << endl;
@@ -348,23 +342,6 @@ void ProbMap::updateProbMap(const PointCloud& cloud, const Pose& pose) {
         esdf_map_->updateESDF3D(pos);
     }
 
-    /* For the first frame, clear all unknown around the robot */
-    static bool first = true;
-    if (first) {
-        first = false;
-        for (double dx = -cfg_.raycast_range_min; dx <= cfg_.raycast_range_min; dx += cfg_.resolution) {
-            for (double dy = -cfg_.raycast_range_min; dy <= cfg_.raycast_range_min; dy += cfg_.resolution) {
-                for (double dz = -cfg_.raycast_range_min; dz <= cfg_.raycast_range_min; dz += cfg_.resolution) {
-                    Vec3f p(dx, dy, dz);
-                    if (p.norm() <= cfg_.raycast_range_min) {
-                        Vec3f pp = pos + p;
-                        int hash_id = getHashIndexFromPos(pp);
-                        missPointUpdate(pp, hash_id, 999);
-                    }
-                }
-            }
-        }
-    }
 }
 
 GridType ProbMap::getGridType(Vec3i& id_g) const {

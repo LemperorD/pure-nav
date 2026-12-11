@@ -1,19 +1,13 @@
-# 全向 MPC 核心
+# 全向底盘 MPC
 
-`mpc.hpp` 为可独立测试的求解器；产品装配与地形防护见
-`../../nav_common/controller/factory.cpp`，参数见
-`../../nav_common/controller/backends/mpc/config.yaml`。
+世界系状态为 `q = [x, y, yaw]`，输入为 `u = [vx, vy, ω]`，离散模型为
+`q[k+1] = q[k] + dt * u[k]`。增广状态保存上个输入，使跟踪误差、参考速度偏差和
+输入变化量都能写成阶段二次成本。平移约束用速度圆内接正 32 边形表示，
+角速度遵守上下限。小陀螺模式把固定角速度放入模型的仿射项。
 
-目标函数：
+`Solver` 复用 acados 多阶段 QP 工作区，通过部分凝聚 HPIPM 求解。
+`Solution` 包含第一步速度、预测位姿和 KKT 残差。产品接入层在执行前验证预测
+与短时扫掠足迹，并将世界系速度变换为底盘系速度。配置位于
+[mpc/config.yaml](../../nav_common/controller/backends/mpc/config.yaml)。
 
-```
-sum_k ||x[k+1]-xref[k]||²_Q
-    + R ||u[k]-uref[k]||² + S ||u[k]-u[k-1]||²
-```
-
-末步状态权重乘 terminal_weight；x[k+1]=x[k]+step_s*u[k]。
-限制 `hypot(vx,vy)<=max_speed` 和 `abs(wz)<=max_yaw_rate`。
-世界系输入在产品中旋转为车体系输出。`u[-1]` 是上周期优化首输入。
-固定迭代数控制运算上限；`Solution.residual` 为投影步变化量，不是 KKT 残差。
-`mpc_tracking` 检验闭环收敛、速度限制、重置及非法输入；
-`motion_factories` 检验实际工厂和控制消息合同。
+[目标函数与模型细节](../../../../assets/docs/control-algorithms/BASE_MPC.md)

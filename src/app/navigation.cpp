@@ -292,7 +292,7 @@ int main(int argc, char** argv) {
     auto publish_debug = [&] {
       if (!config.debug_snapshot.empty()) {
         try {
-          const auto snapshot = runtime.debugSnapshot();
+          auto snapshot = runtime.debugSnapshot();
           pure::ui::writeDebugSnapshot(config.debug_snapshot, snapshot.state,
                                        snapshot.map, snapshot.global_route,
                                        snapshot.trajectory,
@@ -302,7 +302,8 @@ int main(int argc, char** argv) {
                                         snapshot.goal_status,
                                         snapshot.surface,
                                         snapshot.esdf,
-                                        {}});
+                                        {},
+                                        std::move(snapshot.scan)});
           debug_failed = false;
         } catch (const std::exception& error) {
           if (!debug_failed) {

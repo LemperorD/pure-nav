@@ -197,6 +197,22 @@ int main(int argc, char** argv) {
     in.terrain.dynamic_obstacles[0].valid_until_ns = in.state.header.stamp_ns;
     check(planner.localPlan(in, route).status == PlanStatus::kUnsafe,
           "expired dynamic evidence");
+
+    auto at_goal = fixture();
+    at_goal.goal.target.position = at_goal.state.pose.position
+                                 + Vec3d(.06, 0, 0);
+    const auto reached = planner.globalPlan(at_goal);
+    check(reached.status == PlanStatus::kArrived, "global arrival tolerance");
+    const auto stop = planner.localPlan(at_goal, reached);
+    check(stop.status == PlanStatus::kArrived && stop.waypoints.size() == 1
+              && stop.waypoints.front().pose.position
+                     == at_goal.state.pose.position
+              && stop.waypoints.front().linear_velocity.isZero(),
+          "arrived local planner must hold the measured pose");
+    at_goal.state.pose.position.x() -= .3;
+    check(planner.localPlan(at_goal, reached).status == PlanStatus::kReady,
+          "local planner must recheck cached arrival after the chassis moves");
+
     // Deterministic moving-obstacle simulation, including stop and recovery.
     int ready = 0, stopped = 0;
     const auto begin = std::chrono::steady_clock::now();

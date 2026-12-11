@@ -31,7 +31,7 @@ class MapScene {
         if (roundPoint > .5 && distance(gl_PointCoord, vec2(.5)) > .5) discard;
         float h = clamp(altitude * .12 + .35, 0.0, 1.0);
         vec3 color = pointCloud > .5 ? mix(vec3(.20,.72,.82), vec3(1.0,.89,.53), h)
-          : vec3(.50,.66,.80);
+          : pointCloud < -.5 ? vec3(.51,.92,.94) : vec3(.50,.66,.80);
         gl_FragColor = vec4(color, opacity);
       }`));
     gl.linkProgram(program);
@@ -72,7 +72,7 @@ class MapScene {
       const entry = this.bindLayer(bufferKey, layer, voxel);
       gl.vertexAttribPointer(attr,3,gl.FLOAT,false,0,0);
       gl.uniform1f(u('roundPoint'), voxel ? 0 : 1);
-      gl.uniform1f(u('pointCloud'), id === 'points' ? 1 : 0);
+      gl.uniform1f(u('pointCloud'), id === 'points' ? 1 : id === 'scan' ? -1 : 0);
       gl.uniform1f(u('opacity'), alpha);
       gl.depthMask(alpha === 1);
       gl.drawArrays(voxel ? gl.TRIANGLES : gl.POINTS, 0, entry.count);

@@ -78,7 +78,6 @@ namespace rog_map {
                        cfg.fix_map_origin,
                        cfg.unk_thresh);
 
-        posToGlobalIndex(cfg.visualization_range, sc_.visualization_range_i);
         cfg.virtual_ceil_height_id_g =
                 int(cfg.virtual_ceil_height / cfg.inflation_resolution + SIGN(cfg.inflation_resolution) * 0.5) -
                 cfg.inflation_step;
@@ -96,7 +95,6 @@ namespace rog_map {
             // the unk inf cnt should be the size of inflation queue
             imd_.unk_inflate_cnt.resize(sc_.map_vox_num);
         }
-        posToGlobalIndex(cfg.visualization_range, sc_.visualization_range_i);
 
         resetLocalMap();
         cfg_ = cfg;

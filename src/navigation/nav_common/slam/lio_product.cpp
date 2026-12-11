@@ -1,9 +1,7 @@
 #include "slam/lio_product.hpp"
 
-#include <pcl/kdtree/kdtree_flann.h>
-#include <pcl/point_types.h>
-
 #include <Eigen/Eigenvalues>
+#include <Eigen/QR>
 #include <algorithm>
 #include <map>
 #include <tuple>
@@ -11,7 +9,6 @@
 namespace pure::slam {
   namespace {
     using namespace core;
-    using Cloud = pcl::PointCloud<pcl::PointXYZ>;
     using Key = std::tuple<long long, long long, long long>;
     Key key(const Vec3f& p, double size) {
       const core::Vec3d scaled = p.cast<double>() / size;
@@ -43,6 +40,7 @@ namespace pure::slam {
   }  // namespace
   struct LioSlam::Impl {
     detail::FilterCreator filter_creator;
+    detail::ScanIndexCreator index_creator;
     detail::UpdatePolicy policy;
     Config config;
     std::unique_ptr<detail::Filter> filter;
@@ -55,13 +53,16 @@ namespace pure::slam {
     DataHeader previous;
     Timestamp previous_end{};
     LocalizationInput last_input;
-    Cloud::Ptr index_cloud{new Cloud};
-    pcl::KdTreeFLANN<pcl::PointXYZ> tree;
+    std::unique_ptr<detail::ScanIndex> index;
     std::map<Key, LidarPoint> voxels;
     std::vector<std::pair<Timestamp, Pose3D>> history;
 
-    Impl(detail::FilterCreator creator, detail::UpdatePolicy p, Config c)
-        : filter_creator(std::move(creator)), policy(p), config(std::move(c)) {
+    Impl(detail::FilterCreator creator, detail::ScanIndexCreator make_index,
+         detail::UpdatePolicy p, Config c)
+        : filter_creator(std::move(creator)),
+          index_creator(std::move(make_index)),
+          policy(p),
+          config(std::move(c)) {
       detail::validateParameters(config);
       if (!config.prior_map_path.empty()) {
         prior = detail::loadPriorMap(config.prior_map_path);
@@ -70,21 +71,17 @@ namespace pure::slam {
         }
       }
     }
-    void rebuild() {
+    void refreshSnapshot() {
       cloud.points.clear();
-      index_cloud->clear();
+      cloud.points.reserve(voxels.size());
       for (const auto& item : voxels) {
         cloud.points.push_back(item.second);
-        const auto& v = item.second.position;
-        index_cloud->push_back(pcl::PointXYZ(v.x(), v.y(), v.z()));
-      }
-      if (!index_cloud->empty()) {
-        tree.setInputCloud(index_cloud);
       }
     }
     void reset() {
       registered.reset();
       filter = filter_creator();
+      index = index_creator(config);
       started = false;
       cached = false;
       state = {};
@@ -94,10 +91,16 @@ namespace pure::slam {
       cloud = {};
       cloud.header.frame = Frame::kMap;
       cloud.complete = true;
+      std::vector<Vec3f> map_points;
+      map_points.reserve(prior.points.size());
       for (const auto& p : prior.points) {
-        voxels.emplace(key(p.position, config.voxel_size_m), p);
+        if (voxels.emplace(key(p.position, config.voxel_size_m), p).second
+            || index->refinesPoints()) {
+          map_points.push_back(p.position);
+        }
       }
-      rebuild();
+      index->add(map_points);
+      refreshSnapshot();
       initialized = true;
     }
     void validate(const LocalizationInput& input) const {
@@ -169,12 +172,21 @@ namespace pure::slam {
           continue;
         }
         filter->predict(m, (m.header.stamp_ns - time) * 1e-9);
+        filter->observeImu(m);
         time = m.header.stamp_ns;
         history.emplace_back(time, filter->pose());
       }
       if (until > time) {
         auto m = imuAt(input, until);
         filter->predict(m, (until - time) * 1e-9);
+        const auto measured = std::lower_bound(
+            input.imu.begin(), input.imu.end(), until,
+            [](const ImuSample& sample, Timestamp stamp) {
+              return sample.header.stamp_ns < stamp;
+            });
+        if (measured != input.imu.end() && measured->header.stamp_ns == until) {
+          filter->observeImu(*measured);
+        }
         time = until;
         history.emplace_back(time, filter->pose());
       }
@@ -185,48 +197,57 @@ namespace pure::slam {
                                 std::size_t required) {
       std::vector<Eigen::Matrix<double, 1, 6>> rows;
       std::vector<double> errors;
-      if (index_cloud->size() < 5) {
-        return {};
-      }
-      std::vector<int> ids(5);
-      std::vector<float> distances(5);
       const auto rot = pose.orientation.toRotationMatrix();
       for (const auto& body : points) {
-        Vec3d world = transform(pose, body);
-        if (tree.nearestKSearch(pcl::PointXYZ(world.x(), world.y(), world.z()),
-                                5, ids, distances)
-                != 5
-            || distances.back() > config.max_match_distance_m
-                                      * config.max_match_distance_m) {
+        const Vec3d world = transform(pose, body);
+        // iVox and OctVox convert world coordinates to 32-bit voxel keys.
+        if (!world.allFinite() || world.cwiseAbs().maxCoeff() > 1e6) {
           continue;
         }
+        const auto neighbors = index->nearest(world,
+                                              config.max_match_distance_m);
+        if (neighbors.count < index->minimumNeighbors()) {
+          continue;
+        }
+        const auto end = neighbors.points.begin() + neighbors.count;
         Vec3d center = Vec3d::Zero();
-        for (int i : ids) {
-          center += (*index_cloud)[i].getVector3fMap().cast<double>();
+        for (auto p = neighbors.points.begin(); p != end; ++p) {
+          center += *p;
         }
-        center /= 5;
+        center /= neighbors.count;
         Eigen::Matrix3d covariance = Eigen::Matrix3d::Zero();
-        for (int i : ids) {
-          Vec3d d = (*index_cloud)[i].getVector3fMap().cast<double>() - center;
+        Eigen::Matrix<double, Eigen::Dynamic, 3, Eigen::ColMajor, 5, 3> a(
+            neighbors.count, 3);
+        for (int i = 0; i < neighbors.count; ++i) {
+          const Vec3d d = neighbors.points[i] - center;
           covariance += d * d.transpose();
+          a.row(i) = neighbors.points[i].transpose();
         }
-        Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> eig(covariance);
+        const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> eig(covariance);
         if (eig.info() != Eigen::Success || eig.eigenvalues()[1] < 1e-8
             || eig.eigenvalues()[0]
                    > config.plane_eigenvalue_ratio * eig.eigenvalues()[1]) {
           continue;
         }
-        Vec3d normal = eig.eigenvectors().col(0);
-        bool plane = true;
-        for (int i : ids) {
-          if (std::abs(normal.dot(
-                  (*index_cloud)[i].getVector3fMap().cast<double>() - center))
-              > config.plane_tolerance_m) {
-            plane = false;
-          }
+        // The upstream observation models solve A*n=-1 and normalize the
+        // fit. A plane through the origin uses the equivalent centered form.
+        Vec3d normal = a.colPivHouseholderQr().solve(
+            Eigen::VectorXd::Constant(neighbors.count, -1.));
+        const double norm = normal.norm();
+        double offset;
+        if (norm > 1e-6 && std::abs(normal.dot(center) + 1.) < .1) {
+          offset = 1. / norm;
+          normal *= offset;
+        } else {
+          normal = eig.eigenvectors().col(0);
+          offset = -normal.dot(center);
         }
-        const double error = normal.dot(world - center);
-        if (!plane || std::abs(error) > config.max_match_distance_m) {
+        const double error = normal.dot(world) + offset;
+        if (body.norm() <= 81 * error * error
+            || std::any_of(neighbors.points.begin(), end, [&](const auto& p) {
+                 return std::abs(normal.dot(p) + offset)
+                      > config.plane_tolerance_m;
+               })) {
           continue;
         }
         Eigen::Matrix<double, 1, 6> h;
@@ -312,8 +333,8 @@ namespace pure::slam {
       std::size_t point_matches = 0;
       std::vector<Vec3d> body_points;
       if (policy == detail::UpdatePolicy::kPoint) {
-        // Point-LIO input-state filter: propagate and correct at each distinct
-        // point time.
+        // Point-LIO corrects at each distinct point time. Output-state IMU
+        // updates occur only at actual IMU sample timestamps.
         for (std::size_t i = 0; i < ordered.size();) {
           auto stamp = input.scan.header.stamp_ns + ordered[i].offset_ns;
           advance(input, stamp);
@@ -374,7 +395,7 @@ namespace pure::slam {
       state.pose = filter->pose();
       state.pose.orientation.normalize();
       state.linear_velocity = filter->velocity();
-      state.angular_velocity = last_imu.angular_velocity;
+      state.angular_velocity = filter->angularVelocity(last_imu);
       state.state = bootstrap ? LocalizationState::kInitializing
                   : matched   ? LocalizationState::kTracking
                               : LocalizationState::kDegraded;
@@ -405,18 +426,32 @@ namespace pure::slam {
       }
       if (config.mode == SlamMode::kMapping && (bootstrap || matched)
           && state.state != LocalizationState::kLost) {
+        std::vector<Vec3f> map_points;
+        map_points.reserve(body_points.size());
         for (std::size_t i = 0; i < body_points.size(); ++i) {
           LidarPoint p = ordered[i];
           p.position = transform(state.pose, body_points[i]).cast<float>();
+          if (!p.position.allFinite()
+              || p.position.cwiseAbs().maxCoeff() > 1e6F) {
+            continue;
+          }
           p.offset_ns = 0;
-          Key k = key(p.position, config.voxel_size_m);
-          if (voxels.size() < config.max_map_points || voxels.count(k)) {
-            voxels[k] = p;
+          const Key k = key(p.position, config.voxel_size_m);
+          auto existing = voxels.find(k);
+          if (existing != voxels.end()) {
+            existing->second = p;
+            if (index->refinesPoints()) {
+              map_points.push_back(p.position);
+            }
+          } else if (voxels.size() < config.max_map_points) {
+            voxels.emplace(k, p);
+            map_points.push_back(p.position);
           }
         }
+        index->add(map_points);
         cloud.header = state.header;
         cloud.end_ns = input.scan.end_ns;
-        rebuild();
+        refreshSnapshot();
       }
       previous = input.scan.header;
       previous_end = input.scan.end_ns;
@@ -425,10 +460,12 @@ namespace pure::slam {
     }
     using SlamMode = core::ISlam::SlamMode;
   };
-  LioSlam::LioSlam(detail::FilterCreator creator, detail::UpdatePolicy policy,
-                   Config c)
-      : impl_(
-            std::make_unique<Impl>(std::move(creator), policy, std::move(c))) {
+  LioSlam::LioSlam(detail::FilterCreator creator,
+                   detail::ScanIndexCreator index_creator,
+                   detail::UpdatePolicy policy, Config config)
+      : impl_(std::make_unique<Impl>(std::move(creator),
+                                     std::move(index_creator), policy,
+                                     std::move(config))) {
   }
   LioSlam::~LioSlam() = default;
   LioSlam::LioSlam(LioSlam&&) noexcept = default;

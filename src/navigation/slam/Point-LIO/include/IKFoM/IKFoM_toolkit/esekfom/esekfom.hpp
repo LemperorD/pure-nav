@@ -94,7 +94,7 @@ public:
 	typedef Eigen::Matrix<scalar_type, process_noise_dof, process_noise_dof> processnoisecovariance;
 
 	using measurementModel_dyn_share_modified_cov = std::function<void(state &, Eigen::Matrix3d, Eigen::Matrix3d, dyn_share_modified<scalar_type> &)>;
-	typedef void measurementModel_dyn_share_modified(state &, dyn_share_modified<scalar_type> &);
+	using measurementModel_dyn_share_modified = std::function<void(state &, dyn_share_modified<scalar_type> &)>;
 	typedef Eigen::Matrix<scalar_type ,l, n> measurementMatrix1(state &);
 	typedef Eigen::Matrix<scalar_type , Eigen::Dynamic, n> measurementMatrix1_dyn(state &);
 	typedef Eigen::Matrix<scalar_type ,l, measurement_noise_dof> measurementMatrix2(state &);
@@ -329,9 +329,9 @@ private:
 
 	measurementModel_dyn_share_modified_cov h_dyn_share_modified_1;
 
-	measurementModel_dyn_share_modified *h_dyn_share_modified_2;
+	measurementModel_dyn_share_modified h_dyn_share_modified_2;
 
-	measurementModel_dyn_share_modified *h_dyn_share_modified_3;
+	measurementModel_dyn_share_modified h_dyn_share_modified_3;
 
 	int maximum_iter = 0;
 	scalar_type limit[n];

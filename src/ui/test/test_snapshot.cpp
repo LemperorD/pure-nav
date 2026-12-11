@@ -73,6 +73,10 @@ int main() {
                      pure::core::Occupancy::kFree,
                      pure::core::Occupancy::kOccupied};
     pure::ui::SnapshotExtras extras;
+    extras.scan.header = {30, 7, 1, pure::core::Frame::kMap};
+    extras.scan.points.emplace_back();
+    extras.scan.points.back().position = {2, 3, 4};
+
     extras.occupancy = volume;
     auto surface = std::make_shared<pure::core::GridMap2D>();
     surface->header.frame = pure::core::Frame::kOdom;
@@ -92,6 +96,12 @@ int main() {
     extras.goal.task_id = 42;
     extras.goal_status = "accepted";
     pure::ui::writeDebugSnapshot(path, state, {}, {}, {}, extras);
+    const auto scan_snapshot = YAML::LoadFile(path.string())["scan"];
+    if (scan_snapshot["sequence"].as<unsigned>() != 7
+        || scan_snapshot["points"][0][2].as<double>() != 4) {
+      throw std::runtime_error(
+          "registered scan is missing from the debug snapshot");
+    }
     data = YAML::LoadFile(path.string());
     if (data["surface"]["frame"].as<int>() != 2
         || data["surface"]["types"][0].as<int>() != 2

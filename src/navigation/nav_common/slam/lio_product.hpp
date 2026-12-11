@@ -1,5 +1,6 @@
 #pragma once
 #include "slam/filter.hpp"
+#include "slam/scan_index.hpp"
 
 namespace pure::slam {
   class LioSlam : public core::ISlam {
@@ -22,6 +23,7 @@ namespace pure::slam {
 
   protected:
     explicit LioSlam(detail::FilterCreator filter_creator,
+                     detail::ScanIndexCreator index_creator,
                      detail::UpdatePolicy policy, Config config);
 
   private:

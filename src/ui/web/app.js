@@ -36,7 +36,8 @@ const screen = p => { const q = project(p); return [width / 2 + q[0] * zoom, hei
 let priorMap = null, priorImage = null;
 const frameNames = ['map','odom','base_footprint','chassis','gimbal','gimbal_yaw','gimbal_pitch','lidar','imu','camera'];
 const frameVisible = new Set(frameNames);
-const liveLayers = [['surface', 'surface'], ['esdf', 'esdf'], ['occupancy', 'occupancy'], ['points', 'map']];
+const liveLayers = [['surface', 'surface'], ['esdf', 'esdf'], ['occupancy', 'occupancy'], ['points', 'map'], ['scan', 'scan']];
+const cloudLayer = id => id === 'points' || id === 'scan';
 const terrainColors = ['#283343','#58b883','#e9c75b','#f1944c','#f15972','#e33f5c','#53dfdc','#a577cc','#8594a8'];
 const layerHistory = new Map();
 const maxLayerFrames = 8;
@@ -185,7 +186,8 @@ function drawMapLayer(id, layer, view3d, pointSize, alpha) {
       const level = Math.max(0, Math.min(1, point[2] * .12 + .35));
       mapCtx.fillStyle = `hsl(${190 - 141 * level} 65% ${51 + 24 * level}%)`;
     }
-    const size = id === 'points' ? pointSize : Math.max(2, cellSize * (id === 'esdf' ? .45 : 1));
+    if (id === 'scan') mapCtx.fillStyle = '#83ebf0';
+    const size = cloudLayer(id) ? pointSize : Math.max(2, cellSize * (id === 'esdf' ? .45 : 1));
     mapCtx.fillRect(sx - size / 2, sy - size / 2, size, size);
   }
   mapCtx.restore();
@@ -256,7 +258,7 @@ function render() {
   }
   if (!data) return;
   const layers = selectedMapLayers();
-  const spatial = layers.filter(({id}) => id === 'points' || id === 'occupancy');
+  const spatial = layers.filter(({id}) => cloudLayer(id) || id === 'occupancy');
   const view3d = is3d(), pointSize = Number($('pointSize').value || 3);
   const gpu = scene?.draw(spatial, {width, height, dpr: devicePixelRatio || 1,
     center: [...center, data.state.position?.[2] || 0], zoom, azimuth,

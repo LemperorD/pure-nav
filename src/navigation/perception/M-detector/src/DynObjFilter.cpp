@@ -1,119 +1,154 @@
 #include <iostream>
 #include <vector>
 #include <random>
+#include <type_traits>
 #include <m-detector/DynObjFilter.h>
 // #include <algorithm>
 // #include <chrono>
 // #include <execution>
 
-#define PI_MATH  (3.14159f)
+namespace {
+double monotonicSeconds() {
+    return std::chrono::duration<double>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+template <typename T>
+void readParameter(const YAML::Node& parameters, const char* key,
+                   T& value, const T& fallback) {
+    const auto setting = parameters[key];
+    value = setting ? setting.as<T>() : fallback;
+    if constexpr (std::is_floating_point_v<T>) {
+        if (!std::isfinite(value)) {
+            throw std::invalid_argument(std::string("invalid M-detector parameter: ") + key);
+        }
+    }
+}
+}  // namespace
 
 
-void  DynObjFilter::init(ros::NodeHandle& nh)
+void  DynObjFilter::init(const YAML::Node& parameters)
 {
-    nh.param<double>("dyn_obj/buffer_delay", buffer_delay, 0.1);
-    nh.param<int>("dyn_obj/buffer_size", buffer_size, 300000);
-    nh.param<int>("dyn_obj/points_num_perframe", points_num_perframe, 150000);
-    nh.param<double>("dyn_obj/depth_map_dur", depth_map_dur, 0.2);
-    nh.param<int>("dyn_obj/max_depth_map_num", max_depth_map_num, 5);
-    nh.param<int>("dyn_obj/max_pixel_points", max_pixel_points, 50);
-    nh.param<double>("dyn_obj/frame_dur", frame_dur, 0.1);
-    nh.param<int>("dyn_obj/dataset", dataset, 0);
-    nh.param<float>("dyn_obj/self_x_f", self_x_f, 0.15f);
-    nh.param<float>("dyn_obj/self_x_b", self_x_b, 0.15f);
-    nh.param<float>("dyn_obj/self_y_l", self_y_l, 0.15f);
-    nh.param<float>("dyn_obj/self_y_r", self_y_r, 0.5f);
-    nh.param<float>("dyn_obj/blind_dis", blind_dis, 0.15f);
-    nh.param<float>("dyn_obj/fov_up", fov_up, 0.15f);
-    nh.param<float>("dyn_obj/fov_down", fov_down, 0.15f);
-    nh.param<float>("dyn_obj/fov_cut", fov_cut, 0.15f);
-    nh.param<float>("dyn_obj/fov_left", fov_left, 180.0f);
-    nh.param<float>("dyn_obj/fov_right", fov_right, -180.0f);
-    nh.param<int>("dyn_obj/checkneighbor_range", checkneighbor_range, 1);
-    nh.param<bool>("dyn_obj/stop_object_detect", stop_object_detect, false);
-    nh.param<float>("dyn_obj/depth_thr1", depth_thr1, 0.15f);
-    nh.param<float>("dyn_obj/enter_min_thr1", enter_min_thr1, 0.15f);
-    nh.param<float>("dyn_obj/enter_max_thr1", enter_max_thr1, 0.15f);
-    nh.param<float>("dyn_obj/map_cons_depth_thr1", map_cons_depth_thr1, 0.5f);
-    nh.param<float>("dyn_obj/map_cons_hor_thr1", map_cons_hor_thr1, 0.01f);
-    nh.param<float>("dyn_obj/map_cons_ver_thr1", map_cons_ver_thr1, 0.01f);
-    nh.param<float>("dyn_obj/map_cons_hor_dis1", map_cons_hor_dis1, 0.2f);
-    nh.param<float>("dyn_obj/map_cons_ver_dis1", map_cons_ver_dis1, 0.1f);
-    nh.param<float>("dyn_obj/depth_cons_depth_thr1", depth_cons_depth_thr1, 0.5f);
-    nh.param<float>("dyn_obj/depth_cons_depth_max_thr1", depth_cons_depth_max_thr1, 0.5f);
-    nh.param<float>("dyn_obj/depth_cons_hor_thr1", depth_cons_hor_thr1, 0.02f);
-    nh.param<float>("dyn_obj/depth_cons_ver_thr1", depth_cons_ver_thr1, 0.01f);
-    nh.param<float>("dyn_obj/enlarge_z_thr1", enlarge_z_thr1, 0.05f);
-    nh.param<float>("dyn_obj/enlarge_angle", enlarge_angle, 2.0f);
-    nh.param<float>("dyn_obj/enlarge_depth", enlarge_depth, 3.0f);
-    nh.param<int>("dyn_obj/occluded_map_thr1", occluded_map_thr1, 3);
-    nh.param<bool>("dyn_obj/case1_interp_en", case1_interp_en, false);
-    nh.param<float>("dyn_obj/k_depth_min_thr1", k_depth_min_thr1, 0.0f);
-    nh.param<float>("dyn_obj/d_depth_min_thr1", d_depth_min_thr1, 0.15f);
-    nh.param<float>("dyn_obj/k_depth_max_thr1", k_depth_max_thr1, 0.0f);
-    nh.param<float>("dyn_obj/d_depth_max_thr1", d_depth_max_thr1, 0.15f);
-    nh.param<float>("dyn_obj/v_min_thr2", v_min_thr2, 0.5f);
-    nh.param<float>("dyn_obj/acc_thr2", acc_thr2, 1.0f);
-    nh.param<float>("dyn_obj/map_cons_depth_thr2", map_cons_depth_thr2, 0.15f);
-    nh.param<float>("dyn_obj/map_cons_hor_thr2", map_cons_hor_thr2, 0.02f);
-    nh.param<float>("dyn_obj/map_cons_ver_thr2", map_cons_ver_thr2, 0.01f);
-    nh.param<float>("dyn_obj/occ_depth_thr2", occ_depth_thr2, 0.15f);
-    nh.param<float>("dyn_obj/occ_hor_thr2", occ_hor_thr2, 0.02f);
-    nh.param<float>("dyn_obj/occ_ver_thr2", occ_ver_thr2, 0.01f);
-    nh.param<float>("dyn_obj/depth_cons_depth_thr2", depth_cons_depth_thr2, 0.5f);
-    nh.param<float>("dyn_obj/depth_cons_depth_max_thr2", depth_cons_depth_max_thr2, 0.5f);
-    nh.param<float>("dyn_obj/depth_cons_hor_thr2", depth_cons_hor_thr2, 0.02f);
-    nh.param<float>("dyn_obj/depth_cons_ver_thr2", depth_cons_ver_thr2, 0.01f);
-    nh.param<float>("dyn_obj/k_depth2", k_depth2, 0.005f);
-    nh.param<int>("dyn_obj/occluded_times_thr2", occluded_times_thr2, 3);
-    nh.param<bool>("dyn_obj/case2_interp_en", case2_interp_en, false);
-    nh.param<float>("dyn_obj/k_depth_max_thr2", k_depth_max_thr2, 0.0f);
-    nh.param<float>("dyn_obj/d_depth_max_thr2", d_depth_max_thr2, 0.15f);
-    nh.param<float>("dyn_obj/v_min_thr3", v_min_thr3, 0.5f);
-    nh.param<float>("dyn_obj/acc_thr3", acc_thr3, 1.0f);
-    nh.param<float>("dyn_obj/map_cons_depth_thr3", map_cons_depth_thr3, 0.15f);
-    nh.param<float>("dyn_obj/map_cons_hor_thr3", map_cons_hor_thr3, 0.02f);
-    nh.param<float>("dyn_obj/map_cons_ver_thr3", map_cons_ver_thr3, 0.01f);
-    nh.param<float>("dyn_obj/occ_depth_thr3", occ_depth_thr3, 0.15f);
-    nh.param<float>("dyn_obj/occ_hor_thr3", occ_hor_thr3, 0.02f);
-    nh.param<float>("dyn_obj/occ_ver_thr3", occ_ver_thr3, 0.01f);
-    nh.param<float>("dyn_obj/depth_cons_depth_thr3", depth_cons_depth_thr3, 0.5f);
-    nh.param<float>("dyn_obj/depth_cons_depth_max_thr3", depth_cons_depth_max_thr3, 0.5f);
-    nh.param<float>("dyn_obj/depth_cons_hor_thr3", depth_cons_hor_thr3, 0.02f);
-    nh.param<float>("dyn_obj/depth_cons_ver_thr3", depth_cons_ver_thr3, 0.01f);
-    nh.param<float>("dyn_obj/k_depth3", k_depth3, 0.005f);
-    nh.param<int>("dyn_obj/occluding_times_thr3", occluding_times_thr3, 3);
-    nh.param<bool>("dyn_obj/case3_interp_en", case3_interp_en, false);
-    nh.param<float>("dyn_obj/k_depth_max_thr3", k_depth_max_thr3, 0.0f);
-    nh.param<float>("dyn_obj/d_depth_max_thr3", d_depth_max_thr3, 0.15f);
-    nh.param<float>("dyn_obj/interp_hor_thr", interp_hor_thr, 0.01f);
-    nh.param<float>("dyn_obj/interp_ver_thr", interp_ver_thr, 0.01f);
-    nh.param<float>("dyn_obj/interp_thr1", interp_thr1, 1.0f);
-    nh.param<float>("dyn_obj/interp_static_max", interp_static_max, 10.0f);
-    nh.param<float>("dyn_obj/interp_start_depth1", interp_start_depth1, 20.0f);
-    nh.param<float>("dyn_obj/interp_kp1", interp_kp1, 0.1f);
-    nh.param<float>("dyn_obj/interp_kd1", interp_kd1, 1.0f);
-    nh.param<float>("dyn_obj/interp_thr2", interp_thr2, 0.15f);
-    nh.param<float>("dyn_obj/interp_thr3", interp_thr3, 0.15f);
-    nh.param<bool>("dyn_obj/dyn_filter_en", dyn_filter_en, true);
-    nh.param<bool>("dyn_obj/debug_publish", debug_en, true);
-    nh.param<int>("dyn_obj/laserCloudSteadObj_accu_limit", laserCloudSteadObj_accu_limit, 5);
-    nh.param<float>("dyn_obj/voxel_filter_size", voxel_filter_size, 0.1f);
-    nh.param<bool>("dyn_obj/cluster_coupled", cluster_coupled, false);
-    nh.param<bool>("dyn_obj/cluster_future", cluster_future, false);
-    nh.param<int>("dyn_obj/cluster_extend_pixel", Cluster.cluster_extend_pixel, 2);
-    nh.param<int>("dyn_obj/cluster_min_pixel_number", Cluster.cluster_min_pixel_number, 4);
-    nh.param<float>("dyn_obj/cluster_thrustable_thresold", Cluster.thrustable_thresold, 0.3f);
-    nh.param<float>("dyn_obj/cluster_Voxel_revolusion", Cluster.Voxel_revolusion, 0.3f);
-    nh.param<bool>("dyn_obj/cluster_debug_en", Cluster.debug_en, false);
-    nh.param<string>("dyn_obj/cluster_out_file", Cluster.out_file, "");
-    nh.param<float>("dyn_obj/ver_resolution_max", hor_resolution_max, 0.0025f);
-    nh.param<float>("dyn_obj/hor_resolution_max", ver_resolution_max, 0.0025f);
-    nh.param<float>("dyn_obj/buffer_dur", buffer_dur, 0.1f);
-    nh.param<int>("dyn_obj/point_index", point_index, 0);
-    nh.param<string>("dyn_obj/frame_id", frame_id, "camera_init");
-    nh.param<string>("dyn_obj/time_file", time_file, "");
-    nh.param<string>("dyn_obj/time_breakdown_file",time_breakdown_file, "");
+    readParameter<double>(parameters, "buffer_delay", buffer_delay, 0.1);
+    readParameter<int>(parameters, "buffer_size", buffer_size, 300000);
+    readParameter<int>(parameters, "points_num_perframe", points_num_perframe, 150000);
+    readParameter<double>(parameters, "depth_map_dur", depth_map_dur, 0.2);
+    readParameter<int>(parameters, "max_depth_map_num", max_depth_map_num, 5);
+    readParameter<int>(parameters, "max_pixel_points", max_pixel_points, 50);
+    readParameter<double>(parameters, "frame_dur", frame_dur, 0.1);
+    readParameter<int>(parameters, "dataset", dataset, 0);
+    readParameter<float>(parameters, "self_x_f", self_x_f, 0.15f);
+    readParameter<float>(parameters, "self_x_b", self_x_b, 0.15f);
+    readParameter<float>(parameters, "self_y_l", self_y_l, 0.15f);
+    readParameter<float>(parameters, "self_y_r", self_y_r, 0.5f);
+    readParameter<float>(parameters, "blind_dis", blind_dis, 0.15f);
+    readParameter<float>(parameters, "fov_up", fov_up, 52.0f);
+    readParameter<float>(parameters, "fov_down", fov_down, -7.0f);
+    readParameter<float>(parameters, "fov_cut", fov_cut, 0.15f);
+    readParameter<float>(parameters, "fov_left", fov_left, 180.0f);
+    readParameter<float>(parameters, "fov_right", fov_right, -180.0f);
+    readParameter<int>(parameters, "checkneighbor_range", checkneighbor_range, 1);
+    readParameter<bool>(parameters, "stop_object_detect", stop_object_detect, false);
+    readParameter<float>(parameters, "depth_thr1", depth_thr1, 0.15f);
+    readParameter<float>(parameters, "enter_min_thr1", enter_min_thr1, 0.15f);
+    readParameter<float>(parameters, "enter_max_thr1", enter_max_thr1, 0.15f);
+    readParameter<float>(parameters, "map_cons_depth_thr1", map_cons_depth_thr1, 0.5f);
+    readParameter<float>(parameters, "map_cons_hor_thr1", map_cons_hor_thr1, 0.01f);
+    readParameter<float>(parameters, "map_cons_ver_thr1", map_cons_ver_thr1, 0.01f);
+    readParameter<float>(parameters, "map_cons_hor_dis1", map_cons_hor_dis1, 0.2f);
+    readParameter<float>(parameters, "map_cons_ver_dis1", map_cons_ver_dis1, 0.1f);
+    readParameter<float>(parameters, "depth_cons_depth_thr1", depth_cons_depth_thr1, 0.5f);
+    readParameter<float>(parameters, "depth_cons_depth_max_thr1", depth_cons_depth_max_thr1, 0.5f);
+    readParameter<float>(parameters, "depth_cons_hor_thr1", depth_cons_hor_thr1, 0.02f);
+    readParameter<float>(parameters, "depth_cons_ver_thr1", depth_cons_ver_thr1, 0.01f);
+    readParameter<float>(parameters, "enlarge_z_thr1", enlarge_z_thr1, 0.05f);
+    readParameter<float>(parameters, "enlarge_angle", enlarge_angle, 2.0f);
+    readParameter<float>(parameters, "enlarge_depth", enlarge_depth, 3.0f);
+    readParameter<int>(parameters, "occluded_map_thr1", occluded_map_thr1, 3);
+    readParameter<bool>(parameters, "case1_interp_en", case1_interp_en, false);
+    readParameter<float>(parameters, "k_depth_min_thr1", k_depth_min_thr1, 0.0f);
+    readParameter<float>(parameters, "d_depth_min_thr1", d_depth_min_thr1, 0.15f);
+    readParameter<float>(parameters, "k_depth_max_thr1", k_depth_max_thr1, 0.0f);
+    readParameter<float>(parameters, "d_depth_max_thr1", d_depth_max_thr1, 0.15f);
+    readParameter<float>(parameters, "v_min_thr2", v_min_thr2, 0.5f);
+    readParameter<float>(parameters, "acc_thr2", acc_thr2, 1.0f);
+    readParameter<float>(parameters, "map_cons_depth_thr2", map_cons_depth_thr2, 0.15f);
+    readParameter<float>(parameters, "map_cons_hor_thr2", map_cons_hor_thr2, 0.02f);
+    readParameter<float>(parameters, "map_cons_ver_thr2", map_cons_ver_thr2, 0.01f);
+    readParameter<float>(parameters, "occ_depth_thr2", occ_depth_thr2, 0.15f);
+    readParameter<float>(parameters, "occ_hor_thr2", occ_hor_thr2, 0.02f);
+    readParameter<float>(parameters, "occ_ver_thr2", occ_ver_thr2, 0.01f);
+    readParameter<float>(parameters, "depth_cons_depth_thr2", depth_cons_depth_thr2, 0.5f);
+    readParameter<float>(parameters, "depth_cons_depth_max_thr2", depth_cons_depth_max_thr2, 0.5f);
+    readParameter<float>(parameters, "depth_cons_hor_thr2", depth_cons_hor_thr2, 0.02f);
+    readParameter<float>(parameters, "depth_cons_ver_thr2", depth_cons_ver_thr2, 0.01f);
+    readParameter<float>(parameters, "k_depth2", k_depth2, 0.005f);
+    readParameter<int>(parameters, "occluded_times_thr2", occluded_times_thr2, 3);
+    readParameter<bool>(parameters, "case2_interp_en", case2_interp_en, false);
+    readParameter<float>(parameters, "k_depth_max_thr2", k_depth_max_thr2, 0.0f);
+    readParameter<float>(parameters, "d_depth_max_thr2", d_depth_max_thr2, 0.15f);
+    readParameter<float>(parameters, "v_min_thr3", v_min_thr3, 0.5f);
+    readParameter<float>(parameters, "acc_thr3", acc_thr3, 1.0f);
+    readParameter<float>(parameters, "map_cons_depth_thr3", map_cons_depth_thr3, 0.15f);
+    readParameter<float>(parameters, "map_cons_hor_thr3", map_cons_hor_thr3, 0.02f);
+    readParameter<float>(parameters, "map_cons_ver_thr3", map_cons_ver_thr3, 0.01f);
+    readParameter<float>(parameters, "occ_depth_thr3", occ_depth_thr3, 0.15f);
+    readParameter<float>(parameters, "occ_hor_thr3", occ_hor_thr3, 0.02f);
+    readParameter<float>(parameters, "occ_ver_thr3", occ_ver_thr3, 0.01f);
+    readParameter<float>(parameters, "depth_cons_depth_thr3", depth_cons_depth_thr3, 0.5f);
+    readParameter<float>(parameters, "depth_cons_depth_max_thr3", depth_cons_depth_max_thr3, 0.5f);
+    readParameter<float>(parameters, "depth_cons_hor_thr3", depth_cons_hor_thr3, 0.02f);
+    readParameter<float>(parameters, "depth_cons_ver_thr3", depth_cons_ver_thr3, 0.01f);
+    readParameter<float>(parameters, "k_depth3", k_depth3, 0.005f);
+    readParameter<int>(parameters, "occluding_times_thr3", occluding_times_thr3, 3);
+    readParameter<bool>(parameters, "case3_interp_en", case3_interp_en, false);
+    readParameter<float>(parameters, "k_depth_max_thr3", k_depth_max_thr3, 0.0f);
+    readParameter<float>(parameters, "d_depth_max_thr3", d_depth_max_thr3, 0.15f);
+    readParameter<float>(parameters, "interp_hor_thr", interp_hor_thr, 0.01f);
+    readParameter<float>(parameters, "interp_ver_thr", interp_ver_thr, 0.01f);
+    readParameter<float>(parameters, "interp_thr1", interp_thr1, 1.0f);
+    readParameter<float>(parameters, "interp_static_max", interp_static_max, 10.0f);
+    readParameter<float>(parameters, "interp_start_depth1", interp_start_depth1, 20.0f);
+    readParameter<float>(parameters, "interp_kp1", interp_kp1, 0.1f);
+    readParameter<float>(parameters, "interp_kd1", interp_kd1, 1.0f);
+    readParameter<float>(parameters, "interp_thr2", interp_thr2, 0.15f);
+    readParameter<float>(parameters, "interp_thr3", interp_thr3, 0.15f);
+    readParameter<bool>(parameters, "dyn_filter_en", dyn_filter_en, true);
+    readParameter<bool>(parameters, "debug_publish", debug_en, false);
+    readParameter<int>(parameters, "laserCloudSteadObj_accu_limit", laserCloudSteadObj_accu_limit, 5);
+    readParameter<float>(parameters, "voxel_filter_size", voxel_filter_size, 0.1f);
+    readParameter<bool>(parameters, "cluster_coupled", cluster_coupled, false);
+    readParameter<bool>(parameters, "cluster_future", cluster_future, false);
+    readParameter<int>(parameters, "cluster_extend_pixel", Cluster.cluster_extend_pixel, 2);
+    readParameter<int>(parameters, "cluster_min_pixel_number", Cluster.cluster_min_pixel_number, 4);
+    readParameter<float>(parameters, "cluster_thrustable_thresold", Cluster.thrustable_thresold, 0.3f);
+    readParameter<float>(parameters, "cluster_Voxel_revolusion", Cluster.Voxel_revolusion, 0.3f);
+    readParameter<bool>(parameters, "cluster_debug_en", Cluster.debug_en, false);
+    readParameter<string>(parameters, "cluster_out_file", Cluster.out_file, "");
+    readParameter<float>(parameters, "ver_resolution_max", hor_resolution_max, 0.01f);
+    readParameter<float>(parameters, "hor_resolution_max", ver_resolution_max, 0.01f);
+    readParameter<float>(parameters, "buffer_dur", buffer_dur, 0.1f);
+    readParameter<int>(parameters, "point_index", point_index, 0);
+    readParameter<string>(parameters, "time_file", time_file, "");
+    readParameter<string>(parameters, "time_breakdown_file", time_breakdown_file, "");
+    if (!std::isfinite(hor_resolution_max) || !std::isfinite(ver_resolution_max)
+        || hor_resolution_max <= 2 * PI_MATH / MAX_1D
+        || ver_resolution_max <= PI_MATH / MAX_1D_HALF
+        || !std::isfinite(frame_dur) || frame_dur <= 0
+        || !std::isfinite(buffer_delay) || buffer_delay < 0 || buffer_delay > 2
+        || !std::isfinite(depth_map_dur) || depth_map_dur <= frame_dur / 2
+        || depth_map_dur > 2 || max_depth_map_num < 1 || max_depth_map_num > 10
+        || points_num_perframe < 1 || points_num_perframe > 200000
+        || buffer_size < points_num_perframe || buffer_size > 2000000
+        || max_pixel_points < 1 || max_pixel_points > 100
+        || !std::isfinite(Cluster.Voxel_revolusion)
+        || Cluster.Voxel_revolusion < .1f || Cluster.Voxel_revolusion > 2
+        || Cluster.cluster_extend_pixel < 0 || Cluster.cluster_extend_pixel > 10
+        || checkneighbor_range < 0 || checkneighbor_range > 20
+        || !(fov_down >= -90 && fov_up <= 90 && fov_down < fov_up)
+        || !(fov_right >= -180 && fov_left <= 180 && fov_right < fov_left)) {
+        throw std::invalid_argument("invalid M-detector image, voxel or history settings");
+    }
     max_ind   = floor(3.1415926 * 2 / hor_resolution_max);
     if (pcl_his_list.size() == 0)
     {   
@@ -124,14 +159,7 @@ void  DynObjFilter::init(ros::NodeHandle& nh)
         laserCloudSteadObj = PointCloudXYZI::Ptr(new PointCloudXYZI());
         laserCloudDynObj = PointCloudXYZI::Ptr(new PointCloudXYZI());
         laserCloudDynObj_world = PointCloudXYZI::Ptr(new PointCloudXYZI());
-        int xy_ind[3] = {-1, 1};
-        for (int ind_hor = 0; ind_hor < 2*hor_num + 1; ind_hor ++)
-        {
-            for (int ind_ver = 0; ind_ver < 2*ver_num + 1; ind_ver ++)
-            {
-                pos_offset.push_back(((ind_hor)/2 + ind_hor%2)*xy_ind[ind_hor%2] * MAX_1D_HALF + ((ind_ver)/2 + ind_ver%2)*xy_ind[ind_ver%2]);
-            }   
-        }
+
     }
     map_cons_hor_num1 = ceil(map_cons_hor_thr1/hor_resolution_max);
     map_cons_ver_num1 = ceil(map_cons_ver_thr1/ver_resolution_max);
@@ -156,13 +184,6 @@ void  DynObjFilter::init(ros::NodeHandle& nh)
     pixel_fov_cut = floor((fov_cut/180.0*PI_MATH +  0.5 * PI_MATH)/ver_resolution_max);
     pixel_fov_left = floor((fov_left/180.0*PI_MATH +  PI_MATH)/hor_resolution_max);
     pixel_fov_right = floor((fov_right/180.0*PI_MATH +  PI_MATH)/hor_resolution_max);
-    max_pointers_num = round((max_depth_map_num * depth_map_dur + buffer_delay)/frame_dur) + 1;
-    point_soph_pointers.reserve(max_pointers_num);
-    for (int i = 0; i < max_pointers_num; i++)
-    {
-        point_soph* p = new point_soph[points_num_perframe];
-        point_soph_pointers.push_back(p);
-    }
     if(time_file != "")
     {
         time_out.open(time_file, ios::out); 
@@ -176,12 +197,15 @@ void  DynObjFilter::init(ros::NodeHandle& nh)
 
 void  DynObjFilter::filter(PointCloudXYZI::Ptr feats_undistort, const M3D & rot_end, const V3D & pos_end, const double & scan_end_time)
 {
-    double t00 = omp_get_wtime();
+    double t00 = monotonicSeconds();
     time_search = time_research = time_search_0 = time_build = time_total = time_other0 = 0.0;
     time_interp1 = time_interp2 =0;
     int num_build = 0, num_search_0 = 0, num_research = 0;
     if (feats_undistort == NULL) return;
-    int size = feats_undistort->points.size();
+    const int size = feats_undistort->points.size();
+    if (size > points_num_perframe) {
+        throw std::invalid_argument("M-detector scan exceeds points_num_perframe");
+    }
     if (debug_en)
     {
         laserCloudSteadObj_hist.reset(new PointCloudXYZI());
@@ -242,7 +266,7 @@ void  DynObjFilter::filter(PointCloudXYZI::Ptr feats_undistort, const M3D & rot_
         time_proj[i] = 0.0;
     }
     int case2_num = 0;
-    double t0 = omp_get_wtime();
+    double t0 = monotonicSeconds();
     double time_case1 = 0, time_case2 = 0, time_case3 = 0;  
     pcl::PointCloud<PointType> raw_points_world;
     raw_points_world.reserve(size);
@@ -254,10 +278,12 @@ void  DynObjFilter::filter(PointCloudXYZI::Ptr feats_undistort, const M3D & rot_
     vector<point_soph*> points;
     points.reserve(size);
     points.resize(size);
-    point_soph* p = point_soph_pointers[cur_point_soph_pointers];
+    // Depth pixels and the pending queue hold pointers to points. A frame
+    // can only be reclaimed when both consumers have advanced past it.
+    frames.emplace_back(scan_end_time, std::vector<point_soph>(size));
+    point_soph* p = frames.back().second.data();
     if(time_file != "") time_out << size << " "; //rec computation time
-    std::for_each(std::execution::par, index.begin(), index.end(), [&](const int &i)
-    // std::for_each(std::execution::seq, index.begin(), index.end(), [&](const int &i)
+    std::for_each(index.begin(), index.end(), [&](const int &i)
     {   
         p[i].reset();     
         V3D p_body(feats_undistort->points[i].x, feats_undistort->points[i].y, feats_undistort->points[i].z);
@@ -306,7 +332,7 @@ void  DynObjFilter::filter(PointCloudXYZI::Ptr feats_undistort, const M3D & rot_
         }
         points[i] = &p[i];
     });   
-    if(time_file != "") time_out << omp_get_wtime()-t0 << " "; //rec computation time 
+    if(time_file != "") time_out << monotonicSeconds()-t0 << " "; //rec computation time
     for(int i = 0; i < size; i++)
     {
         PointType po;
@@ -341,13 +367,10 @@ void  DynObjFilter::filter(PointCloudXYZI::Ptr feats_undistort, const M3D & rot_
         }
     }
 	int num_1 = 0, num_2 = 0, num_3 = 0, num_inval = 0, num_neag = 0; 
-    double clus_before = omp_get_wtime(); //rec computation time
-    std_msgs::Header header_clus;
-    header_clus.stamp = ros::Time().fromSec(scan_end_time);
-    header_clus.frame_id = frame_id;
+    double clus_before = monotonicSeconds(); //rec computation time
     if (cluster_coupled || cluster_future)
     {
-        Cluster.Clusterprocess(dyn_tag_cluster, *laserCloudDynObj, raw_points_world, header_clus, rot_end, pos_end);
+        Cluster.Clusterprocess(dyn_tag_cluster, *laserCloudDynObj, raw_points_world, rot_end);
         for(int i = 0; i < size; i++)
         {   
             PointType po;
@@ -467,13 +490,13 @@ void  DynObjFilter::filter(PointCloudXYZI::Ptr feats_undistort, const M3D & rot_
             }
         }
     }
-    if(time_file != "") time_out << omp_get_wtime()-clus_before << " "; //rec computation time  
-    double t3 = omp_get_wtime();
+    if(time_file != "") time_out << monotonicSeconds()-clus_before << " "; //rec computation time
+    double t3 = monotonicSeconds();
     Points2Buffer(points, index);
-    double t4 = omp_get_wtime();
-    if(time_file != "") time_out << omp_get_wtime()-t3 << " "; //rec computation time
+    double t4 = monotonicSeconds();
+    if(time_file != "") time_out << monotonicSeconds()-t3 << " "; //rec computation time
     Buffer2DepthMap(scan_end_time);
-    if(time_file != "") time_out << omp_get_wtime()-t3 << endl; //rec computation time
+    if(time_file != "") time_out << monotonicSeconds()-t3 << endl; //rec computation time
     if (cluster_coupled)
     {   
         for(int i = 0; i < size; i++)
@@ -550,9 +573,18 @@ void  DynObjFilter::filter(PointCloudXYZI::Ptr feats_undistort, const M3D & rot_
         time_breakdown_out << total_test1 << " " << total_test2 << " "<< total_test3 << " " << total_proj << " " << total_occ << " " << total_map << endl;
     }
     frame_num_for_rec ++;
-    cur_point_soph_pointers = (cur_point_soph_pointers + 1)%max_pointers_num;
+    double oldest = scan_end_time;
+    if (!depth_map_list.empty()) {
+        oldest = std::min(oldest, depth_map_list.front()->time);
+    }
+    if (!buffer.empty()) {
+        oldest = std::min(oldest, buffer.front()->time);
+    }
+    while (frames.front().first < oldest) {
+        frames.pop_front();
+    }
     if(is_rec) out.close();
-    time_total = omp_get_wtime() - t00;
+    time_total = monotonicSeconds() - t00;
     time_ind ++;
     time_total_avr = time_total_avr * (time_ind - 1) / time_ind + time_total / time_ind;
 }
@@ -561,7 +593,7 @@ void  DynObjFilter::Points2Buffer(vector<point_soph*> &points, std::vector<int> 
 {
     int cur_tail = buffer.tail;
     buffer.push_parallel_prepare(points.size());
-    std::for_each(std::execution::par, index_vector.begin(), index_vector.end(), [&](const int &i)
+    std::for_each(index_vector.begin(), index_vector.end(), [&](const int &i)
     {   
         buffer.push_parallel(points[i], cur_tail+i);
     });
@@ -613,9 +645,11 @@ void  DynObjFilter::Buffer2DepthMap(double cur_time)
             }
             switch (point->dyn)
             {
-                if(depth_map_list.back()->depth_map.size() <= point->position) 
                 case STATIC:
-                    SphericalProjection(*point, depth_map_list.back()->map_index, depth_map_list.back()->project_R, depth_map_list.back()->project_T, *point);                  
+                    SphericalProjection(*point, depth_map_list.back()->map_index, depth_map_list.back()->project_R, depth_map_list.back()->project_T, *point);
+                    if (point->position < 0 || point->position >= MAX_2D_N) {
+                        break;
+                    }
                     if(depth_map_list.back()->depth_map[point->position].size() < max_pixel_points)
                     {
                         depth_map_list.back()->depth_map[point->position].push_back(point);
@@ -647,6 +681,9 @@ void  DynObjFilter::Buffer2DepthMap(double cur_time)
 
                 case CASE3:
                     SphericalProjection(*point, depth_map_list.back()->map_index, depth_map_list.back()->project_R, depth_map_list.back()->project_T, *point);
+                    if (point->position < 0 || point->position >= MAX_2D_N) {
+                        break;
+                    }
                     if(depth_map_list.back()->depth_map[point->position].size() < max_pixel_points)
                     {
                         depth_map_list.back()->depth_map[point->position].push_back(point);
@@ -1816,90 +1853,6 @@ bool  DynObjFilter::Case3DepthConsistencyCheck(const point_soph & p, const Depth
     {
         return false;
     }
-}
-
-void DynObjFilter::publish_dyn(const ros::Publisher & pub_point_out, const ros::Publisher & pub_frame_out, const ros::Publisher & pub_steady_points, const double & scan_end_time)
-{
-    if(cluster_coupled) // pubLaserCloudEffect pub_pcl_dyn_extend  pubLaserCloudEffect_depth
-    {    
-        cout<<"Found Dynamic Objects, numbers: " << laserCloudDynObj_clus->points.size() << " Total time: " << time_total << " Average total time: "<< time_total_avr << endl;
-    }
-    else
-    {
-        cout<<"Found Dynamic Objects, numbers: " << laserCloudDynObj->points.size() << " Total time: " << time_total << " Average total time: "<< time_total_avr << endl;
-    }
-    cout<<"case1 num: "<<case1_num<<" case2 num: "<<case2_num<<" case3 num: "<<case3_num<<endl;
-    case1_num = 0;
-    case2_num = 0;
-    case3_num = 0;
-    sensor_msgs::PointCloud2 laserCloudFullRes3;
-    pcl::toROSMsg(*laserCloudDynObj_world, laserCloudFullRes3);
-    laserCloudFullRes3.header.stamp = ros::Time().fromSec(scan_end_time);
-    laserCloudFullRes3.header.frame_id = frame_id;
-    pub_point_out.publish(laserCloudFullRes3);
-    if(cluster_coupled || cluster_future)
-    {
-        sensor_msgs::PointCloud2 laserCloudFullRes4;
-        pcl::toROSMsg(*laserCloudDynObj_clus, laserCloudFullRes4);
-        laserCloudFullRes4.header.stamp = ros::Time().fromSec(scan_end_time);
-        laserCloudFullRes4.header.frame_id = frame_id;
-        pub_frame_out.publish(laserCloudFullRes4);
-    }
-    sensor_msgs::PointCloud2 laserCloudFullRes2;
-    PointCloudXYZI::Ptr laserCloudSteadObj_pub(new PointCloudXYZI);
-    if(cluster_coupled)
-    {
-        if(laserCloudSteadObj_accu_times < laserCloudSteadObj_accu_limit)
-        {
-            laserCloudSteadObj_accu_times ++;
-            laserCloudSteadObj_accu.push_back(laserCloudSteadObj_clus);
-            for(int i = 0; i < laserCloudSteadObj_accu.size(); i++)
-            {
-                *laserCloudSteadObj_pub += *laserCloudSteadObj_accu[i];
-            }
-        }
-        else
-        {   
-            laserCloudSteadObj_accu.pop_front();
-            laserCloudSteadObj_accu.push_back(laserCloudSteadObj_clus);
-            for(int i = 0; i < laserCloudSteadObj_accu.size(); i++)
-            {
-                *laserCloudSteadObj_pub += *laserCloudSteadObj_accu[i];
-            }
-        }
-        pcl::VoxelGrid<PointType> downSizeFiltermap;
-        downSizeFiltermap.setLeafSize(voxel_filter_size, voxel_filter_size, voxel_filter_size);
-        downSizeFiltermap.setInputCloud(laserCloudSteadObj_pub);
-        PointCloudXYZI laserCloudSteadObj_down;
-        downSizeFiltermap.filter(laserCloudSteadObj_down);
-        pcl::toROSMsg(laserCloudSteadObj_down, laserCloudFullRes2);
-    }
-    else
-    {
-        cout<<"Found Steady Objects, numbers: " << laserCloudSteadObj->points.size() << endl;
-        if(laserCloudSteadObj_accu_times < laserCloudSteadObj_accu_limit)
-        {
-            laserCloudSteadObj_accu_times ++;
-            laserCloudSteadObj_accu.push_back(laserCloudSteadObj);
-            for(int i = 0; i < laserCloudSteadObj_accu.size(); i++)
-            {
-                *laserCloudSteadObj_pub += *laserCloudSteadObj_accu[i];
-            }
-        }
-        else
-        {   
-            laserCloudSteadObj_accu.pop_front();
-            laserCloudSteadObj_accu.push_back(laserCloudSteadObj);
-            for(int i = 0; i < laserCloudSteadObj_accu.size(); i++)
-            {
-                *laserCloudSteadObj_pub += *laserCloudSteadObj_accu[i];
-            }
-        }
-        pcl::toROSMsg(*laserCloudSteadObj_pub, laserCloudFullRes2);
-    }
-    laserCloudFullRes2.header.stamp = ros::Time().fromSec(scan_end_time);
-    laserCloudFullRes2.header.frame_id = frame_id;
-    pub_steady_points.publish(laserCloudFullRes2);
 }
 
 void DynObjFilter::set_path(string file_path, string file_path_origin)

@@ -161,11 +161,32 @@ namespace pure::planner::detail {
     if (!guard.valid() || !guard.point(in.state.pose.position)) {
       return out;
     }
+    const auto& start = in.state.pose.position;
+    const auto& g = in.terrain.surface;
+    const double res = g.resolution_m;
+    const auto terrainCell = [&](const Vec3d& p) -> const TerrainCell& {
+      return g.at(static_cast<std::size_t>((p.x() - g.origin.x) / res),
+                  static_cast<std::size_t>((p.y() - g.origin.y) / res));
+    };
+    const double heading_error = std::remainder(
+        yaw(in.goal.target) - yaw(in.state.pose), 2 * std::acos(-1.));
+    if (route.status == PlanStatus::kArrived
+        && (start - in.goal.target.position).norm()
+               <= in.goal.position_tolerance_m
+        && std::abs(heading_error) <= in.goal.heading_tolerance_rad) {
+      // Once the current pose satisfies the goal, hold here. A new search to
+      // the exact goal cell may transiently fail, even at a valid stop pose.
+      TrajectoryPoint stopped;
+      stopped.pose = in.state.pose;
+      stopped.terrain = terrainCell(start).type;
+      out.waypoints.push_back(stopped);
+      out.status = PlanStatus::kArrived;
+      return out;
+    }
     speed = std::min(speed, in.robot.max_speed_mps);
     // Track the nearest forward part of the global route; bound local search
     // and prediction to 2 seconds of travel instead of replanning to the goal.
     constexpr double horizon = 2.;
-    const auto start = in.state.pose.position;
     std::size_t nearest = 0;
     for (std::size_t i = 1; i < route.waypoints.size(); ++i) {
       if ((route.waypoints[i].pose.position - start).squaredNorm()
@@ -184,16 +205,10 @@ namespace pure::planner::detail {
       target += delta;
       remaining -= delta.norm();
     }
-    const auto& g = in.terrain.surface;
     // A small world-aligned window; heights are sampled from supported terrain.
-    const double res = g.resolution_m;
     const double sample_step = .25
                              * std::min(res, in.terrain.volume->resolution_m);
     const bool minco = method == LocalTrajectory::kMinco;
-    const auto terrainCell = [&](const Vec3d& p) -> const TerrainCell& {
-      return g.at(static_cast<std::size_t>((p.x() - g.origin.x) / res),
-                  static_cast<std::size_t>((p.y() - g.origin.y) / res));
-    };
     const int sx = int((start.x() - g.origin.x) / res);
     const int sy = int((start.y() - g.origin.y) / res);
     const int radius = int(std::ceil((speed * horizon + 1.) / res));
@@ -290,7 +305,7 @@ namespace pure::planner::detail {
           waypoint.terrain = cell.type;
         }
         out.waypoints = std::move(samples);
-        out.status = route.status;
+        out.status = PlanStatus::kReady;
         return out;
       }
       // A minimum-jerk curve can cut a corner. Reuse the collision-checked
@@ -326,8 +341,7 @@ namespace pure::planner::detail {
     if (out.waypoints.empty()) {
       return out;
     }
-    out.status = route.status == PlanStatus::kArrived ? PlanStatus::kArrived
-                                                      : PlanStatus::kReady;
+    out.status = PlanStatus::kReady;
     return out;
   }
 }  // namespace pure::planner::detail

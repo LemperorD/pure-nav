@@ -10,10 +10,10 @@
 #include "autoaim_common/tracker.hpp"
 #include "config/yaml.hpp"
 #include "nav_common/controller.hpp"
-#include "nav_common/perception/rog_map.hpp"
 #include "nav_common/planner.hpp"
 #include "nav_common/runtime/navigation_runtime.hpp"
 #include "nav_common/slam.hpp"
+#include "perception/ROG-Map/rog_map.hpp"
 #ifdef PURE_NAV_CONFIG_SIMULATION
 #include "simulation.hpp"
 #endif

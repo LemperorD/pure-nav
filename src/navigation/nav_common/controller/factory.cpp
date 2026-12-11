@@ -5,7 +5,7 @@
 #include "config/yaml.hpp"
 #include "mpc_controller/mpc.hpp"
 #include "nav_common/controller.hpp"
-#include "pb_omni_pid_pursuit_controller/core/pid.hpp"
+#include "pid_controller/tracking.hpp"
 #include "recovery.hpp"
 #include "terrain_guard.hpp"
 
@@ -13,7 +13,6 @@ namespace pure::controller {
   namespace {
     using namespace core;
     using namespace navigation::detail;
-    using PID = pb_omni_pid_pursuit_controller::PID;
     constexpr double kYawAccelerationRps2 = 4.;
     const double kPi = std::acos(-1.);
 
@@ -44,12 +43,15 @@ namespace pure::controller {
       double kp, ki, kd, rkp, rki, rkd;
       Timestamp validity, cell_age;
       bool mpc_enabled{false};
-      mpc::Options mpc_options;
+      mpc::Options mpc_options{};
     };
     class Controller final : public IControl {
     public:
       explicit Controller(Config config)
-          : c_(config), solver_(config.mpc_options) {
+          : c_(config),
+            solver_(config.mpc_options),
+            pid_({c_.kp, c_.ki, c_.kd}, {c_.rkp, c_.rki, c_.rkd},
+                 1 / c_.frequency) {
       }
       void init() override {
         reset();
@@ -135,9 +137,9 @@ namespace pure::controller {
             return invalid();
           }
           const double horizon = std::max({in.dt_s, c_.validity * 1e-9, .3});
-          const double speed = std::min(
-              {kRecoverySpeedMps, in.robot.max_speed_mps,
-               escape_delta.norm() / horizon});
+          const double speed = std::min({kRecoverySpeedMps,
+                                         in.robot.max_speed_mps,
+                                         escape_delta.norm() / horizon});
           const core::Vec3d world = escape_delta.normalized() * speed;
           const double angle = yaw(in.state.pose);
           out.linear_velocity = {
@@ -176,7 +178,7 @@ namespace pure::controller {
                                        route.valid_until_ns, g.valid_until_ns});
         if (motion_mode_ != in.motion.mode) {
           // Keep position tracking and the last angular command continuous.
-          resetRotation();
+          pid_.resetHeading();
           solver_.resetHeading();
           motion_mode_ = in.motion.mode;
         }
@@ -305,23 +307,17 @@ namespace pure::controller {
                                ? spin_rate
                                : limitedYawRate(in, solution.velocity.z());
         } else {
-          translation_->setDt(in.dt_s);
-          if (!at_goal && delta.head<2>().norm() > 1e-9) {
-            const double speed = std::min(
-                in.robot.max_speed_mps,
-                translation_->calculate(
-                    std::min(distance, delta.head<2>().norm()), 0));
-            world.head<2>() = delta.head<2>().normalized() * speed;
+          if (!at_goal) {
+            world.head<2>() = pid_.linear(delta.head<2>(), distance,
+                                          in.robot.max_speed_mps, in.dt_s);
           }
           if (spinning) {
             out.yaw_rate_rps = spin_rate;
           } else {
-            rotation_->setDt(in.dt_s);
             const double angle = at_goal ? goal_heading
                                          : path_headings[nearest];
-            const double error = std::remainder(angle - heading, 2 * kPi);
-            out.yaw_rate_rps = limitedYawRate(in,
-                                              rotation_->calculate(error, 0));
+            out.yaw_rate_rps = limitedYawRate(
+                in, pid_.yawRate(angle, heading, in.dt_s));
           }
         }
         out.linear_velocity = {
@@ -353,22 +349,15 @@ namespace pure::controller {
                           previous - step, previous + step);
       }
 
-      void resetRotation() {
-        rotation_ = std::make_unique<PID>(1 / c_.frequency, 1e6, -1e6, c_.rkp,
-                                          c_.rkd, c_.rki);
-      }
-
       void reset() {
         solver_.reset();
-        translation_ = std::make_unique<PID>(1 / c_.frequency, 1e6, 0, c_.kp,
-                                             c_.kd, c_.ki);
-        resetRotation();
+        pid_.reset();
         previous_yaw_rate_ = 0;
       }
       Config c_;
       mpc::Solver solver_;
+      pid::Tracking pid_;
       bool initialized_{false};
-      std::unique_ptr<PID> translation_, rotation_;
       ChassisMotionMode motion_mode_{ChassisMotionMode::kPathNormal};
       double previous_yaw_rate_{0};
       std::optional<Timestamp> last_now_, recovery_started_;

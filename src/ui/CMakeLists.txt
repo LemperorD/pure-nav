@@ -30,9 +30,7 @@ if(PURE_NAV_BUILD_TESTS)
     add_test(NAME ui_snapshot COMMAND test_ui_snapshot)
     add_test(NAME ui_web COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/test/test_web.py)
-    add_test(NAME ui_autoaim_web COMMAND ${Python3_EXECUTABLE}
-        ${CMAKE_CURRENT_SOURCE_DIR}/test/test_autoaim_web.py $<TARGET_FILE:pure_nav_ui_process>)
-    set_tests_properties(ui_web ui_autoaim_web PROPERTIES TIMEOUT 20)
+    set_tests_properties(ui_web PROPERTIES TIMEOUT 20)
     find_program(PURE_NAV_NODE_EXECUTABLE node)
     if(PURE_NAV_NODE_EXECUTABLE)
         add_test(NAME ui_web_client COMMAND ${PURE_NAV_NODE_EXECUTABLE}

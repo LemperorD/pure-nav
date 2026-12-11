@@ -14,6 +14,7 @@ algorithms:
   slam: pointlio            # superlio | pointlio | fasterlio
   planner: grid_esdf_ego    # grid_esdf_ego | grid_esdf_minco | astar | astar_bspline | jps | jps_bspline
   controller: omni_pid
+  dynamic_obstacles: cluster_tracker  # cluster_tracker | m_detector，仅自主模式
 # 应用调度频率；控制频率由控制模块自身配置提供。
 scheduling:
   decision_hz: 10

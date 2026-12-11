@@ -1,14 +1,14 @@
 # 原生 SLAM 产品与工厂调用
 
 对外仅暴露统一工厂入口 `nav_common/slam.hpp`，调用方使用 `ISlam` 接口。
-上游算法仓库保留在 `navigation/slam/`，本工程的具体产品、工厂、参数解析与
-滤波桥接集中在此处 `backends/{superlio,pointlio,fasterlio}`。Point-LIO 实际读取根目录 `config/slam/pointlio.yaml`，旧 backends 配置已移除。公共运行管线在本目录，
-单算法调试入口为本目录的 `slam_cli.cpp`，测试在 `../test/slam`；公共 include 路径由 `../slam.hpp` 提供。
+具体产品、滤波和地图索引位于 `navigation/slam/` 对应算法目录。
+配置集中在 `config/slam/{fasterlio,pointlio,superlio}.yaml`。
+本目录提供输入同步、固定外参、配准输出、工厂和离线 CLI。测试在 `../test/slam`。
 
 ```cpp
 #include "nav_common/slam.hpp"
 
-auto factory = pure::slam::makeFactoryFor("superlio"); // 模块自行读取 backends/<算法名>/config.yaml
+auto factory = pure::slam::makeFactoryFor("superlio");
 auto product = factory->createTypedProduct();
 auto* slam = dynamic_cast<pure::core::ISlam*>(product.get());
 slam->init();
@@ -27,7 +27,7 @@ ctest --test-dir build --output-on-failure
 ./bin/tools/pure_nav_slam_cli --algorithm superlio
 ```
 
-依赖系统 Eigen3、Boost 头文件、yaml-cpp、PCL common/kdtree；不依赖 ROS、SDK、GUI。
+依赖系统 Eigen3、Boost 头文件、yaml-cpp、PCL common；不依赖 ROS、SDK、GUI。
 `PURE_NAV_SLAM_ONLY` 用于离线构建导航算法与入口。实车导航进程直接链接 SLAM 工厂库，
 Gazebo 导航演示使用仿真真值位姿。
 
@@ -57,8 +57,8 @@ point 1 0 0 20 5000000
 - 完整扫描使用 `Frame::kLidar`；每点 `offset_ns` 必须落在扫描区间。
 - IMU 已经标定并变换到 `Frame::kBase`，加速度为包含重力的比力。
   IMU 时间严格递增，覆盖扫描以及上次积分边界，相邻间隔不超过 `imu.max_gap_s`。
-- 所选算法 `backends/<算法名>/config.yaml` 中的 `frames.lidar_in_base` 为雷达在 base/IMU 坐标系的标定外参。
-  `frames.initial_pose`、`imu.gravity_mps2` 由调用方配置；这里不执行上游 ROS 节点的自动启动标定流程。
+- 所选算法 `config/slam/<算法名>.yaml` 中的 `frames.lidar_in_base` 为雷达在 base/IMU 坐标系的标定外参。
+  `frames.initial_pose`、`imu.gravity_mps2` 由调用方配置；初始位姿和外参需按设备标定。
 - 扫描按时间、序号递增；切换传感器会话前调用 `init()`。
   同一扫描可依次调用 `localize` 和 `map`，但不能用相同身份提交不同内容。
 - 建图首帧建立地图，状态为 `kInitializing`；有有效点面匹配后为 `kTracking`。
@@ -70,33 +70,20 @@ point 1 0 0 20 5000000
 
 ## 与上游实现的关系与范围
 
-这是适配 `ISlam` 的无 ROS 产品实现，复用上游滤波数学内核，并统一了数据同步、
-外参、运动补偿、点面观测和地图接口：
-
-| 产品 | 复用计算内核 | 更新节奏 |
+| 产品 | 运行中的计算内核 | 更新节奏 |
 | --- | --- | --- |
-| SuperLio | Super-LIO `ESKF.cpp` 与 basic Manifold | 扫描末尾迭代观测 |
-| PointLio | Point-LIO 的 24 维 input-state、原传播/Jacobian 方程及 IKFoM | 每个不同逐点时间分组传播及观测 |
-| FasterLio | Faster-LIO `use-ikfom.hpp` 与迭代误差状态 IKFoM | 扫描末尾迭代观测 |
+| Super-LIO | ESKF 与 OctVox 子体素和查表近邻搜索 | 扫描末迭代更新 |
+| Point-LIO | IKFoM、iVox、24 维输入状态或带饱和屏蔽的 30 维输出状态 | 按逐点采集时间分组更新 |
+| Faster-LIO | IKFoM 与线性 iVox | 扫描末迭代更新 |
 
-原生产品使用统一的体素去重地图、PCL KD-tree 邻域及点面残差；**没有照搬上游全部节点行为**。
-Super-LIO 的 OctVox 概率/混合残差、上游专用 iVox 加速策略、Point-LIO 30 维 output-state
-与饱和 IMU 模型、在线外参估计、ROS 发布订阅和自动重定位搜索不在本次原生接入内。
-定位由 `frames.initial_pose` 给定初始猜测；不能把先验局部匹配当作全局重定位。
-地图到达 `map.max_points` 后只更新已有体素，不继续扩大覆盖范围。
-原有 ROS 源码仍保留，可继续单独构建其 ROS 包。
-
-Point-LIO 的状态定义拆到 `state_types.h` 供原节点与产品共享，其观测回调支持捕获实例。
-两份 IKFoM 在原生链接时使用独立命名空间，避免同名、不同实现的模板符号冲突。
-Super-LIO 的重力归一化大小改为滤波器实例成员，防止不同配置的实例相互影响。
-
-测试覆盖工厂类型、真实点面位姿纠正、逐点时间、状态降级、模式、先验地图、重置、
-实例隔离、重复扫描及非法输入。尚未使用实车日志验证精度或上游性能等价性。
+各产品按世界系点面残差校正状态。对外持久化地图按配置体素采样，内部索引随
+定位产品维护。先验定位由标定好的初始位姿启动局部匹配。测试覆盖配准纠正、
+逐点时间、降级、先验、会话、非法输入和 Point-LIO IMU 饱和轴处理。
 
 ## 配置入口
 
 在 `config/navigation.yaml` 的 algorithms.slam 中选择 superlio、pointlio 或 fasterlio。
-各算法自动读取其 `backends/<算法名>/config.yaml`，文件包含公共几何/IMU/匹配参数以及 solver/noise，
+各算法自动读取其 `config/slam/<算法名>.yaml`，文件包含公共几何/IMU/匹配参数以及 solver/noise，
 不再使用外部 profiles 路径列表。模式和先验地图由进程传给 makeFactoryFor。
 参数目录与通用读取器见 [参数体系](../../../../assets/docs/guides/CONFIGURATION.md)。
 

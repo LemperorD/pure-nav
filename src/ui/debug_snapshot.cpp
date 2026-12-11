@@ -58,6 +58,21 @@ namespace pure::ui {
       }
       out << "]}";
     }
+
+    void cloud(std::ostream& out, const core::PointCloudMap& value) {
+      out << '{';
+      header(out, value.header);
+      out << ",\"points\":[";
+      bool first = true;
+      for (const auto& point : value.points) {
+        if (!first) {
+          out << ',';
+        }
+        vector(out, point.position);
+        first = false;
+      }
+      out << "]}";
+    }
   }  // namespace
 
   void writeDebugSnapshot(const std::filesystem::path& path,
@@ -98,18 +113,11 @@ namespace pure::ui {
     number(out, q.w());
     out << "],\"velocity\":";
     vector(out, state.linear_velocity);
-    out << "},\"map\":{";
-    header(out, map.header);
-    out << ",\"points\":[";
-    bool first = true;
-    for (const auto& point : map.points) {
-      if (!first) {
-        out << ',';
-      }
-      vector(out, point.position);
-      first = false;
-    }
-    out << "]},\"global_route\":";
+    out << "},\"map\":";
+    cloud(out, map);
+    out << ",\"scan\":";
+    cloud(out, extras.scan);
+    out << ",\"global_route\":";
     route(out, global_route);
     out << ",\"trajectory\":";
     route(out, trajectory);

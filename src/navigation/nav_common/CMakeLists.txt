@@ -1,5 +1,12 @@
-# Compatibility aggregate for the full application build. Concrete products are
-# configured by the parent build through the bridge subdirectories.
+if(NOT PURE_NAV_MOTION_ONLY)
+    add_subdirectory(slam)
+    add_subdirectory(perception)
+    add_subdirectory(decision)
+endif()
+add_subdirectory(planner)
+add_subdirectory(controller)
+
+# Aggregate the products selected by the current build mode.
 add_library(pure_nav_navigation INTERFACE)
 target_link_libraries(pure_nav_navigation INTERFACE pure_nav_core pure_nav_navigation_tools)
 target_include_directories(pure_nav_navigation INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_SOURCE_DIR})

@@ -6,11 +6,10 @@
 #include <string>
 #include <vector>
 
-#include "nav_common/perception/dynamic_tracker.hpp"
-#include "nav_common/perception/rog_map.hpp"
-#include "nav_common/runtime/goal_command.hpp"
+#include "nav_common/decision/goal_command.hpp"
 #include "nav_common/runtime/livox_input.hpp"
 #include "nav_common/runtime/navigation_backend.hpp"
+#include "perception/terrain/dynamic_tracker.hpp"
 
 namespace pure::app {
 
@@ -24,6 +23,7 @@ namespace pure::app {
     bool accepts_goals{false};            ///< 当前进程允许接收 Web 任务。
     std::string goal_status{"disabled"};  ///< Web 信箱处理结果。
     core::PointCloudMap map;              ///< 抽样后的地图，最多 20000 点。
+    core::PointCloudMap scan;             ///< 当前配准扫描，最多 20000 点。
     core::Trajectory global_route;        ///< 最多 2000 个全局路径点。
     core::Trajectory trajectory;          ///< 最多 2000 个局部轨迹点。
   };
@@ -41,6 +41,7 @@ namespace pure::app {
     std::string slam_algorithm{"superlio"};  ///< 定位与建图算法名。
     std::string planner_algorithm{"grid_esdf_ego"};  ///< 两级规划使用的算法名。
     std::string controller_algorithm{"omni_pid"};    ///< 控制算法名。
+    bool use_m_detector{false};        ///< 跟踪前启用 M-detector 遮挡分割。
     std::filesystem::path prior_map;   ///< 可选先验，自主模式必填。
     std::filesystem::path output_map;  ///< 建图输出，禁止覆盖先验。
     std::filesystem::path backend;     ///< 设备适配动态库路径。
@@ -143,18 +144,20 @@ namespace pure::app {
     bool planningInput(core::PlanningInput& input) const;
 
     perception::DynamicTracker dynamic_tracker_;
+    std::unique_ptr<core::IMotionSegmentation> motion_segmentation_;
     GoalMailbox goal_mailbox_;
     std::string goal_status_{"idle"};
     NavigationConfig config_;
     std::unique_ptr<core::ISlam> slam_;
     AutonomousModules modules_;
     core::PointCloudMap map_;
-    std::unique_ptr<perception::RogMap> occupancy_mapper_;
+    core::PointCloudMap debug_scan_;
+    std::unique_ptr<core::IOccupancyMap> occupancy_mapper_;
     std::shared_ptr<const core::GridMap3D> occupancy_;
     std::shared_ptr<const core::GridMap2D>
         surface_;               ///< 仅地形更新时复制，调试线程共享。
     core::PointCloudMap esdf_;  ///< 与占据图同源的距离切片。
-    std::uint64_t occupancy_epoch_{0};
+    std::uint64_t perception_epoch_{0};
 
     mutable std::mutex snapshot_mutex_;
     core::NavigationState state_;

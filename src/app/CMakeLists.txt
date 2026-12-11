@@ -160,6 +160,9 @@ endif()
 
 if(PURE_NAV_BUILD_TESTS)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME ui_autoaim_web COMMAND ${Python3_EXECUTABLE}
+        ${PROJECT_SOURCE_DIR}/src/ui/test/test_autoaim_web.py $<TARGET_FILE:pure_nav_ui_process>)
+    set_tests_properties(ui_autoaim_web PROPERTIES TIMEOUT 20)
     add_test(NAME app_supervisor COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/app_common/test/test_supervisor.py $<TARGET_FILE:pure_nav>)
     set_tests_properties(app_supervisor PROPERTIES TIMEOUT 20)
@@ -169,12 +172,12 @@ if(PURE_NAV_BUILD_TESTS)
         set_tests_properties(app_driver_config PROPERTIES TIMEOUT 20)
     endif()
     if(TARGET pure_nav_navigation_process)
-        add_executable(test_livox_input ../navigation/nav_common/runtime/test/test_livox_input.cpp)
+        add_executable(test_livox_input ../navigation/nav_common/test/runtime/test_livox_input.cpp)
         target_link_libraries(test_livox_input PRIVATE pure_nav_runtime)
         add_test(NAME app_livox_input COMMAND test_livox_input $<TARGET_FILE:pure_nav_navigation_process>)
         set_tests_properties(app_livox_input PROPERTIES TIMEOUT 20)
         add_test(NAME app_slam_replay COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/../navigation/nav_common/runtime/test/test_replay.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/../navigation/nav_common/test/runtime/test_replay.py
             $<TARGET_FILE:pure_nav_navigation_process>)
         set_tests_properties(app_slam_replay PROPERTIES TIMEOUT 30)
     endif()

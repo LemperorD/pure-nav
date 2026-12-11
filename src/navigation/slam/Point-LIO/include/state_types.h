@@ -1,5 +1,5 @@
 #pragma once
-// Point-LIO manifold definitions, shared by the ROS node and native product.
+// Point-LIO manifold definitions shared by the input and output filters.
 #include "IKFoM/IKFoM_toolkit/esekfom/esekfom.hpp"
 typedef MTK::vect<3, double> vect3;
 typedef MTK::SO3<double> SO3;

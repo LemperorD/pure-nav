@@ -1,0 +1,48 @@
+# 本算法内部参数；进程只通过算法名称选择本文件。
+version: 1
+algorithm: superlio
+frames:
+  initial_pose:
+    position_m:
+    - 0.0
+    - 0.0
+    - 0.0
+    orientation_xyzw:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+  lidar_in_base:
+    position_m:
+    - 0.0
+    - 0.0
+    - 0.0
+    orientation_xyzw:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+imu:
+  gravity_mps2: 9.81
+  max_gap_s: 0.05
+map:
+  voxel_size_m: 0.2
+  index_resolution_m: 0.5
+  max_points: 200000
+matching:
+  max_distance_m: 1.0
+  plane_tolerance_m: 0.1
+  plane_eigenvalue_ratio: 0.1
+  min_matches: 6
+state:
+  validity_ms: 100.0
+solver:
+  iterations: 4
+  convergence_epsilon: 1.0e-06
+  measurement_variance: 0.01
+  initial_covariance: 0.0001
+noise:
+  gyro_variance: 1.0e-05
+  acceleration_variance: 0.01
+  gyro_bias_variance: 1.0e-06
+  acceleration_bias_variance: 0.0001
