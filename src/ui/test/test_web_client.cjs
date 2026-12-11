@@ -11,6 +11,7 @@ const mapDrawing = new Proxy({
   fillRect() { mapDraws.push(this.fillStyle); },
 }, {get: (target, key) => key in target ? target[key] : drawing[key]});
 const layerSettings = new Map();
+let now = 100;
 let box = {width: 0, height: 0, left:0, top:0};
 const handlers = new Map();
 let resize;
@@ -25,7 +26,7 @@ function element(id) {
   return elements.get(id);
 }
 const context = vm.createContext({
-  document: {getElementById: element}, devicePixelRatio: 1, performance,
+  document: {getElementById: element}, devicePixelRatio: 1, performance: {now: () => now},
   sessionStorage: {getItem: key => layerSettings.get(key) ?? null,
     setItem: (key, value) => layerSettings.set(key, value)},
   AbortController, AbortSignal, fetch: () => new Promise(() => {}),
@@ -61,16 +62,40 @@ context.snapshot.surface = {frame:1, points:[null, [0,0,0]], types:[0, 2]};
 context.snapshot.esdf = {frame:1, points:[[0,0,0]], distances_m:[1]};
 vm.runInContext('update(snapshot)', context);
 assert.equal(element('count').textContent, '4 个地图图层');
-assert.deepEqual(mapDraws, ['#e9c75b', 'hsl(110 75% 55%)', '#589ab6', '#e5c282', '#e5c282']);
+assert.deepEqual(mapDraws, ['#e9c75b', 'hsl(110 75% 55%)', '#7fa8cd', 'hsl(140.65 65% 59.4%)', 'hsl(140.65 65% 59.4%)']);
 element('surface').checked = false;
 element('surface').onchange();
 assert.equal(layerSettings.get('pure-nav.map-layer.surface'), 'false');
 assert.equal(element('count').textContent, '3 个地图图层');
-assert.deepEqual(mapDraws, ['hsl(110 75% 55%)', '#589ab6', '#e5c282', '#e5c282']);
+assert.deepEqual(mapDraws, ['hsl(110 75% 55%)', '#7fa8cd', 'hsl(140.65 65% 59.4%)', 'hsl(140.65 65% 59.4%)']);
 context.snapshot.esdf.frame = 2;
 vm.runInContext('update(snapshot)', context);
 assert.equal(element('esdfStatus').textContent, '坐标系不符');
 assert.equal(element('count').textContent, '2 个地图图层');
+element('toggleSidebar').onclick();
+assert.equal(element('debugSidebar').hidden, true);
+element('toggleSidebar').onclick();
+assert.equal(element('debugSidebar').hidden, false);
+element('mapDecay').value = '500';
+vm.runInContext('snapshot.map.sequence="1"; snapshot.map.stamp_ns="10"; update(snapshot)', context);
+now += 100;
+vm.runInContext('update({...snapshot, map:{...snapshot.map, sequence:"2", stamp_ns:"20", points:[[1,2,0]]}})', context);
+assert.match(element('count').textContent, /1 个历史图层帧/);
+vm.runInContext('update(data)', context);
+assert.match(element('count').textContent, /1 个历史图层帧/);
+element('pause').onclick();
+now += 501;
+vm.runInContext('render()', context);
+assert.match(element('count').textContent, /1 个历史图层帧/);
+element('pause').onclick();
+assert.doesNotMatch(element('count').textContent, /历史/);
+vm.runInContext('update({...data, map:{...data.map, sequence:"3", stamp_ns:"30"}})', context);
+assert.match(element('count').textContent, /1 个历史图层帧/);
+vm.runInContext('update({...data, state:{...data.state, session:"2"}})', context);
+assert.doesNotMatch(element('count').textContent, /历史/);
+vm.runInContext('update(snapshot)', context);
+element('mapDecay').value = '0';
+element('mapDecay').onchange();
 element('view').value = '3d'; element('elevation').value = '45';
 assert.notEqual(vm.runInContext('screen([0,0,0])[1]',context),vm.runInContext('screen([0,0,1])[1]',context));
 // The default 3D view must enter a usable picking mode with one click.

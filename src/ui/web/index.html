@@ -10,13 +10,8 @@
   </nav>
   <div id="connection" role="status">等待导航数据</div>
 </header>
-<main>
-<section class="workspace">
-  <div class="toolbar"><p id="viewHint">三维视图 · 左键旋转 / 右键平移 / 滚轮缩放</p><div class="actions"><button id="fit">适应地图</button><button id="follow" aria-pressed="false">跟随车辆</button><button id="pause" aria-pressed="false">暂停显示</button></div></div>
-  <div class="viewport"><canvas id="mapLayers" aria-hidden="true"></canvas><canvas id="scene" aria-hidden="true"></canvas><canvas id="map" aria-label="交互式导航地图，拖动平移，滚轮缩放，开启测距后点击两点" tabindex="0"></canvas><div id="empty">等待导航快照<p>启动导航进程后，地图与位姿将自动显示。</p></div><div id="coordinates">X — / Y —</div><div id="scale">比例尺 —</div></div>
-  <footer><span id="renderStats">等待地图</span><span id="frame">参考系 —</span><span id="count">0 个地图图层</span><span>全局路径 <i class="global"></i> 局部轨迹 <i class="local"></i></span></footer>
-</section>
-<aside>
+<main id="navigationLayout">
+<aside id="debugSidebar" aria-label="导航调试设置">
   <section aria-labelledby="mapHeading">
     <h2 id="mapHeading">地图图层</h2>
     <div class="layers map-options">
@@ -26,7 +21,10 @@
       <label><input id="esdf" type="checkbox" checked> ROG-Map ESDF 切片 <span id="esdfStatus" class="layer-status">—</span></label>
       <label><input id="prior" type="checkbox" checked> 先验二维栅格 <span id="priorStatus" class="layer-status">读取中</span></label>
     </div>
-    <p class="note">地形：平地绿 / 坡面黄 / 台阶橙 / 坑洞红。ESDF：红近蓝远。</p>
+    <label class="layer-decay">多帧保留
+      <select id="mapDecay"><option value="0">仅最新帧</option><option value="250">0.25 秒</option><option value="500">0.5 秒</option><option value="1000">1 秒</option><option value="2000">2 秒</option><option value="5000">5 秒</option></select>
+    </label>
+    <p class="note">历史帧随时间淡出，点云和地图各最多保留 8 帧。地形：平地绿 / 坡面黄 / 台阶橙 / 坑洞红。ESDF：红近蓝远。</p>
   </section>
   <section><div class="section-head"><h2>运行状态</h2><span id="mode">—</span></div><dl><div><dt>定位</dt><dd id="localization">—</dd></div><div><dt>位置 XYZ / m</dt><dd id="position">—</dd></div><div><dt>航向 / °</dt><dd id="yaw">—</dd></div><div><dt>速度 / m·s⁻¹</dt><dd id="speed">—</dd></div><div><dt>会话</dt><dd id="session">—</dd></div><div><dt>帧序号</dt><dd id="sequence">—</dd></div><div><dt>数据年龄</dt><dd id="age">—</dd></div><div><dt>全局 / 局部规划</dt><dd id="planning">—</dd></div></dl></section>
   <section><h2>导航目标</h2><div class="tools"><button id="pickGoal" aria-pressed="false">选点 / 拖动设航向</button><button id="sendGoal">发送目标</button><button id="cancelGoal">取消任务并停车</button></div><div class="goal-fields"><label>X / m<input id="goalX" type="number" step="0.1" value="0"></label><label>Y / m<input id="goalY" type="number" step="0.1" value="0"></label><label>Z / m<input id="goalZ" type="number" step="0.1" value="0"></label><label>航向 / °<input id="goalYaw" type="number" step="1" value="0"></label></div><p id="goalStatus" role="status">等待自主导航状态。</p></section>
@@ -34,6 +32,11 @@
   <section><h2>坐标系 · XYZ 轴</h2><div id="frameLayers" class="layers"></div></section>
   <section><h2>调试工具</h2><div class="tools"><button id="measure" aria-pressed="false">两点测距</button><button id="clear">清除测距</button><button id="export">导出当前快照</button></div><p id="measurement">开启测距后在地图上选择两个点。</p><p class="note">暂停仅冻结本页显示。</p></section>
 </aside>
+<section class="workspace">
+  <div class="toolbar"><p id="viewHint">三维视图 · 左键旋转 / 右键平移 / 滚轮缩放</p><div class="actions"><button id="toggleSidebar" aria-controls="debugSidebar" aria-expanded="true">收起侧栏</button><button id="fit">适应地图</button><button id="follow" aria-pressed="false">跟随车辆</button><button id="pause" aria-pressed="false">暂停显示</button></div></div>
+  <div class="viewport"><canvas id="mapLayers" aria-hidden="true"></canvas><canvas id="scene" aria-hidden="true"></canvas><canvas id="map" aria-label="交互式导航地图，拖动平移，滚轮缩放，开启测距后点击两点" tabindex="0"></canvas><div id="empty">等待导航快照<p>启动导航进程后，地图与位姿将自动显示。</p></div><div id="coordinates">X — / Y —</div><div id="scale">比例尺 —</div></div>
+  <footer><span id="renderStats">等待地图</span><span id="frame">参考系 —</span><span id="count">0 个地图图层</span><span>全局路径 <i class="global"></i> 局部轨迹 <i class="local"></i></span></footer>
+</section>
 </main>
 <script src="/scene.js"></script>
 <script src="/app.js"></script>

@@ -26,13 +26,13 @@ class MapScene {
         gl_PointSize = pointSize; altitude = position.z;
       }`));
     gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `
-      precision mediump float; varying float altitude; uniform float roundPoint;
+      precision mediump float; varying float altitude; uniform float roundPoint, pointCloud, opacity;
       void main() {
         if (roundPoint > .5 && distance(gl_PointCoord, vec2(.5)) > .5) discard;
         float h = clamp(altitude * .12 + .35, 0.0, 1.0);
-        vec3 color = roundPoint > .5 ? mix(vec3(.72,.76,.68), vec3(.98,.78,.40), h)
-          : mix(vec3(.17,.32,.45), vec3(.43,.69,.75), h);
-        gl_FragColor = vec4(color, 1.0);
+        vec3 color = pointCloud > .5 ? mix(vec3(.20,.72,.82), vec3(1.0,.89,.53), h)
+          : vec3(.50,.66,.80);
+        gl_FragColor = vec4(color, opacity);
       }`));
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
@@ -49,6 +49,10 @@ class MapScene {
     }
     gl.viewport(0,0,this.canvas.width,this.canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const used = new Set(layers.map(layer => layer.bufferKey));
+    for (const [key, entry] of this.buffers) {
+      if (!used.has(key)) { gl.deleteBuffer(entry.buffer); this.buffers.delete(key); }
+    }
     if (!layers.length) return true;
     gl.useProgram(this.program);
     const attr = gl.getAttribLocation(this.program,'position');
@@ -58,13 +62,22 @@ class MapScene {
     for (const [name,value] of Object.entries({zoom,azimuth,elevation,top:top?1:0,
       pointSize:pointSize*dpr})) gl.uniform1f(u(name),value);
     gl.enable(gl.DEPTH_TEST);
-    for (const {id, layer} of layers) {
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    // Current geometry keeps its normal depth ordering. History blends only
+    // where it is visible through the current view and does not write depth.
+    const ordered = [...layers.filter(layer => layer.alpha === 1), ...layers.filter(layer => layer.alpha < 1)];
+    for (const {id, layer, alpha, bufferKey} of ordered) {
       const voxel = id === 'occupancy' && layer.resolution_m > 0;
-      const entry = this.bindLayer(id, layer, voxel);
+      const entry = this.bindLayer(bufferKey, layer, voxel);
       gl.vertexAttribPointer(attr,3,gl.FLOAT,false,0,0);
       gl.uniform1f(u('roundPoint'), voxel ? 0 : 1);
+      gl.uniform1f(u('pointCloud'), id === 'points' ? 1 : 0);
+      gl.uniform1f(u('opacity'), alpha);
+      gl.depthMask(alpha === 1);
       gl.drawArrays(voxel ? gl.TRIANGLES : gl.POINTS, 0, entry.count);
     }
+    gl.depthMask(true);
     return true;
   }
 
