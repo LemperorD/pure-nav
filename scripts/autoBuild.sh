@@ -16,10 +16,11 @@
 #   bin/tools/                     手动诊断和标定工具
 #   bin/test/                      名称含 test 的测试和诊断程序
 #
-# 三个第三方库（git submodule，源码在 src/thirdparty/）：
+# 第三方库（git submodule，源码在 src/thirdparty/）：
 #   Livox-SDK2      -> liblivox_lidar_sdk_{static,shared}.a/.so
 #   Pangolin        -> libpango_*.so（可视化）
 #   matplotlib-cpp  -> header-only，安装 matplotlibcpp.h + CMake 包配置
+#   acados          -> acados、HPIPM、BLASFEO 静态库（MPC）
 #
 # 用法：scripts/autoBuild.sh [命令] [选项]      （-h 查看完整帮助）
 # ============================================================================
@@ -42,7 +43,7 @@ TP_LOG_DIR="${TP_ROOT}/logs"              #   构建日志
 TP_ENV_FILE="${TP_ROOT}/env.sh"           #   生成的环境脚本
 
 SRC_TP_DIR="${ROOT_DIR}/src/thirdparty"   # 第三方库源码（submodule）
-TP_LIBS=(Livox-SDK2 Pangolin matplotlib-cpp)
+TP_LIBS=(Livox-SDK2 Pangolin matplotlib-cpp acados)
 
 # ----------------------------------------------------------------------------
 # 默认参数
@@ -389,6 +390,11 @@ tp_installed_one() {
             [ -f "${TP_PREFIX}/lib/cmake/Pangolin/PangolinConfig.cmake" ] ;;
         matplotlib-cpp)
             [ -f "${TP_PREFIX}/include/matplotlibcpp.h" ] ;;
+        acados)
+            [ -f "${TP_PREFIX}/cmake/acadosConfig.cmake" ] \
+                && [ -f "${TP_PREFIX}/lib/libacados.a" ] \
+                && [ -f "${TP_PREFIX}/lib/libhpipm.a" ] \
+                && [ -f "${TP_PREFIX}/lib/libblasfeo.a" ] ;;
         *) return 1 ;;
     esac
 }
@@ -434,6 +440,10 @@ tp_build_one() {
         matplotlib-cpp)
             # header-only：编译 examples 以验证头文件可用，安装头文件 + CMake 包配置
             compiler_scope="cxx-only"
+            ;;
+        acados)
+            cfg+=("-DBUILD_SHARED_LIBS=OFF" "-DACADOS_EXAMPLES=OFF"
+                  "-DACADOS_UNIT_TESTS=OFF" "-DBLASFEO_TARGET=GENERIC")
             ;;
     esac
 
@@ -498,6 +508,11 @@ cmd_thirdparty() {
 cmd_project() {
     setup_compilers
     ensure_build_dir "$BUILD_DIR"
+
+    if ! tp_installed_one acados; then
+        mkdir -p "$TP_BUILD_DIR" "$TP_PREFIX" "$TP_LOG_DIR"
+        tp_build_one acados
+    fi
 
     local -a args=(
         -S "$ROOT_DIR"
