@@ -2,7 +2,7 @@
 
 阅读接口时先对照[模块输入输出与数学模型](../architecture/MODULE_CONTRACTS.md)：其中逐项定义驱动、同步、定位、感知、规划、控制、自瞄、仿真和 UI 的输入输出、维度、单位、参考系及时间有效性。
 
-> 历史设计讨论，保留接口演进和尚未实现的架构设想；不是当前构建或接口清单。
+> 本页保存早期架构讨论。当前算法目录、构建方式和模块数据流见[导航模块](../../../src/navigation/README.md)和[导航总览](../navigation/NAVIGATION_OVERVIEW.md)。
 > 2026-11-18 更新：当前驱动使用 POSIX 共享内存环，旧 iceoryx/RouDi 封装与子模块已删除。
 > 下文有关旧共享内存消息、内存池和构建目标的描述已失效；以
 > [构建说明](../getting-started/BUILD.md)、[环形缓冲](../../../src/common/ring_buffer/README.md) 和

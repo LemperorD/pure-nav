@@ -52,12 +52,19 @@ modules: [livox, serial, hik]
 
 | 算法/模块 | 内部参数文件 |
 |---|---|
-| Super-LIO | `src/navigation/nav_common/slam/backends/superlio/config.yaml` |
+| Super-LIO | `config/slam/superlio.yaml` |
 | Point-LIO | `config/slam/pointlio.yaml` |
-| Faster-LIO | `src/navigation/nav_common/slam/backends/fasterlio/config.yaml` |
+| Faster-LIO | `config/slam/fasterlio.yaml` |
 | JPS | `src/navigation/nav_common/planner/backends/jps/config.yaml` |
 | JPS + B 样条 | `src/navigation/nav_common/planner/backends/jps_bspline/config.yaml` |
 | 全向 PID | `src/navigation/nav_common/controller/backends/omni_pid/config.yaml` |
+| 底盘 MPC | `src/navigation/nav_common/controller/backends/mpc/config.yaml` |
+| ROG-Map | `config/perception/rog_map.yaml` |
+| M-detector | `config/perception/m_detector.yaml` |
+
+自主配置中，`algorithms.dynamic_obstacles: m_detector` 启用遮挡事件分割。
+缺省值 `cluster_tracker` 使用地面聚类和关联。Point-LIO 的 `solver.imu_model`
+可选 `input` 或 `output`，后者使用逐轴饱和处理。
 | Livox | `config/driver/livox.yaml` |
 | Livox SDK JSON | `config/driver/livox_mid360.json` |
 | 串口 | `config/driver/serial.yaml` |

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="360" viewBox="0 0 1120 360" role="img" aria-label="导航主线与各模块交接的数据">
+<defs><marker id="blue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#286bd1"/></marker><marker id="cyan" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#00857c"/></marker><marker id="purple" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#7751bc"/></marker><marker id="amber" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#9d6100"/></marker><marker id="ink" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#273c57"/></marker></defs>
+<g font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif">
+<rect x="0" y="0" width="1120" height="360" rx="22" fill="#f1f5fa" stroke="none" stroke-width="2"/>
+<text x="30" y="46" font-size="28" font-weight="700" fill="#273c57">导航主线与各模块交接的数据</text>
+<rect x="30" y="80" width="244" height="106" rx="10" fill="#ffffff" stroke="#d2dce9" stroke-width="2"/>
+<rect x="45" y="95" width="5" height="22" rx="3" fill="#286bd1" stroke="none" stroke-width="2"/>
+<text x="59" y="113" font-size="19" font-weight="700" fill="#273c57">定位 SLAM</text>
+<text x="48" y="143" font-size="16" font-weight="400" fill="#273c57">点云与雷达 IMU</text>
+<text x="48" y="166" font-size="16" font-weight="400" fill="#273c57">输出位姿与配准扫描</text>
+<rect x="304" y="80" width="244" height="106" rx="10" fill="#ffffff" stroke="#d2dce9" stroke-width="2"/>
+<rect x="319" y="95" width="5" height="22" rx="3" fill="#00857c" stroke="none" stroke-width="2"/>
+<text x="333" y="113" font-size="19" font-weight="700" fill="#273c57">环境感知</text>
+<text x="322" y="143" font-size="16" font-weight="400" fill="#273c57">地表、占据、距离场</text>
+<text x="322" y="166" font-size="16" font-weight="400" fill="#273c57">在线更新环境快照</text>
+<rect x="578" y="80" width="244" height="106" rx="10" fill="#ffffff" stroke="#d2dce9" stroke-width="2"/>
+<rect x="593" y="95" width="5" height="22" rx="3" fill="#7751bc" stroke="none" stroke-width="2"/>
+<text x="607" y="113" font-size="19" font-weight="700" fill="#273c57">路径与轨迹规划</text>
+<text x="596" y="143" font-size="16" font-weight="400" fill="#273c57">全局通路、局部轨迹</text>
+<text x="596" y="166" font-size="16" font-weight="400" fill="#273c57">使用地图和目标</text>
+<rect x="852" y="80" width="237" height="106" rx="10" fill="#ffffff" stroke="#d2dce9" stroke-width="2"/>
+<rect x="867" y="95" width="5" height="22" rx="3" fill="#9d6100" stroke="none" stroke-width="2"/>
+<text x="881" y="113" font-size="19" font-weight="700" fill="#273c57">底盘控制</text>
+<text x="870" y="143" font-size="16" font-weight="400" fill="#273c57">轨迹与实测位姿</text>
+<text x="870" y="166" font-size="16" font-weight="400" fill="#273c57">输出车体系速度</text>
+<path d="M274 134 H301" fill="none" stroke="#273c57" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ink)"/>
+<path d="M548 134 H575" fill="none" stroke="#273c57" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ink)"/>
+<path d="M822 134 H849" fill="none" stroke="#273c57" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ink)"/>
+<rect x="304" y="235" width="244" height="96" rx="10" fill="#ffffff" stroke="#d2dce9" stroke-width="2"/>
+<rect x="319" y="250" width="5" height="22" rx="3" fill="#7751bc" stroke="none" stroke-width="2"/>
+<text x="333" y="268" font-size="19" font-weight="700" fill="#273c57">任务决策</text>
+<text x="322" y="298" font-size="16" font-weight="400" fill="#273c57">设备策略或 Web 目标</text>
+<path d="M548 280 H700 V189" fill="none" stroke="#7751bc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#purple)"/>
+<path d="M971 187 V212 H152 V189" fill="none" stroke="#286bd1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#blue)"/>
+<text x="810" y="244" font-size="15" font-weight="400" fill="#286bd1">车体运动 → 新的定位反馈</text>
+<text x="30" y="281" font-size="16" font-weight="400" fill="#273c57">先验点云由地图工具载入</text>
+<path d="M152 260 V215" fill="none" stroke="#286bd1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#blue)"/>
+</g>
+</svg>

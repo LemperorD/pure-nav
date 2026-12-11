@@ -8,7 +8,7 @@
 
 论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
-> **实现状态：已接入迭代误差状态滤波内核。** 先读[定位算法总览](../navigation/LOCALIZATION.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+> **实现状态：已接入迭代误差状态滤波和线性 iVox。** 先读[定位算法总览](../navigation/LOCALIZATION.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
 
 ## 参数概要：先确定哪些量能调
 
@@ -16,8 +16,7 @@
 
 ### 上游原名与当前适配对应
 
-命名依据 [上游 mid360.yaml](../../../src/navigation/slam/faster-lio/config/mid360.yaml) 与
-[当前 filter.cpp](../../../src/navigation/nav_common/slam/backends/fasterlio/filter.cpp)。
+原生滤波配置映射见 [filter.cpp](../../../src/navigation/slam/faster-lio/native/filter.cpp)，空间索引装配见 [product.cpp](../../../src/navigation/slam/faster-lio/native/product.cpp)。
 
 | 上游原名 | 当前键 | 是否同一实现 |
 | --- | --- | --- |
@@ -25,14 +24,14 @@
 | `mapping.b_gyr_cov` / `mapping.b_acc_cov` | 两个 `noise.*_bias_variance` | 偏置噪声角色对应 |
 | `max_iteration` | `solver.iterations` | 传入上游迭代滤波初始化的上限 |
 | `mapping.extrinsic_R` / `mapping.extrinsic_T` | `frames.lidar_in_base.*` | 表示转换及方向需核对 |
-| `esti_plane_threshold` | `matching.plane_tolerance_m` | 项目换用了共享匹配判据，不能称为完全等价别名 |
-| `ivox_grid_resolution` / `ivox_nearby_type` | 未接入 | 当前使用 PCL KD-tree/共享体素图，不是论文 iVox 地图速度路径 |
+| `esti_plane_threshold` | `matching.plane_tolerance_m` | 邻点到拟合平面的最大距离，另有公共特征值比校验 |
+| `ivox_grid_resolution` / `ivox_nearby_type` | `map.index_resolution_m` | 线性 iVox 使用 26 邻域 |
 | `filter_size_surf` / `filter_size_map` / `cube_side_length` | 非直接映射 | 当前公共地图以 `map.voxel_size_m/max_points` 管理，不能直接迁移数值 |
 
 上游重力在 S² 上的局部自由度是 2；虽然重力存储为三维向量，当前滤波误差维度为 23，
 不能把“每个对象三个分量”机械相加当作误差协方差维度。
 
-当前配置：[ `src/navigation/nav_common/slam/backends/fasterlio/config.yaml` ](../../../src/navigation/nav_common/slam/backends/fasterlio/config.yaml)。下表保留配置键的大小写与层级；默认值是仓库示例，不是跨设备推荐值。
+当前配置：[ `config/slam/fasterlio.yaml` ](../../../config/slam/fasterlio.yaml)。下表保留配置键的大小写与层级；默认值是仓库示例，不是跨设备推荐值。
 
 | 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
 | --- | --- | --- |
@@ -115,11 +114,11 @@ $$
 
 1. 公共管线接收扫描和 IMU，完成时序与身份检查。
 2. 用 Faster-LIO 的 IKFoM 状态与过程模型传播。
-3. 对运动补偿后的扫描，在统一 KD-tree 地图查询邻域并建立点面残差。
+3. 对运动补偿后的扫描，用线性 iVox 查询邻域并建立点面残差。
 4. 在扫描末尾执行迭代观测更新，按公共策略维护地图。
 5. 输出统一状态、健康状态与当前帧配准扫描。
 
-因此这个产品适合比较不同滤波内核的行为，却不能直接用来宣称复现论文 iVox 的速度增益。原生版本未接入上游专用 iVox 加速路径及在线外参估计。
+当前产品将去重后的新增地图点增量写入 iVox。定位使用已标定的固定外参，耗时和精度需在同一数据与平台上测量。
 
 ## 4. 参数与代价
 
@@ -134,9 +133,9 @@ $$
 ## 仓库实现与配置
 
 - [src/navigation/slam/faster-lio](../../../src/navigation/slam/faster-lio)
-- [src/navigation/nav_common/slam/backends/fasterlio](../../../src/navigation/nav_common/slam/backends/fasterlio)
+- [src/navigation/slam/faster-lio/native](../../../src/navigation/slam/faster-lio/native)
 - [src/navigation/nav_common/slam/README.md](../../../src/navigation/nav_common/slam/README.md)
 
-选择 `algorithms.slam: fasterlio`，参数见 [后端配置](../../../src/navigation/nav_common/slam/backends/fasterlio/config.yaml)。三种原生产品统一使用项目的体素去重地图、PCL KD-tree 和点面残差，初始化猜测由配置给定；安装先验只提供局部匹配，不是全局重定位。定位降级时不得用旧状态续期。
+选择 `algorithms.slam: fasterlio`，参数见 [后端配置](../../../config/slam/fasterlio.yaml)。先验定位从配置给出的初始位姿开始，在 iVox 中做局部点面匹配。定位降级时状态不续期。
 
 返回[算法目录](../learning/ALGORITHMS.md)。

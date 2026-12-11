@@ -9,7 +9,7 @@ PDF 为作者公开预印本、出版社开放版本或上游仓库自带版本�
 | Point-LIO，已接入滤波内核 | Point-LIO: Robust High-Bandwidth Light Detection and Ranging Inertial Odometry (2023) | [point-lio.pdf](point-lio.pdf) | [作者预印本](https://github.com/hku-mars/Point-LIO/files/10989136/Point-LIO_preprint.pdf)；`src/navigation/slam/Point-LIO/README.md`，DOI 10.1002/aisy.202200459 |
 | Faster-LIO，已接入滤波内核 | Faster-LIO: Lightweight Tightly Coupled Lidar-Inertial Odometry Using Parallel Sparse Incremental Voxels (2022) | [faster-lio.pdf](faster-lio.pdf) | 上游自带 `src/navigation/slam/faster-lio/doc/faster-lio.pdf`；DOI 10.1109/LRA.2022.3152830 |
 | Super-LIO，已接入 ESKF 内核 | Super-LIO: A Robust and Efficient LiDAR-Inertial Odometry System with a Compact Mapping Strategy (2026) | [super-lio.pdf](super-lio.pdf) | [arXiv](https://arxiv.org/abs/2509.05723)；`src/navigation/slam/Super-LIO/README.md`，DOI 10.1109/LRA.2026.3653372 |
-| M-detector，仅保留上游源码，尚未构建接入 | Moving event detection from LiDAR point streams (2024) | [m-detector.pdf](m-detector.pdf) | [出版社 PDF](https://www.nature.com/articles/s41467-023-44554-8.pdf)；`src/navigation/perception/M-detector/README.md`，DOI 10.1038/s41467-023-44554-8 |
+| M-detector，已接入原生运动分割与体素聚类 | Moving event detection from LiDAR point streams (2024) | [m-detector.pdf](m-detector.pdf) | [出版社 PDF](https://www.nature.com/articles/s41467-023-44554-8.pdf)；`src/navigation/perception/M-detector/README.md`，DOI 10.1038/s41467-023-44554-8 |
 | ROG-Map，本次接入概率占据内核 | ROG-Map: An Efficient Robocentric Occupancy Grid Map for Large-scene and High-resolution LiDAR-based Motion Planning (IROS 2024) | [rog-map.pdf](rog-map.pdf) | [作者 PDF](https://renyunfan.cn/papers/2024iros_rog.pdf)、[arXiv](https://arxiv.org/abs/2302.14819)；`src/navigation/perception/ROG-Map/README.md` |
 | JPS，自有实现的算法基础 | Online Graph Pruning for Pathfinding on Grid Maps (2011) | [jps.pdf](jps.pdf) | [作者 PDF](https://users.cecs.anu.edu.au/~dharabor/data/papers/harabor-grastien-aaai11.pdf)；`src/navigation/planner/jps`，依据算法识别补充，原源码未给完整书目 |
 | JPS 障碍代价，注释显式提及 | Theta*: Any-Angle Path Planning on Grids (2010) | [theta-star.pdf](theta-star.pdf) | [arXiv](https://arxiv.org/abs/1401.3843)；`src/navigation/planner/jps/src/detail/jps_obstacle.cpp` 的 Theta* 注释。该注释中的代价公式尚未逐式核对，不代表实现了 Theta* 搜索 |
@@ -19,7 +19,7 @@ PDF 为作者公开预印本、出版社开放版本或上游仓库自带版本�
 
 ## 算法独立教程与新增理论文献
 
-[算法目录与论文阅读路径](../../learning/ALGORITHMS.md)提供独立算法文档。每篇附原始论文或明确标注的理论背景，系统区分原论文、保留上游源码、原生接入和实车验收。三种原生 LIO 统一使用公共体素去重与 PCL KD-tree；Faster-LIO iVox、Super-LIO OctVox 等上游特性未完整进入当前产品。
+[算法目录与论文阅读路径](../../learning/ALGORITHMS.md)提供独立算法文档。每篇附原始论文或明确标注的理论背景，系统区分原论文、保留上游源码、原生接入和实车验收。原生 LIO 共用同步与地图导出。Faster-LIO 和 Point-LIO 使用各自的 iVox，Super-LIO 使用 OctVox。
 
 | 主题 | 文献与链接 | 引用关系 |
 |---|---|---|

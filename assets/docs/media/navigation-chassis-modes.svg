@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="398" viewBox="0 0 1120 398" role="img" aria-label="普通模式沿路径行驶，小陀螺沿同一路径自转">
+<defs><marker id="blue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#286bd1"/></marker><marker id="cyan" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#00857c"/></marker><marker id="purple" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#7751bc"/></marker><marker id="amber" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#9d6100"/></marker><marker id="ink" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#273c57"/></marker></defs>
+<g font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif">
+<rect x="0" y="0" width="1120" height="398" rx="22" fill="#f1f5fa" stroke="none" stroke-width="2"/>
+<text x="30" y="46" font-size="28" font-weight="700" fill="#273c57">普通模式沿路径行驶，小陀螺沿同一路径自转</text>
+<rect x="29" y="79" width="521" height="239" rx="10" fill="#fff" stroke="#d2dce9" stroke-width="2"/>
+<text x="51" y="113" font-size="19" font-weight="700" fill="#286bd1">普通模式 · 车头沿路径左法线</text>
+<path d="M60 271 C167 267 209 247 294 221 S430 189 519 172" fill="none" stroke="#00857c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M318 213 l76 -23" fill="none" stroke="#00857c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#cyan)"/>
+<text x="396" y="215" font-size="15" font-weight="400" fill="#00857c">平移方向</text>
+<rect x="271" y="199" width="46" height="38" rx="5" fill="#e6eefb" stroke="#708fbd" stroke-width="2"/>
+<path d="M292 199 l-37 -53" fill="none" stroke="#286bd1" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#blue)"/>
+<text x="157" y="155" font-size="15" font-weight="400" fill="#286bd1">车头方向</text>
+<rect x="569" y="79" width="521" height="239" rx="10" fill="#fff" stroke="#d2dce9" stroke-width="2"/>
+<text x="591" y="113" font-size="19" font-weight="700" fill="#7751bc">小陀螺模式 · 角速度独立给定</text>
+<path d="M600 271 C707 267 749 247 834 221 S970 189 1059 172" fill="none" stroke="#00857c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M858 213 l76 -23" fill="none" stroke="#00857c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#cyan)"/>
+<text x="936" y="215" font-size="15" font-weight="400" fill="#00857c">平移方向</text>
+<rect x="811" y="199" width="46" height="38" rx="5" fill="#e6eefb" stroke="#708fbd" stroke-width="2"/>
+<path d="M810 187 A40 40 0 1 1 860 244" fill="none" stroke="#7751bc" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#purple)"/>
+<text x="879" y="267" font-size="15" font-weight="400" fill="#7751bc">绕底盘竖轴自转</text>
+<text x="31" y="359" font-size="19" font-weight="700" fill="#273c57">轨迹采样 → PID 或 acados MPC → 限速与扫掠复核 → 底盘系 (vx, vy, ω)</text>
+</g>
+</svg>

@@ -8,7 +8,7 @@
 
 论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
-> **实现状态：已接入 ESKF 内核。** 先读[定位算法总览](../navigation/LOCALIZATION.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+> **实现状态：已接入 ESKF、OctVox 和查表近邻搜索。** 先读[定位算法总览](../navigation/LOCALIZATION.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
 
 ## 参数概要：先确定哪些量能调
 
@@ -17,7 +17,7 @@
 ### 上游原名与当前适配对应
 
 本产品直接使用 [ESKF::Options](../../../src/navigation/slam/Super-LIO/src/super_lio/include/lio/ESKF.h)，
-映射可在 [filter.cpp](../../../src/navigation/nav_common/slam/backends/superlio/filter.cpp) 核对。
+映射可在 [filter.cpp](../../../src/navigation/slam/Super-LIO/native/filter.cpp) 核对。
 
 | 上游 C++ 原字段 | 当前 YAML | 实际作用 |
 | --- | --- | --- |
@@ -28,12 +28,10 @@
 | `bias_gyro_var_` | `noise.gyro_bias_variance` | 陀螺偏置噪声 |
 | `bias_acce_var_` | `noise.acceleration_bias_variance` | 加速度偏置噪声 |
 
-上游 ROS 配置另有 `lio.sensor.imu_na/imu_ng/imu_nba/imu_nbg`、`lio.kf.kf_max_iterations/kf_quit_eps`
-和 `lio.hash_map.vox_resolution/hash_capacity`，见 [livox_360.yaml](../../../src/navigation/slam/Super-LIO/src/super_lio/config/livox_360.yaml)。
-本产品没有走完整 ROS 配置加载链，也未使用上游紧凑地图策略，不能把这些键当作当前 YAML 的别名。
+原生配置的 `map.index_resolution_m` 和 `map.max_points` 用于关联索引分辨率和地图容量。OctVox 为每个格子维护八个子体素代表点，并对重复观测作有界更新。
 上游 COV 是 18×18，源码另定义 17 维流形自由度类型；应分别解释存储、误差与重力约束，不将二者混为一谈。
 
-当前配置：[ `src/navigation/nav_common/slam/backends/superlio/config.yaml` ](../../../src/navigation/nav_common/slam/backends/superlio/config.yaml)。下表保留配置键的大小写与层级；默认值是仓库示例，不是跨设备推荐值。
+当前配置：[ `config/slam/superlio.yaml` ](../../../config/slam/superlio.yaml)。下表保留配置键的大小写与层级；默认值是仓库示例，不是跨设备推荐值。
 
 | 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
 | --- | --- | --- |
@@ -113,9 +111,9 @@ ESKF 在局部误差空间维护协方差，让三维旋转约束与物理状态
 
 ## 3. 本工程接入的内容
 
-本工程复用 `ESKF.cpp` 与 basic Manifold；公共管线负责输入同步、去畸变、点面匹配和地图维护，在扫描末执行迭代观测。**OctVox 概率/混合残差及专用地图策略没有进入原生产品。**
+本工程复用 `ESKF.cpp`、basic Manifold 与 `OctVoxMap`。公共管线负责输入同步与去畸变，OctVox 处理增量融合与查表近邻。扫描末更新使用点面距离残差。
 
-计算步骤为：传播名义状态与协方差 → 公共地图中查邻域 → 构造合法平面与残差 → 迭代修正 → 注入误差并输出统一状态。阅读原生桥接时，先找滤波接口，再看公共匹配，避免追着上游 ROS 发布节点理解当前数据流。
+计算步骤为：传播名义状态与协方差 → OctVox 查近邻 → 拟合平面与构造残差 → ESKF 迭代更新 → 输出位姿与配准扫描。
 
 ## 4. 参数含义与典型失败
 
@@ -132,9 +130,9 @@ ESKF 在局部误差空间维护协方差，让三维旋转约束与物理状态
 ## 仓库实现与配置
 
 - [src/navigation/slam/Super-LIO](../../../src/navigation/slam/Super-LIO)
-- [src/navigation/nav_common/slam/backends/superlio](../../../src/navigation/nav_common/slam/backends/superlio)
+- [src/navigation/slam/Super-LIO/native](../../../src/navigation/slam/Super-LIO/native)
 - [src/navigation/nav_common/slam/README.md](../../../src/navigation/nav_common/slam/README.md)
 
-选择 `algorithms.slam: superlio`，参数见 [后端配置](../../../src/navigation/nav_common/slam/backends/superlio/config.yaml)。三种原生产品统一使用项目的体素去重地图、PCL KD-tree 和点面残差，初始化猜测由配置给定；安装先验只提供局部匹配，不是全局重定位。定位降级时不得用旧状态续期。
+选择 `algorithms.slam: superlio`，参数见 [后端配置](../../../config/slam/superlio.yaml)。使用 OctVox 做局部点面匹配，先验定位从配置给出的初始位姿开始。定位降级时状态不续期。
 
 返回[算法目录](../learning/ALGORITHMS.md)。

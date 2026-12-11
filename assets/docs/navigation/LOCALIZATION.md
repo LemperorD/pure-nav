@@ -2,6 +2,10 @@
 
 这一层把统一输入 \(\mathcal Z_k\) 转成后续需要的底盘状态 \(\mathcal S_k\) 和当前扫描 \(\mathcal P_k^W\)。先验 \(\mathcal M_0\) 是否存在，决定几何匹配是依靠已有地图还是逐步建立的地图；不会改变点、IMU、外参和时间需要一致这一前提。
 
+![一帧扫描内的激光点与 IMU 采样时间、去畸变和配准输出](../media/navigation-lio-timing.svg)
+
+从调用方看，每次交付的是当前 LiDAR 扫描和覆盖该扫描及上次积分边界的雷达 IMU。LIO 在扫描末端返回里程计状态，以及同帧配准后的点云与雷达位姿。若系统以局部 `odom` 记录里程计，则配准点云也表达在 `odom`。本仓库原生 LIO 以初始化地图系 `Frame::kMap` 作为世界参考，已有先验时直接在该地图系配准。下游读取消息头识别参考系。
+
 ## 1. 本层输入输出
 
 | 输入 | 物理含义 | 输出 |
@@ -83,15 +87,21 @@ $$
 
 ## 6. 原生 LIO 后端的共同边界
 
-三种产品均采用公共体素去重地图、PCL KD-tree 与点面残差。Point-LIO 按不同逐点时间组更新；另外两者扫描末迭代。Faster-LIO 的专用 iVox、Super-LIO 的 OctVox 概率 / 混合残差、Point-LIO 的 30 维 output-state / 饱和 IMU 模型和在线外参估计未完整接入。
+| 产品 | 配准索引 | 更新时序 |
+| --- | --- | --- |
+| Faster-LIO | 线性 iVox | IMU 传播、逐点补偿、扫描末迭代 |
+| Point-LIO | Point-LIO iVox | 按点时间组传播并更新，支持 24 维输入状态及 30 维 IMU 输出状态 |
+| Super-LIO | OctVox 八子体素代表点与查表近邻 | IMU 传播、逐点补偿、扫描末误差状态更新 |
+
+三者共用同步、固定外参、点面残差组装、序号管理和地图导出。在线外参估计和全局重定位需要独立实现。
 
 这不是性能排名。比较时固定传感器、外参和数据，记录漂移、退化、时延、失定位与资源使用；不能搬用上游设备上的性能数字。接设备先读[实车安装链](../getting-started/HARDWARE_QUICK_START.md)。
 
 
 ## 逐个算法深入阅读
 
-- [Point-LIO：逐点时序与惯性融合](../slam-algorithms/POINT_LIO.md)：已接入 24 维 input-state 内核。
-- [Faster-LIO：紧耦合滤波与 iVox 的边界](../slam-algorithms/FASTER_LIO.md)：已接入迭代误差状态滤波内核。
-- [Super-LIO：误差状态滤波与紧凑地图](../slam-algorithms/SUPER_LIO.md)：已接入 ESKF 内核。
+- [Point-LIO：逐点时序与惯性融合](../slam-algorithms/POINT_LIO.md)：支持 24 维输入状态与带饱和处理的 30 维输出状态。
+- [Faster-LIO：紧耦合滤波与 iVox](../slam-algorithms/FASTER_LIO.md)：使用迭代误差状态滤波及增量 iVox。
+- [Super-LIO：误差状态滤波与紧凑地图](../slam-algorithms/SUPER_LIO.md)：使用 ESKF 和 OctVox。
 
 每篇独立说明数学模型、计算步骤、参数、验证与论文引用关系。也可从[完整算法目录](../learning/ALGORITHMS.md)选择。

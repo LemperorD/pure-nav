@@ -32,7 +32,7 @@
 | `velocity_weight` | `0.2` | 参考速度偏差权重；抑制偏离给定速度的解。 |
 | `slew_weight` | `0.5` | 相邻指令变化的二次惩罚，增大更平滑；不是硬加速度约束。 |
 | `terminal_weight` | `3` | 终端跟踪项相对倍率；改善末端偏好，不自动给出稳定性保证。 |
-| `tolerance` | `1e-05` | 输入迭代变化终止阈值；达到预算时仍可能给有限可行近似解。 |
+| `tolerance` | `1e-05` | HPIPM 的 KKT 残差容差上限。实现将求解器容差限制到不超过 10⁻⁸。 |
 
 ### 概括性的调参顺序
 
@@ -52,7 +52,7 @@
 
 ### 参数怎样进入计算
 
-`position_weight/heading_weight` 构成 Q，`velocity_weight` 构成 R，`slew_weight` 构成 S。`terminal_weight` 放大末端状态项；`tolerance` 是输入迭代变化阈值。当前模型无轮胎动力学，碰撞是优化后的独立复核。
+`position_weight/heading_weight` 构成 Q，`velocity_weight` 构成 R，`slew_weight` 构成 S。`terminal_weight` 放大末端状态项；`tolerance` 约束 KKT 残差容差。当前模型无轮胎动力学，碰撞是优化后的独立复核。
 
 MPC 把“接下来怎样运动”写成有限长度优化，每次只执行首个输入。当前底盘模型是一阶速度运动学，与云台的角速度滞后模型不同。
 
@@ -89,7 +89,7 @@ J=&\sum_{j=0}^{N-1}\left[
 $$
 
 
-Q 约束跟踪偏好，R 使速度靠近参考，S 抑制突变。代入堆叠模型可得到关于 U 的凸二次目标。平移速度约束为圆盘，不是分别对 vx/vy 限幅，否则对角速度可能超标。
+Q 约束跟踪偏好，R 使速度靠近参考，S 抑制突变。代入堆叠模型可得到关于 U 的凸二次目标。acados 用速度圆盘内接正 32 边形的线性不等式实施平移约束。各轴方向可达速度上限，方向间最大的保守余量约为 0.49%。
 
 ## 普通跟随与小陀螺怎样使用 MPC
 
@@ -100,15 +100,15 @@ $$
 \nu_{j,\psi}^\star=\Omega_{\mathrm{spin}}.
 $$
 
-若策略只约束角速度、不约束绝对旋转相位，应重新定义航向代价，例如使用角速度跟踪项，而不是让固定 yaw 目标与自转互相竞争。模式变化还需处理热启动、角加速度和联合平移 / 旋转执行约束。
+若策略只约束角速度、不约束绝对旋转相位，应重新定义航向代价，例如使用角速度跟踪项，而不是让固定 yaw 目标与自转互相竞争。模式切换清除角速度变化项的历史，平移历史继续用于变化代价。角加速度由控制接入层限幅。
 
-当前后端在普通模式下插值路径左法线并连续展开预测航向。小陀螺模式将本周期经过限幅的角速度作为整个预测窗口的旋转输入，从实测 yaw 积分得到预测航向。模式切换清除角速度热启动，平移仍由同一个 MPC 优化。接口与到达策略见[底盘两种模式](../navigation/MOTION_CONTROL.md)。
+当前后端在普通模式下插值路径左法线并连续展开预测航向。小陀螺模式将本周期经过限幅的角速度作为整个预测窗口的旋转输入，从实测 yaw 积分得到预测航向。模式切换清除上一条角速度历史，平移仍按同一套目标和限速求解。接口与到达策略见[底盘两种模式](../navigation/MOTION_CONTROL.md)。
 
 ## 3. 求解与闭环流程
 
-预测参考由轨迹时间插值得到；从上次解移位热启动；沿目标梯度更新 U；每步投影到速度约束；输出首步并保存序列。投影梯度步长根据 Hessian 范数上界设置。
+预测参考由轨迹时间插值得到。acados 的状态增广为 `[x, y, ψ, vx_prev, vy_prev, ω_prev]`，每步的离散矩阵同时更新位姿和上一次输入。这让相邻命令变化量直接成为阶段二次项。普通模式优化三维速度，小陀螺模式将指定转速纳入状态方程的仿射项，仅优化平移速度。
 
-本后端迭代预算用尽可返回有限可行近似解，不承诺达到最优；与云台 MPC 未收敛拒绝输出的策略不同。输入失效和任务切换需要清除热启动。
+acados 调用部分凝聚 HPIPM 求解器。仅在成功且输出有限时执行首步，保存该输入供下次的变化代价使用。求解失败或输入非法时清除历史并返回无效零速。输入和动力学的 KKT 残差供离线验证。
 
 ## 4. 碰撞放在哪里
 
@@ -130,6 +130,6 @@ $$
 - [src/navigation/controller/mpc_controller/README.md](../../../src/navigation/controller/mpc_controller/README.md)
 - [src/navigation/nav_common/controller/README.md](../../../src/navigation/nav_common/controller/README.md)
 
-选择 `algorithms.controller: mpc`，参数见 [mpc/config.yaml](../../../src/navigation/nav_common/controller/backends/mpc/config.yaml)。使用原生凸二次优化，不需要 acados。
+选择 `algorithms.controller: mpc`，参数见 [mpc/config.yaml](../../../src/navigation/nav_common/controller/backends/mpc/config.yaml)。构建脚本安装并静态链接仓库第三方依赖中的 acados、HPIPM 和 BLASFEO。
 
 返回[算法目录](../learning/ALGORITHMS.md)。

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="446" viewBox="0 0 1120 446" role="img" aria-label="全局几何通路引导局部时间轨迹">
+<defs><marker id="blue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#286bd1"/></marker><marker id="cyan" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#00857c"/></marker><marker id="purple" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#7751bc"/></marker><marker id="amber" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#9d6100"/></marker><marker id="ink" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#273c57"/></marker></defs>
+<g font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif">
+<rect x="0" y="0" width="1120" height="446" rx="22" fill="#f1f5fa" stroke="none" stroke-width="2"/>
+<text x="30" y="46" font-size="28" font-weight="700" fill="#273c57">全局几何通路引导局部时间轨迹</text>
+<rect x="30" y="77" width="325" height="128" rx="10" fill="#ffffff" stroke="#d2dce9" stroke-width="2"/>
+<rect x="45" y="92" width="5" height="22" rx="3" fill="#286bd1" stroke="none" stroke-width="2"/>
+<text x="59" y="110" font-size="19" font-weight="700" fill="#273c57">全局前端搜索</text>
+<text x="48" y="140" font-size="16" font-weight="400" fill="#273c57">A* 或 JPS 找通行网格</text>
+<text x="48" y="163" font-size="16" font-weight="400" fill="#273c57">离散点列提供整条路线</text>
+<rect x="397" y="77" width="325" height="128" rx="10" fill="#ffffff" stroke="#d2dce9" stroke-width="2"/>
+<rect x="412" y="92" width="5" height="22" rx="3" fill="#00857c" stroke="none" stroke-width="2"/>
+<text x="426" y="110" font-size="19" font-weight="700" fill="#273c57">全局后端平滑</text>
+<text x="415" y="140" font-size="16" font-weight="400" fill="#273c57">可选 B 样条及二维 ESDF</text>
+<text x="415" y="163" font-size="16" font-weight="400" fill="#273c57">复核通过后采样为全局路径</text>
+<rect x="764" y="77" width="325" height="128" rx="10" fill="#ffffff" stroke="#d2dce9" stroke-width="2"/>
+<rect x="779" y="92" width="5" height="22" rx="3" fill="#7751bc" stroke="none" stroke-width="2"/>
+<text x="793" y="110" font-size="19" font-weight="700" fill="#273c57">局部候选轨迹</text>
+<text x="782" y="140" font-size="16" font-weight="400" fill="#273c57">EGO B 样条或 MINCO 五次多项式</text>
+<text x="782" y="163" font-size="16" font-weight="400" fill="#273c57">结合实时障碍，输出带时间点列</text>
+<path d="M356 143 H393" fill="none" stroke="#273c57" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ink)"/>
+<path d="M723 143 H760" fill="none" stroke="#273c57" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ink)"/>
+<rect x="30" y="228" width="1059" height="182" rx="10" fill="#fff" stroke="#d2dce9" stroke-width="2"/>
+<rect x="500" y="290" width="50" height="32" rx="3" fill="#ced7e6" stroke="none" stroke-width="2"/>
+<rect x="557" y="288" width="50" height="32" rx="3" fill="#ced7e6" stroke="none" stroke-width="2"/>
+<rect x="614" y="286" width="50" height="32" rx="3" fill="#ced7e6" stroke="none" stroke-width="2"/>
+<rect x="670" y="286" width="50" height="32" rx="3" fill="#ced7e6" stroke="none" stroke-width="2"/>
+<path d="M90 362 L299 362 L450 340 L534 254 L748 254 L891 347 L1039 350" fill="none" stroke="#286bd1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 6"/>
+<path d="M90 362 C282 366 366 360 450 325 C517 270 520 250 639 254" fill="none" stroke="#7751bc" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="90" cy="362" r="4" fill="#7751bc"/>
+<circle cx="202" cy="362" r="4" fill="#7751bc"/>
+<circle cx="312" cy="356" r="4" fill="#7751bc"/>
+<circle cx="426" cy="335" r="4" fill="#7751bc"/>
+<circle cx="529" cy="271" r="4" fill="#7751bc"/>
+<circle cx="639" cy="254" r="4" fill="#7751bc"/>
+<text x="55" y="259" font-size="15" font-weight="400" fill="#286bd1">离散全局通路</text>
+<text x="55" y="286" font-size="15" font-weight="400" fill="#7751bc">局部曲线及采样点</text>
+<text x="1000" y="385" font-size="15" font-weight="400" fill="#273c57">目标</text>
+</g>
+</svg>

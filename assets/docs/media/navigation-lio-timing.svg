@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="366" viewBox="0 0 1120 366" role="img" aria-label="同一帧扫描的点具有不同采样时刻">
+<defs><marker id="blue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#286bd1"/></marker><marker id="cyan" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#00857c"/></marker><marker id="purple" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#7751bc"/></marker><marker id="amber" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#9d6100"/></marker><marker id="ink" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#273c57"/></marker></defs>
+<g font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif">
+<rect x="0" y="0" width="1120" height="366" rx="22" fill="#f1f5fa" stroke="none" stroke-width="2"/>
+<text x="30" y="46" font-size="28" font-weight="700" fill="#273c57">同一帧扫描的点具有不同采样时刻</text>
+<text x="32" y="83" font-size="19" font-weight="700" fill="#273c57">采集时序</text>
+<path d="M72 155 H1057" fill="none" stroke="#273c57" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ink)"/>
+<circle cx="100" cy="155" r="5" fill="#286bd1"/>
+<text x="81" y="184" font-size="16" font-weight="400" fill="#273c57">scan 开始</text>
+<circle cx="273" cy="155" r="5" fill="#286bd1"/>
+<text x="254" y="184" font-size="16" font-weight="400" fill="#273c57">t₁</text>
+<circle cx="478" cy="155" r="5" fill="#286bd1"/>
+<text x="459" y="184" font-size="16" font-weight="400" fill="#273c57">t₂</text>
+<circle cx="714" cy="155" r="5" fill="#286bd1"/>
+<text x="695" y="184" font-size="16" font-weight="400" fill="#273c57">t₃</text>
+<circle cx="984" cy="155" r="5" fill="#286bd1"/>
+<text x="965" y="184" font-size="16" font-weight="400" fill="#273c57">scan 结束</text>
+<path d="M130 146 v-12" fill="none" stroke="#00857c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M178 146 v-12" fill="none" stroke="#00857c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M226 146 v-12" fill="none" stroke="#00857c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M274 146 v-12" fill="none" stroke="#00857c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M322 146 v-12" fill="none" stroke="#00857c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M370 146 v-12" fill="none" stroke="#00857c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M418 146 v-12" fill="none" stroke="#00857c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M466 146 v-12" fill="none" stroke="#00857c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M514 146 v-12" fill="none" stroke="#00857c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M562 146 v-12" fill="none" stroke="#00857c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M610 146 v-12" fill="none" stroke="#00857c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M658 146 v-12" fill="none" stroke="#00857c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M706 146 v-12" fill="none" stroke="#00857c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M754 146 v-12" fill="none" stroke="#00857c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M802 146 v-12" fill="none" stroke="#00857c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M850 146 v-12" fill="none" stroke="#00857c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M898 146 v-12" fill="none" stroke="#00857c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M946 146 v-12" fill="none" stroke="#00857c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="73" y="126" font-size="16" font-weight="400" fill="#00857c">覆盖整个积分区间的 IMU 样本</text>
+<path d="M273 194 V211" fill="none" stroke="#286bd1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#blue)"/>
+<path d="M478 194 V211" fill="none" stroke="#286bd1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#blue)"/>
+<path d="M714 194 V211" fill="none" stroke="#286bd1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#blue)"/>
+<rect x="34" y="224" width="325" height="108" rx="10" fill="#ffffff" stroke="#d2dce9" stroke-width="2"/>
+<rect x="49" y="239" width="5" height="22" rx="3" fill="#00857c" stroke="none" stroke-width="2"/>
+<text x="63" y="257" font-size="19" font-weight="700" fill="#273c57">惯性传播</text>
+<text x="52" y="287" font-size="16" font-weight="400" fill="#273c57">积分姿态、速度和位置</text>
+<text x="52" y="310" font-size="16" font-weight="400" fill="#273c57">计算 t₁、t₂、t₃ 的位姿</text>
+<rect x="396" y="224" width="325" height="108" rx="10" fill="#ffffff" stroke="#d2dce9" stroke-width="2"/>
+<rect x="411" y="239" width="5" height="22" rx="3" fill="#7751bc" stroke="none" stroke-width="2"/>
+<text x="425" y="257" font-size="19" font-weight="700" fill="#273c57">逐点去畸变与点面匹配</text>
+<text x="414" y="287" font-size="16" font-weight="400" fill="#273c57">把点变换到扫描末端</text>
+<text x="414" y="310" font-size="16" font-weight="400" fill="#273c57">利用局部平面更新滤波状态</text>
+<rect x="758" y="224" width="326" height="108" rx="10" fill="#ffffff" stroke="#d2dce9" stroke-width="2"/>
+<rect x="773" y="239" width="5" height="22" rx="3" fill="#286bd1" stroke="none" stroke-width="2"/>
+<text x="787" y="257" font-size="19" font-weight="700" fill="#273c57">时间对齐的输出</text>
+<text x="776" y="287" font-size="16" font-weight="400" fill="#273c57">末端里程计位姿与速度</text>
+<text x="776" y="310" font-size="16" font-weight="400" fill="#273c57">当前去畸变的世界系点云</text>
+<path d="M360 277 H392" fill="none" stroke="#273c57" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ink)"/>
+<path d="M722 277 H754" fill="none" stroke="#273c57" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ink)"/>
+</g>
+</svg>

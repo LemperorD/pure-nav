@@ -29,10 +29,10 @@
 <rect x="768" y="220" width="316" height="112" rx="12" fill="white" stroke="#c18a47" stroke-width="2"/>
 <text x="784" y="249" font-size="19" font-weight="bold">快照与占据显示</text>
 <text x="784" y="278" font-size="16">自主运行挂到 TerrainMap</text>
-<text x="784" y="301" font-size="16">当前二维规划不直接查询</text>
+<text x="784" y="301" font-size="16">局部轨迹复核占据</text>
 <rect x="36" y="365" width="316" height="112" rx="12" fill="white" stroke="#5a8ac6" stroke-width="2"/>
 <text x="52" y="394" font-size="19" font-weight="bold">ROG-Map 的 ESDF</text>
-<text x="52" y="423" font-size="16">当前配置 enable: true</text>
+<text x="52" y="423" font-size="16">按 esdf.enable 启用</text>
 <text x="52" y="446" font-size="16">在线计算距离</text>
 <path d="M359 420 H393" stroke="#55718c" stroke-width="2" marker-end="url(#arrow)"/>
 <rect x="402" y="365" width="316" height="112" rx="12" fill="white" stroke="#39a58c" stroke-width="2"/>

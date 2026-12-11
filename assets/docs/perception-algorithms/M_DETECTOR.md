@@ -7,7 +7,7 @@
 
 论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
-> **实现状态：仅保留上游源码，未接入默认链路。** 先读[感知算法总览](../navigation/PERCEPTION.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+> **实现状态：已接入原生遮挡分割与体素聚类，自主模式可选用。** 先读[感知算法总览](../navigation/PERCEPTION.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
 
 ## 参数概要：先确定哪些量能调
 
@@ -15,9 +15,9 @@
 
 
 上游参数路径由 `dyn_obj` 命名空间限定，以下保留实际键名。来源：
-[MID360 配置](../../../src/navigation/perception/M-detector/config/mid360/mid360.yaml)、
+[MID360 配置](../../../config/perception/m_detector.yaml)、
 [DynObjFilter.cpp](../../../src/navigation/perception/M-detector/src/DynObjFilter.cpp)。
-本页聚焦事件判定与窗口参数，ROS 话题、调试坐标和聚类扩展仍按该原配置逐项读取，当前没有项目适配产品。
+原生产品直接加载 YAML 并接收同帧配准扫描。当前配置沿用 MID360 的角向、遮挡和聚类参数。
 
 | 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
 | --- | --- | --- |
@@ -35,19 +35,16 @@
 | `dyn_obj.occluded_map_thr1` | `3` | case1 所需遮挡地图证据数量。 |
 | `dyn_obj.v_min_thr2 / v_min_thr3` | `0.5 / 0.5` | case2/3 运动速度下门限，结合时间差判定，非逐帧位移。 |
 | `dyn_obj.acc_thr2 / acc_thr3` | `7 / 15` | case2/3 加速度一致性阈值，过松会放入错误事件。 |
-| `dyn_obj.occluded_times_thr2 / occluded_times_thr3` | `3 / 3` | case2/3 重复遮挡证据次数。 |
+| `dyn_obj.occluded_times_thr2 / occluding_times_thr3` | `3 / 3` | case2/3 重复遮挡证据次数。 |
 | `dyn_obj.case1_interp_en / case2_interp_en / case3_interp_en` | `true / false / false` | 各事件路径是否启用插值证据。 |
 | `dyn_obj.interp_hor_thr / interp_ver_thr` | `0.03 / 0.03` | 深度插值角域邻域 rad。 |
 | `dyn_obj.cluster_Voxel_revolusion` | `0.1` | 聚类体素分辨率；保留上游拼写，不擅改为 resolution。 |
 | `dyn_obj.cluster_thrustable_thresold` | `0.1` | 聚类可信判据参数；保留上游拼写，不将它当作已校准概率。 |
-| `dyn_obj.dyn_filter_en` | `true` | 上游动态过滤开关；本仓库默认管线未接入它。 |
+| `dyn_obj.dyn_filter_en` | `true` | 内核生成输出点时使用的动态过滤选项。 |
 
-### 上游配置与读取代码的已知差异
+### 原生参数约定
 
-随附 MID360 YAML 写 `dyn_obj.occluded_times_thr3`，但 `DynObjFilter::init` 实际读取
-`dyn_obj/occluding_times_thr3`。因此前者不会设置后者；本页保留二者原名以便排错，不把它们默认为同一个有效参数。
-同一加载器还交叉读取 `ver_resolution_max/hor_resolution_max`。这些差异说明迁移参数时必须同时看配置文件与读取代码，
-不能只靠名称或某个数据集的 YAML 就宣称逐项复现了上游实验。
+第三类遮挡计数使用加载器的实际键 `occluding_times_thr3`。角分辨率沿用上游加载顺序，`ver_resolution_max` 进入方位索引，`hor_resolution_max` 进入仰角索引，保证同一标定值保持相同投影。
 
 ### 概括性的调参顺序
 
@@ -57,8 +54,8 @@
 
 | 边界 | 数据与语义 |
 | --- | --- |
-| 输入 | 点流 p_iᴸ,t_i 与自运动 T_WL(t_i)，以及历史深度图/时间窗口；这是上游算法输入，未封装成当前产品。 |
-| 输出 | 每点的动态/静态事件判定及可选聚类输出；不等于带身份和速度的完整动态目标轨迹。 |
+| 输入 | 点流 p_iᴸ,t_i 与自运动 T_WL(t_i)，封装为 `TerrainInput` 中的去畸变扫描、扫描末雷达位姿及会话。深度图和时间窗口由实例持有。 |
+| 输出 | `movingPoints()` 返回当前帧运动点子集，沿用输入坐标、强度与时间。后续聚类关联估计障碍速度。 |
 
 <div class="equation">p_old=T_LW(t_old)T_WL(t_i)p_iᴸ；r=‖p_old‖，方位 α=atan2(y,x)，仰角 β=atan2(z,√(x²+y²))。</div>
 <div class="equation">以 (α,β) 关联历史深度，比较 Δr=r−r_history；事件判定还需遮挡次数、时间与邻域一致性。</div>
@@ -109,7 +106,7 @@ $$
 
 接入需明确逐点时间、雷达原点、自运动估计、历史缓冲、点标签和清理规则。位姿退化、连续玻璃、细结构、稀疏回波会放大可见性判断的不确定性。
 
-本仓库没有默认产品将该源码变成完整动态感知链路，也没有因此获得动态速度预测与避让能力。未来接入应先验证点标签，再设计聚类与跟踪合同。
+自主运行时可把分割后的运动点交给地面聚类跟踪器，生成带速度、包围半径和有效期的 `DynamicObstacle`。地表和 ROG-Map 占据继续融合完整扫描。
 
 ## 5. 验证方法
 
@@ -119,6 +116,6 @@ $$
 
 - [src/navigation/perception/M-detector](../../../src/navigation/perception/M-detector)
 
-没有可直接在 `algorithms` 中启用的默认感知产品。上游配置不能当作本工程自主链路配置。
+选择 `algorithms.dynamic_obstacles: m_detector` 启用，默认配置为 `cluster_tracker`。设备如果提供独立障碍跟踪回调，该回调优先。
 
 返回[算法目录](../learning/ALGORITHMS.md)。

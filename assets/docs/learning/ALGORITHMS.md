@@ -39,7 +39,7 @@
 | [历史体素累积：PersistentVoxelMap](../perception-algorithms/PERSISTENT_VOXEL.md) | 已有地形算法内核 | [P. Fankhauser et al., Robot-Centric Elevation Mapping with Uncertainty Estimates (2014)](https://doi.org/10.3929/ethz-a-010173654)；相关地形建模背景；本文代表点累积不是该文不确定度融合算法。 |
 | [局部高程与障碍高度：PerFrameHeightMap](../perception-algorithms/HEIGHT_MAP.md) | 已有地形算法内核 | [P. Fankhauser et al., Robot-Centric Elevation Mapping with Uncertainty Estimates (2014)](https://doi.org/10.3929/ethz-a-010173654)；高程地图与不确定度建模背景；当前分位数内核不是论文融合方法的复现。 |
 | [ROG-Map：概率占据与滑动局部地图](../perception-algorithms/ROG_MAP.md) | 已原生接入概率占据内核 | [Y. Ren et al., ROG-Map: An Efficient Robocentric Occupancy Grid Map for Large-scene and High-resolution LiDAR-based Motion Planning](https://arxiv.org/abs/2302.14819)；原始算法；重点阅读局部地图管理与增量膨胀。 |
-| [M-detector：基于遮挡关系的运动事件检测](../perception-algorithms/M_DETECTOR.md) | 仅保留上游源码，未接入默认链路 | [H. Wu et al., Moving Event Detection from LiDAR Point Streams (2024)](https://www.nature.com/articles/s41467-023-44554-8)；原始论文，注意出版页提供的更正链接。 |
+| [M-detector：基于遮挡关系的运动事件检测](../perception-algorithms/M_DETECTOR.md) | 已原生接入，自主模式可选 | [H. Wu et al., Moving Event Detection from LiDAR Point Streams (2024)](https://www.nature.com/articles/s41467-023-44554-8)；原始论文，注意出版页提供的更正链接。 |
 | [ESDF：距离查询与梯度避障](../perception-algorithms/ESDF.md) | 全局样条使用二维通行距离场，ROG-Map 提供可选三维距离调试切片 | [H. Oleynikova et al., Voxblox: Incremental 3D Euclidean Signed Distance Fields for On-Board MAV Planning (2017)](https://arxiv.org/abs/1611.03631)；相关距离场方法。 |
 
 ## 规划算法

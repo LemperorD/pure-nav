@@ -21,14 +21,15 @@ scripts/autoBuild.sh project --tests -j4
 ## 构建范围
 
 默认完整构建：公共配置、日志、几何、地图、滤波器、环形缓冲、B 样条、Livox/串口驱动、
-三种原生 SLAM、地形、JPS/B 样条规划、底盘 PID/MPC、自瞄检测/预测/云台产品、
+三种原生 SLAM、地形、ROG-Map、M-detector、A*/JPS 与局部轨迹规划、底盘 PID/MPC、自瞄检测/预测/云台产品、
 仿真适配、调试界面及各应用进程。Gazebo 和推理 SDK 按各自构建开关启用，
 具体仿真版本与入口见[仿真快速上手](SIMULATION_QUICK_START.md)。
 不会接入已删除的旧 `odometry`、`sim` 和决策源码。
 自主导航的决策通过实时后端回调提供。
 
-第三方脚本构建 Livox-SDK2、Pangolin、matplotlib-cpp，统一安装到
-`build/thirdparty/install`；中间产物在 `build/thirdparty/build`，日志在 `build/thirdparty/logs`。
+第三方脚本构建 Livox-SDK2、Pangolin、matplotlib-cpp 和 acados，统一安装到
+`build/thirdparty/install`。中间产物位于 `build/thirdparty/build`，日志位于 `build/thirdparty/logs`。
+`project` 检测到缺少 acados 时会构建仓库中的 acados 和它的 HPIPM、BLASFEO 依赖。
 项目静态库放 `build/lib`，应用程序默认放 `bin/`，手动工具放 `bin/tools/`，
 名称含 `test` 的可执行文件放 `bin/test/`。
 从旧版增量构建时，确认 `bin/tools/` 已有新的 SLAM CLI、物理步进 CLI、底盘诊断及 IMU 标定工具后，

@@ -6,6 +6,10 @@
 
 当前工程到底输出几层地图、加载几份先验，以及全局 / 局部规划读哪张图，先看[地图总览的四问与四张数据流图](MAP_REPRESENTATIONS.md)。下面的类型表是概念分类，不是当前已实现地图数量。
 
+![配准扫描如何生成规划地表、三维占据和距离切片](../media/map-perception.svg)
+
+启动导航时，地图读写接口读取 XYZ 或 XYZI 先验点云。运行时将点云交给 SLAM 建立定位匹配索引。感知则持续从同帧配准点云和雷达位姿生成现场地表及障碍物证据。Web 加载的二维 PGM 底图带分辨率和原点，用于显示。
+
 ## 1. 先由任务提出问题，再选择 Map
 
 同一批配准扫描可以形成多种 Map；不同传感器也可以为同一个 Map 提供证据。例如雷达贡献几何和占据，相机贡献语义，时间序列帮助判断障碍是否移动。处理方法应由下游需要回答的问题决定。
@@ -88,6 +92,14 @@ $$
 | 地形 \(\mathcal T_k\) | 高程、法向、支撑、净空、粗糙度、时效 | 车体状态与边的通行查询 |
 | 车体参数 \(\boldsymbol\rho\) | 足迹、高度、坡度、台阶、落差与运动限制 | 将环境事实转成本车可执行条件 |
 
+| 实际表示 | 数据结构和索引 | 使用方 |
+| --- | --- | --- |
+| 先验几何 | `PointCloudMap` 的 XYZ、可选强度与地图参考系，无栅格拓扑 | SLAM 匹配 |
+| 地表 2.5D | `TerrainMap.surface` 是 `GridMap2D`，下标为 `y * width + x`。每格含高程、法向、支撑、净空、代价和观测时间 | 地形校验和规划 |
+| 占据 3D | `TerrainMap.volume` 是共享只读 `GridMap3D`，下标为 `(z * height + y) * width + x`。每体素记录未知、空闲或占据 | ROG-Map 输出与局部碰撞检查 |
+| 距离 | 规划的二维 ESDF 为按格索引的米制距离数组，ROG-Map 的三维 ESDF 可输出指定高度的采样点 | 全局平滑与网页调试 |
+| 动态预测 | `vector<DynamicObstacle>`，记录包围球中心、速度、半径与有效期 | 局部时空避障 |
+
 一帧观测无法看见全部空间。没有地面回波可能是遮挡、反射或坑洞；没有顶棚回波也不代表净高无限。未知必须保留，不能通过缺字段或零值静默变为空闲。
 
 ## 6. 地表拟合与高程量测
@@ -155,7 +167,7 @@ $$
 
 `PersistentVoxelMap` 与 `PerFrameHeightMap` 提供历史累积、高度统计和相对高度障碍内核，不能把障碍点云直接当成已填好全部支撑、法向与净空的地形快照。自主后端还需语义转换与验证。
 
-ROG-Map 已接入三维占据和可选 ESDF 调试切片。默认全局规划使用独立二维 ESDF，局部读取三维占据和动态预测；M-detector 尚未成为默认自主感知链。`TerrainGuard` 当前放行有支撑、可通行且证据新鲜的 Flat / Slope / Step，复核坡度、台阶、落差和净空。足迹采用外接圆包围方形，可能保守拒绝窄道；Passage / Overhang 当前不放行。
+ROG-Map 已接入三维占据和可选 ESDF 调试切片。默认全局规划使用独立二维 ESDF，局部读取三维占据和动态预测；自主模式默认使用地面聚类跟踪，可通过 `algorithms.dynamic_obstacles: m_detector` 在跟踪前启用遮挡事件分割。`TerrainGuard` 当前放行有支撑、可通行且证据新鲜的 Flat / Slope / Step，复核坡度、台阶、落差和净空。足迹采用外接圆包围方形，可能保守拒绝窄道；Passage / Overhang 当前不放行。
 
 验收时先用已知坡面、台阶、横梁和遮挡分别检查中间量，再检查 \(\chi_k\) 随本车尺寸变化是否合理。下一篇[地图表示](MAP_REPRESENTATIONS.md)进一步讨论 2D、2.5D 与 3D 的取舍；[规划](PLANNING.md)则使用相应查询及地形快照。实现见[感知接入](../../../src/navigation/nav_common/perception/README.md)。
 
@@ -165,7 +177,7 @@ ROG-Map 已接入三维占据和可选 ESDF 调试切片。默认全局规划使
 - [历史体素累积：PersistentVoxelMap](../perception-algorithms/PERSISTENT_VOXEL.md)：已有地形算法内核。
 - [局部高程与障碍高度：PerFrameHeightMap](../perception-algorithms/HEIGHT_MAP.md)：已有地形算法内核。
 - [ROG-Map：概率占据与滑动局部地图](../perception-algorithms/ROG_MAP.md)：已原生接入概率占据内核。
-- [M-detector：基于遮挡关系的运动事件检测](../perception-algorithms/M_DETECTOR.md)：仅保留上游源码，未接入默认链路。
+- [M-detector：基于遮挡关系的运动事件检测](../perception-algorithms/M_DETECTOR.md)：原生三类遮挡检验与体素聚类，供自主模式选用。
 - [ESDF：距离查询与梯度避障](../perception-algorithms/ESDF.md)：公共样条库已供默认全局二维 ESDF 优化使用，ROG 三维切片可选。
 
 每篇独立说明数学模型、计算步骤、参数、验证与论文引用关系。也可从[完整算法目录](../learning/ALGORITHMS.md)选择。

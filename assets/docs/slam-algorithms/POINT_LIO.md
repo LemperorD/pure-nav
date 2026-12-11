@@ -9,7 +9,7 @@
 
 论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
-> **实现状态：已接入 24 维 input-state 内核。** 先读[定位算法总览](../navigation/LOCALIZATION.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+> **实现状态：支持 24 维输入状态和 30 维输出状态，使用 Point-LIO iVox。** 先读[定位算法总览](../navigation/LOCALIZATION.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
 
 ## 参数概要：先确定哪些量能调
 
@@ -17,9 +17,7 @@
 
 ### 上游原名与当前适配对应
 
-以仓库随附的 [Point-LIO avia.yaml](../../../src/navigation/slam/Point-LIO/config/avia.yaml)、
-[state_types.h](../../../src/navigation/slam/Point-LIO/include/state_types.h) 与
-[当前桥接 filter.cpp](../../../src/navigation/nav_common/slam/backends/pointlio/filter.cpp) 为可核验版本。
+状态定义与量测路径见 [state_types.h](../../../src/navigation/slam/Point-LIO/include/state_types.h)、[输入状态滤波器](../../../src/navigation/slam/Point-LIO/native/filter.cpp)和[输出状态滤波器](../../../src/navigation/slam/Point-LIO/native/output_filter.cpp)。
 下表是语义对应与实现路径，不宣称数值可以不经单位/离散化核对直接复制。
 
 | 上游配置原名 | 当前配置/状态 | 对应关系与限制 |
@@ -29,9 +27,9 @@
 | `mapping.b_gyr_cov` / `mapping.b_acc_cov` | `noise.gyro_bias_variance` / `noise.acceleration_bias_variance` | 偏置过程噪声 |
 | `mapping.lidar_meas_cov` | `solver.measurement_variance` | 点面残差方差；桥接在上游信息形式分支中传倒数精度 |
 | `mapping.extrinsic_R` / `mapping.extrinsic_T` | `frames.lidar_in_base.orientation_xyzw` / `position_m` | 旋转矩阵与四元数表示不同，必须核对变换方向 |
-| `mapping.plane_thr` / `mapping.match_s` | 项目 `matching.*` | 不是逐项等价；当前采用项目平面/PCL 匹配 |
-| `mapping.acc_cov_output` / `mapping.gyr_cov_output` / `mapping.imu_meas_acc_cov` / `mapping.imu_meas_omg_cov` | 未开放 | 属于其他 IMU/输出状态路径，当前未接入 30 维模型 |
-| `mapping.satu_acc` / `mapping.satu_gyro` / `mapping.extrinsic_est_en` | 未开放 | 不得填进当前 YAML 期待启用饱和模型或在线外参估计 |
+| `mapping.plane_thr` / `mapping.match_s` | 项目 `matching.*` | iVox 近邻、平面阈值与基于量程的点面门限 |
+| `mapping.acc_cov_output` / `mapping.gyr_cov_output` / `mapping.imu_meas_acc_cov` / `mapping.imu_meas_omg_cov` | 输出模型的默认常量 | 角速度和比力的随机游走与 IMU 量测噪声 |
+| `mapping.satu_acc` / `mapping.satu_gyro` / `mapping.extrinsic_est_en` | `solver.acceleration_saturation_mps2` / `solver.gyro_saturation_rps` | 输出模型逐轴屏蔽饱和观测，雷达外参固定标定 |
 
 当前 24 维误差状态由位置、旋转、雷达外参旋转/平移、速度、两种偏置和重力八个三维局部块组成；
 确切成员拼写以 state_types.h 为准。当前输出端只公开所需位姿与速度，并不把全部内部块暴露为接口。
@@ -146,7 +144,7 @@ $$
 
 逐点时间是否可靠优先于迭代次数；匹配半径过小会失配，过大可能关联错误表面；平面判定太松会接受角点/薄物体；地图体素过大损失细节，过小增加查询成本。
 
-静止数据难以充分识别所有偏置与外参；长走廊、稀疏场景和快速振动仍可能退化。原生产品**没有接入上游 30 维 output-state、饱和 IMU 模型和在线外参估计**，不能照搬论文的极端运动保证与输出频率。
+静止数据难以充分识别所有偏置与外参；长走廊、稀疏场景和快速振动仍可能退化。将 `solver.imu_model` 设为 `output` 可启用 30 维状态。传播使用状态中的角速度和比力，真实 IMU 采样时按轴更新，接近饱和的轴本次跳过量测校正。固定外参和本机采样频率应按设备校验。
 
 ## 6. 怎样验证
 
@@ -155,9 +153,9 @@ $$
 ## 仓库实现与配置
 
 - [src/navigation/slam/Point-LIO/include/state_types.h](../../../src/navigation/slam/Point-LIO/include/state_types.h)
-- [src/navigation/nav_common/slam/backends/pointlio](../../../src/navigation/nav_common/slam/backends/pointlio)
+- [src/navigation/slam/Point-LIO/native](../../../src/navigation/slam/Point-LIO/native)
 - [src/navigation/nav_common/slam/README.md](../../../src/navigation/nav_common/slam/README.md)
 
-选择 `algorithms.slam: pointlio`，实际参数见 [config/slam/pointlio.yaml](../../../config/slam/pointlio.yaml)。三种原生产品统一使用项目的体素去重地图、PCL KD-tree 和点面残差，初始化猜测由配置给定；安装先验只提供局部匹配，不是全局重定位。定位降级时不得用旧状态续期。
+选择 `algorithms.slam: pointlio`，实际参数见 [config/slam/pointlio.yaml](../../../config/slam/pointlio.yaml)。产品使用 iVox 做逐点时间组匹配，默认选 `input`，支持切换 `output`。先验地图提供从初始位姿开始的局部匹配。
 
 返回[算法目录](../learning/ALGORITHMS.md)。

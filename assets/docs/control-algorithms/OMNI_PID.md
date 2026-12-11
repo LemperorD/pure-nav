@@ -14,7 +14,7 @@
 
 ### 复用代码原名
 
-[PID 构造/计算代码](../../../src/navigation/controller/omni_pid/src/core/pid.cpp) 使用
+[PID 构造/计算代码](../../../src/navigation/controller/pid_controller/src/core/pid.cpp) 使用
 `dt,max,min,kp,kd,ki,min_max_sum_error`；成员相应为 `dt_,max_,min_,kp_,kd_,ki_,min_max_sum_error_`。
 项目配置 `translation_kp/ki/kd` 与 `rotation_kp/ki/kd` 是适配层分轴命名，分别传入原参数。
 当前平移控制先算标量距离误差，再沿目标方向形成世界系速度，不是对 x/y 各运行一个独立 PID。
@@ -123,7 +123,7 @@ P 大通常响应快，但延迟和惯性下易振荡；I 抵消持续偏差，�
 
 ## 仓库实现与配置
 
-- [src/navigation/controller/omni_pid/src/core/pid.cpp](../../../src/navigation/controller/omni_pid/src/core/pid.cpp)
+- [src/navigation/controller/pid_controller/src/core/pid.cpp](../../../src/navigation/controller/pid_controller/src/core/pid.cpp)
 - [src/navigation/nav_common/controller/README.md](../../../src/navigation/nav_common/controller/README.md)
 
 选择 `algorithms.controller: omni_pid`，参数见 [omni_pid/config.yaml](../../../src/navigation/nav_common/controller/backends/omni_pid/config.yaml)。控制线程独立于规划周期。

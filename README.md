@@ -21,7 +21,7 @@ bin/pure_nav
 局域网 Web 可视化，可选启用 Pangolin。完整接线、参数和验证步骤见
 [Point-LIO 实机测试](assets/docs/getting-started/POINTLIO_LIVE_TEST.md)。
 
-进程 YAML 选择算法/模块；各算法读取模块默认参数；Point-LIO 集中在 `config/slam/pointlio.yaml`。
+进程 YAML 选择算法/模块；各算法读取自身默认参数，SLAM 配置集中在 `config/slam/`。
 目录与读取规则见 [参数体系](assets/docs/guides/CONFIGURATION.md)，
 模式、进程生命周期及实时后端接入见 [应用运行时](src/navigation/nav_common/runtime/README.md)。
 
@@ -35,7 +35,7 @@ ctest --test-dir build --output-on-failure
 应用程序输出到 `bin/`，手动工具输出到 `bin/tools/`，名称含 `test` 的测试和诊断程序
 输出到 `bin/test/`。自定义 `PURE_NAV_BIN_DIR` 时沿用这两个子目录。
 
-`thirdparty` 仅构建第三方库，`project` 仅构建本项目。默认完整构建包含已有驱动、
+`thirdparty` 安装第三方库，`project` 构建本项目并在缺少 acados 时先安装 MPC 依赖。默认完整构建包含已有驱动、
 三种 SLAM、地形、规划、控制和应用入口；共享内存使用 POSIX 环，不构建 iceoryx。
 独立模式可用 `scripts/autoBuild.sh project -D PURE_NAV_DRIVER_ONLY=ON` 等命令选择。
 每次脚本运行会清除上次缓存的独立模式，再应用本次显式 `-D` 参数。

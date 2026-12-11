@@ -353,7 +353,7 @@ status 和有效期。零点路径不能表示成功。
 
 MPC 模型 `x[k+1]=x[k]+step_s*u[k]`，状态 x/y/yaw，输入世界系 vx/vy/wz。
 位置、航向、速度及相邻输入变化二次代价；终端状态加权；圆盘平移限速及角速度
-区间约束；投影梯度固定预算，热启动。输出产品将世界系速度转为车体系。
+角速度区间。acados 通过部分凝聚 HPIPM 优化增广状态，平移采用圆内接正 32 边形。输出产品将世界系速度转为车体系。
 `Solution.valid` 表示有限可行近似解，不承诺最优；`residual` 是最后投影步输入变化。
 默认 20×0.05 s 预测、120 次迭代。完整 Options 字段见附录。
 实现不依赖 acados，未包含加速度硬限制、轮胎或执行器动力学。
@@ -1341,8 +1341,8 @@ IMU 标定 CLI 退出 0 成功、1 参数/格式/求解错误、2 输入结束�
 | `livox` | Livox 雷达 | [config/driver/livox.yaml](../../../config/driver/livox.yaml) | `livox` |
 | `serial` | 底盘串口 | [config/driver/serial.yaml](../../../config/driver/serial.yaml) | `serial` |
 | `pointlio` | Point-LIO | [config/slam/pointlio.yaml](../../../config/slam/pointlio.yaml) | `slam:pointlio` |
-| `superlio` | Super-LIO | [src/navigation/nav_common/slam/backends/superlio/config.yaml](../../../src/navigation/nav_common/slam/backends/superlio/config.yaml) | `slam:superlio` |
-| `fasterlio` | Faster-LIO | [src/navigation/nav_common/slam/backends/fasterlio/config.yaml](../../../src/navigation/nav_common/slam/backends/fasterlio/config.yaml) | `slam:fasterlio` |
+| `superlio` | Super-LIO | [config/slam/superlio.yaml](../../../config/slam/superlio.yaml) | `slam:superlio` |
+| `fasterlio` | Faster-LIO | [config/slam/fasterlio.yaml](../../../config/slam/fasterlio.yaml) | `slam:fasterlio` |
 | `rog_map` | ROG-Map 占据地图 | [config/perception/rog_map.yaml](../../../config/perception/rog_map.yaml) | `rog_map` |
 | `astar` | A* 规划 | [src/navigation/nav_common/planner/backends/astar/config.yaml](../../../src/navigation/nav_common/planner/backends/astar/config.yaml) | `planner:astar` |
 | `astar_bspline` | A* B-Spline 规划 | [src/navigation/nav_common/planner/backends/astar_bspline/config.yaml](../../../src/navigation/nav_common/planner/backends/astar_bspline/config.yaml) | `planner:astar_bspline` |
@@ -1995,6 +1995,29 @@ namespace pure::core {
     /// @param input 已配准点云、对应位姿和车体约束。
     virtual TerrainMap analyze(const TerrainInput& input) = 0;
   };
+  /// @brief 按去畸变雷达观测维护局部三维占据和距离场。
+  class IOccupancyMap : public INavigationProduct {
+  public:
+    /// @brief 返回感知模块类别。
+    NavigationModule module() const noexcept final {
+      return NavigationModule::kTerrain;
+    }
+    /// @brief 融合当前扫描，返回可跨线程只读共享的占据快照。
+    virtual std::shared_ptr<const GridMap3D> update(
+        const TerrainInput& input) = 0;
+    /// @brief 返回指定世界系高度（m）的有符号距离切片，距离存入点强度。
+    virtual PointCloudMap distanceSlice(double height_m) const = 0;
+  };
+  /// @brief 从当前配准扫描中分割运动点，保持输入坐标系和扫描身份。
+  class IMotionSegmentation : public INavigationProduct {
+  public:
+    /// @brief 返回感知模块类别。
+    NavigationModule module() const noexcept final {
+      return NavigationModule::kTerrain;
+    }
+    /// @brief 按时间顺序接收含雷达位姿的扫描，调用方串行访问实例。
+    virtual PointCloudMap movingPoints(const TerrainInput& input) = 0;
+  };
   /// @brief 地形约束规划接口，分别表达全局路线与局部轨迹。
   class IPlan : public INavigationProduct {
   public:
@@ -2279,9 +2302,9 @@ namespace pure_nav {
 }  // namespace pure_nav
 ```
 
-### src/navigation/nav_common/perception/rog_map.hpp
+### src/navigation/perception/ROG-Map/rog_map.hpp
 
-[查看源文件](../../../src/navigation/nav_common/perception/rog_map.hpp)
+[查看源文件](../../../src/navigation/perception/ROG-Map/rog_map.hpp)
 
 ```cpp
 #pragma once
@@ -2289,7 +2312,7 @@ namespace pure_nav {
 #include <filesystem>
 #include <memory>
 
-#include "data/nav_ds.hpp"
+#include "factory/navigation_factory.hpp"
 
 namespace pure::perception {
   /**
@@ -2297,13 +2320,20 @@ namespace pure::perception {
    * @note 单实例由感知线程独占；输出快照独立于内核，允许跨线程只读共享。
    *       占据证据不代表地面支撑或可通行性。
    */
-  class RogMap {
+  class RogMap final : public core::IOccupancyMap {
   public:
     /** @brief 加载模块默认配置；非空路径用于离线测试和独立工具。 */
     explicit RogMap(const std::filesystem::path& config = {});
-    ~RogMap();
+    ~RogMap() override;
     RogMap(const RogMap&) = delete;
     RogMap& operator=(const RogMap&) = delete;
+
+    /// @brief 清除占据和 ESDF 历史，保留已加载的配置。
+    void init() override;
+    /// @brief 由同帧雷达观测触发更新。
+    double getFreq() const noexcept override {
+      return 0;
+    }
 
     /**
      * @brief 融合一次完整观测，返回原始概率分类的三维网格快照。
@@ -2311,13 +2341,13 @@ namespace pure::perception {
      * @note 失定位观测不融合并重置历史，返回空指针。
      */
     std::shared_ptr<const core::GridMap3D> update(
-        const core::TerrainInput& input);
+        const core::TerrainInput& input) override;
 
     /** @brief 当前已更新区域的水平 ESDF 切片，单位 m，距离存于 intensity。
      * @param z 参考系高度，m；未知体素不输出；未启用 ESDF 时返回空帧。
      * @note 由融合线程调用，输出独立于内核，最多约 20000 点。
      */
-    core::PointCloudMap distanceSlice(double z) const;
+    core::PointCloudMap distanceSlice(double z) const override;
 
   private:
     struct Impl;
@@ -2326,9 +2356,54 @@ namespace pure::perception {
 }  // namespace pure::perception
 ```
 
-### src/navigation/nav_common/perception/dynamic_tracker.hpp
+### src/navigation/perception/M-detector/m_detector.hpp
 
-[查看源文件](../../../src/navigation/nav_common/perception/dynamic_tracker.hpp)
+[查看源文件](../../../src/navigation/perception/M-detector/m_detector.hpp)
+
+```cpp
+#pragma once
+
+#include <filesystem>
+#include <memory>
+
+#include "factory/navigation_factory.hpp"
+
+namespace pure::perception {
+  /**
+   * @brief M-detector 球面深度历史、遮挡事件及体素聚类的原生产品。
+   * @note 连续观测必须来自同一雷达，姿态为扫描末端雷达位姿。
+   *       实例归单一感知线程，失定位或会话变化会清除深度历史。
+   */
+  class MDetector final : public core::IMotionSegmentation {
+  public:
+    /// @brief 加载遮挡检测参数，空路径使用仓库 MID360 配置。
+    explicit MDetector(const std::filesystem::path& config = {});
+    ~MDetector() override;
+
+    /// @brief 清空深度历史并复用已加载的配置。
+    void init() override;
+    /// @brief 按配准扫描到达事件更新。
+    double getFreq() const noexcept override {
+      return 0;
+    }
+
+    /**
+     * @brief 分割运动回波，保留输入坐标、强度和时间。
+     * @throws std::invalid_argument 扫描身份、点、姿态或时间顺序不合法。
+     * @note 深度历史尚未形成时可以返回完整的空扫描。
+     */
+    core::PointCloudMap movingPoints(const core::TerrainInput& input) override;
+
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+  };
+}  // namespace pure::perception
+```
+
+### src/navigation/perception/terrain/dynamic_tracker.hpp
+
+[查看源文件](../../../src/navigation/perception/terrain/dynamic_tracker.hpp)
 
 ```cpp
 #pragma once
@@ -2456,11 +2531,10 @@ namespace pure::app {
 #include <string>
 #include <vector>
 
-#include "nav_common/perception/dynamic_tracker.hpp"
-#include "nav_common/perception/rog_map.hpp"
-#include "nav_common/runtime/goal_command.hpp"
+#include "nav_common/decision/goal_command.hpp"
 #include "nav_common/runtime/livox_input.hpp"
 #include "nav_common/runtime/navigation_backend.hpp"
+#include "perception/terrain/dynamic_tracker.hpp"
 
 namespace pure::app {
 
@@ -2474,6 +2548,7 @@ namespace pure::app {
     bool accepts_goals{false};            ///< 当前进程允许接收 Web 任务。
     std::string goal_status{"disabled"};  ///< Web 信箱处理结果。
     core::PointCloudMap map;              ///< 抽样后的地图，最多 20000 点。
+    core::PointCloudMap scan;             ///< 当前配准扫描，最多 20000 点。
     core::Trajectory global_route;        ///< 最多 2000 个全局路径点。
     core::Trajectory trajectory;          ///< 最多 2000 个局部轨迹点。
   };
@@ -2491,6 +2566,7 @@ namespace pure::app {
     std::string slam_algorithm{"superlio"};  ///< 定位与建图算法名。
     std::string planner_algorithm{"grid_esdf_ego"};  ///< 两级规划使用的算法名。
     std::string controller_algorithm{"omni_pid"};    ///< 控制算法名。
+    bool use_m_detector{false};        ///< 跟踪前启用 M-detector 遮挡分割。
     std::filesystem::path prior_map;   ///< 可选先验，自主模式必填。
     std::filesystem::path output_map;  ///< 建图输出，禁止覆盖先验。
     std::filesystem::path backend;     ///< 设备适配动态库路径。
@@ -2593,18 +2669,20 @@ namespace pure::app {
     bool planningInput(core::PlanningInput& input) const;
 
     perception::DynamicTracker dynamic_tracker_;
+    std::unique_ptr<core::IMotionSegmentation> motion_segmentation_;
     GoalMailbox goal_mailbox_;
     std::string goal_status_{"idle"};
     NavigationConfig config_;
     std::unique_ptr<core::ISlam> slam_;
     AutonomousModules modules_;
     core::PointCloudMap map_;
-    std::unique_ptr<perception::RogMap> occupancy_mapper_;
+    core::PointCloudMap debug_scan_;
+    std::unique_ptr<core::IOccupancyMap> occupancy_mapper_;
     std::shared_ptr<const core::GridMap3D> occupancy_;
     std::shared_ptr<const core::GridMap2D>
         surface_;               ///< 仅地形更新时复制，调试线程共享。
     core::PointCloudMap esdf_;  ///< 与占据图同源的距离切片。
-    std::uint64_t occupancy_epoch_{0};
+    std::uint64_t perception_epoch_{0};
 
     mutable std::mutex snapshot_mutex_;
     core::NavigationState state_;
@@ -2651,9 +2729,9 @@ namespace pure::app {
 }  // namespace pure::app
 ```
 
-### src/navigation/nav_common/runtime/goal_command.hpp
+### src/navigation/nav_common/decision/goal_command.hpp
 
-[查看源文件](../../../src/navigation/nav_common/runtime/goal_command.hpp)
+[查看源文件](../../../src/navigation/nav_common/decision/goal_command.hpp)
 
 ```cpp
 #pragma once
@@ -2709,6 +2787,7 @@ namespace pure::app {
 ```cpp
 #pragma once
 
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -2718,14 +2797,14 @@ namespace pure::controller::mpc {
   /** @brief 全向底盘线性 MPC 参数；时间单位 s，状态为世界系 x/y/yaw。 */
   struct Options {
     int horizon{20};              ///< 预测步数，[2,100]。
-    int iterations{120};          ///< 投影梯度迭代上限，[1,2000]。
+    int iterations{120};          ///< HPIPM 迭代上限，[1,2000]。
     double step_s{0.05};          ///< 模型固定离散步长。
     double position_weight{15};   ///< 平面位置误差权重。
     double heading_weight{4};     ///< 连续航向误差权重。
     double velocity_weight{0.2};  ///< 参考速度误差权重。
     double slew_weight{0.5};      ///< 相邻输入差权重。
     double terminal_weight{3};    ///< 终端状态权重倍数。
-    double tolerance{1e-5};       ///< 输入迭代变化收敛阈值。
+    double tolerance{1e-5};       ///< KKT 残差容差的上限。
   };
 
   /** @brief 模型参考点；pose=(x,y,连续 yaw)，velocity=(vx,vy,wz)。 */
@@ -2739,21 +2818,23 @@ namespace pure::controller::mpc {
     bool valid{false};
     core::Vec3d velocity{core::Vec3d::Zero()};
     std::vector<core::Vec3d> predicted;
-    double residual{0};  ///< 最后一次投影迭代输入变化的无穷范数。
+    double residual{0};  ///< KKT 残差各分量无穷范数的最大值。
   };
 
   /**
-   * @brief 以投影梯度求解凸二次全向速度跟踪问题，独占实例且非线程安全。
-   * @note x[k+1]=x[k]+dt*u[k]；平移速度为圆盘约束，角速度为区间约束。
-   *       保留上次可行输入序列作热启动；无效输入返回无效零速。
+   * @brief 通过 acados 求解凸二次全向速度跟踪问题，实例非线程安全。
+   * @note x[k+1]=x[k]+dt*u[k]。平移速度受内接多边形约束，角速度受区间约束。
+   *       保留上一条速度命令计算变化量，失败时清零。
    */
   class Solver {
   public:
-    /** @brief 校验参数并分配预测域；非法参数抛 invalid_argument。 */
+    /** @brief 校验参数，非法参数抛 std::invalid_argument。 */
     explicit Solver(Options options = {});
-    /** @brief 清除热启动和上一控制量，用于重置、换任务及拒绝输入。 */
+    /** @brief 释放 acados 问题及求解器内存。 */
+    ~Solver();
+    /** @brief 清除上一控制量，用于重置、换任务及拒绝输入。 */
     void reset();
-    /** @brief 切换航向策略时清除角速度历史，保留平移热启动。 */
+    /** @brief 切换航向策略时清除角速度历史，保留平移控制量。 */
     void resetHeading();
     /**
      * @brief 求解 horizon 个参考点的约束跟踪。
@@ -2769,8 +2850,10 @@ namespace pure::controller::mpc {
                    std::optional<double> fixed_yaw_rate = std::nullopt);
 
   private:
+    struct Problem;
     Options options_;
-    std::vector<core::Vec3d> inputs_;
+    std::unique_ptr<Problem> normal_problem_;
+    std::unique_ptr<Problem> spin_problem_;
     core::Vec3d previous_{core::Vec3d::Zero()};
   };
 }  // namespace pure::controller::mpc
@@ -2803,6 +2886,7 @@ namespace pure::ui {
     std::shared_ptr<const core::GridMap2D> surface;  ///< 实际规划地形。
     core::PointCloudMap esdf;  ///< ROG-Map 水平切片，intensity 为有符号距离 m。
     std::vector<DebugFrame> frames;  ///< 已知变换，不伪造缺失坐标系。
+    core::PointCloudMap scan{};      ///< 当前配准扫描，已抽样。
   };
   /**
    * @brief 原子发布版本 1 JSON 调试快照；失败抛异常且保留旧文件。
