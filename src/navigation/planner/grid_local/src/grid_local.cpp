@@ -1,49 +1,17 @@
-#include "grid_ego.hpp"
+#include "grid_local/grid_local.hpp"
 
 #include <algorithm>
 #include <climits>
 
+#include "ego_planner/ego_planner.hpp"
 #include "jps_planner/jps_algorithm.hpp"
-#include "terrain_guard.hpp"
+#include "minco/minco.hpp"
+#include "nav_common/terrain_guard.hpp"
 
 namespace pure::planner::detail {
   namespace {
     using namespace core;
     using namespace navigation::detail;
-
-    // Lower envelope of parabolas: exact squared Euclidean transform in O(n).
-    std::vector<double> edt(const std::vector<double>& f) {
-      const int n = static_cast<int>(f.size());
-      std::vector<int> v(n);
-      std::vector<double> z(n + 1), d(n);
-      int k = 0;
-      z[0] = -1e30;
-      z[1] = 1e30;
-      for (int q = 1; q < n; ++q) {
-        double s;
-        do {
-          const int p = v[k];
-          s = ((f[q] + double(q) * q) - (f[p] + double(p) * p))
-            / (2.0 * (q - p));
-          if (s > z[k]) {
-            break;
-          }
-          --k;
-        } while (k >= 0);
-        ++k;
-        v[k] = q;
-        z[k] = s;
-        z[k + 1] = 1e30;
-      }
-      k = 0;
-      for (int q = 0; q < n; ++q) {
-        while (z[k + 1] < q) {
-          ++k;
-        }
-        d[q] = double(q - v[k]) * (q - v[k]) + f[v[k]];
-      }
-      return d;
-    }
 
     class VolumeGuard {
     public:
@@ -124,7 +92,8 @@ namespace pure::planner::detail {
       }
       // Reserve the whole constant-velocity obstacle sweep over the local
       // horizon. Conservative in time: prevents crossing even before retiming.
-      bool dynamicFree(const Vec3d& p, double horizon) const {
+      bool dynamicFree(const Vec3d& p, double horizon,
+                       double sample_margin = 0.) const {
         const auto& r = in_.robot;
         Vec3d center = p;
         center.z() += .5 * r.height_m;
@@ -146,7 +115,8 @@ namespace pure::planner::detail {
                                               / delta.squaredNorm(),
                                           0., 1.)
                              : 0.;
-          if ((center - a - u * delta).norm() <= body + o.radius_m) {
+          if ((center - a - u * delta).norm()
+              <= body + o.radius_m + sample_margin) {
             return false;
           }
         }
@@ -158,68 +128,11 @@ namespace pure::planner::detail {
       TerrainGuard terrain_;
       bool valid_{false};
     };
-
-    // Uniform cubic B-spline with tripled endpoints, evaluated as geometry.
-    std::vector<Vec3d> sample(const std::vector<Vec3d>& control) {
-      std::vector<Vec3d> c{control.front(), control.front()};
-      c.insert(c.end(), control.begin(), control.end());
-      c.push_back(control.back());
-      c.push_back(control.back());
-      std::vector<Vec3d> out;
-      for (std::size_t i = 0; i + 3 < c.size(); ++i) {
-        for (int j = 0; j < 8; ++j) {
-          const double u = j / 8., u2 = u * u, u3 = u2 * u;
-          out.push_back(((1 - 3 * u + 3 * u2 - u3) * c[i]
-                         + (4 - 6 * u2 + 3 * u3) * c[i + 1]
-                         + (1 + 3 * u + 3 * u2 - 3 * u3) * c[i + 2]
-                         + u3 * c[i + 3])
-                        / 6.);
-        }
-      }
-      out.push_back(control.back());
-      return out;
-    }
   }  // namespace
 
-  std::vector<float> signedDistance2D(const std::vector<unsigned char>& costs,
-                                      int w, int h, double resolution) {
-    if (w <= 0 || h <= 0 || costs.size() != std::size_t(w) * h) {
-      throw std::invalid_argument("invalid distance field dimensions");
-    }
-    const auto transform = [&](bool occupied) {
-      std::vector<double> data(costs.size()), line;
-      for (int y = 0; y < h; ++y) {
-        line.resize(w);
-        for (int x = 0; x < w; ++x) {
-          line[x] = ((costs[y * w + x] >= 253) == occupied) ? 0. : 1e12;
-        }
-        const auto row = edt(line);
-        std::copy(row.begin(), row.end(), data.begin() + y * w);
-      }
-      for (int x = 0; x < w; ++x) {
-        line.resize(h);
-        for (int y = 0; y < h; ++y) {
-          line[y] = data[y * w + x];
-        }
-        const auto col = edt(line);
-        for (int y = 0; y < h; ++y) {
-          data[y * w + x] = col[y];
-        }
-      }
-      return data;
-    };
-    const auto occupied = transform(true), free = transform(false);
-    std::vector<float> result(costs.size());
-    for (std::size_t i = 0; i < costs.size(); ++i) {
-      result[i] = (costs[i] >= 253 ? -std::sqrt(free[i])
-                                   : std::sqrt(occupied[i]))
-                * resolution;
-    }
-    return result;
-  }
-
-  Trajectory egoLocalPlan(const PlanningInput& in, const Trajectory& route,
-                          Timestamp max_age, double speed) {
+  Trajectory gridLocalPlan(const PlanningInput& in, const Trajectory& route,
+                           Timestamp max_age, double speed,
+                           LocalTrajectory method) {
     Trajectory out;
     const auto now = in.state.header.stamp_ns;
     if (!snapshotValid(in.state, in.terrain, in.robot, now)) {
@@ -274,6 +187,13 @@ namespace pure::planner::detail {
     const auto& g = in.terrain.surface;
     // A small world-aligned window; heights are sampled from supported terrain.
     const double res = g.resolution_m;
+    const double sample_step = .25
+                             * std::min(res, in.terrain.volume->resolution_m);
+    const bool minco = method == LocalTrajectory::kMinco;
+    const auto terrainCell = [&](const Vec3d& p) -> const TerrainCell& {
+      return g.at(static_cast<std::size_t>((p.x() - g.origin.x) / res),
+                  static_cast<std::size_t>((p.y() - g.origin.y) / res));
+    };
     const int sx = int((start.x() - g.origin.x) / res);
     const int sy = int((start.y() - g.origin.y) / res);
     const int radius = int(std::ceil((speed * horizon + 1.) / res));
@@ -313,23 +233,30 @@ namespace pure::planner::detail {
       guide.push_back(world(grid_path[i].first, grid_path[i].second));
     }
     guide.push_back(target);
-    const auto safe = [&](const std::vector<Vec3d>& points) {
+    const auto safe = [&](const std::vector<Vec3d>& points,
+                          bool ground_projected = false) {
+      const auto dynamicFree = [&](const Vec3d& p) {
+        if (ground_projected) {
+          Vec3d ground = p;
+          ground.z() = terrainCell(p).ground_z;
+          return guard.dynamicFree(ground, horizon, .5 * sample_step);
+        }
+        return guard.dynamicFree(p, horizon);
+      };
       for (std::size_t i = 0; i < points.size(); ++i) {
-        if (!guard.dynamicFree(points[i], horizon) || !guard.point(points[i])) {
+        if (!guard.point(points[i]) || !dynamicFree(points[i])) {
           return false;
         }
         if (i && !guard.segment(points[i - 1], points[i])) {
           return false;
         }
         if (i) {
+          const double spacing = ground_projected ? sample_step : .25 * res;
           const int n = std::max(
-              1,
-              int(std::ceil((points[i] - points[i - 1]).norm() / (res * .25))));
+              1, int(std::ceil((points[i] - points[i - 1]).norm() / spacing)));
           for (int j = 1; j < n; ++j) {
-            if (!guard.dynamicFree(
-                    points[i - 1]
-                        + (points[i] - points[i - 1]) * (double(j) / n),
-                    horizon)) {
+            if (!dynamicFree(points[i - 1]
+                             + (points[i] - points[i - 1]) * (double(j) / n))) {
               return false;
             }
           }
@@ -340,50 +267,41 @@ namespace pure::planner::detail {
     if (!safe(guide)) {
       return out;
     }
-    // EGO-style rebound: collision control points receive directional support
-    // planes obtained by ray marching toward the collision-free guide. Reuse
-    // these constraints during smoothness descent; no distance grid is built.
-    auto control = guide;
-    std::vector<Vec3d> bases(control.size(), Vec3d::Zero());
-    std::vector<Vec3d> directions(control.size(), Vec3d::Zero());
-    for (int iteration = 0; iteration < 30 && control.size() > 2; ++iteration) {
-      auto next = control;
-      for (std::size_t i = 1; i + 1 < control.size(); ++i) {
-        Vec3d gradient = 2. * control[i] - control[i - 1] - control[i + 1];
-        gradient += .2 * (control[i] - guide[i]);
-        if (!guard.point(control[i])
-            || !guard.dynamicFree(control[i], horizon)) {
-          const Vec3d delta = guide[i] - control[i];
-          if (delta.norm() > 1e-9) {
-            const Vec3d direction = delta.normalized();
-            Vec3d base = guide[i];
-            for (double a = 0; a <= 1.; a += .05) {
-              const Vec3d probe = control[i] + a * delta;
-              if (guard.point(probe) && guard.dynamicFree(probe, horizon)) {
-                base = probe;
-                break;
-              }
-            }
-            bases[i] = base;
-            directions[i] = direction;
-          }
-        }
-        if (directions[i].squaredNorm() > .5) {
-          const double violation = .5 * res
-                                 - (control[i] - bases[i]).dot(directions[i]);
-          gradient -= 8. * std::max(0., violation) * directions[i];
-        }
-        next[i] -= .1 * gradient;
+    if (minco) {
+      auto samples = sampleMinco(guide, in.state.linear_velocity, speed,
+                                 horizon, sample_step);
+      std::vector<Vec3d> positions;
+      positions.reserve(samples.size());
+      for (const auto& sample : samples) {
+        positions.emplace_back(sample.pose.position.x(),
+                               sample.pose.position.y(), 0.);
       }
-      control = std::move(next);
+      if (!samples.empty() && safe(positions, true)) {
+        // The polynomial describes motion along the ground in XY. Query the
+        // current terrain rather than interpolating height across terrain
+        // steps.
+        for (std::size_t i = 0; i < samples.size(); ++i) {
+          auto& waypoint = samples[i];
+          const auto& cell = terrainCell(waypoint.pose.position);
+          if (i != 0) {
+            waypoint.pose.position.z() = cell.ground_z;
+          }
+          waypoint.pose.orientation = in.goal.target.orientation;
+          waypoint.terrain = cell.type;
+        }
+        out.waypoints = std::move(samples);
+        out.status = route.status;
+        return out;
+      }
+      // A minimum-jerk curve can cut a corner. Reuse the collision-checked
+      // geometric fallback if the polynomial fails in this terrain snapshot.
     }
-    auto points = sample(control);
-    if (!safe(points)) {
-      points = sample(guide);
-    }
-    if (!safe(points)) {
-      points = guide;
-    }
+    const auto points = egoSmoothPath(
+        guide, res,
+        [&](const Vec3d& p) {
+          return guard.point(p) && guard.dynamicFree(p, horizon);
+        },
+        safe);
     double elapsed = 0;
     for (const auto& p : points) {
       if (!out.waypoints.empty()) {
@@ -402,9 +320,7 @@ namespace pure::planner::detail {
       waypoint.pose = in.goal.target;
       waypoint.pose.position = p;
       waypoint.time_from_start_s = elapsed;
-      const int x = int((p.x() - g.origin.x) / res);
-      const int y = int((p.y() - g.origin.y) / res);
-      waypoint.terrain = g.at(x, y).type;
+      waypoint.terrain = terrainCell(p).type;
       out.waypoints.push_back(waypoint);
     }
     if (out.waypoints.empty()) {

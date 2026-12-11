@@ -1,0 +1,8 @@
+# 2D JPS + ESDF 全局优化；基于三维占据和动态障碍检查的平面 MINCO 局部轨迹。
+version: 1
+algorithm: grid_esdf_minco
+frequency_hz: 50
+validity_s: 0.5
+max_cell_age_s: 1.0
+cruise_speed_mps: 0.5
+smoothing_samples: 100

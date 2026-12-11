@@ -69,7 +69,8 @@ int main(int argc, char** argv) {
             << "Usage: pure_nav_sim_navigation [--config simulation.yaml] "
                "[--snapshot FILE] [--autoaim-config FILE] [--autoaim-snapshot "
                "FILE] "
-               "[--planner grid_esdf_ego|astar|astar_bspline|jps|jps_bspline] "
+               "[--planner grid_esdf_ego|grid_esdf_minco|astar|astar_bspline|"
+               "jps|jps_bspline] "
                "[--controller mpc|omni_pid] [--goal X Y] [--duration SECONDS] "
                "[--fast] [--trace] [--render-sensors] [--require-arrival] "
                "[--check-config]\n";

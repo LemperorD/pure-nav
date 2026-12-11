@@ -1,7 +1,13 @@
+#include <algorithm>
+#include <array>
+#include <optional>
+#include <string_view>
+
 #include "astar_planner/astar_algorithm.hpp"
 #include "bspline_optimizer/bspline_optimizer.hpp"
 #include "config/yaml.hpp"
-#include "grid_ego.hpp"
+#include "grid_esdf/grid_esdf.hpp"
+#include "grid_local/grid_local.hpp"
 #include "jps_planner/jps_algorithm.hpp"
 #include "nav_common/planner.hpp"
 #include "recovery.hpp"
@@ -11,14 +17,22 @@ namespace pure::planner {
   namespace {
     using namespace core;
     using namespace navigation::detail;
+    constexpr unsigned char kBlockedCost = 253;
     struct Config {
       double frequency, speed;
       Timestamp validity, cell_age;
       int samples;
       bool smooth;
       bool astar;
-      bool ego;
+      std::optional<detail::LocalTrajectory> grid_local;
     };
+    bool supported(std::string_view algorithm) {
+      constexpr std::array<std::string_view, 6> algorithms{
+          "jps",           "jps_bspline",   "astar",
+          "astar_bspline", "grid_esdf_ego", "grid_esdf_minco"};
+      return std::find(algorithms.begin(), algorithms.end(), algorithm)
+          != algorithms.end();
+    }
     class Planner final : public IPlan {
     public:
       explicit Planner(Config config) : c_(config) {
@@ -30,7 +44,7 @@ namespace pure::planner {
         return c_.frequency;
       }
       Trajectory globalPlan(const PlanningInput& in) override {
-        return plan(in, c_.ego, true);
+        return plan(in, c_.grid_local.has_value(), true);
       }
       Trajectory localPlan(const PlanningInput& in,
                            const Trajectory& route) override {
@@ -45,8 +59,9 @@ namespace pure::planner {
             || route.waypoints.empty()) {
           return {};
         }
-        if (c_.ego) {
-          return detail::egoLocalPlan(in, route, c_.cell_age, c_.speed);
+        if (c_.grid_local) {
+          return detail::gridLocalPlan(in, route, c_.cell_age, c_.speed,
+                                       *c_.grid_local);
         }
         // Replan against the latest surface; never smooth an obsolete collision
         // map.
@@ -138,7 +153,8 @@ namespace pure::planner {
             if (guard.point(g.origin.x + (x + .5) * g.resolution_m,
                             g.origin.y + (y + .5) * g.resolution_m)) {
               costs[y * g.width + x] = static_cast<unsigned char>(
-                  std::min(252.0, g.cells[y * g.width + x].traversal_cost));
+                  std::min(static_cast<double>(kBlockedCost - 1),
+                           g.cells[y * g.width + x].traversal_cost));
             }
           }
         }
@@ -202,11 +218,6 @@ namespace pure::planner {
         if (points.empty()) {
           return out;
         }
-        std::vector<float> distance;
-        if (global && c_.ego) {
-          distance = detail::signedDistance2D(costs, width, height,
-                                              g.resolution_m);
-        }
         if (smooth && path.size() >= 8) {
           bspline_optimizer::BSplineOptimizer optimizer;
           auto anchored = path;
@@ -219,7 +230,10 @@ namespace pure::planner {
             optimizer.state().costmap_data = costs.data();
             optimizer.state().costmap_w = width;
             optimizer.state().costmap_h = height;
-            if (!distance.empty()) {
+            std::vector<float> distance;
+            if (global && c_.grid_local) {
+              distance = perception::signedDistance2D(
+                  costs, width, height, g.resolution_m, kBlockedCost);
               optimizer.state().esdf_distance = distance.data();
               optimizer.state().esdf_w = width;
               optimizer.state().esdf_h = height;
@@ -266,8 +280,7 @@ namespace pure::planner {
     };
   }  // namespace
   std::filesystem::path defaultConfigPath(const std::string& algorithm) {
-    if (algorithm != "jps" && algorithm != "jps_bspline" && algorithm != "astar"
-        && algorithm != "astar_bspline" && algorithm != "grid_esdf_ego") {
+    if (!supported(algorithm)) {
       throw std::invalid_argument("unknown planner algorithm: " + algorithm);
     }
     return common::config::moduleFile(
@@ -293,10 +306,7 @@ namespace pure::planner {
             "max_cell_age_s", "cruise_speed_mps", "smoothing_samples"},
            "planner");
       const auto algorithm = value<std::string>(root, "algorithm");
-      if (value<int>(root, "version") != 1
-          || (algorithm != "jps" && algorithm != "jps_bspline"
-              && algorithm != "astar" && algorithm != "astar_bspline"
-              && algorithm != "grid_esdf_ego")) {
+      if (value<int>(root, "version") != 1 || !supported(algorithm)) {
         throw std::invalid_argument("unsupported planner version or algorithm");
       }
       const double validity = number(root, "validity_s"),
@@ -307,6 +317,12 @@ namespace pure::planner {
         throw std::invalid_argument(
             "planner duration or sample count out of range");
       }
+      std::optional<detail::LocalTrajectory> grid_local;
+      if (algorithm == "grid_esdf_ego") {
+        grid_local = detail::LocalTrajectory::kEgo;
+      } else if (algorithm == "grid_esdf_minco") {
+        grid_local = detail::LocalTrajectory::kMinco;
+      }
       const Config config{
           number(root, "frequency_hz"),
           number(root, "cruise_speed_mps"),
@@ -315,7 +331,7 @@ namespace pure::planner {
           samples,
           algorithm == "jps_bspline" || algorithm == "astar_bspline",
           algorithm == "astar" || algorithm == "astar_bspline",
-          algorithm == "grid_esdf_ego"};
+          grid_local};
       return std::make_unique<NavigationFactory<Planner>>(
           [config] { return std::make_unique<Planner>(config); });
     } catch (const YAML::Exception& e) {

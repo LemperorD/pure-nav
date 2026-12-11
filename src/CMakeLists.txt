@@ -11,6 +11,7 @@ endif()
 
 add_subdirectory(navigation/nav_common/slam)
 add_subdirectory(navigation/nav_common/perception)
+add_subdirectory(navigation/perception/grid_esdf)
 add_subdirectory(navigation/nav_common/planner)
 add_subdirectory(navigation/nav_common/controller)
 add_subdirectory(navigation)

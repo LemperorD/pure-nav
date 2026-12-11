@@ -1,9 +1,11 @@
 #include <chrono>
 #include <iostream>
 #include <stdexcept>
+#include <string_view>
 
+#include "grid_esdf/grid_esdf.hpp"
+#include "minco/minco.hpp"
 #include "nav_common/planner.hpp"
-#include "nav_common/planner/grid_ego.hpp"
 
 using namespace pure::core;
 namespace {
@@ -65,31 +67,79 @@ namespace {
     r.max_cross_slope_rad = .2;
     return in;
   }
+
+  void checkMincoPolynomial() {
+    const Vec3d start(1., 2., 0.);
+    const Vec3d delta(.24, .12, 0.);
+    // The rest-to-rest quintic crosses its spatial midpoint at half time.
+    // Adding that midpoint as a knot leaves the minimum-jerk solution intact.
+    const auto samples = pure::planner::detail::sampleMinco(
+        {start, start + .5 * delta, start + delta}, Vec3d::Zero(), 1., 2., .02);
+    check(samples.size() > 3, "MINCO quintic samples");
+    check((samples.back().pose.position - start - delta).norm() < 1e-9,
+          "MINCO end position");
+    const double duration = samples.back().time_from_start_s;
+    check(duration > delta.norm() && duration < 2., "MINCO speed retiming");
+    for (const auto& p : samples) {
+      const double u = p.time_from_start_s / duration;
+      const double progress = u * u * u * (10. + u * (-15. + 6. * u));
+      const double rate = 30. * u * u * (1. - u) * (1. - u) / duration;
+      check((p.pose.position - start - progress * delta).norm() < 1e-9,
+            "minimum-jerk position across knots");
+      check((p.linear_velocity - rate * delta).norm() < 1e-9,
+            "minimum-jerk velocity across knots");
+    }
+  }
 }  // namespace
-int main() {
+int main(int argc, char** argv) {
   try {
+    const bool minco = argc > 1 && std::string_view(argv[1]) == "minco";
+    if (minco) {
+      checkMincoPolynomial();
+    }
     std::vector<unsigned char> costs(25, 0);
     costs[12] = 254;
-    const auto d = pure::planner::detail::signedDistance2D(costs, 5, 5, .2);
+    const auto d = pure::perception::signedDistance2D(costs, 5, 5, .2, 253);
     check(std::abs(d[0] - std::sqrt(8.) * .2) < 1e-6,
           "Euclidean diagonal distance");
     check(d[12] < 0 && std::abs(d[13] - .2) < 1e-6, "signed metric distance");
+    const char* algorithm = minco ? "grid_esdf_minco" : "grid_esdf_ego";
     auto product =
-        pure::planner::makeFactoryFor("grid_esdf_ego")->createTypedProduct();
+        pure::planner::makeFactoryFor(algorithm)->createTypedProduct();
     product->init();
     auto& planner = dynamic_cast<IPlan&>(*product);
     auto in = fixture();
+    if (minco) {
+      in.state.linear_velocity = {.2, .05, 0.};
+    }
     auto route = planner.globalPlan(in);
     check(route.status == PlanStatus::kReady, "default global planner");
     auto local = planner.localPlan(in, route);
     check(local.status == PlanStatus::kReady && local.waypoints.size() > 2,
-          "cubic local path");
+          "sampled local path");
     check(local.waypoints.back().time_from_start_s <= 2.,
           "bounded local horizon");
     check(
         (local.waypoints.front().pose.position - in.state.pose.position).norm()
             < 1e-9,
         "exact start");
+    if (minco) {
+      check((local.waypoints.front().linear_velocity - in.state.linear_velocity)
+                    .norm()
+                < 1e-9,
+            "MINCO carries measured initial velocity");
+      for (std::size_t i = 1; i < local.waypoints.size(); ++i) {
+        const auto& prev = local.waypoints[i - 1];
+        const auto& point = local.waypoints[i];
+        check(point.time_from_start_s > prev.time_from_start_s,
+              "MINCO times strictly increase");
+        check(point.linear_velocity.norm() <= .5 + 1e-9,
+              "MINCO planar speed limit");
+        check((point.pose.position - prev.pose.position).norm() <= .025 + 1e-9,
+              "MINCO collision sample spacing");
+      }
+      in.state.linear_velocity.setZero();
+    }
     auto obstacle_volume = std::make_shared<GridMap3D>(*in.terrain.volume);
     for (int z = 0; z < 5; ++z) {
       for (int y = 18; y <= 22; ++y) {
@@ -176,7 +226,8 @@ int main() {
                           std::chrono::steady_clock::now() - begin)
                           .count()
                     / 80.;
-    std::cout << "grid_esdf_ego: 2D ESDF, 3D ceiling/unknown, dynamic crossing "
+    std::cout << algorithm
+              << ": 2D ESDF, 3D ceiling/unknown, dynamic crossing "
                  "passed; mean local ms="
               << ms << '\n';
   } catch (const std::exception& e) {

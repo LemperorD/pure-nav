@@ -40,5 +40,6 @@ if(TARGET GTest::gtest_main)
 endif()
 
 add_executable(test_grid_ego test_grid_ego.cpp)
-target_link_libraries(test_grid_ego PRIVATE pure_nav_planner)
+target_link_libraries(test_grid_ego PRIVATE pure_nav_planner pure_nav_grid_esdf)
 add_test(NAME grid_esdf_ego COMMAND test_grid_ego)
+add_test(NAME grid_esdf_minco COMMAND test_grid_ego minco)

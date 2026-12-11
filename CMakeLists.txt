@@ -151,6 +151,7 @@ endif()
 
 if(PURE_NAV_MOTION_ONLY)
     add_subdirectory(src/common/bspline)
+    add_subdirectory(src/navigation/perception/grid_esdf)
     add_subdirectory(src/navigation/nav_common/planner)
     add_subdirectory(src/navigation/nav_common/controller)
     if(PURE_NAV_BUILD_TESTS)
