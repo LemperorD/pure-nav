@@ -1,9 +1,32 @@
-# NeuPAN 局部规划与 Gazebo 普通移动对比
+# NeuPAN 局部速度指令与两种底盘模式
 
 `grid_esdf_neupan` 已接入 [C++ 工厂](../../../src/navigation/nav_common/planner/factory.cpp)、
 [后端配置](../../../src/navigation/nav_common/planner/backends/grid_esdf_neupan/config.yaml)
-和仿真命令行。默认仍使用 `grid_esdf_ego`。NeuPAN 返回带时间的位置与参考平移速度，
-控制器负责跟踪和航向。本文仅测试普通移动，未启用持续自转。
+和仿真命令行。默认仍使用 `grid_esdf_ego`。NeuPAN 提供带时间的平移指令，控制器
+每周期读取实测底盘 yaw，按普通或小陀螺模式生成车体系命令。
+
+## 速度如何传到控制器
+
+[数据接口](../../../src/core/data/nav_ds.hpp)中的 `Trajectory::translation` 区分两种用法。
+
+| 执行方式 | 平移速度 | 航向 |
+|---|---|---|
+| `kTrackTrajectory`（默认） | PID 跟踪前视点，MPC 优化轨迹跟踪，点上速度仅作参考 | 由本周期的运动模式决定 |
+| `kTimedVelocity`（NeuPAN 移动段） | 直接执行当前区间的 XY 速度，零速也有效 | 普通模式跟踪路径左法线，到点对齐任务航向。自转模式使用有符号的角速度 |
+
+全向模型返回的首个动作已经是参考系 `(vx, vy)`。worker 将其与后续优化速度一起做尺寸换算
+和统一限速。C++ 复核预测位置和有效期内的速度积分路径，两者都通过才标记
+`kTimedVelocity`。同一条轨迹的 `goal_position` 保存真实任务终点，短预测不会被当作到达。
+
+控制器按 `now_ns - trajectory.header.stamp_ns` 选取左闭右开的区间。首个 100 ms 内
+都使用第 0 个动作，进入下一段才取第 1 个动作。常规局部轨迹有效期最多 200 ms，
+每条底盘命令还受段末、定位、地形和控制器期限约束。缺少区间、输入过期、速度越限、
+底盘位姿不可用或预测碰撞时输出无效零速。模式切换不会让时间回到第 0 段。
+
+`PlanningInput::motion` 用于复核是否到达，`ControlInput::motion` 取控制周期的最新值。
+运行时通过 [setChassisMotion](MOTION_CONTROL.md#运行时切换-api) 切换。到达后继续刷新
+局部轨迹。自转模式只检查位置，停止平移后可继续旋转，切回普通模式重新检查任务航向。
+原地指令也需要有效的地形与动态障碍预测。取消任务、进入 Hold 或复核失败时停车。
 
 ## 复现
 
@@ -18,11 +41,17 @@ ctest --test-dir build -R grid_esdf --output-on-failure
 source scripts/guganavResources.sh
 bin/pure_nav_sim_navigation --config config/simulation/gazebosim.yaml \
   --planner grid_esdf_neupan --controller mpc --goal -3.8 3.5 \
-  --duration 10 --fast --require-arrival --snapshot /tmp/neupan-sim.json
+  --duration 16 --fast --require-arrival --spin-rate 0.8 --trace \
+  --snapshot /tmp/neupan-sim.json
 python3 scripts/experiments/neupan_replay/benchmark.py > /tmp/planner-results.jsonl
 ```
 
-[对比脚本](../../../scripts/experiments/neupan_replay/benchmark.py) 支持只跑一个任务，
+省略 `--spin-rate` 为普通模式。自转角速度以 rad/s 为单位，正值逆时针，负值顺时针，
+受车体上限和 4 rad/s² 变化率限制。控制器可换成 `--controller omni_pid`。
+`--trace` 同时输出下发的 `yaw_rate_rps` 和仿真反馈 `measured_yaw_rate_rps`。
+`local_rejected` 表示移动规划未通过，`hold_rejected` 表示全局到达后局部复核未通过。
+
+[对比脚本](../../../scripts/experiments/neupan_replay/benchmark.py) 默认使用普通模式，支持只跑一个任务，
 例如 `--task lateral`。每次仿真使用独立进程，按顺序运行。测试采用现有
 [Gazebo Sim 配置](../../../config/simulation/gazebosim.yaml) 和 RMUL 2026 世界，
 由物理场景提供定位与地形真值。CPU 为 Intel Core Ultra 7 255HX，Release 构建。
@@ -43,10 +72,35 @@ python3 scripts/experiments/neupan_replay/benchmark.py > /tmp/planner-results.js
   统一缩放相对位置和速度。0.5 × 0.4 m 仿真车对应比例 3.2，折算后的模型包络为
   0.5 × 0.625 m，比车体更宽。这是保守的几何近似，未重新训练，也不能保证距离估计准确。
 - 每次常规求解输出 11 个位置，间隔 0.1 s。将官方优化变量中的速率与运动方向转换为
-  地图系参考速度，超限时统一放慢并重采样，同时复核分段速度与车体扫掠。位置已满足
+  地图系分段速度，超限时统一放慢并重采样，同时复核分段速度与车体扫掠。普通模式位置已满足
   而航向仍未满足时，仅给出当前位置、零平移速度和目标朝向。
 
-## 试验条件与指标
+## 分段速度执行的 Gazebo 验证
+
+使用上面的命令，从 (−4.8, 3.5) m 前往 (−3.8, 3.5) m，每种组合各跑 16 s。
+位置容差 0.12 m，普通模式另要求航向误差不超过 0.12 rad。四次结束时均为 `kArrived`。
+
+| 控制器 | 模式 | 首次到达 (s) | 末帧平面误差 (cm) | 有效控制周期 / 总数 |
+|---|---|---:|---:|---:|
+| MPC | 普通 | 6.0 | 11.95 | 655 / 800 |
+| PID | 普通 | 11.1 | 10.26 | 545 / 800 |
+| MPC | 自转 +0.8 rad/s | 5.0 | 8.38 | 495 / 800 |
+| PID | 自转 +0.8 rad/s | 5.0 | 8.38 | 495 / 800 |
+
+自转两组在第 4 s 的指令均为 0.8 rad/s，实测约 0.808 rad/s。第 6 s 平移指令为零，
+实测自转约 0.766 rad/s。两组均有 28 次移动规划拒绝和 33 次到达后局部复核拒绝，
+其中 12 次到达后的拒绝发生在最短障碍预测到期时。拒绝期间停车，复核通过后重新升速。
+普通 PID 在 11.9 s 也因预测到期短暂停车，下一次刷新恢复到达。
+这组测量仅覆盖单条仿真路线，未验证连续无中断自转或实车速度环精度。
+
+`grid_esdf_neupan` 测试用真实求解结果检查两种控制器，切换航向模式后将车体系命令
+转回地图系，与原分段速度的误差须小于 1e-9 m/s。`motion_factories` 测试覆盖跨段、
+零速、短预测末点、越限、碰撞和过期停车，无需安装 NeuPAN。
+
+## 历史对照试验的条件与指标
+
+下表与原始 JSONL 记录来自接入分段速度执行之前的试验。
+当时 MPC 重新优化平移速度，下列数值只用于历史对照。
 
 每种算法在每条路线上各跑一次。起点为 (−4.8, 3.5) m。直线终点 (−3.8, 3.5) m，
 斜向终点 (−3.8, 3.0) m，均运行 10 s。沿 Y 轴终点 (−4.8, 1.5) m，运行 18 s。

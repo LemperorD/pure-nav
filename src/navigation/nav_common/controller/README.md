@@ -21,6 +21,13 @@ PID 使用每次输入的 `dt_s`（0 < dt_s <= 1），保留积分及微分历�
 平移；活动任务处于小陀螺模式时继续自转。模式设置和设备接入见
 [底盘控制](../../../../assets/docs/navigation/MOTION_CONTROL.md)。
 
+默认 `Trajectory::translation = kTrackTrajectory`。仅显式选择
+`TranslationMode::kTimedVelocity` 的局部轨迹（目前为 NeuPAN）将各段
+`linear_velocity` 作为参考系平移指令。PID 跳过平移位置环，MPC 普通模式只取航向解。
+自转时直接合成受限角速度。两者均按实测 yaw 转换，检查实际指令的扫掠区域，
+并把命令有效期截到当前段末。缺失实际任务终点、速度越限、时序错误或无可用区间时停车。
+详见 [NeuPAN 速度接口](../../../../assets/docs/navigation/NEUPAN.md)。
+
 默认配置列出频率、命令期限、地形年龄、前视距离、终点位置容差及平移/旋转
 PID 参数。未知键、重复键、非法算法或数值在创建工厂时即报错。
 

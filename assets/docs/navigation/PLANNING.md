@@ -86,7 +86,7 @@ $$
 | `astar_bspline` 或 `jps_bspline` | 全局点列，局部搜索后可拟合 B 样条 | 检查通过的样条采样点或搜索点 |
 | `grid_esdf_ego` | 全局 JPS 和二维 ESDF 平滑，局部用障碍约束优化 B 样条 | 局部时间轨迹样点 |
 | `grid_esdf_minco` | 复用全局链路，局部求分段五次 MINCO 曲线并分配时间 | 位置和解析速度的时间样点，碰撞复核失败时尝试 EGO |
-| [`grid_esdf_neupan`](NEUPAN.md) | 复用全局链路与局部引导，调用 NeuPAN 全向模型 | 平面位置、速度和时间，复核失败则停止输出 |
+| [`grid_esdf_neupan`](NEUPAN.md) | 复用全局链路与局部引导，调用 NeuPAN 全向模型 | 预测位置与分段平移指令，复核失败则停止输出 |
 
 B 样条曲线由控制点 \(\mathbf P_i\) 和基函数 \(N_{i,p}\) 组合；控制点一般不是曲线上必须经过的点：
 

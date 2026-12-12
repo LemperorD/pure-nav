@@ -311,7 +311,7 @@ RogMap 需 `registered_scan.complete`、Map/Odom 坐标、同帧 sequence/sessio
 
 | API | 行为 |
 | --- | --- |
-| pure::planner::defaultConfigPath(algorithm="jps_bspline") | 支持 astar / astar_bspline / jps / jps_bspline |
+| pure::planner::defaultConfigPath(algorithm="grid_esdf_ego") | 支持 grid_esdf_ego / grid_esdf_minco / grid_esdf_neupan / astar / astar_bspline / jps / jps_bspline |
 | pure::planner::makeFactoryFor(algorithm) | 按模块默认参数创建工厂 |
 | pure::planner::makeFactory(config_path=defaultConfigPath()) | 显式调参文件工厂 |
 | IPlan::globalPlan(PlanningInput) | 最新定位、任务、地形、能力 → 几何全局路线 |
@@ -321,7 +321,7 @@ RogMap 需 `registered_scan.complete`、Map/Odom 坐标、同帧 sequence/sessio
 `astar_bspline` 在局部 A* 路径至少 8 点时进行 B 样条优化；平滑结果未通过
 连续足迹检查则回退到原路径。参数位于规划模块 `backends/astar*/config.yaml`。
 通过导航配置 `algorithms.planner: astar_bspline` 或仿真参数
-`--planner astar_bspline` 启用；默认算法仍为 `jps_bspline`。
+`--planner astar_bspline` 启用；默认算法为 `grid_esdf_ego`。
 
 未知、无支撑、坡度/台阶/净空超限会拒绝。全局几何路线不是底盘运动授权；
 局部轨迹期限受最新定位、地形、任务限制，控制端再复核地形版本。
@@ -331,6 +331,13 @@ TraversePassage 的多层穿行须由适配器显式实现，不隐式当成 GoT
 TrajectoryPoint 包含 pose、参考系 linear_velocity、yaw_rate_rps、严格递增的
 `time_from_start_s` 和 terrain。Trajectory 包含任务编号、地形 sequence/session、
 status 和有效期。零点路径不能表示成功。
+
+`Trajectory::translation` 默认使用 `TranslationMode::kTrackTrajectory`，速度仅作跟踪参考。
+`grid_esdf_neupan` 通过复核后使用 `kTimedVelocity`，并填写真实任务终点 `goal_position`。
+按轨迹头的单调时间起算，在 `[t_i, t_{i+1})` 执行第 i 点的参考系 XY 速度（m/s）。
+首点时间为零，末点后禁止外推，命令不得延续到下一段。
+`PlanningInput::motion` 用于到达判定，`ControlInput::motion` 决定本周期的航向策略。
+[NeuPAN 适配和仿真](../navigation/NEUPAN.md)给出了控制示例。
 
 ### 4.6 控制与 MPC
 
@@ -348,15 +355,17 @@ status 和有效期。零点路径不能表示成功。
 | mpc::Solver::solve(initial, reference, max_speed, max_yaw_rate) | horizon 个连续 yaw 世界系参考 → Solution |
 
 `0 < dt_s <= 1`；重复/倒退控制时间、过期输入、定位退化、轨迹/地形版本不匹配、
-足迹或预测碰撞均返回无效零速。Arrived 可返回有效零速。控制线程独立，默认 50 Hz。
+足迹或预测碰撞均返回无效零速。到达后停止平移，小陀螺模式可继续自转。控制线程独立，默认 50 Hz。
 命令期限不超过定位、轨迹、地形及模块配置期限，设备输出端还必须实现看门狗。
 
 MPC 模型 `x[k+1]=x[k]+step_s*u[k]`，状态 x/y/yaw，输入世界系 vx/vy/wz。
-位置、航向、速度及相邻输入变化二次代价；终端状态加权；圆盘平移限速及角速度
-角速度区间。acados 通过部分凝聚 HPIPM 优化增广状态，平移采用圆内接正 32 边形。输出产品将世界系速度转为车体系。
-`Solution.valid` 表示有限可行近似解，不承诺最优；`residual` 是最后投影步输入变化。
+轨迹跟踪使用位置、航向、速度及相邻输入变化二次代价，终端状态加权。
+acados 通过部分凝聚 HPIPM 优化增广状态，平移采用圆内接正 32 边形，角速度受上下限约束。
+分段平移指令模式下，普通模式只取 MPC 的航向解，小陀螺模式直接使用受限自转角速度。
+控制器每周期通过实测 yaw 把参考系速度转为车体系。
+`Solution.valid` 表示有限可行近似解，`residual` 是 KKT 残差各分量无穷范数的最大值。
 默认 20×0.05 s 预测、120 次迭代。完整 Options 字段见附录。
-实现不依赖 acados，未包含加速度硬限制、轮胎或执行器动力学。
+模型未包含轮胎或执行器动力学。
 
 ### 4.7 Runtime 与设备后端
 
@@ -374,7 +383,8 @@ MPC 模型 `x[k+1]=x[k]+step_s*u[k]`，状态 x/y/yaw，输入世界系 vx/vy/wz
 | perceive(input,state) | 同帧定位与预处理汇合、配准、地形；检查异步结果上下文 |
 | decide() | 10 Hz 决策；启用时读取 Web 目标覆盖后端任务 |
 | planGlobal() | 5 Hz 全局规划，使用独立产品 |
-| planLocal() | 50 Hz 局部规划，复核最新地形 |
+| planLocal() | 50 Hz 局部规划，复核最新地形与模式，全局到达后仍刷新 |
+| setChassisMotion(motion) / chassisMotion() | 设置或查询普通路径法线与小陀螺模式，自转角速度单位 rad/s |
 | control(now,dt) | 独立控制线程；过期、Hold、旧任务/地形返回停车 |
 | controllerFrequency() / workerCount() | 控制目标 Hz / 应用线程数 |
 | debugSnapshot() const | 锁内生成有界副本；地图至多 20000 点，路径各 2000 点；占据只读共享 |
@@ -1313,7 +1323,7 @@ Pangolin，窗口退出或父进程结束负责回收 Web。Web 异常退出会�
 | `bin/pure_nav_auto_aim_process` | `--config FILE --backend LIB.so --check-config` |
 | `bin/pure_nav_ui_process` | `--config FILE --check-config` |
 | `bin/pure_nav_config_check` | `kind candidate.yaml [original.yaml]`，供参数服务校验临时文件；kind 支持模块归属 |
-| `bin/pure_nav_sim_navigation` | config/snapshot/controller/goal/duration/fast/trace/render-sensors/require-arrival/check-config，真值闭环 |
+| `bin/pure_nav_sim_navigation` | config/snapshot/planner/controller/spin-rate/goal/duration/fast/trace/render-sensors/require-arrival/check-config，真值闭环 |
 | `bin/tools/pure_nav_slam_cli` | `--algorithm superlio|pointlio|fasterlio --config FILE [scan.txt ...]`；模式/先验/输出由配置读取 |
 | `bin/tools/pure_nav_simulation_cli` | `--config FILE --check-config --steps N --fast`，同步物理入口 |
 | `bin/tools/pure_nav_sim_robot` | vx/vy/yaw-rate/gimbal-yaw/gimbal-pitch/duration/output/fast/render-sensors，物理控制诊断 |
@@ -1750,6 +1760,11 @@ namespace pure::core {
     kUnreachable,
     kUnsafe
   };
+  /// @brief 平移执行方式，航向始终由当前控制周期的运动模式决定。
+  enum class TranslationMode : std::uint8_t {
+    kTrackTrajectory,  ///< 跟踪位置，速度仅为参考。
+    kTimedVelocity     ///< 在 [t_i, t_{i+1}) 执行第 i 点的参考系 XY 速度。
+  };
   /// @brief 全局或局部轨迹，关联任务与地形地图版本。
   struct Trajectory {
     DataHeader header;                              ///< 路径参考系和起始时间。
@@ -1759,6 +1774,10 @@ namespace pure::core {
     bool recovering{false};  ///< 限速脱困直线，必须由控制器重新验证退出方向。
     PlanStatus status{PlanStatus::kUnavailable};  ///< 规划结论。
     std::vector<TrajectoryPoint> waypoints;       ///< 有序轨迹点。
+    /// @brief 分段速度指令从零时刻开始，末点仅作区间边界，禁止外推。
+    TranslationMode translation{TranslationMode::kTrackTrajectory};
+    /// @brief 参考系中的实际任务终点（m），分段速度模式必填，区别于预测末点。
+    std::optional<Vec3d> goal_position{};
   };
   /// @brief 地形输入，扫描已去畸变并变换到位姿参考系。
   struct TerrainInput {
@@ -1766,21 +1785,6 @@ namespace pure::core {
     Pose3D sensor_pose;  ///< 雷达在参考系中的位姿，提供射线原点和可见性依据。
     NavigationState state;  ///< 对应扫描时刻的车体姿态。
     RobotCapability robot;  ///< 通行约束。
-  };
-  /// @brief 规划快照，调用方保证时间、坐标系、会话一致。
-  struct PlanningInput {
-    NavigationState state;  ///< 当前状态。
-    NavigationGoal goal;    ///< 有效任务。
-    TerrainMap terrain;     ///< 有效地形。
-    RobotCapability robot;  ///< 通行能力。
-  };
-  /// @brief 控制结果，默认零速，只有有效命令可以被驱动执行。
-  struct ChassisCommand {
-    DataHeader header;                     ///< 生成时刻，坐标系必须为车体系。
-    Vec3d linear_velocity{Vec3d::Zero()};  ///< 车体系速度，m/s。
-    double yaw_rate_rps{0};                ///< rad/s。
-    Timestamp valid_until_ns{0};           ///< 命令有效期限。
-    DataStatus status{DataStatus::kUnavailable};  ///< 无效或过期必须停车。
   };
   /// @brief 位置轨迹跟踪时使用的底盘航向策略。
   enum class ChassisMotionMode : std::uint8_t {
@@ -1802,6 +1806,22 @@ namespace pure::core {
       }
       return false;
     }
+  };
+  /// @brief 规划快照，调用方保证时间、坐标系、会话一致。
+  struct PlanningInput {
+    NavigationState state;   ///< 当前状态。
+    NavigationGoal goal;     ///< 有效任务。
+    TerrainMap terrain;      ///< 有效地形。
+    RobotCapability robot;   ///< 通行能力。
+    ChassisMotion motion{};  ///< 用于到达判定，控制周期可独立切换航向策略。
+  };
+  /// @brief 控制结果，默认零速，只有有效命令可以被驱动执行。
+  struct ChassisCommand {
+    DataHeader header;                     ///< 生成时刻，坐标系必须为车体系。
+    Vec3d linear_velocity{Vec3d::Zero()};  ///< 车体系速度，m/s。
+    double yaw_rate_rps{0};                ///< rad/s。
+    Timestamp valid_until_ns{0};           ///< 命令有效期限。
+    DataStatus status{DataStatus::kUnavailable};  ///< 无效或过期必须停车。
   };
   /// @brief 控制输入，控制周期独立于规划周期。
   struct ControlInput {

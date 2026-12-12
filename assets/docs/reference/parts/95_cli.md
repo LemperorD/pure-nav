@@ -14,7 +14,7 @@
 | `bin/pure_nav_auto_aim_process` | `--config FILE --backend LIB.so --check-config` |
 | `bin/pure_nav_ui_process` | `--config FILE --check-config` |
 | `bin/pure_nav_config_check` | `kind candidate.yaml [original.yaml]`，供参数服务校验临时文件；kind 支持模块归属 |
-| `bin/pure_nav_sim_navigation` | config/snapshot/controller/goal/duration/fast/trace/render-sensors/require-arrival/check-config，真值闭环 |
+| `bin/pure_nav_sim_navigation` | config/snapshot/planner/controller/spin-rate/goal/duration/fast/trace/render-sensors/require-arrival/check-config，真值闭环 |
 | `bin/tools/pure_nav_slam_cli` | `--algorithm superlio|pointlio|fasterlio --config FILE [scan.txt ...]`；模式/先验/输出由配置读取 |
 | `bin/tools/pure_nav_simulation_cli` | `--config FILE --check-config --steps N --fast`，同步物理入口 |
 | `bin/tools/pure_nav_sim_robot` | vx/vy/yaw-rate/gimbal-yaw/gimbal-pitch/duration/output/fast/render-sensors，物理控制诊断 |
