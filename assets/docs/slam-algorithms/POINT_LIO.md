@@ -1,34 +1,706 @@
-# Point-LIO 从一个激光点到一帧里程计
+# Point-LIO 的流形状态建模与逐测量递推
 
-地图里有一面墙，位置是 \(x=4.00\) m。小车转弯时，按当前位姿把一个激光点投到地图上，得到 \(x=4.10\) m。**这 10 cm 的偏差能告诉我们车在哪里吗？应该把车移回整整 10 cm 吗？**
+给定截至 \(t_k\) 的激光点和惯性测量单元（IMU）读数，如何估计下一条测量到来时的姿态、位置、速度和传感器偏置？Point-LIO 把角速度和比力也放进状态，让运动模型在任意相邻测量间传播，让每个激光点或 IMU 样本提供一次校正机会。**下标 \(k\) 计数的是测量事件，一帧扫描可以包含上千个 \(k\)。**
 
-![一个墙面点的预测、法向误差和位置修正](../media/point-lio-wall.svg)
-
-先假设只有车的 x 坐标不确定。预测位置的标准差为 20 cm，点面测量的标准差为 10 cm。卡尔曼滤波用的是**方差**，所以先把标准差平方。此次观测的权重叫卡尔曼增益 \(K\)。
+全文要推导的是同一个递推。带横线的量表示已融合当前观测的后验，带帽的量表示尚未融合新观测的预测。中间的 \(P^\star\) 特意单列出来，因为它和最终的 \(\bar P\) 使用不同的局部坐标。
 
 $$
-K=\frac{0.20^2}{0.20^2+0.10^2}=0.8,\qquad
-\Delta x=0.8(4.00-4.10)=-0.08\ \mathrm{m}.
+(\bar x_k,\bar P_k)
+\overset{\ \Delta t_k\ }{\longrightarrow}
+(\hat x_{k+1},\hat P_{k+1})
+\overset{\ r,H,V\ }{\longrightarrow}
+(\delta x^\star,P^\star)
+\overset{\ \boxplus,J\ }{\longrightarrow}
+(\bar x_{k+1},\bar P_{k+1}).
 $$
-
-车的估计位置向左修正 8 cm，重新投影的点落在 4.02 m。还剩 2 cm，因为预测和测量都可能有误差。车沿墙平移时，点到墙的距离几乎不变，单靠这面墙就很难确定这个方向的位置。
-
-真实系统还要处理姿态、速度、传感器偏置，以及每个点各自的采集时刻。下面沿着这一个点看它们怎样进入同一次修正。第一次阅读可以先看第 1、2、5、6 节，跑通第 9 节的例子，再回来推导矩阵。
-
-这里的 LIO 指激光雷达与惯性里程计。IMU 是惯性测量单元，包含陀螺仪和加速度计。Point-LIO 用 IMU 推算短时间内的运动，再用地图上的局部平面纠正逐渐积累的误差。
 
 ## 先读来源：论文与实现关系
 
-- [Point-LIO 原论文](https://doi.org/10.1002/aisy.202200459)和[仓库内的预印本](../research/papers/point-lio.pdf)可对照阅读。预印本第 4.2 节给出运动和测量模型，第 4.3 节推导预测、残差与更新。图 2 对应上面的墙面例子。
-- [流形上的卡尔曼滤波](https://arxiv.org/abs/2102.03804)解释旋转的局部误差。需要补充向量、矩阵和坐标变换时，先读[建模基础](../learning/MODELING.md)和[定位总览](../navigation/LOCALIZATION.md)。
-- 本页对照[当前实现](../../../src/navigation/slam/Point-LIO-new)与[公共 SLAM 层](../../../src/navigation/nav_common/slam)。下文的“原版”指仓库 `main` 的 `4f7c9e1`。论文、仓库原版和新模板有以下区别。
+正文以 [Point-LIO 论文](https://doi.org/10.1002/aisy.202200459)的[仓库预印本](../research/papers/point-lio.pdf)第 4 节为准。下表中的式号均指该预印本。为了能把每一列雅可比与状态对上，第 1 至 7 节保持论文的变量顺序，第 8 节再换到[当前模板实现](../../../src/navigation/slam/Point-LIO-new)和[公共 SLAM 层](../../../src/navigation/nav_common/slam)的顺序。
 
-| 问题 | 论文预印本 | 本仓库 |
+| 预印本 | 本文 | 要推导的量 |
 | --- | --- | --- |
-| IMU 扮演什么角色 | 式 (4) 的 24 维状态含角速度和比力，IMU 是观测 | `output` 最接近这个模型，多保留六维固定外参，共 30 维。默认 `input` 为另一套 24 维状态 |
-| 如何找平面 | 第 4.3.2 节用 ikd-Tree 查找 5 m 内的五个近邻 | 原版用 iVox，新版用独立体素索引。默认取邻域内距离小于 1 m 的五点 |
-| 何时更新 | 每次测量到达时推进 | 两版都按时间推进，同刻雷达点合组，只线性化一次。对外按扫描输出 |
-| 协方差怎样处理 | 式 (11) 对传播前姿态线性化，式 (23)–(24) 描述校正后切空间的重投影 | 两版都在推进后的姿态处构造转移块，更新后没有额外实施该重投影。大姿态修正时要注意此近似 |
+| 第 4.1 节，式 (1) | 第 1 节 | 如何度量两个状态之差 |
+| 第 4.2.1 节，式 (2)–(4) | 第 2 节 | 连续运动、随机过程和离散转移 \(\Phi_k\) |
+| 第 4.2.2 节，式 (5)–(8) | 第 3 节 | 激光隐式约束与 IMU 显式测量 |
+| 第 4.3.1 节，式 (9)–(11) | 第 4 节 | 预测均值、误差转移 \(F_x,F_w\) 与预测协方差 |
+| 第 4.3.2 节，式 (12)–(16) | 第 5 节 | 残差 \(r\)、状态雅可比 \(H\) 与等效噪声 \(V\) |
+| 第 4.3.3 节，式 (17)–(24) | 第 6 节 | 最大后验估计、卡尔曼增益与协方差重投影 |
+| 算法 1、第 4.4 节 | 第 7 节 | 完整事件循环与跨两步的数值验算 |
+
+旋转微分还可对照 [IKFoM 论文](../research/papers/ikfom.pdf)的表 III 和式 (57)。坐标变换与矩阵运算见[建模基础](../learning/MODELING.md)，导航系统中的定位接口见[定位总览](../navigation/LOCALIZATION.md)。运行方法和新旧版本的性能对照在第 9、10 节。“原版”指仓库 `main` 的 `4f7c9e1`。
+
+## 1. 状态空间与局部误差
+
+### 1.1 坐标系、物理量和状态顺序
+
+论文取第一时刻的 IMU 系为全局系 \(G\)，当前 IMU 系为机体系 \(I\)，另记雷达系为 \(L\)。约定 \(R_{AB}\) 把 B 系向量转到 A 系。写 \(R=R_{GI}\)，\(p\) 是 IMU 原点在 G 系的位置。任一机体系点 \(s\) 在世界中的坐标是 \(Rs+p\)。
+
+把论文式 (4) 的状态先列出来。用 \(f\) 表示论文的 \({}^{I}a\)，即加速度计理想输出的**比力**，用 \(\mathcal F\) 表示论文的状态变化率函数。下文元组按列堆叠。
+
+$$
+x=(R,p,v,b_g,b_a,g,\omega,f)\in\mathcal M
+=SO(3)\times\mathbb R^{21},\qquad \dim\mathcal M=24.
+$$
+
+| 块号 | 状态 | 物理含义 | 局部误差及单位 |
+| --- | --- | --- | --- |
+| 1 | \(R\) | 从 I 系到 G 系的姿态 | \(\delta\theta\)，机体系小转角，rad |
+| 2 | \(p\) | G 系位置 | \(\delta p\)，m |
+| 3 | \(v\) | G 系速度 | \(\delta v\)，m/s |
+| 4、5 | \(b_g,b_a\) | I 系陀螺仪和加速度计偏置 | \(\delta b_g,\delta b_a\)，rad/s、m/s² |
+| 6 | \(g\) | G 系重力向量 | \(\delta g\)，m/s² |
+| 7、8 | \(\omega,f\) | I 系角速度和比力 | \(\delta\omega,\delta f\)，rad/s、m/s² |
+
+旋转矩阵要满足 \(R^\top R=I_3,\ \det R=1\)，只有三个独立自由度。直接给九个元素加增量会破坏约束。式 (1) 在每个估计处选三维局部坐标表示旋转误差，其余七个向量照常相加。
+
+### 1.2 式 (1) 的加减法与误差方向
+
+把七个欧氏量拼成 \(u\)，令 \(x=(R,u)\)。\(\boxplus\) 把切空间的增量注入状态，\(\boxminus\) 给出从右侧参考状态到左侧目标状态的局部增量。
+
+$$
+\begin{aligned}
+(R,u)\boxplus(\phi,d)&=(R\operatorname{Exp}(\phi),u+d),\\
+(R_1,u_1)\boxminus(R_2,u_2)
+&=(\operatorname{Log}(R_2^\top R_1),u_1-u_2).
+\end{aligned}
+$$
+
+因此 \(x=\hat x\boxplus\delta x\) 与 \(\delta x=x\boxminus\hat x\) 在局部互逆。本文始终采用**右扰动**，即 \(R=\hat R\operatorname{Exp}(\delta\theta)\)。误差向量与其在参考状态处的协方差为
+
+$$
+\delta x=(\delta\theta,\delta p,\delta v,\delta b_g,\delta b_a,\delta g,\delta\omega,\delta f)
+\in\mathbb R^{24},\qquad
+P=\mathbb E[(\delta x-\mathbb E\delta x)(\delta x-\mathbb E\delta x)^\top].
+$$
+
+\(P\) 是 \(24\times24\) 矩阵。对角块记录各自的不确定性，交叉块记录两组误差的相关性。后面会看到，激光观测能修正速度的关键就是位置与速度的交叉块。
+
+### 1.3 后续推导要用的旋转恒等式
+
+定义 \([a]_\times b=a\times b\)，\(( [a]_\times )^\vee=a\)。记 \(A=[\phi]_\times,\ \theta=\|\phi\|\)。指数映射由 Rodrigues 公式给出，主值对数映射在 \(0<\alpha<\pi\) 时可按下式计算。
+
+$$
+\begin{aligned}
+\operatorname{Exp}(\phi)&=I_3+\frac{\sin\theta}{\theta}A+
+\frac{1-\cos\theta}{\theta^2}A^2,\\
+\alpha&=\arccos\frac{\operatorname{tr}(R)-1}{2},\qquad
+\operatorname{Log}(R)=\frac{\alpha}{2\sin\alpha}(R-R^\top)^\vee .
+\end{aligned}
+$$
+
+零角度取极限，接近 \(\pi\) 时需要单独提取旋转轴。本文只在局部展开对数。小扰动满足 \(\operatorname{Exp}(\epsilon)\simeq I_3+[\epsilon]_\times\)。若已有一段有限转动 \(\phi\)，则要用指数映射的右雅可比 \(J_r\) 将旋转向量的加法换成右乘。
+
+$$
+\begin{aligned}
+\operatorname{Exp}(\phi+\epsilon)
+&=\operatorname{Exp}(\phi)\operatorname{Exp}(J_r(\phi)\epsilon)
++O(\|\epsilon\|^2),\\
+J_r(\phi)&=I_3-\frac{1-\cos\theta}{\theta^2}A+
+\frac{\theta-\sin\theta}{\theta^3}A^2 .
+\end{aligned}
+$$
+
+还会用到 \(E^\top\operatorname{Exp}(a)E=\operatorname{Exp}(E^\top a)\)，以及两个小旋转相乘后一阶近似为旋转向量相加。第 4 节用这些关系传播误差，第 6 节用它们更换后验的参考姿态。
+
+## 2. 从连续运动到离散状态转移
+
+记截至 \(t_k\) 的全部观测为 \(\mathcal Y_k\)。假设给定当前状态后，下一状态只依赖当前状态和这一步的独立过程噪声，且新测量只依赖测量时刻的状态和已知地图。贝叶斯滤波就分为预测与校正两步。
+
+$$
+\begin{aligned}
+p(x_{k+1}\mid\mathcal Y_k)
+&=\int_{\mathcal M}p(x_{k+1}\mid x_k)\,p(x_k\mid\mathcal Y_k)\,\mathrm d x_k,\\
+p(x_{k+1}\mid\mathcal Y_{k+1})
+&\propto p(y_{k+1}\mid x_{k+1})\,p(x_{k+1}\mid\mathcal Y_k).
+\end{aligned}
+$$
+
+第一行需要转移模型，第二行需要观测模型。Point-LIO 使用扩展卡尔曼滤波（EKF），在参考状态附近用高斯分布描述误差，通过一阶线性化近似这两步。第 2、3 节建立这两个概率模型，第 4 至 6 节把概率递推化成均值和协方差的递推。
+
+### 2.1 式 (2) 的运动模型
+
+根据角速度的机体系表达和比力的定义 \(f=R^\top(\dot v-g)\)，有
+
+$$
+\begin{aligned}
+\dot R&=R[\omega]_\times,& \dot p&=v,&
+\dot v&=Rf+g,& \dot g&=0,\\
+\dot b_g&=n_{bg},&\dot b_a&=n_{ba},&
+\dot\omega&=w_\omega,&\dot f&=w_f .
+\end{aligned}
+$$
+
+第一行是刚体运动学。静止且坐标轴对齐时，若 \(g=(0,0,-9.80665)^\top\) m/s²，理想加速度计读到 \(f=(0,0,9.80665)^\top\) m/s²，二者在 \(Rf+g\) 中抵消。初始系有倾斜时应使用 \(f=-R^\top g\)。
+
+第二行是统计假设。偏置缓慢游走，角速度和比力也各用一阶随机过程描述。例如 \(\omega(t+h)=\omega(t)+\int_t^{t+h}w_\omega(\tau)\,\mathrm d\tau\)。即使不同时段的驱动噪声独立，相邻角速度仍共享前一时刻积累的运动信息，这就是论文所说的时间相关性。给定上一步的状态，短时间内 \(\omega,f\) 的预测均值保持不变，而允许变化的幅度由过程噪声决定。把四个相互独立的三维驱动项堆叠起来，在离散步内记作
+
+$$
+w_k=(n_{bg},n_{ba},w_\omega,w_f)_k\sim\mathcal N(0,Q_k),\qquad
+Q_k=\operatorname{diag}(Q_{bg},Q_{ba},Q_\omega,Q_f).
+$$
+
+这里的 \(w_\omega,w_f\) 描述**真实运动可能变化多少**。第 3 节的 \(n_g,n_a\) 描述**传感器读数偏离真实运动和偏置之和多少**。这两组噪声分别进入预测和校正。这样的建模允许在某一轴读数饱和时仍然传播该轴状态。
+
+### 2.2 式 (3)–(4) 的事件离散化
+
+取按时间排序的两个相邻测量，令 \(h=\Delta t_k=t_{k+1}-t_k\)，单位为秒。对欧氏量用步初导数作一阶积分，对姿态按步内恒角速度积分。得到一个从流形到流形的函数
+
+$$
+\begin{aligned}
+\mathcal F(x,w)&=(\omega,v,Rf+g,n_{bg},n_{ba},0_3,w_\omega,w_f),\\
+x_{k+1}&=\Phi_k(x_k,w_k)
+=x_k\boxplus\big(h\,\mathcal F(x_k,w_k)\big).
+\end{aligned}
+$$
+
+例如 \(p_{k+1}=p_k+h v_k\)，\(v_{k+1}=v_k+h(R_k f_k+g_k)\)。本步的速度变化在下一步才进入位置。若改用带 \(\tfrac12 h^2(R_k f_k+g_k)\) 的位置积分，第 4 节的状态转移矩阵也必须随之改变。
+
+## 3. 从传感器读数建立两类测量方程
+
+### 3.1 式 (5)–(6) 的激光点面约束
+
+雷达在采样时刻测得 \(p^L_m\)。使用已标定外参把它变到机体系。为简化符号，下文 \(s\) 始终指带噪声的机体系点。
+
+$$
+s=R_{IL}p^L_m+t_{IL}=s_{\mathrm{true}}+n_L,\qquad
+n_L\sim\mathcal N(0,\mathcal R_L).
+$$
+
+若点噪声最初给在 L 系，则 \(\mathcal R_L=R_{IL}\mathcal R_L^{(L)}R_{IL}^\top\)。设地图局部平面上有一点 \(q\)，单位法向为 \(n\)，二者都在 G 系。真实点 \(R(s-n_L)+p\) 应满足平面方程，于是
+
+$$
+0=h_L(x,n_L)=n^\top\big(R(s-n_L)+p-q\big).
+$$
+
+这是一个标量隐式观测。左侧零表示点落在平面上，右侧有符号距离以米计。预测位姿决定去哪片地图找 \(n,q\)。一次线性化期间固定关联和平面，暂不计入地图本身的误差。若近邻选错，单纯减小点噪声方差会放大错误约束。
+
+**坐标验算。** 雷达和 IMU 对齐，雷达在 IMU 前方 0.1 m，读到正前方 2 m 的点，则 \(s=(2.1,0,0)^\top\)。车位于 \((1,2,0)\)，绕世界 z 轴正转 90°，点落在 \((1,4.1,0)\)。外参平移已在第一步计入。
+
+### 3.2 式 (7)–(8) 的 IMU 观测与统一记号
+
+陀螺仪测得角速度加偏置，加速度计测得比力加偏置。六轴读数可以直接写在等号左侧。
+
+$$
+y_I=\begin{bmatrix}\omega_m\\a_m\end{bmatrix}
+=h_I(x,n_I)=
+\begin{bmatrix}\omega+b_g\\f+b_a\end{bmatrix}
++\begin{bmatrix}n_g\\n_a\end{bmatrix},\qquad
+n_I\sim\mathcal N(0,\mathcal R_I),\quad
+\mathcal R_I=\operatorname{diag}(\mathcal R_g,\mathcal R_a).
+$$
+
+统一写作 \(y=h_{\mathrm{obs}}(x,n_{\mathrm{obs}})\)。激光取 \(y=0\)，IMU 取 \(y=y_I\)。假设给定状态与关联后，当前测量噪声与预测误差独立。这样两种传感器共用同一套贝叶斯更新，只需分别计算测量函数和导数。
+
+## 4. 预测递推与误差转移矩阵
+
+### 4.1 式 (9) 的名义状态预测
+
+已知时刻 \(k\) 的后验 \((\bar x_k,\bar P_k)\)。将过程噪声置零得到一阶预测 \(\hat x_{k+1}=\Phi_k(\bar x_k,0)\)。记 \(\phi=h\bar\omega_k,\ E=\operatorname{Exp}(\phi)\)。以下不带下标的横线量均取自步初，带帽量取自步末。
+
+$$
+\begin{aligned}
+\hat R&=\bar R E,& \hat p&=\bar p+h\bar v,&
+\hat v&=\bar v+h(\bar R\bar f+\bar g),\\
+\hat b_g&=\bar b_g,& \hat b_a&=\bar b_a,&
+\hat g&=\bar g,\\
+\hat\omega&=\bar\omega,&\hat f&=\bar f .
+\end{aligned}
+$$
+
+### 4.2 从真实轨迹与预测轨迹之差求导
+
+协方差描述局部误差，因而要对**传播后的两个状态之差**求导。令 \(\delta x_k=x_k\boxminus\bar x_k\)，定义
+
+$$
+\begin{aligned}
+\psi(\delta x_k,w_k)&=
+\Phi_k(\bar x_k\boxplus\delta x_k,w_k)\boxminus\Phi_k(\bar x_k,0),\\
+\delta x_{k+1}^-&=x_{k+1}\boxminus\hat x_{k+1}
+\simeq F_x\delta x_k+F_w w_k,\\
+F_x&=\left.\frac{\partial\psi}{\partial\delta x_k}\right|_{0,0},\qquad
+F_w=\left.\frac{\partial\psi}{\partial w_k}\right|_{0,0}.
+\end{aligned}
+$$
+
+**姿态行。** 省略步初误差的下标。把真实姿态与真实角速度分别代入转移式，左乘预测姿态的转置，得到
+
+$$
+\begin{aligned}
+\hat R^\top R_{k+1}
+&=E^\top\operatorname{Exp}(\delta\theta)
+  \operatorname{Exp}(\phi+h\delta\omega)\\
+&\simeq E^\top\operatorname{Exp}(\delta\theta)E
+  \operatorname{Exp}(hJ_r(\phi)\delta\omega)\\
+&=\operatorname{Exp}(E^\top\delta\theta)
+  \operatorname{Exp}(hJ_r(\phi)\delta\omega).
+\end{aligned}
+$$
+
+取对数并丢弃两个小误差的乘积，得到
+\(\delta\theta^-\simeq E^\top\delta\theta+hJ_r(\phi)\delta\omega\)。
+第一项把旧误差转到步末机体系，第二项是角速度误差在本步积累的姿态误差。预印本式 (11) 的第 1 行第 7 块写作 \(hI_3\)。保留离散指数映射的导数时该块为 \(hJ_r(\phi)\)，两者在步长的一阶上相同，因为 \(hJ_r(h\bar\omega)=hI_3+O(h^2)\)。
+
+**速度与位置行。** 在真实速度减去预测速度后，展开涉及姿态和比力的乘积，利用 \([\delta\theta]_\times\bar f=-[\bar f]_\times\delta\theta\)。
+
+$$
+\begin{aligned}
+\delta v^-&=\delta v+h\left(
+\bar R\operatorname{Exp}(\delta\theta)(\bar f+\delta f)-\bar R\bar f+\delta g\right)\\
+&\simeq\delta v-h\bar R[\bar f]_\times\delta\theta
++h\bar R\delta f+h\delta g,\\
+\delta p^-&=\delta p+h\delta v .
+\end{aligned}
+$$
+
+例如静止时倾角误差 1° 会留下约 \(9.81\sin(1^\circ)=0.17\) m/s² 的水平假加速度。它先进入速度误差，再进入位置误差。这个耦合也使得后续位置观测有机会校正姿态。
+
+### 4.3 式 (10)–(11) 的完整分块矩阵
+
+沿第 1 节的八块顺序，以下每个 \(I,0\) 都是 \(3\times3\) 块。取 \(B=hJ_r(\phi)\)，\(C=-h\bar R[\bar f]_\times\)，\(D=h\bar R\)。偏置、角速度、比力各自保留旧误差并叠加随机增量，重力误差保持不变。用 \(G_w\) 表示增量的注入位置。
+
+$$
+F_x=
+\begin{bmatrix}
+E^\top&0&0&0&0&0&B&0\\
+0&I&hI&0&0&0&0&0\\
+C&0&I&0&0&hI&0&D\\
+0&0&0&I&0&0&0&0\\
+0&0&0&0&I&0&0&0\\
+0&0&0&0&0&I&0&0\\
+0&0&0&0&0&0&I&0\\
+0&0&0&0&0&0&0&I
+\end{bmatrix},\qquad
+G_w=
+\begin{bmatrix}
+0&0&0&0\\0&0&0&0\\0&0&0&0\\
+I&0&0&0\\0&I&0&0\\0&0&0&0\\
+0&0&I&0\\0&0&0&I
+\end{bmatrix}.
+$$
+
+\(F_x\) 为 \(24\times24\)，\(G_w\) 为 \(24\times12\)。假设步初误差与本步过程噪声独立，展开 \(\mathbb E[\delta x_{k+1}^-(\delta x_{k+1}^-)^\top]\) 时两个交叉项为零，得到
+
+$$
+\hat P_{k+1}=F_x\bar P_k F_x^\top+F_w Q_k F_w^\top.
+$$
+
+**步长放在哪里？** 预印本式 (11) 展示的噪声矩阵是上面的单位块形式 \(G_w\)。对照式 (3) 时必须统一噪声单位。若 \(w_k\) 是步内保持的变化率噪声，则 \(F_w=hG_w\)。若使用一步增量 \(\eta_k=h w_k\)，则注入矩阵就是 \(G_w\)，此时
+
+$$
+Q_{\eta,k}=h^2 Q_k,\qquad
+(hG_w)Q_k(hG_w)^\top=G_w Q_{\eta,k}G_w^\top.
+$$
+
+两种写法只能计入一次步长因子。连续白噪声谱密度又有不同单位。例如 \(\dot b=n(t)\) 且 \(\mathbb E[n(t)n(s)^\top]=Q_c\delta(t-s)\) 时，一步积分的方差是 \(hQ_c\)。将器件手册参数代入前要先确定它表示哪种量。
+
+## 5. 观测线性化与残差协方差
+
+以下省略 \(k+1\) 下标，令 \(\delta x=x\boxminus\hat x\)。统一取**观测值减预测值**为残差 \(r=y-h_{\mathrm{obs}}(\hat x,0)\)。对右边的真实测量函数在 \((\hat x,0)\) 处展开，就能把残差写成局部误差和测量噪声的线性组合。
+
+### 5.1 式 (12)–(13) 的激光雅可比
+
+预测点为 \(\hat y_L=\hat R s+\hat p\)。在其附近拟合局部平面，记 \(d=-n^\top q\)。预测有符号距离为 \(e=n^\top\hat y_L+d\)，所以 \(r_L=-e\)。将真实状态代入式 (6) 并略去 \([\delta\theta]_\times n_L\) 等二阶项。
+
+$$
+\begin{aligned}
+0&=n^\top\big(\hat R\operatorname{Exp}(\delta\theta)(s-n_L)
++\hat p+\delta p-q\big)\\
+&\simeq e-n^\top\hat R[s]_\times\delta\theta
++n^\top\delta p-n^\top\hat R n_L,\\
+r_L&\simeq H_L\delta x+D_L n_L .
+\end{aligned}
+$$
+
+把各项的系数按状态顺序排列，得到一行状态雅可比和一行噪声雅可比。
+
+$$
+\begin{aligned}
+H_L&=\begin{bmatrix}-n^\top\hat R[s]_\times&n^\top&0_{1\times18}\end{bmatrix},\\
+D_L&=-n^\top\hat R,\qquad
+V_L=D_L\mathcal R_LD_L^\top=n^\top\hat R\mathcal R_L\hat R^\top n .
+\end{aligned}
+$$
+
+三维点误差沿世界系法向投影后只剩一个方差。若 \(\mathcal R_L=\sigma_L^2 I_3\)，则 \(V_L=\sigma_L^2\)。若将平面法向和常数同时反号，\(r_L,H_L,D_L\) 同时变号，修正量不变。
+
+**从雅可比读出几何退化。** 若 \(n^\top\delta p=0\) 且 \(\delta\theta=0\)，沿墙平移不会改变残差。只有一面墙时，绕墙法向旋转也不会改变点面距离。即使堆叠很多行，只要 \(H_L\delta x=0\)，该方向就没有新增的直接几何信息。不同法向和不同力臂 \(s\) 才能进一步区分平移和旋转。
+
+### 5.2 式 (14)–(15) 的 IMU 雅可比与饱和通道
+
+逐项减去预测读数，便得到一个精确的线性关系。用前 9 列表示姿态、位置、速度，中间 6 列表示偏置，再跳过重力的 3 列，最后 6 列表示角速度和比力。
+
+$$
+\begin{aligned}
+r_I&=\begin{bmatrix}
+\omega_m-\hat\omega-\hat b_g\\
+a_m-\hat f-\hat b_a
+\end{bmatrix}
+=\begin{bmatrix}
+\delta\omega+\delta b_g+n_g\\
+\delta f+\delta b_a+n_a
+\end{bmatrix},\\
+H_I&=\begin{bmatrix}0_{6\times9}&I_6&0_{6\times3}&I_6\end{bmatrix},\qquad
+D_I=I_6 .
+\end{aligned}
+$$
+
+单次陀螺仪读数只约束 \(\omega+b_g\)。若 \(\delta\omega=-\delta b_g\)，残差也不变。两者的修正比例取决于各自的先验方差、互协方差以及历史激光约束。把偏置设为慢变而让真实角速度变化更快，正是通过第 2 节的过程噪声表达这种区分。
+
+饱和读数只说明真实读数达到或超过量程。将其当成等于上限的高斯观测，会把估计向上限拉回。用 \(M\) 从 \(I_6\) 中选取未饱和的行，实际送入更新的是
+
+$$
+r=M r_I,\qquad H=M H_I,\qquad V=M\mathcal R_I M^\top .
+$$
+
+仅去掉饱和轴对应的行，其他行可以照常更新。若没有可用行，则直接保留预测。即使某一轴没有观测，它仍可能通过交叉协方差得到其他观测的间接修正。
+
+### 5.3 式 (16) 的统一接口
+
+对任一种测量，将其原始噪声写成 \(\nu\sim\mathcal N(0,\mathcal R)\)。若保留 \(m\) 行观测，则
+
+$$
+r\simeq H\delta x+D_{\mathrm{obs}}\nu,\qquad
+V=D_{\mathrm{obs}}\mathcal R D_{\mathrm{obs}}^\top,\qquad
+r\in\mathbb R^m,\quad H\in\mathbb R^{m\times24},\quad V\in\mathbb R^{m\times m}.
+$$
+
+这里的 \(V\) 对应论文的 \(\bar R_{k+1}\)，特意换字母以区别于旋转矩阵。单个激光点 \(m=1\)，一条 IMU 读数最多 \(m=6\)。到这一步，后续求解只需知道 \(r,H,V\)。
+
+## 6. 从贝叶斯后验推到状态和协方差更新
+
+### 6.1 式 (17)–(19) 的最大后验问题
+
+把过去的测量都包含在预测分布中。第 4 节给出先验，第 5 节给出似然。线性化后两者都是高斯分布。
+
+$$
+\delta x\sim\mathcal N(0,\hat P),\qquad
+r\mid\delta x\sim\mathcal N(H\delta x,V),\qquad
+p(\delta x\mid r)\propto p(r\mid\delta x)p(\delta x).
+$$
+
+对后验取负对数，去掉与 \(\delta x\) 无关的常数。假设 \(\hat P,V\) 正定，最大化后验等价于最小化
+
+$$
+\ell(\delta x)=
+\frac12\delta x^\top\hat P^{-1}\delta x+
+\frac12(r-H\delta x)^\top V^{-1}(r-H\delta x).
+$$
+
+第一项用预测的不确定性衡量偏离预测的代价，第二项用测量的不确定性衡量剩余残差。求梯度并令其为零，得到正规方程。
+
+$$
+\begin{aligned}
+\nabla\ell&=\hat P^{-1}\delta x-H^\top V^{-1}(r-H\delta x),\\
+\Lambda&=\nabla^2\ell=\hat P^{-1}+H^\top V^{-1}H,\qquad
+\Lambda\delta x^\star=H^\top V^{-1}r .
+\end{aligned}
+$$
+
+配方后 \(\ell=\tfrac12(\delta x-\delta x^\star)^\top\Lambda(\delta x-\delta x^\star)+\mathrm{const}\)。因此在**以预测状态为原点**的坐标里，后验均值为 \(\delta x^\star\)，协方差为 \(P^\star=\Lambda^{-1}\)。每个观测新增的信息量正是 \(H^\top V^{-1}H\)。
+
+### 6.2 式 (20) 的卡尔曼增益从哪里来
+
+直接求解上面的方程涉及 24 维矩阵。利用 \(\delta x\) 与当前测量噪声独立，可先算新息协方差 \(S=\operatorname{Cov}(r)=H\hat P H^\top+V\)。将 \(\Lambda\) 右乘 \(\hat P H^\top\) 得
+
+$$
+\Lambda\hat P H^\top
+=H^\top+H^\top V^{-1}H\hat P H^\top
+=H^\top V^{-1}S .
+$$
+
+左乘 \(\Lambda^{-1}\)，右乘 \(S^{-1}\)，就得到同一解的两种写法。把后者代回 \(\Lambda P^\star=I_{24}\) 可验证协方差更新。
+
+$$
+\begin{aligned}
+K&=\Lambda^{-1}H^\top V^{-1}=\hat P H^\top S^{-1},\\
+\delta x^\star&=Kr,\qquad
+P^\star=(I_{24}-KH)\hat P
+=\hat P-\hat P H^\top S^{-1}H\hat P .
+\end{aligned}
+$$
+
+\(K\) 是 \(24\times m\)，所需求解的 \(S\) 只有 \(m\times m\)。单个激光点时只需除以一个标量。若第 \(j\) 个状态块没有出现在 \(H\) 中，但 \(\hat P_{j,:}H^\top\ne0\)，该块仍能被修正。数值实现也可由误差 \((I-KH)\delta x-KD_{\mathrm{obs}}\nu\) 得到等价的 Joseph 形式
+
+$$
+P^\star=(I-KH)\hat P(I-KH)^\top+KVK^\top .
+$$
+
+### 6.3 式 (21) 的状态注入
+
+求解出的增量属于预测状态的切空间。通过第 1 节定义的加法把它送回流形。
+
+$$
+\bar x_{k+1}=\hat x_{k+1}\boxplus\delta x^\star,\qquad
+\bar R=\hat R\operatorname{Exp}(\delta\theta^\star),\qquad
+\bar u=\hat u+\delta u^\star .
+$$
+
+这里 \(u\) 仍表示全部欧氏量。此时均值已经位于 \(\bar x\)，而式 (20) 的 \(P^\star\) 描述的是 \(\delta x-\delta x^\star\) 在旧坐标中的波动。
+
+### 6.4 式 (22)–(24) 的切空间重投影
+
+下一轮预测要求的误差是 \(\delta x^+=x\boxminus\bar x\)。把 \(x=\hat x\boxplus\delta x\) 代入，记 \(\epsilon=\delta x-\delta x^\star\)，在 \(\delta x^\star\) 处做一阶展开。
+
+$$
+\begin{aligned}
+c(\delta x)&=(\hat x\boxplus\delta x)\boxminus\bar x,\qquad c(\delta x^\star)=0,\\
+\delta x^+&\simeq J\epsilon,\qquad
+J=\left.\frac{\partial c}{\partial\delta x}\right|_{\delta x^\star},\\
+\bar P_{k+1}&=J P^\star J^\top .
+\end{aligned}
+$$
+
+欧氏部分直接相减，导数为单位阵。姿态部分令 \(a=\delta\theta^\star\)，用第 1.3 节的右雅可比展开。
+
+$$
+\begin{aligned}
+c_\theta(a+\epsilon_\theta)
+&=\operatorname{Log}\left(\operatorname{Exp}(-a)
+                         \operatorname{Exp}(a+\epsilon_\theta)\right)\\
+&\simeq\operatorname{Log}\left(\operatorname{Exp}(-a)
+\operatorname{Exp}(a)\operatorname{Exp}(J_r(a)\epsilon_\theta)\right)\\
+&=J_r(a)\epsilon_\theta,\qquad
+J=\operatorname{diag}(J_r(a),I_{21}).
+\end{aligned}
+$$
+
+例如 \(\bar P_{\theta v}=J_r(a)P^\star_{\theta v}\)，而 \(\bar P_{\theta\theta}=J_r(a)P^\star_{\theta\theta}J_r(a)^\top\)。只改姿态对角块会漏掉交叉项。若本次没有姿态修正，\(J_r(0)=I_3\)，这一步自然退化为恒等变换。
+
+**核对预印本式 (23) 的方向。** 预印本右端印作 \(A(a)^{-T}\)，同页给出的定义是
+
+$$
+A(a)^{-1}=I_3-\tfrac12[a]_\times+
+\left(1-\tfrac{\|a\|}{2}\cot\tfrac{\|a\|}{2}\right)
+\frac{[a]_\times^2}{\|a\|^2}.
+$$
+
+按此定义，\(A(a)^{-T}\) 的一阶项为 \(+[a]_\times/2\)。从式 (1) 和式 (23) 左端的导数直接算出的一阶项为 \(-[a]_\times/2\)，对应 \(J_r(a)=A(a)^\top\)。两者互逆。本文采用上面从旧坐标到新坐标的直接推导。可以取任一单位轴 \(e_i\)，用下式检查第 \(i\) 列的方向，避免仅凭矩阵名称选取转置或逆。
+
+$$
+J_{\theta\theta} e_i=
+\lim_{\tau\to0}\frac{c_\theta(a+\tau e_i)-c_\theta(a-\tau e_i)}{2\tau}.
+$$
+
+例如取 \(a=(0.2,-0.1,0.3)^\top\) rad 和 \(\tau=10^{-6}\) rad，中心差分得到第一列约为 \((0.983450,-0.151568,-0.039489)^\top\)。第二个分量的符号可以直接用于排查扰动方向。
+
+## 7. 算法 1 的完整递推与数值验算
+
+### 7.1 一次事件如何成为下一次的先验
+
+给定初值 \((\bar x_0,\bar P_0)\) 和局部地图，按时间合并激光点与 IMU 样本。每个新事件都执行以下过程。
+
+1. **传播到测量时刻。** 计算 \(h\)，按第 4 节得到 \(\hat x,\hat P\)。若两事件同刻且采用步长缩放的噪声，第二次传播取 \(h=0\)，状态和协方差保持不变。
+2. **形成观测。** 对激光点，先用 \(\hat R s+\hat p\) 寻找平面，匹配成功才构造 \(r_L,H_L,V_L\)。对 IMU，抽取量程内的轴，构造 \(r_I,H_I,V_I\) 的有效子集。
+3. **求后验。** 有效行数大于零时，依次计算 \(S,K,\delta x^\star,P^\star\)，注入增量并重投影。没有有效行时取 \(\bar x=\hat x,\ \bar P=\hat P\)。
+4. **维护地图并继续。** 论文算法 1 对匹配成功的点用校正位姿入图，无匹配的点用预测位姿入图。IMU 事件只更新滤波器。将本次后验作为下一次传播的起点。
+
+将第 4 至 6 节合并，有观测时一次递推的全部依赖关系如下。
+
+$$
+\begin{aligned}
+\hat x_{k+1}&=\Phi_k(\bar x_k,0),\\
+\hat P_{k+1}&=F_{x,k}\bar P_k F_{x,k}^\top+F_{w,k}Q_k F_{w,k}^\top,\\
+r&=y-h_{\mathrm{obs}}(\hat x_{k+1},0),\quad
+S=H\hat P_{k+1}H^\top+V,\\
+K&=\hat P_{k+1}H^\top S^{-1},\\
+\bar x_{k+1}&=\hat x_{k+1}\boxplus(Kr),\\
+\bar P_{k+1}&=J(I_{24}-KH)\hat P_{k+1}J^\top .
+\end{aligned}
+$$
+
+这里的 \(J\) 取决于 \(Kr\) 中的姿态增量。每次只在预测状态处线性化一次。论文第 4.4 节利用相邻点时间间隔短、单点观测维数小、IMU 观测线性的特点，省去同一观测上的反复迭代。初始位姿偏差过大或关联错误时，短时间间隔本身不能保证线性化有效。
+
+### 7.2 激光点怎样同时修正位置和速度
+
+![一个墙面点的预测、法向误差和位置修正](../media/point-lio-wall.svg)
+
+墙面位于 \(x=4.00\) m，\(n=(1,0,0)^\top\)。若 \(\hat R=I_3,\hat p=0,\ s=(4.1,1,0)^\top\)，则 \(e=0.10\) m，\(r=-0.10\) m。代入第 5.1 节，按论文姿态在前的顺序，前六列为 \([0,0,-1,1,0,0]\)。向左平移 1 cm 或绕 z 轴正转约 0.01 rad 都能使这个点的 x 坐标减小约 1 cm。
+
+为单独看清位置与速度的相关性，现假定姿态已知，只保留 \((\delta p_x,\delta v_x)\)。用国际单位制，给定预测协方差和测量方差
+
+$$
+\hat P=\begin{bmatrix}0.04&0.02\\0.02&0.09\end{bmatrix},\qquad
+H=\begin{bmatrix}1&0\end{bmatrix},\qquad V=0.01 .
+$$
+
+位置预测标准差为 0.2 m，速度预测标准差为 0.3 m/s，交叉项单位为 m²/s。逐步代入第 6 节可得
+
+$$
+\begin{aligned}
+S&=0.04+0.01=0.05,\qquad
+K=\frac{1}{0.05}\begin{bmatrix}0.04\\0.02\end{bmatrix}
+=\begin{bmatrix}0.8\\0.4\end{bmatrix},\\
+Kr&=\begin{bmatrix}-0.08\\-0.04\end{bmatrix},\qquad
+\bar P=(I_2-KH)\hat P
+=\begin{bmatrix}0.008&0.004\\0.004&0.082\end{bmatrix}.
+\end{aligned}
+$$
+
+位置修正 −8 cm，点落在 4.02 m。虽然 \(H\) 的速度列为零，速度仍修正了 −0.04 m/s，因为 \(K_v=\hat P_{vp}/S\)。这里都是欧氏量，\(J=I_2\)。
+
+再过 0.1 s，假设匀速且暂时忽略过程噪声。将刚算出的后验送回预测式。
+
+$$
+F=\begin{bmatrix}1&0.1\\0&1\end{bmatrix},\qquad
+\hat P_{\mathrm{next}}=F\bar P F^\top=
+\begin{bmatrix}0.00962&0.0122\\0.0122&0.082\end{bmatrix}.
+$$
+
+位置方差从 0.008 增至 0.00962，增加量为 \(2h\bar P_{pv}+h^2\bar P_{vv}\)。即使本步过程噪声为零，已有的速度不确定性仍会传给位置。这也是传播时必须保留交叉项的原因。
+
+### 7.3 一轴 IMU 读数怎样分配给运动和偏置
+
+只保留 \((\delta\omega_x,\delta b_{g,x})\)。取 \(\hat P=I_2,\ H=[1,1],\ V=0.1,\ r=0.21\) rad/s。则
+
+$$
+S=2.1,\qquad K=\frac{1}{2.1}\begin{bmatrix}1\\1\end{bmatrix},\qquad
+Kr=\begin{bmatrix}0.1\\0.1\end{bmatrix},\qquad
+P^\star=I_2-\frac{1}{2.1}\begin{bmatrix}1&1\\1&1\end{bmatrix}.
+$$
+
+两项各增加 0.1 rad/s，互协方差变成负值。测量约束了两者之和，因此在同一读数下，角速度估计更大就对应更小的偏置。若偏置先验方差远小于角速度方差且交叉项为零，大部分修正就落在角速度上。可对照[单轴与饱和测试](../../../src/navigation/nav_common/test/slam/test_pointlio_ikfom.cpp)。
+
+## 8. 从论文矩阵到仓库的 C++ 模板
+
+### 8.1 两套状态布局与初始化
+
+论文主模型对应 `output` 的建模思路。默认 `input` 对应论文消融实验中的 IMU 输入方案。**论文的 24 维和代码默认的 24 维含义不同。** 两者都要先确认列顺序，再填写矩阵。
+
+下表给出[状态定义](../../../src/navigation/slam/Point-LIO-new/state.hpp)中的**误差向量列号**，从零开始。每个区间有三列。位置和速度在世界系，角速度、比力及传感器偏置在 IMU 系。
+
+| 误差块 | `InputState` | `OutputState` | 单位 |
+| --- | --- | --- | --- |
+| 位置 \(p\) | 0–2 | 0–2 | m |
+| 局部旋转误差 \(\delta\theta\) | 3–5 | 3–5 | rad |
+| 外参旋转、外参平移 | 6–8、9–11 | 6–8、9–11 | rad、m |
+| 速度 \(v\) | 12–14 | 12–14 | m/s |
+| 角速度 \(\omega\)、比力 \(f\) | 由读数减偏置得到 | 15–17、18–20 | rad/s、m/s² |
+| 重力 \(g\) | 21–23 | 21–23 | m/s² |
+| 陀螺仪偏置、加速度计偏置 | 15–17、18–20 | 24–26、27–29 | rad/s、m/s² |
+
+**输入模型**在每次预测时用 \(\omega=\omega_m-b_g,\ f=a_m-b_a\)。读数削顶会直接影响预测。对外输出的角速度沿用最近的陀螺仪读数，内部去偏传播和对外接口要分开看。
+
+**输出模型**把 \(\omega,f\) 纳入状态。预测期间保持其均值，随机游走噪声允许它们逐渐变化。真实 IMU 样本到来时校正这两个量及偏置。对外返回估计角速度。固定外参在两套布局中都占六列，但匹配只用位姿六列，初始外参没有交叉协方差，也没有在线外参估计。
+
+初始化采用配置位姿、世界系重力 \(g=(0,0,-g_0)^\top\) 和 \(P_0=cI_N\)，其中 \(c\) 为 `solver.initial_covariance`，\(N\) 为 24 或 30。输出模型用首个样本中未饱和的读数初始化相应运动轴。
+
+读数绝对值达到设定量程的 **99%** 即跳过该轴。默认陀螺仪门限是 \(0.99\times35=34.65\) rad/s。若读数为 (36, 0.2, 0.3)，x 轴不产生观测行，y、z 轴仍可更新。首样本饱和时，对应角速度轴初值为零，比力轴初值来自静止假设 \(-R^\top g\)。运行中跳过饱和轴时保留预测，不强制把该轴清零。持续饱和且缺少几何约束时，估计仍会漂移。
+
+### 8.2 从第 4 节的矩阵得到两种传播
+
+在 [`predict`](../../../src/navigation/slam/Point-LIO-new/ikfom.hpp) 中，输入模型把去偏读数代入第 4.1 节，输出模型使用估计的运动状态。把这两种情况写成一对用于积分的变量及其对状态误差的响应。
+
+$$
+\begin{aligned}
+\mathrm{input}:\quad &(u_\omega,u_f)=(\omega_m-b_g,a_m-b_a),&
+(\delta u_\omega,\delta u_f)&=(-\delta b_g,-\delta b_a),\\
+\mathrm{output}:\quad &(u_\omega,u_f)=(\omega,f),&
+(\delta u_\omega,\delta u_f)&=(\delta\omega,\delta f).
+\end{aligned}
+$$
+
+名义速度用步初姿态推进。与论文式 (11) 不同，仓库原版和新模板在构造速度误差块时都使用**已推进的姿态** \(R_*=\bar R\operatorname{Exp}(\phi)\)，其中 \(\phi=h u_\omega\)。按代码列顺序，只有以下三组行偏离单位阵。
+
+$$
+\begin{aligned}
+\delta p^-&=\delta p+h\delta v,\\
+\delta\theta^-&=\operatorname{Exp}(-\phi)\delta\theta+hJ_r(\phi)\delta u_\omega,\\
+\delta v^-&=\delta v-hR_*[u_f]_\times\delta\theta+hR_*\delta u_f+h\delta g .
+\end{aligned}
+$$
+
+因此从零计数的第 15–17 列在姿态行里，输入模型填 \(-hJ_r(\phi)\)，输出模型填 \(+hJ_r(\phi)\)。同样，第 18–20 列在速度行里分别填 \(-hR_*\) 和 \(+hR_*\)。`rightJacobian` 在 \(\|\phi\|<10^{-4}\) 时用 \(I_3-[\phi]_\times/2+[\phi]_\times^2/6\)。
+
+两版实现都计算 \(\hat P=F\bar P F^\top+h^2 Q_{\mathrm{code}}\)。这里的 \(Q_{\mathrm{code}}\) 已经铺到状态维度，与论文的 12 维驱动噪声矩阵要区分开。两种布局都给两个偏置块添加噪声。输入模型另外给姿态和速度块添加陀螺仪与加速度计噪声。输出模型给速度、角速度、比力块的默认系数依次为 20、1000、500，其中速度项是相对第 4.3 节额外加入的过程噪声。
+
+**为什么这一段值得优化。** 把上面三行公式作用到任意矩阵 \(X\) 的每一列，就得到了 \(FX\)。新版 `propagateCovariance` 先算 \(B=FP\)，再算 \((FB^\top)^\top=FPF^\top\)。只重算三组受影响的行，保留全部互协方差。逐点采集时，这一步在一帧内可能发生上千次。
+
+### 8.3 点和 IMU 样本的时间顺序
+
+车以 1 rad/s 转动，若把相隔 10 ms 的两个点都用同一时刻的姿态投影，方向误差约为 0.01 rad。10 m 外的目标就可能横向错开约 10 cm。这个量级与第 7.2 节的墙面偏差相同。
+
+![扫描中雷达点和 IMU 的交错时序，2 毫秒处有两个同刻点](../media/point-lio-events.svg)
+
+已经有地图时，假设一帧从 0 到 10 ms，IMU 在 0、5、10 ms 采样。点的绝对时间为 \(t_i=t_{\mathrm{start}}+\mathrm{offset\_ns}_i\,10^{-9}\)，等式两边都按秒计。代码先按偏移量稳定排序。
+
+| 时刻 | 实际发生的事情 |
+| --- | --- |
+| 0 ms | 首次使用时，以初始位姿和首个 IMU 样本初始化。后续帧从前次积分终点继续 |
+| 2 ms | 推进到 A、B 的共同采集时刻。用同一预测位姿分别匹配，合成一组观测 |
+| 5 ms | 推进到真实 IMU 时刻。输出模型先同化这次 IMU 观测，然后用点 C 校正 |
+| 8 ms | 推进到 D 的采集时刻，只要该点匹配有效就能校正一次 |
+| 10 ms | 推进到扫描末，处理真实 IMU 样本，导出这一帧的状态和配准点云 |
+
+在 2 和 8 ms，输入模型使用两侧 IMU 样本的线性插值。输出模型靠估计的角速度和比力推进，不把插值读数当成新观测。**重复使用同一次测量会使滤波器过度自信。**
+
+图中演示三次匹配机会。若只有这四个点，整帧最多四个有效匹配，仍达不到默认的六个跟踪门限。建图第一帧没有地图可查，会先建立地图。参见 [`advance` 和 `process`](../../../src/navigation/nav_common/slam/lio_product.cpp)。
+
+### 8.4 从预测点拟合平面并填写观测行
+
+论文用 ikd-Tree 搜索 5 m 内的五个近邻，要求每个近邻到拟合平面的距离都不超过 0.1 m。仓库原版用 iVox，新版用独立体素索引。以下将预测世界点记为 \(y=\hat R s+\hat p\)。[体素索引](../../../src/navigation/slam/Point-LIO-new/voxel_index.cpp)按每轴 \(\lfloor y_j/s_{\mathrm{index}}\rfloor\) 计算格号。以 0.5 m 为格宽，−0.01 m 在 −1 格，+0.01 m 在 0 格。查询只遍历中心格和 26 个相邻格，按距离取严格小于半径的最近五点。增大半径不会增加格数。
+
+[`observe`](../../../src/navigation/nav_common/slam/lio_product.cpp) 依次检查下面几件事。
+
+1. 五点 \(q_j\) 的中心是 \(\bar q=\sum_jq_j/5\)。计算散布矩阵 \(C=\sum_j(q_j-\bar q)(q_j-\bar q)^\top\)。三个特征值按 \(\lambda_0\le\lambda_1\le\lambda_2\) 排列，表示沿三个主方向的离散程度。
+2. 平面应该有两个展开方向和一个很薄的方向。若 \(\lambda_1<10^{-8}\)，点几乎挤在一条线上。若 \(\lambda_0>0.1\lambda_1\)，默认认为平面太厚。两种情况都跳过。
+3. 以 \(q_j^\top\) 为矩阵 \(D\) 的各行，最小二乘求 \(Du\approx-\mathbf1\)。若 \(\|u\|>10^{-6}\) 且 \(|u^\top\bar q+1|<0.1\)，用 \(n=u/\|u\|,\ d=1/\|u\|\)。否则用最小特征值的单位特征向量作 \(n\)，令 \(d=-n^\top\bar q\)。后一种写法也能表示过原点的平面。
+4. 对每个近邻都要求 \(|n^\top q_j+d|\le0.1\) m。对当前点还要求 \(\|s\|>81e^2\)，其中 \(e=n^\top y+d\)。后一条是实现里按米制数值计算的经验筛选条件。前者检验邻域自身，后者检验当前点与平面是否相称。
+
+把第 5 节的前两个三维块交换位置，就得到 `Observation::h` 保存的位姿六列。固定外参已用于计算 \(s\)，无需再次变换。
+
+$$
+H_{\mathrm{code}}=\begin{bmatrix}n^\top&-n^\top\hat R[s]_\times&0_{1\times(N-6)}\end{bmatrix},
+\qquad z=r_L=-e.
+$$
+
+每个有效点采用相同的标量方差 \(V_L\)，由 `solver.measurement_variance` 指定。
+
+### 8.5 同刻多点的等价更新
+
+同一时间组的点共用一个线性化位姿，记堆叠后的残差为 \(z\)。用 \(h_i\) 表示第 i 行雅可比的转置，先令 \(\Delta=0,\ P=\hat P\)。[`correct`](../../../src/navigation/slam/Point-LIO-new/ikfom.hpp) 每行执行
+
+$$
+\begin{aligned}
+u &= Ph_i,\qquad s_i=h_i^\top u+\sigma_i^2,\\
+\Delta &\leftarrow \Delta+u\,(z_i-h_i^\top\Delta)/s_i,\\
+P &\leftarrow P-uu^\top/s_i.
+\end{aligned}
+$$
+
+分母只有一个数。括号里的 \(h_i^\top\Delta\) 是之前各行已经解释的部分。若两个相同的点都说“偏了 10 cm”，第一行已经修了 8 cm，第二行就只剩 2 cm 要解释。在同一线性化点、各行噪声独立的假设下，这与整组更新等价。最后 `inject` 只把累计误差注入一次。仓库原版和新模板在注入后都直接保留这里算出的协方差，相当于在第 6.4 节取 \(J=I_N\)。当姿态修正较大时，这个近似会影响下一步的协方差。逐行处理和反复重找近邻、重新线性化是两种不同操作。
+
+### 8.6 为什么 1200 个点能压成六行
+
+去掉全零列后，几何雅可比 \(H_6\) 只有六列。如果行数超过六，[`compressObservation`](../../../src/navigation/slam/Point-LIO-new/filter.cpp) 对它做 QR 分解。
+
+$$
+U^\top H_6=\begin{bmatrix}T\\0\end{bmatrix},\qquad
+U^\top z=\begin{bmatrix}z_1\\z_2\end{bmatrix}.
+$$
+
+\(U\) 正交，\(T\) 是六行上三角矩阵。旋转后的残差平方和等于 \(\|z_1-T\delta x_{\mathrm{pose}}\|^2+\|z_2\|^2\)。第二项与状态无关，舍去它不会改变最优增量。等方差独立噪声经过正交变换仍是等方差独立噪声。若将来给每个点不同的方差，应先按标准差缩放对应的行和残差，也就是白化。压缩不会凭空增加约束，只有一面墙时仍可能退化。
+
+### 8.7 点如何去畸变，何时写入地图
+
+设第 i 个点时刻的位姿为 \((R_i,p_i)\)，扫描末位姿为 \((R_e,p_e)\)。用位姿历史先把各点送到世界系，再统一表达到扫描末机体系。
+
+$$
+y_i=R_i s_i+p_i,\qquad
+s_i^{e}=R_e^\top(y_i-p_e),\qquad
+y_i^{\mathrm{out}}=R_e s_i^{e}+p_e .
+$$
+
+这里 \(s_i\) 表示第 i 个机体系点。仓库按扫描输出状态，地图融合也推迟到扫描末，具体时机与论文算法 1 的逐点入图不同。对 Point-LIO，几何更新已经发生在各个时间组，扫描末不会重复做一次整帧滤波。上式最后一步还原出逐时刻的世界点。若车沿 x 轴移动了 0.1 m，一开始在前方 4 m 的静止墙点，到扫描末在车前 3.9 m。直接拿最初的 4 m 加上末端位移会把墙画到 4.1 m。
+
+| 状态 | 触发条件 | 地图和下游处理 |
+| --- | --- | --- |
+| `kInitializing` | 无先验时的建图首帧 | 建立第一批地图点，尚未验证配准 |
+| `kTracking` | 整帧累计有效点数达到 `min_matches` | 建图模式融合点，默认有效到帧末后 100 ms |
+| `kDegraded` | 有地图但整帧有效点不足 | 不写入新地图，有效期止于帧末。已经发生的单点修正不会回滚 |
+| `kLost` | 位姿或线速度数值异常 | 不写地图，需重新初始化 |
+
+公共地图用 `voxel_size_m` 去重，已有格的代表点可以被后来观测替换。新索引只在首次插入该地图格时收到点，用自己的 `index_resolution_m` 划分搜索格。因此地图快照和索引内的坐标可能不同。定位模式下先验保持固定。
 
 ## 参数概要
 
@@ -39,7 +711,7 @@ $$
 | `solver.imu_model` | `input` | IMU 读数直接驱动传播，还是用来校正运动状态 |
 | `map.voxel_size_m` | 0.2 m | 地图中相距很近的点是否落在同一格 |
 | `map.index_resolution_m` | 0.5 m | 查询时每个搜索格的边长，决定候选点范围 |
-| `solver.measurement_variance` | 0.01 m² | 开篇算例中的测量方差，标准差为 0.1 m |
+| `solver.measurement_variance` | 0.01 m² | 第 7.2 节算例中的测量方差，标准差为 0.1 m |
 
 ### 概括性的调参顺序
 
@@ -58,265 +730,6 @@ $$
 ### 参数怎样进入计算
 
 `frames.lidar_in_base` 把雷达点变到 IMU 坐标系。`imu.gravity_mps2` 决定重力项。`noise` 控制预测不确定性增长，`matching` 决定哪些点能进入滤波，`solver.measurement_variance` 才决定接受一个点之后信它多少。完整接口约定见[模块输入输出与数学模型](../architecture/MODULE_CONTRACTS.md)。
-
-## 1. 同一帧的四个点，为什么只做三组匹配
-
-车以 1 rad/s 转动，若把相隔 10 ms 的两个点都用同一时刻的姿态投影，方向误差约为 0.01 rad。10 m 外的目标就可能横向错开约 10 cm。这个量级与开篇那次墙面偏差相同。
-
-![扫描中雷达点和 IMU 的交错时序，2 毫秒处有两个同刻点](../media/point-lio-events.svg)
-
-已经有地图时，假设一帧从 0 到 10 ms，IMU 在 0、5、10 ms 采样。点的绝对时间为 \(t_i=t_{\mathrm{start}}+\mathrm{offset\_ns}_i\,10^{-9}\)，等式两边都按秒计。代码先按偏移量稳定排序。
-
-| 时刻 | 实际发生的事情 |
-| --- | --- |
-| 0 ms | 首次使用时，以初始位姿和首个 IMU 样本初始化。后续帧从前次积分终点继续 |
-| 2 ms | 推进到 A、B 的共同采集时刻。用同一预测位姿分别匹配，合成一组观测 |
-| 5 ms | 推进到真实 IMU 时刻。输出模型先同化这次 IMU 观测，然后用点 C 校正 |
-| 8 ms | 推进到 D 的采集时刻，只要该点匹配有效就能校正一次 |
-| 10 ms | 推进到扫描末，处理真实 IMU 样本，导出这一帧的状态和配准点云 |
-
-在 2 和 8 ms，输入模型使用两侧 IMU 样本的线性插值。输出模型靠估计的角速度和比力推进，不把插值读数当成新观测。**重复使用同一次测量会使滤波器过度自信。**
-
-图中演示三次匹配机会。若只有这四个点，整帧最多四个有效匹配，仍达不到默认的六个跟踪门限。建图第一帧没有地图可查，会先建立地图。参见 [`advance` 和 `process`](../../../src/navigation/nav_common/slam/lio_product.cpp)。
-
-## 2. 从雷达坐标到地图坐标
-
-用 \(L\) 表示雷达系，\(I\) 表示 IMU 系，\(W\) 表示地图世界系。本例把机体系定义在 IMU 上。读下标时从右往左读，\(R_{IL}\) 把 L 系向量转入 I 系。\(p\) 是 IMU 原点在世界系的位置，\(R=R_{WI}\) 是它的朝向。
-
-$$
-s=R_{IL}p^L+t_{IL},\qquad y=R(t_i)s+p(t_i).
-$$
-
-第一步用固定安装关系得到机体系点 \(s\)，第二步用**采点时刻**的位姿得到世界系点 \(y\)。平移发生在旋转之后。安装偏移已经在第一步加过，滤波更新时不能再加一遍。
-
-**自己算一遍。** 假设雷达和 IMU 对齐，雷达在 IMU 前方 0.1 m。雷达读到正前方 2 m 的点，得到 \(s=(2.1,0,0)^\top\)。车在 \((1,2,0)\)，绕世界 z 轴正转 90°，则点落在 \((1,4.1,0)\)。若得到 \((3.1,2,0)\)，漏掉了车的旋转。
-
-## 3. 滤波器究竟在估计什么
-
-### 3.1 静止时，加速度计为什么会读到 9.81
-
-陀螺仪读角速度，加速度计读**比力**。令 \(\omega_m,a_m\) 为读数，\(b_g,b_a\) 为慢变偏置，\(n_g,n_a\) 为噪声，\(v\) 为世界系速度。重力向量 \(g=(0,0,-9.80665)^\top\) 取默认值。
-
-$$
-\omega_m=\omega+b_g+n_g,\qquad
-a_m=f+b_a+n_a,\qquad f=R^\top(\dot v-g).
-$$
-
-水平静止、两系重合且无偏置时，\(\dot v=0\)，传感器读到 \(f=(0,0,9.80665)^\top\)。预测时 \(Rf+g=0\)，速度保持不变。若上游已去重力再把零传进来，预测会出现接近 9.81 m/s² 的向下加速度。
-
-### 3.2 两种 IMU 模型的状态布局
-
-下表给出[状态定义](../../../src/navigation/slam/Point-LIO-new/state.hpp)中的**误差向量列号**，从零开始。每个区间有三列。位置和速度在世界系，角速度、比力及传感器偏置在 IMU 系。
-
-| 误差块 | `InputState` | `OutputState` | 单位 |
-| --- | --- | --- | --- |
-| 位置 \(p\) | 0–2 | 0–2 | m |
-| 局部旋转误差 \(\delta\theta\) | 3–5 | 3–5 | rad |
-| 外参旋转、外参平移 | 6–8、9–11 | 6–8、9–11 | rad、m |
-| 速度 \(v\) | 12–14 | 12–14 | m/s |
-| 角速度 \(\omega\)、比力 \(f\) | 由读数减偏置得到 | 15–17、18–20 | rad/s、m/s² |
-| 重力 \(g\) | 21–23 | 21–23 | m/s² |
-| 陀螺仪偏置、加速度计偏置 | 15–17、18–20 | 24–26、27–29 | rad/s、m/s² |
-
-**输入模型**在每次预测时用 \(\omega=\omega_m-b_g,\ f=a_m-b_a\)。读数削顶会直接影响预测。对外输出的角速度沿用最近的陀螺仪读数，内部去偏传播和对外接口要分开看。
-
-**输出模型**把 \(\omega,f\) 纳入状态。预测期间保持其均值，随机游走噪声允许它们逐渐变化。真实 IMU 样本到来时校正这两个量及偏置。对外返回估计角速度。固定外参在两套布局中都占六列，但匹配只用位姿六列，初始外参没有交叉协方差，也没有在线外参估计。
-
-### 3.3 姿态为什么只占三列
-
-滤波器保存一份最可能的状态，叫名义状态。同时保存对这份估计的不确定程度，叫误差协方差 \(P\)。位置可以直接相加，旋转用单位四元数存储，误差则用三个数表示一个很小的机体系旋转。右乘表示在当前机体系上施加修正。
-
-$$
-p_{\mathrm{true}}=\hat p+\delta p,\qquad
-R_{\mathrm{true}}=\hat R\operatorname{Exp}(\delta\theta).
-$$
-
-对向量 \(a\)，叉乘矩阵满足 \([a]_\times b=a\times b\)。把旋转向量 \(\phi\) 变成旋转矩阵可用 Rodrigues 公式。令 \(A=[\phi]_\times,\ \theta=\|\phi\|\)。
-
-$$
-\operatorname{Exp}(\phi)=I+\frac{\sin\theta}{\theta}A
-+\frac{1-\cos\theta}{\theta^2}A^2.
-$$
-
-零角度取极限 \(I\)。小角度下只保留一阶项就得到 \(I+A\)，第 5 节会用到。代码的 `expSO3` 用等价的轴角转四元数实现。把每个欧氏量加上增量、两个旋转右乘增量的操作合起来，常写成 \(x\boxplus\delta x\)。
-
-## 4. 两次测量之间怎样预测
-
-### 4.1 先推进名义状态
-
-用上标 \(-\) 表示尚未融合这次观测的预测，用 \(+\) 表示已校正的估计。令 \(\Delta t\) 为相邻事件间隔，\(\phi=\omega\Delta t\)。[`predict`](../../../src/navigation/slam/Point-LIO-new/ikfom.hpp) 采用以下离散化。
-
-$$
-\begin{aligned}
-p^-_{k+1}&=p^+_k+v^+_k\Delta t,\\
-v^-_{k+1}&=v^+_k+(R^+_k f+g)\Delta t,\\
-R^-_{k+1}&=R^+_k\operatorname{Exp}(\phi).
-\end{aligned}
-$$
-
-这里位置使用步初速度，速度使用步初姿态。代码没有在位置上另加 \(\tfrac12 a\Delta t^2\)。若步初速度为 1 m/s、净加速度为 2 m/s²、步长为 5 ms，则本步前进 5 mm，步末速度变为 1.01 m/s。将纳秒直接代入会使步长放大十亿倍。
-
-### 4.2 再推进误差协方差
-
-\(P_{ii}\) 是第 i 维误差的方差，非对角项记录不同误差怎样一起变化。例如位置预测用到了速度，之后位置与速度会有关联。雷达虽然只直接测到几何误差，也能通过这层关联修正速度。
-
-令 \(F\) 表示“上一时刻的误差怎样影响下一时刻”，\(Q\) 是代码填入的对角过程噪声系数矩阵。当前两版均计算
-
-$$
-P^-_{k+1}=F P^+_k F^\top+\Delta t^2 Q.
-$$
-
-为读懂 \(F\)，令 \(R_*=R^-_{k+1}\) 表示**代码计算协方差时**已经更新的姿态。用 \(\delta u_\omega,\delta u_f\) 表示用于传播的角速度和比力的误差。输入模型取 \(-\delta b_g,-\delta b_a\)，输出模型取 \(\delta\omega,\delta f\)。暂时省去噪声，只有三组误差的传播不是原样复制。
-
-$$
-\begin{aligned}
-\delta p' &= \delta p+\Delta t\,\delta v,\\
-\delta\theta' &= \operatorname{Exp}(-\phi)\delta\theta
-                  + J_r(\phi)\Delta t\,\delta u_\omega,\\
-\delta v' &=\delta v-\Delta t\, R_*[f]_\times\delta\theta
-             +\Delta t\,R_*\delta u_f+\Delta t\,\delta g.
-\end{aligned}
-$$
-
-第二行把旧姿态误差转到新的局部坐标系。第三行中的负号来自 \(\delta\theta\times f=-[f]_\times\delta\theta\)。直观上，若把重力方向估歪 1°，水平面就可能残留约 \(9.81\sin(1^\circ)\approx0.17\) m/s² 的假加速度。
-
-**右雅可比的作用。** 转动过程中叠加一个很小的角速度误差，不能把所有误差都当成步末才发生。定义 \(\operatorname{Exp}(\phi+\epsilon)\approx\operatorname{Exp}(\phi)\operatorname{Exp}(J_r\epsilon)\)。沿用上一节的 \(A,\theta\)，有
-
-$$
-J_r(\phi)=I-\frac{1-\cos\theta}{\theta^2}A
-+\frac{\theta-\sin\theta}{\theta^3}A^2.
-$$
-
-`rightJacobian` 在 \(\theta<10^{-4}\) 时使用 \(I-A/2+A^2/6\)，避免接近零的两个数相减造成精度损失。
-
-**噪声加在哪里。** 输入模型把陀螺仪、加速度计噪声分别加到姿态和速度块。输出模型对速度、角速度、比力使用独立的随机游走系数，默认分别为 20、1000、500。两者都使用偏置随机游走。这里按代码的 \(\Delta t^2\) 离散化解释参数，设备手册中的连续噪声密度需要先换算。
-
-**为什么这一段值得优化。** 把上面三行公式作用到任意矩阵 \(X\) 的每一列，就得到了 \(FX\)。新版 `propagateCovariance` 先算 \(B=FP\)，再算 \((FB^\top)^\top=FPF^\top\)。只重算三组受影响的行，保留全部互协方差。逐点采集时，这一步在一帧内可能发生上千次。
-
-## 5. 一束激光怎样变成一行观测
-
-### 5.1 找到一个可信的小平面
-
-第 2 节得到预测点 \(y\)。[体素索引](../../../src/navigation/slam/Point-LIO-new/voxel_index.cpp)按每轴 \(\lfloor y_j/s_{\mathrm{index}}\rfloor\) 计算格号。以 0.5 m 为格宽，−0.01 m 在 −1 格，+0.01 m 在 0 格。查询只遍历中心格和 26 个相邻格，按距离取严格小于半径的最近五点。增大半径不会增加格数。
-
-[`observe`](../../../src/navigation/nav_common/slam/lio_product.cpp) 依次检查下面几件事。
-
-1. 五点 \(q_j\) 的中心是 \(\bar q=\sum_jq_j/5\)。计算散布矩阵 \(C=\sum_j(q_j-\bar q)(q_j-\bar q)^\top\)。三个特征值按 \(\lambda_0\le\lambda_1\le\lambda_2\) 排列，表示沿三个主方向的离散程度。
-2. 平面应该有两个展开方向和一个很薄的方向。若 \(\lambda_1<10^{-8}\)，点几乎挤在一条线上。若 \(\lambda_0>0.1\lambda_1\)，默认认为平面太厚。两种情况都跳过。
-3. 以 \(q_j^\top\) 为矩阵 \(D\) 的各行，最小二乘求 \(Du\approx-\mathbf1\)。若 \(\|u\|>10^{-6}\) 且 \(|u^\top\bar q+1|<0.1\)，用 \(n=u/\|u\|,\ d=1/\|u\|\)。否则用最小特征值的单位特征向量作 \(n\)，令 \(d=-n^\top\bar q\)。后一种写法也能表示过原点的平面。
-4. 对每个近邻都要求 \(|n^\top q_j+d|\le0.1\) m。对当前点还要求 \(\|s\|>81e^2\)，其中 \(e=n^\top y+d\)。后一条是实现里按米制数值计算的经验筛选条件。前者检验邻域自身，后者检验当前点与平面是否相称。
-
-### 5.2 从有符号距离推导雅可比
-
-平面满足 \(n^\top y+d=0\)，\(n\) 是单位法向，\(d\) 是平面常数。代入当前估计，得到带符号的距离 \(e=n^\top(Rs+p)+d\)。理想距离为零，所以交给滤波器的残差是 \(z=0-e\)。
-
-给位置加一个小位移，给姿态右乘一个小旋转。用第 3 节的近似展开。
-
-$$
-\begin{aligned}
-y'&=R\operatorname{Exp}(\delta\theta)s+p+\delta p\\
-  &\approx y+\delta p-R[s]_\times\delta\theta,\\
-e'&\approx e+n^\top\delta p-n^\top R[s]_\times\delta\theta.
-\end{aligned}
-$$
-
-令 \(e'\) 接近零，便有 \(H\delta x\approx z\)。
-
-$$
-H=\begin{bmatrix}n^\top&-n^\top R[s]_\times&0_{1\times(N-6)}\end{bmatrix},
-\qquad z=-e.
-$$
-
-这就是 `Observation::h` 只存六列的原因。\(N\) 为 24 或 30。若把法向和常数同时反号，\(H,z\) 也一起反号，最终修正不变。**只反转其中一项会把估计推离墙面。**
-
-回到开篇那堵墙，取 \(n=(1,0,0)^\top\)，\(d=-4\)。若 \(R=I\)，点在机体系为 \(s=(4.1,1,0)^\top\)，位置为零，则位姿六列是 \([1,0,0,0,0,-1]\)。向左移 1 cm 或绕 z 轴正转约 0.01 rad，都能让这个点的 x 坐标减小约 1 cm。滤波器要靠更多朝向、不同力臂的点和先验不确定性区分这两种解释。
-
-## 6. 怎样把一行观测变成整个状态的修正
-
-### 6.1 从标量增益到矩阵增益
-
-预测协方差记为 \(P^-\)。一组 m 个点的残差组成 \(z\)，各行拼成 \(H\)，测量协方差为 \(V=\sigma_L^2 I_m\)。当预测误差和测量噪声独立时，线性化后的滤波更新可以写成一个加权最小二乘问题。
-
-$$
-\min_{\delta x}
-\delta x^\top(P^-)^{-1}\delta x
-+(z-H\delta x)^\top V^{-1}(z-H\delta x).
-$$
-
-第一项限制估计偏离预测太远，第二项希望点贴近平面。对增量求导并令导数为零，可以写成卡尔曼增益形式。这里的逆矩阵用于表达数学关系。
-
-$$
-\begin{aligned}
-S &= HP^-H^\top+V,\qquad K=P^-H^\top S^{-1},\\
-\delta x &= Kz,\qquad P^+=(I-KH)P^-,\\
-x^+ &= x^-\boxplus\delta x .
-\end{aligned}
-$$
-
-\(S\) 衡量本来就可能出现多大的残差。\(P^-H^\top\) 把一维测距信息传到有关联的状态上。以只测 x 位置为例，速度增益是 \(P_{v_x,p_x}/(P_{p_x,p_x}+\sigma_L^2)\)。这个互协方差为零时，此次观测不会直接修正速度。
-
-在开篇一维例子里，\(P^-=0.04\)，\(V=0.01\)，\(H=1\)，\(z=-0.10\)。算出 \(K=0.8\)，位置增量 −0.08 m，后验方差为 \(0.2\times0.04=0.008\) m²。把测量标准差改为 20 cm 再算，增益降为 0.5，只修正 5 cm。
-
-### 6.2 代码为什么一行一行算
-
-同一时间组的点共用一个线性化位姿。用 \(h_i\) 表示第 i 行雅可比的转置，先令 \(\Delta=0,\ P=P^-\)。[`correct`](../../../src/navigation/slam/Point-LIO-new/ikfom.hpp) 每行执行
-
-$$
-\begin{aligned}
-u &= Ph_i,\qquad s_i=h_i^\top u+\sigma_i^2,\\
-\Delta &\leftarrow \Delta+u\,(z_i-h_i^\top\Delta)/s_i,\\
-P &\leftarrow P-uu^\top/s_i.
-\end{aligned}
-$$
-
-分母只有一个数。括号里的 \(h_i^\top\Delta\) 是之前各行已经解释的部分。若两个相同的点都说“偏了 10 cm”，第一行已经修了 8 cm，第二行就只剩 2 cm 要解释。在同一线性化点、各行噪声独立的假设下，这与整组更新等价。最后 `inject` 只把累计误差注入一次。逐行处理和反复重找近邻、重新线性化是两种不同操作。
-
-### 6.3 为什么 1200 个点能压成六行
-
-去掉全零列后，几何雅可比 \(H_6\) 只有六列。如果行数超过六，[`compressObservation`](../../../src/navigation/slam/Point-LIO-new/filter.cpp) 对它做 QR 分解。
-
-$$
-U^\top H_6=\begin{bmatrix}T\\0\end{bmatrix},\qquad
-U^\top z=\begin{bmatrix}z_1\\z_2\end{bmatrix}.
-$$
-
-\(U\) 正交，\(T\) 是六行上三角矩阵。旋转后的残差平方和等于 \(\|z_1-T\delta x_{\mathrm{pose}}\|^2+\|z_2\|^2\)。第二项与状态无关，舍去它不会改变最优增量。等方差独立噪声经过正交变换仍是等方差独立噪声。若将来给每个点不同的方差，应先按标准差缩放对应的行和残差，也就是白化。压缩不会凭空增加约束，只有一面墙时仍可能退化。
-
-## 7. 输出模型怎样处理 IMU 饱和
-
-在真实 IMU 时刻，输出模型把读数和预测读数相减。下式中的量都在 IMU 坐标系。
-
-$$
-z_\omega=\omega_m-(\hat\omega+\hat b_g),\qquad
-z_a=a_m-(\hat f+\hat b_a).
-$$
-
-以陀螺仪 x 轴为例，雅可比在角速度 x 和陀螺仪偏置 x 两列各填 1，其余为零。一行就可以复用第 6 节的 `correct`。两个量都能解释相同的读数，要靠各自的过程噪声、已有协方差和几何观测来分配修正。
-
-假设初始角速度与偏置的方差都是 1，没有交叉项，测量方差为 0.1。若残差为 0.21 rad/s，则 \(S=1+1+0.1=2.1\)，两项分别增加 \(0.21/2.1=0.1\) rad/s。这也是[饱和测试](../../../src/navigation/nav_common/test/slam/test_pointlio_ikfom.cpp)中检查的数值。
-
-读数绝对值达到设定量程的 **99%** 即跳过该轴。默认陀螺仪门限是 \(0.99\times35=34.65\) rad/s。若读数为 (36, 0.2, 0.3)，x 轴不产生观测行，y、z 轴仍可更新。首样本饱和时，对应角速度轴初值为零，比力轴初值来自静止假设 \(-R^\top g\)。运行中跳过饱和轴时保留预测，不强制把该轴清零。持续饱和且缺少几何约束时，估计仍会漂移。
-
-## 8. 点如何去畸变，何时写入地图
-
-设第 i 个点时刻的位姿为 \((R_i,p_i)\)，扫描末位姿为 \((R_e,p_e)\)。用位姿历史先把各点送到世界系，再统一表达到扫描末机体系。
-
-$$
-y_i=R_i s_i+p_i,\qquad
-s_i^{e}=R_e^\top(y_i-p_e),\qquad
-y_i^{\mathrm{out}}=R_e s_i^{e}+p_e .
-$$
-
-这里 \(s_i\) 表示第 i 个机体系点。对 Point-LIO，几何更新已经发生在各个时间组，扫描末不会重复做一次整帧滤波。上式最后一步还原出逐时刻的世界点。若车沿 x 轴移动了 0.1 m，一开始在前方 4 m 的静止墙点，到扫描末在车前 3.9 m。直接拿最初的 4 m 加上末端位移会把墙画到 4.1 m。
-
-| 状态 | 触发条件 | 地图和下游处理 |
-| --- | --- | --- |
-| `kInitializing` | 无先验时的建图首帧 | 建立第一批地图点，尚未验证配准 |
-| `kTracking` | 整帧累计有效点数达到 `min_matches` | 建图模式融合点，默认有效到帧末后 100 ms |
-| `kDegraded` | 有地图但整帧有效点不足 | 不写入新地图，有效期止于帧末。已经发生的单点修正不会回滚 |
-| `kLost` | 位姿或线速度数值异常 | 不写地图，需重新初始化 |
-
-公共地图用 `voxel_size_m` 去重，已有格的代表点可以被后来观测替换。新索引只在首次插入该地图格时收到点，用自己的 `index_resolution_m` 划分搜索格。因此地图快照和索引内的坐标可能不同。定位模式下先验保持固定。
 
 ## 9. 第一次运行与排错
 
