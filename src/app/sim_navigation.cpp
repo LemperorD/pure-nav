@@ -1,10 +1,12 @@
 #include <unistd.h>
 
+#include <algorithm>
 #include <chrono>
 #include <csignal>
 #include <filesystem>
 #include <iostream>
 #include <thread>
+#include <vector>
 
 #include "debug_snapshot.hpp"
 #ifdef PURE_NAV_SIM_AUTOAIM
@@ -14,12 +16,12 @@
 #include "gazebo_sim.hpp"
 #include "mujoco.hpp"
 #include "nav_common/controller.hpp"
-#include "perception/terrain/dynamic_tracker.hpp"
-#include "perception/ROG-Map/rog_map.hpp"
-#include "nav_common/planner.hpp"
 #include "nav_common/decision/goal_command.hpp"
+#include "nav_common/planner.hpp"
 #include "nav_common/terrain_guard.hpp"
 #include "navigation_frames.hpp"
+#include "perception/ROG-Map/rog_map.hpp"
+#include "perception/terrain/dynamic_tracker.hpp"
 #include "stuck_recovery.hpp"
 
 namespace {
@@ -69,7 +71,9 @@ int main(int argc, char** argv) {
             << "Usage: pure_nav_sim_navigation [--config simulation.yaml] "
                "[--snapshot FILE] [--autoaim-config FILE] [--autoaim-snapshot "
                "FILE] "
-               "[--planner grid_esdf_ego|grid_esdf_minco|astar|astar_bspline|"
+               "[--planner "
+               "grid_esdf_ego|grid_esdf_minco|grid_esdf_neupan|astar|astar_"
+               "bspline|"
                "jps|jps_bspline] "
                "[--controller mpc|omni_pid] [--goal X Y] [--duration SECONDS] "
                "[--fast] [--trace] [--render-sensors] [--require-arrival] "
@@ -194,10 +198,10 @@ int main(int argc, char** argv) {
         *controller::makeFactoryFor(controller_name));
     if (check) {
       const bool available = sim_config.backend == "gazebosim"
-                                 ? simulation::gazeboSimAvailable()
-                             : sim_config.backend == "mujoco"
-                                 ? simulation::mujocoAvailable()
-                                 : simulation::gazeboClassicAvailable();
+                               ? simulation::gazeboSimAvailable()
+                           : sim_config.backend == "mujoco"
+                               ? simulation::mujocoAvailable()
+                               : simulation::gazeboClassicAvailable();
       std::cout << "simulation navigation config valid; truth localization and "
                    "terrain; backend="
                 << sim_config.backend << "; available=" << available << '\n';
@@ -305,8 +309,13 @@ int main(int argc, char** argv) {
       return frames;
     };
     const auto start = std::chrono::steady_clock::now();
-    const auto clock_origin = nowNs();
+    std::vector<double> local_times;
+    std::size_t local_calls = 0;
+    std::size_t arrival_tick = 0;
     const auto initial_pose = simulation.state().pose;
+    double path_length = 0.;
+    core::Vec3d previous_position = initial_pose.position;
+    const auto clock_origin = nowNs();
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
     std::size_t tick = 0, valid_commands = 0;
@@ -315,6 +324,8 @@ int main(int argc, char** argv) {
     const auto total_ticks = static_cast<std::size_t>(duration / .02);
     while (!stopping && (duration == 0 || tick < total_ticks)) {
       const auto truth = simulation.state();
+      path_length += (truth.pose.position - previous_position).head<2>().norm();
+      previous_position = truth.pose.position;
       // Fast replay uses a monotonic clock advanced by physical time, so
       // trajectory interpolation cannot depend on compiler speed or logging.
       const auto now = fast
@@ -398,7 +409,33 @@ int main(int argc, char** argv) {
           global = planner->globalPlan(input);
         }
         if (replan || tick % 5 == 0) {
+          const auto before = std::chrono::steady_clock::now();
           local = planner->localPlan(input, global);
+          const auto elapsed = std::chrono::steady_clock::now() - before;
+          if (fast && global.status == core::PlanStatus::kReady) {
+            ++local_calls;
+            if (local.status == core::PlanStatus::kReady) {
+              local_times.push_back(
+                  std::chrono::duration<double, std::milli>(elapsed).count());
+            } else if (trace) {
+              const auto& obstacles = terrain.dynamic_obstacles;
+              const auto first = std::min_element(
+                  obstacles.begin(), obstacles.end(),
+                  [](const auto& a, const auto& b) {
+                    return a.valid_until_ns < b.valid_until_ns;
+                  });
+              // 仅记录现场数据，便于区分预测有效期不足和求解耗时。
+              std::cerr
+                  << "local_rejected tick=" << tick
+                  << " status=" << static_cast<int>(local.status)
+                  << " obstacles=" << obstacles.size() << " min_prediction_ns="
+                  << (first == obstacles.end() ? -1
+                                               : first->valid_until_ns - now)
+                  << " elapsed_ms="
+                  << std::chrono::duration<double, std::milli>(elapsed).count()
+                  << '\n';
+            }
+          }
         }
         // The simulation state machine owns escape attempts for all planners.
         if (global.recovering) {
@@ -426,8 +463,8 @@ int main(int argc, char** argv) {
       const auto& control_robot = recovery_phase == RecoveryPhase::kBackingOff
                                     ? recovery_update.robot
                                     : robot;
-      const auto command =
-          controller->control({now, .02, state, local, terrain, control_robot});
+      const auto command = controller->control(
+          {now, .02, state, local, terrain, control_robot});
       core::Vec3d angular = core::Vec3d::Zero();
       core::Vec3d linear = core::Vec3d::Zero();
       if (command.status == core::DataStatus::kValid
@@ -448,6 +485,9 @@ int main(int argc, char** argv) {
       simulation.setVelocity(linear, angular);
       previous_tracking_speed = local.recovering ? 0. : linear.head<2>().norm();
       arrived = local.status == core::PlanStatus::kArrived;
+      if (arrived && !arrival_tick) {
+        arrival_tick = tick + 1;
+      }
       if (tick % 2 == 0) {
         ui::writeDebugSnapshot(snapshot, state, cloud, global, local,
                                {occupancy, goal, !fast, goal_status, surface,
@@ -486,9 +526,26 @@ int main(int argc, char** argv) {
     ui::writeDebugSnapshot(
         snapshot, state, cloud, {}, {},
         {occupancy, goal, false, "stopped", surface, esdf, debugFrames()});
+    path_length += (final.pose.position - previous_position).head<2>().norm();
     const double distance = (final.pose.position - target).head<2>().norm();
+    std::sort(local_times.begin(), local_times.end());
+    const auto quantile = [&](double q) {
+      return local_times.empty()
+               ? 0.
+               : local_times[std::size_t(std::ceil(local_times.size() * q))
+                             - 1];
+    };
     std::cout << "{\"steps\":" << tick * 20
-              << ",\"valid_commands\":" << valid_commands
+              << ",\"path_length_m\":" << path_length;
+    if (fast) {
+      std::cout << ",\"first_arrival_s\":"
+                << (arrival_tick ? (arrival_tick - 1) * .02 : -1.)
+                << ",\"local_calls\":" << local_calls
+                << ",\"local_ready\":" << local_times.size()
+                << ",\"local_p50_ms\":" << quantile(.5)
+                << ",\"local_p95_ms\":" << quantile(.95);
+    }
+    std::cout << ",\"valid_commands\":" << valid_commands
               << ",\"displacement_m\":"
               << (final.pose.position - initial_pose.position).head<2>().norm()
               << ",\"goal_distance_m\":" << distance
