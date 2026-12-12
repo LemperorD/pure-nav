@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 394" width="980" height="394" role="img" aria-labelledby="title desc">
+  <title id="title">一个离墙 10 厘米的点如何修正位置</title>
+  <desc id="desc">俯视图中，投影点在墙的正法向一侧。仅考虑 x 方向时，卡尔曼增益为 0.8，位置向左修正 8 厘米，点还剩 2 厘米的误差。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#45546c" d="M0 0L8 4 0 8Z"/></marker>
+    <marker id="gain" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path fill="#087e74" d="M0 0L7 3.5 0 7Z"/></marker>
+  </defs>
+  <rect width="980" height="394" rx="20" fill="#f2f6fb"/>
+  <g font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="18" fill="#233952">
+    <text x="30" y="43" font-size="23" font-weight="bold">俯视图 · 点到墙的有符号距离</text>
+    <text x="512" y="43" font-size="23" font-weight="bold">只修正 x · 放大墙边的 10 cm</text>
+    <rect x="22" y="65" width="446" height="305" rx="12" fill="white"/>
+    <rect x="501" y="65" width="457" height="305" rx="12" fill="white"/>
+    <path d="M242 112V342 M571 112V342" stroke="#a0adc2" stroke-width="6"/>
+    <text x="242" y="97" text-anchor="middle">墙 x = 4.00 m</text>
+    <text x="571" y="97" text-anchor="middle">墙面</text>
+    <path d="M242 147H350" stroke="#45546c" stroke-width="2.5" marker-end="url(#arrow)"/>
+    <path d="M70 309h77" stroke="#45546c" stroke-width="2.5" marker-end="url(#arrow)"/>
+    <path d="M70 309v-65" stroke="#45546c" stroke-width="2.5" marker-end="url(#arrow)"/>
+    <text x="280" y="131">法向 n</text>
+    <text x="155" y="316">x</text><text x="65" y="233">y</text>
+    <g fill="#526782">
+      <circle cx="243" cy="130" r="5"/><circle cx="239" cy="179" r="5"/><circle cx="241" cy="233" r="5"/>
+      <circle cx="244" cy="277" r="5"/><circle cx="241" cy="319" r="5"/>
+    </g>
+    <text x="55" y="161">五个地图近邻</text>
+    <path d="M170 157L226 177" stroke="#65778c" stroke-width="1.5"/>
+    <path d="M70 309L386 207" stroke="#2f63bd" stroke-width="2" stroke-dasharray="6 5"/>
+    <path d="M242 207H386 M571 207H881" stroke="#ad5422" stroke-width="3"/>
+    <path d="M242 194h13v13" stroke="#ad5422" stroke-width="2" fill="none"/>
+    <text x="267" y="193" fill="#a34615">e = +10 cm</text>
+    <text x="386" y="242" text-anchor="middle" fill="#2454a0">预测点</text>
+    <text x="49" y="345" fill="#2454a0">雷达</text>
+    <g fill="#2f63bd"><circle cx="70" cy="309" r="8"/><circle cx="386" cy="207" r="8"/><circle cx="881" cy="207" r="8"/></g>
+    <path d="M881 194V151 M633 194V151" stroke="#94a4bb" stroke-dasharray="4 4" stroke-width="2"/>
+    <path d="M881 151H634" stroke="#087e74" stroke-width="4" marker-end="url(#gain)"/>
+    <text x="757" y="133" fill="#08756c" text-anchor="middle">修正 −8 cm</text>
+    <circle cx="633" cy="207" r="8" fill="#087e74"/>
+    <text x="633" y="244" text-anchor="middle" fill="#08756c">4.02 m</text>
+    <text x="881" y="244" text-anchor="middle" fill="#2454a0">4.10 m</text>
+    <text x="608" y="293">增益 K = 0.8</text>
+    <text x="608" y="331" font-weight="bold">剩余误差 = +2 cm</text>
+  </g>
+</svg>

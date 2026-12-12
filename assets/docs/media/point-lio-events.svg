@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 334" width="980" height="334" role="img" aria-labelledby="title desc">
+  <title id="title">一帧中的 IMU 与点云如何交错更新</title>
+  <desc id="desc">0、5、10 毫秒有 IMU 样本。点 A、B 在 2 毫秒，C 在 5 毫秒，D 在 8 毫秒。5 毫秒时输出模型先处理 IMU 再处理点 C。</desc>
+  <rect width="980" height="334" rx="18" fill="#f2f6fb"/>
+  <g font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="19" fill="#233952">
+    <text x="30" y="43" font-size="23" font-weight="bold">一帧 10 ms · 四个点，只做三组几何更新</text>
+    <rect x="22" y="63" width="936" height="244" rx="10" fill="white"/>
+    <text x="43" y="116" fill="#08756c">IMU 采样</text>
+    <text x="43" y="178" fill="#315eb3">雷达采点</text>
+    <text x="43" y="236">时间 / ms</text>
+    <path d="M190 110H890 M190 172H890 M190 229H890" stroke="#bbcadb" stroke-width="2"/>
+    <path d="M190 110V229 M330 172V229 M540 110V229 M750 172V229 M890 110V229" stroke="#8b9bb2" stroke-dasharray="5 4" stroke-width="2"/>
+    <g fill="#087e74"><circle cx="190" cy="110" r="8"/><circle cx="540" cy="110" r="8"/><circle cx="890" cy="110" r="8"/></g>
+    <g fill="#315eb3"><rect x="297" y="153" width="66" height="38" rx="8"/><rect x="518" y="153" width="44" height="38" rx="8"/><rect x="728" y="153" width="44" height="38" rx="8"/></g>
+    <g text-anchor="middle">
+      <g fill="white"><text x="330" y="179">A, B</text><text x="540" y="179">C</text><text x="750" y="179">D</text></g>
+      <g fill="#233952"><text x="190" y="253">0</text><text x="330" y="253">2</text><text x="540" y="253">5</text><text x="750" y="253">8</text><text x="890" y="253">10</text></g>
+      <g font-size="17" fill="#526782"><text x="190" y="286">开始</text><text x="330" y="286">同刻合并</text><text x="540" y="286">先 IMU，后点 C</text><text x="750" y="286">单点更新</text><text x="890" y="286">输出</text></g>
+    </g>
+  </g>
+</svg>
