@@ -23,6 +23,7 @@ while (( $# )); do
   --config FILE       改用已有仿真配置，与以上资源选项互斥
   --no-autoaim        只运行导航工作台
   --gui               打开 Gazebo GUI 和渲染传感器
+  --spin-rate RAD_S   移动任务中持续自转，非零 rad/s，正值逆时针，默认普通模式
 导航参数如 --goal X Y、--duration SECONDS、--planner 和 --controller。
 导航 Web 默认 127.0.0.1:8080，自瞄 Web 默认 127.0.0.1:8081。
 EOF

@@ -60,6 +60,7 @@ int main(int argc, char** argv) {
     std::filesystem::path autoaim_config, autoaim_snapshot;
     std::string planner_name = "grid_esdf_ego";
     std::string controller_name = "mpc";
+    core::ChassisMotion motion;
     double duration = 0;
     bool trace = false, render_sensors = false;
     bool fast = false, check = false, require_arrival = false, has_goal = false;
@@ -75,7 +76,8 @@ int main(int argc, char** argv) {
                "grid_esdf_ego|grid_esdf_minco|grid_esdf_neupan|astar|astar_"
                "bspline|"
                "jps|jps_bspline] "
-               "[--controller mpc|omni_pid] [--goal X Y] [--duration SECONDS] "
+               "[--controller mpc|omni_pid] [--spin-rate RAD_PER_SEC] "
+               "[--goal X Y] [--duration SECONDS] "
                "[--fast] [--trace] [--render-sensors] [--require-arrival] "
                "[--check-config]\n";
         return 0;
@@ -115,6 +117,13 @@ int main(int argc, char** argv) {
         planner_name = argv[i];
       } else if (arg == "--controller") {
         controller_name = argv[i];
+      } else if (arg == "--spin-rate") {
+        std::size_t parsed = 0;
+        motion = {core::ChassisMotionMode::kSpin, std::stod(argv[i], &parsed)};
+        if (argv[i][parsed] != '\0' || !motion.valid()) {
+          throw std::invalid_argument(
+              "--spin-rate requires a finite nonzero value in rad/s");
+        }
       } else if (arg == "--duration") {
         duration = std::stod(argv[i]);
       } else if (arg == "--goal") {
@@ -402,7 +411,7 @@ int main(int argc, char** argv) {
         local = std::move(recovery_update.trajectory);
       } else if (goal.task != core::NavigationTask::kHold
                  && recovery_phase != RecoveryPhase::kBlocked) {
-        core::PlanningInput input{state, goal, terrain, robot};
+        core::PlanningInput input{state, goal, terrain, robot, motion};
         const bool replan = recovery_phase == RecoveryPhase::kReplanning;
         if (replan || tick % 10 == 0
             || global.status != core::PlanStatus::kReady) {
@@ -412,29 +421,34 @@ int main(int argc, char** argv) {
           const auto before = std::chrono::steady_clock::now();
           local = planner->localPlan(input, global);
           const auto elapsed = std::chrono::steady_clock::now() - before;
-          if (fast && global.status == core::PlanStatus::kReady) {
+          const bool planning = global.status == core::PlanStatus::kReady
+                             && local.status != core::PlanStatus::kArrived;
+          if (fast && planning) {
             ++local_calls;
             if (local.status == core::PlanStatus::kReady) {
               local_times.push_back(
                   std::chrono::duration<double, std::milli>(elapsed).count());
-            } else if (trace) {
-              const auto& obstacles = terrain.dynamic_obstacles;
-              const auto first = std::min_element(
-                  obstacles.begin(), obstacles.end(),
-                  [](const auto& a, const auto& b) {
-                    return a.valid_until_ns < b.valid_until_ns;
-                  });
-              // 仅记录现场数据，便于区分预测有效期不足和求解耗时。
-              std::cerr
-                  << "local_rejected tick=" << tick
-                  << " status=" << static_cast<int>(local.status)
-                  << " obstacles=" << obstacles.size() << " min_prediction_ns="
-                  << (first == obstacles.end() ? -1
-                                               : first->valid_until_ns - now)
-                  << " elapsed_ms="
-                  << std::chrono::duration<double, std::milli>(elapsed).count()
-                  << '\n';
             }
+          }
+          if (trace && (planning || global.status == core::PlanStatus::kArrived)
+              && local.status != core::PlanStatus::kReady
+              && local.status != core::PlanStatus::kArrived) {
+            const auto& obstacles = terrain.dynamic_obstacles;
+            const auto first = std::min_element(
+                obstacles.begin(), obstacles.end(),
+                [](const auto& a, const auto& b) {
+                  return a.valid_until_ns < b.valid_until_ns;
+                });
+            // 仅记录现场数据，便于区分预测有效期不足和求解耗时。
+            std::cerr
+                << (planning ? "local_rejected" : "hold_rejected")
+                << " tick=" << tick
+                << " status=" << static_cast<int>(local.status)
+                << " obstacles=" << obstacles.size() << " min_prediction_ns="
+                << (first == obstacles.end() ? -1 : first->valid_until_ns - now)
+                << " elapsed_ms="
+                << std::chrono::duration<double, std::milli>(elapsed).count()
+                << '\n';
           }
         }
         // The simulation state machine owns escape attempts for all planners.
@@ -463,8 +477,14 @@ int main(int argc, char** argv) {
       const auto& control_robot = recovery_phase == RecoveryPhase::kBackingOff
                                     ? recovery_update.robot
                                     : robot;
-      const auto command = controller->control(
-          {now, .02, state, local, terrain, control_robot});
+      core::ControlInput control{now,     .02,           state, local,
+                                 terrain, control_robot, motion};
+      // 只有携带真实任务终点的轨迹才能用任务容差。其余轨迹的末点可能
+      // 只是局部前视点，保留原有仿真控制器的跟踪容差。
+      if (local.goal_position) {
+        control.goal_position_tolerance_m = goal.position_tolerance_m;
+      }
+      const auto command = controller->control(control);
       core::Vec3d angular = core::Vec3d::Zero();
       core::Vec3d linear = core::Vec3d::Zero();
       if (command.status == core::DataStatus::kValid
@@ -475,7 +495,9 @@ int main(int argc, char** argv) {
       }
       if (trace && tick % 100 == 0) {
         std::cerr << "pose=" << state.pose.position.transpose()
-                  << " command=" << linear.transpose();
+                  << " command=" << linear.transpose()
+                  << " yaw_rate_rps=" << angular.z()
+                  << " measured_yaw_rate_rps=" << state.angular_velocity.z();
         if (local.waypoints.size() > 1) {
           std::cerr << " next=" << local.waypoints[1].pose.position.transpose()
                     << " t=" << local.waypoints[1].time_from_start_s;
