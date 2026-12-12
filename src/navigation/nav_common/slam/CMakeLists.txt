@@ -15,6 +15,10 @@ target_link_libraries(pure_nav_slam PRIVATE pure_nav_superlio pure_nav_pointlio 
 add_executable(pure_nav_slam_cli slam_cli.cpp)
 target_link_libraries(pure_nav_slam_cli PRIVATE pure_nav_slam)
 pure_nav_set_executable_output_directory(pure_nav_slam_cli tools)
+add_executable(benchmark_pointlio ../test/slam/benchmark_pointlio.cpp)
+target_link_libraries(benchmark_pointlio PRIVATE pure_nav_slam pure_nav_config)
+pure_nav_set_executable_output_directory(benchmark_pointlio tools)
+
 if(PURE_NAV_BUILD_TESTS)
     function(add_slam_test test_target test_case source)
         add_executable(${test_target} ../test/slam/${source})
