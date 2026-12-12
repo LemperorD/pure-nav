@@ -9,7 +9,7 @@
 
 论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
-> **实现状态：支持 24 维输入状态和 30 维输出状态，使用 Point-LIO iVox。** 先读[定位算法总览](../navigation/LOCALIZATION.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+> **实现状态：支持 24 维输入状态和 30 维输出状态，使用独立的增量体素索引。** 先读[定位算法总览](../navigation/LOCALIZATION.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
 
 ## 参数概要：先确定哪些量能调
 
@@ -29,7 +29,7 @@
 | `mapping.b_gyr_cov` / `mapping.b_acc_cov` | `noise.gyro_bias_variance` / `noise.acceleration_bias_variance` | 偏置过程噪声 |
 | `mapping.lidar_meas_cov` | `solver.measurement_variance` | 每行点面残差的方差，观测行数变化时含义不变 |
 | `mapping.extrinsic_R` / `mapping.extrinsic_T` | `frames.lidar_in_base.orientation_xyzw` / `position_m` | 旋转矩阵与四元数表示不同，必须核对变换方向 |
-| `mapping.plane_thr` / `mapping.match_s` | 项目 `matching.*` | iVox 近邻、平面阈值与基于量程的点面门限 |
+| `mapping.plane_thr` / `mapping.match_s` | 项目 `matching.*` | 体素近邻、平面阈值与基于量程的点面门限 |
 | `mapping.acc_cov_output` / `mapping.gyr_cov_output` / `mapping.imu_meas_acc_cov` / `mapping.imu_meas_omg_cov` | 输出模型的默认常量 | 角速度和比力的随机游走与 IMU 量测噪声 |
 | `mapping.satu_acc` / `mapping.satu_gyro` / `mapping.extrinsic_est_en` | `solver.acceleration_saturation_mps2` / `solver.gyro_saturation_rps` | 输出模型逐轴屏蔽饱和观测，雷达外参固定标定 |
 
@@ -48,7 +48,8 @@
 | `frames.lidar_in_base.orientation_xyzw` | `[0.0, 0.0, 0.0, 1.0]` | 单位四元数 [x,y,z,w]；旋转方向由父配置块决定，不能填欧拉角。 |
 | `imu.gravity_mps2` | `9.80665` | 重力模长 m/s²；须与驱动单位和惯性模型一致。 |
 | `imu.max_gap_s` | `0.05` | IMU 相邻采样允许间隔 s，超限属时序问题而非量测噪声。 |
-| `map.voxel_size_m` | `0.2` | 项目公共地图的去重体素边长 m；不是上游 iVox/hash 参数的直接别名。 |
+| `map.voxel_size_m` | `0.2` | 公共地图的去重体素边长，单位 m。 |
+| `map.index_resolution_m` | `0.5` | 点面匹配时用于查找近邻的体素边长，单位 m。 |
 | `map.max_points` | `200000` | 公共匹配地图点数预算；影响内存与保留范围。 |
 | `matching.max_distance_m` | `1.0` | 最近邻匹配最大距离 m；大值增多候选也增大错误关联风险。 |
 | `matching.plane_tolerance_m` | `0.1` | 项目平面拟合容差 m；不保证与上游同名/近名判据完全等价。 |
@@ -138,6 +139,15 @@ $$
 
 在局部误差状态 δx 中，r≈r₀+Hδx。滤波把残差与先验协方差组合，修正姿态、位置等耦合量；姿态更新在流形上完成，不能直接把旋转矩阵元素当普通状态相加。
 
+### 匹配时如何选取五个近邻
+
+公共 SLAM 层先按 `voxel_size_m` 去重，限制地图总点数，并把新体素的首个点交给索引。
+[voxel_index.cpp](../../../src/navigation/slam/Point-LIO-new/voxel_index.cpp) 用 `index_resolution_m` 划分搜索网格。每个轴的坐标除以格宽后向下取整，负坐标也遵循左闭右开的区间。
+
+每次查询只遍历中心格及相邻的 26 格。候选点与查询点的距离必须小于 `matching.max_distance_m`。
+索引按距离递增返回最近的五点，不足五点时公共层跳过该次平面拟合。
+因此单独扩大距离门限不会扩大搜索的格数。等距点按遍历顺序保留。
+
 ## 3. 一次扫描的计算流程
 
 1. 校验扫描身份、点时间范围和 IMU 覆盖，初始化重力、状态及外参。
@@ -164,9 +174,10 @@ $$
 
 - [模板滤波器](../../../src/navigation/slam/Point-LIO-new/ikfom.hpp)
 - [整组更新对照、微小转动与饱和测试](../../../src/navigation/nav_common/test/slam/test_pointlio_ikfom.cpp)
-- [src/navigation/slam/Point-LIO/native](../../../src/navigation/slam/Point-LIO/native)
+- [产品装配](../../../src/navigation/slam/Point-LIO-new/product.cpp)和[参数解析](../../../src/navigation/slam/Point-LIO-new/parameters.cpp)
+- [近邻与模型配置测试](../../../src/navigation/nav_common/test/slam/test_pointlio_product.cpp)
 - [src/navigation/nav_common/slam/README.md](../../../src/navigation/nav_common/slam/README.md)
 
-选择 `algorithms.slam: pointlio`，实际参数见 [config/slam/pointlio.yaml](../../../config/slam/pointlio.yaml)。产品使用 iVox 做逐点时间组匹配，默认选 `input`，支持切换 `output`。先验地图提供从初始位姿开始的局部匹配。
+选择 `algorithms.slam: pointlio`，实际参数见 [config/slam/pointlio.yaml](../../../config/slam/pointlio.yaml)。产品使用增量体素索引做逐点时间组匹配，默认选 `input`，支持切换 `output`。先验地图提供从初始位姿开始的局部匹配。
 
 返回[算法目录](../learning/ALGORITHMS.md)。
