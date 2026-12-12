@@ -82,28 +82,31 @@ struct Terrain final : core::ITerrain {
 };
 struct Planner final : core::IPlan {
   std::function<void()> before_plan;
-  core::PlanStatus local_status{core::PlanStatus::kReady};
+  core::PlanStatus status{core::PlanStatus::kReady};
+  core::ChassisMotion motion;
   void init() override {
   }
   double getFreq() const noexcept override {
     return 0;
   }
   core::Trajectory globalPlan(const core::PlanningInput& i) override {
+    motion = i.motion;
     if (before_plan) {
       before_plan();
     }
     core::Trajectory t;
     t.header.frame = core::Frame::kMap;
     t.task_id = i.goal.task_id;
-    t.status = core::PlanStatus::kReady;
+    t.status = status;
     t.valid_until_ns = 100;
     t.waypoints.resize(1);
     return t;
   }
-  core::Trajectory localPlan(const core::PlanningInput&,
+  core::Trajectory localPlan(const core::PlanningInput& i,
                              const core::Trajectory& t) override {
+    motion = i.motion;
     auto local = t;
-    local.status = local_status;
+    local.status = status;
     return local;
   }
 };
@@ -327,6 +330,7 @@ int main() {
       // A blocked planning worker must not block independent control/stop.
       std::promise<void> planning_started, release_planning;
       auto release = release_planning.get_future().share();
+      observed_planner->status = core::PlanStatus::kArrived;
       observed_planner->before_plan = [&] {
         planning_started.set_value();
         release.wait();
@@ -347,13 +351,31 @@ int main() {
       check(local_ready == std::future_status::ready);
       check(ready == std::future_status::ready);
       check(controlling.get().status == core::DataStatus::kValid);
-      observed_local->local_status = core::PlanStatus::kArrived;
+      for (const auto* stage : {observed_planner, observed_local}) {
+        check(stage->motion.mode == core::ChassisMotionMode::kSpin
+              && stage->motion.spin_rate_rps == -1.);
+      }
+
+      // 全局到达后继续刷新局部轨迹，避免沿用上次运动中的结果。
+      observed_local->status = core::PlanStatus::kArrived;
       runtime.planLocal();
+      check(runtime.debugSnapshot().trajectory.status
+            == core::PlanStatus::kArrived);
       check(runtime.control(5, .02).status == core::DataStatus::kValid
             && observed->motion.mode == core::ChassisMotionMode::kSpin);
+
+      // 控制周期直接采用新模式，下一局部周期仍可复核缓存的到达路线。
+      check(runtime.setChassisMotion({core::ChassisMotionMode::kPathNormal}));
+      check(runtime.control(6, .02).status == core::DataStatus::kValid
+            && observed->motion.mode == core::ChassisMotionMode::kPathNormal);
+      observed_local->status = core::PlanStatus::kReady;
+      runtime.planLocal();
+      check(observed_local->motion.mode == core::ChassisMotionMode::kPathNormal
+            && runtime.debugSnapshot().trajectory.status
+                   == core::PlanStatus::kReady);
       task = core::NavigationTask::kHold;
       runtime.decide();
-      check(runtime.control(6, .02).status != core::DataStatus::kValid);
+      check(runtime.control(7, .02).status != core::DataStatus::kValid);
       task = core::NavigationTask::kGoTo;
       // A delayed pre-loss perception result must not restore terrain after
       // recovery.

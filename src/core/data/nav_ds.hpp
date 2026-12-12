@@ -213,6 +213,11 @@ namespace pure::core {
     kUnreachable,
     kUnsafe
   };
+  /// @brief 平移执行方式，航向始终由当前控制周期的运动模式决定。
+  enum class TranslationMode : std::uint8_t {
+    kTrackTrajectory,  ///< 跟踪位置，速度仅为参考。
+    kTimedVelocity     ///< 在 [t_i, t_{i+1}) 执行第 i 点的参考系 XY 速度。
+  };
   /// @brief 全局或局部轨迹，关联任务与地形地图版本。
   struct Trajectory {
     DataHeader header;                              ///< 路径参考系和起始时间。
@@ -222,6 +227,10 @@ namespace pure::core {
     bool recovering{false};  ///< 限速脱困直线，必须由控制器重新验证退出方向。
     PlanStatus status{PlanStatus::kUnavailable};  ///< 规划结论。
     std::vector<TrajectoryPoint> waypoints;       ///< 有序轨迹点。
+    /// @brief 分段速度指令从零时刻开始，末点仅作区间边界，禁止外推。
+    TranslationMode translation{TranslationMode::kTrackTrajectory};
+    /// @brief 参考系中的实际任务终点（m），分段速度模式必填，区别于预测末点。
+    std::optional<Vec3d> goal_position{};
   };
   /// @brief 地形输入，扫描已去畸变并变换到位姿参考系。
   struct TerrainInput {
@@ -229,21 +238,6 @@ namespace pure::core {
     Pose3D sensor_pose;  ///< 雷达在参考系中的位姿，提供射线原点和可见性依据。
     NavigationState state;  ///< 对应扫描时刻的车体姿态。
     RobotCapability robot;  ///< 通行约束。
-  };
-  /// @brief 规划快照，调用方保证时间、坐标系、会话一致。
-  struct PlanningInput {
-    NavigationState state;  ///< 当前状态。
-    NavigationGoal goal;    ///< 有效任务。
-    TerrainMap terrain;     ///< 有效地形。
-    RobotCapability robot;  ///< 通行能力。
-  };
-  /// @brief 控制结果，默认零速，只有有效命令可以被驱动执行。
-  struct ChassisCommand {
-    DataHeader header;                     ///< 生成时刻，坐标系必须为车体系。
-    Vec3d linear_velocity{Vec3d::Zero()};  ///< 车体系速度，m/s。
-    double yaw_rate_rps{0};                ///< rad/s。
-    Timestamp valid_until_ns{0};           ///< 命令有效期限。
-    DataStatus status{DataStatus::kUnavailable};  ///< 无效或过期必须停车。
   };
   /// @brief 位置轨迹跟踪时使用的底盘航向策略。
   enum class ChassisMotionMode : std::uint8_t {
@@ -265,6 +259,22 @@ namespace pure::core {
       }
       return false;
     }
+  };
+  /// @brief 规划快照，调用方保证时间、坐标系、会话一致。
+  struct PlanningInput {
+    NavigationState state;   ///< 当前状态。
+    NavigationGoal goal;     ///< 有效任务。
+    TerrainMap terrain;      ///< 有效地形。
+    RobotCapability robot;   ///< 通行能力。
+    ChassisMotion motion{};  ///< 用于到达判定，控制周期可独立切换航向策略。
+  };
+  /// @brief 控制结果，默认零速，只有有效命令可以被驱动执行。
+  struct ChassisCommand {
+    DataHeader header;                     ///< 生成时刻，坐标系必须为车体系。
+    Vec3d linear_velocity{Vec3d::Zero()};  ///< 车体系速度，m/s。
+    double yaw_rate_rps{0};                ///< rad/s。
+    Timestamp valid_until_ns{0};           ///< 命令有效期限。
+    DataStatus status{DataStatus::kUnavailable};  ///< 无效或过期必须停车。
   };
   /// @brief 控制输入，控制周期独立于规划周期。
   struct ControlInput {

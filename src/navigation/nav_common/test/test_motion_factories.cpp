@@ -69,6 +69,103 @@ PlanningInput fixture() {
   return in;
 }
 
+void checkTimedVelocity(IControl& controller, const PlanningInput& in) {
+  controller.init();
+  const Timestamp start = in.state.header.stamp_ns;
+  ControlInput input{start, .02, in.state, {}, in.terrain, in.robot};
+  auto& route = input.trajectory;
+  route.header = in.state.header;
+  route.task_id = in.goal.task_id;
+  route.terrain_session = in.terrain.surface.header.session;
+  route.terrain_sequence = in.terrain.surface.header.sequence;
+  route.valid_until_ns = in.state.valid_until_ns;
+  route.status = PlanStatus::kReady;
+  route.translation = TranslationMode::kTimedVelocity;
+  route.goal_position = in.goal.target.position;
+  // 预测末点落在位置容差内，但实际任务还很远。速度有意与位置差分不同。
+  for (int i = 0; i <= 3; ++i) {
+    TrajectoryPoint point;
+    point.pose = in.state.pose;
+    point.pose.position.x() += .02 * i;
+    point.time_from_start_s = .1 * i;
+    route.waypoints.push_back(point);
+  }
+  route.waypoints[0].linear_velocity = {.18, -.12, 0};
+  route.waypoints[1].linear_velocity = {-.08, .21, 0};
+  input.motion = {ChassisMotionMode::kSpin, .5};
+  for (int tick = 0; tick < 15; ++tick) {
+    input.now_ns = start + tick * 20000000;
+    input.state.pose.orientation = Eigen::AngleAxisd(tick * std::acos(-1.) / 2,
+                                                     Vec3d::UnitZ());
+    const auto cmd = controller.control(input);
+    const auto& v = route.waypoints[tick / 5].linear_velocity;
+    CHECK(cmd.status == DataStatus::kValid && cmd.yaw_rate_rps > 0);
+    CHECK((input.state.pose.orientation * cmd.linear_velocity - v).norm()
+          < 1e-9);
+    CHECK(cmd.valid_until_ns == start + (tick / 5 + 1) * 100000000);
+  }
+  const auto rejects = [&](ControlInput bad) {
+    controller.init();
+    const auto stop = controller.control(bad);
+    CHECK(stop.status != DataStatus::kValid && stop.linear_velocity.isZero()
+          && stop.yaw_rate_rps == 0 && stop.valid_until_ns == 0);
+  };
+  // 即使轨迹还有效，末点以后也不能重复末条指令。
+  input.now_ns = start + 300000000;
+  rejects(input);
+  input.now_ns = start;
+  input.state = in.state;
+  auto bad = input;
+  bad.trajectory.goal_position.reset();
+  rejects(bad);
+  bad = input;
+  bad.trajectory.header.session++;
+  rejects(bad);
+  bad = input;
+  bad.state.tracked_frame = Frame::kImu;
+  rejects(bad);
+  bad = input;
+  bad.motion = {ChassisMotionMode::kSpin, NAN};
+  rejects(bad);
+  bad = input;
+  bad.trajectory.valid_until_ns = start;
+  rejects(bad);
+  bad = input;
+  bad.trajectory.waypoints.front().time_from_start_s = .01;
+  rejects(bad);
+  bad = input;
+  bad.trajectory.waypoints[1].time_from_start_s = 0.;
+  rejects(bad);
+  for (const Vec3d& v : {Vec3d(NAN, 0, 0), Vec3d(.5, .5, 0), Vec3d(0, 0, .1)}) {
+    bad = input;
+    bad.trajectory.waypoints.front().linear_velocity = v;
+    rejects(bad);
+  }
+  // 预测位置均安全，但实际指令向侧方障碍移动。
+  bad = input;
+  bad.trajectory.waypoints.front().linear_velocity = {0, .5, 0};
+  bad.terrain.surface.cells[13 * 50 + 10].traversal = Traversability::kBlocked;
+  rejects(bad);
+  // 直连弯道前视点会切过障碍，但逐段轨迹和当前向前指令都是安全的。
+  auto corner = input;
+  corner.trajectory.waypoints.resize(3);
+  corner.trajectory.waypoints[0].linear_velocity = {.3, 0, 0};
+  corner.trajectory.waypoints[1].pose.position = {1.31, 1.05, 0};
+  corner.trajectory.waypoints[1].time_from_start_s = 1.;
+  corner.trajectory.waypoints[1].linear_velocity = {0, .3, 0};
+  corner.trajectory.waypoints[2].pose.position = {1.31, 1.45, 0};
+  corner.trajectory.waypoints[2].time_from_start_s = 2.;
+  corner.terrain.surface.cells[13 * 50 + 10].traversal =
+      Traversability::kBlocked;
+  controller.init();
+  CHECK(controller.control(corner).status == DataStatus::kValid);
+  controller.init();
+  input.trajectory.goal_position = in.state.pose.position;
+  const auto stopped = controller.control(input);
+  CHECK(stopped.status == DataStatus::kValid && stopped.linear_velocity.isZero()
+        && stopped.yaw_rate_rps > 0);
+}
+
 void checkChassisMotion(IControl& controller, const PlanningInput& in) {
   controller.init();
   Trajectory route;
@@ -185,6 +282,8 @@ int main(int argc, char** argv) {
     CHECK(controller.getCtrlAlg() == ControlAlgorithm::kPid);
     checkChassisMotion(controller, in);
     checkChassisMotion(mpc_controller, in);
+    checkTimedVelocity(controller, in);
+    checkTimedVelocity(mpc_controller, in);
     c->init();
     // A footprint overlapping a known wall may back out along its normal;
     // unknown cells and unsupported ground must remain hard stops.

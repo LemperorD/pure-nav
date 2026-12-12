@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 
 #include "config/yaml.hpp"
@@ -15,6 +16,43 @@ namespace pure::controller {
     using namespace navigation::detail;
     constexpr double kYawAccelerationRps2 = 4.;
     const double kPi = std::acos(-1.);
+
+    struct VelocityInterval {
+      std::size_t index;
+      Timestamp until_ns;
+    };
+
+    // 时间按单调时钟的纳秒精度比较，避免恰好换段时浮点秒舍入到上一段。
+    std::optional<VelocityInterval> velocityInterval(const ControlInput& in) {
+      const auto& route = in.trajectory;
+      const auto& points = route.waypoints;
+      const auto start = route.header.stamp_ns;
+      if (start < 0 || in.state.tracked_frame != Frame::kBase
+          || route.header.session != in.state.header.session
+          || !route.goal_position || !route.goal_position->allFinite()
+          || points.front().time_from_start_s != 0.) {
+        return std::nullopt;
+      }
+      std::optional<VelocityInterval> current;
+      Timestamp previous = start;
+      for (std::size_t i = 1; i < points.size(); ++i) {
+        const auto& v = points[i - 1].linear_velocity;
+        const double offset = std::round(points[i].time_from_start_s * 1e9);
+        if (v.z() != 0. || v.norm() > in.robot.max_speed_mps + 1e-9
+            || offset >= std::numeric_limits<Timestamp>::max() - start) {
+          return std::nullopt;
+        }
+        const auto end = start + static_cast<Timestamp>(offset);
+        if (end <= previous) {
+          return std::nullopt;
+        }
+        if (previous <= in.now_ns && in.now_ns < end) {
+          current = VelocityInterval{i - 1, end};
+        }
+        previous = end;
+      }
+      return current;
+    }
 
     std::vector<double> pathNormalHeadings(const Trajectory& route) {
       const auto& points = route.waypoints;
@@ -78,6 +116,7 @@ namespace pure::controller {
         out.status = DataStatus::kInvalid;
         auto invalid = [&]() {
           reset();
+          out.valid_until_ns = 0;
           return out;
         };
         const auto& route = in.trajectory;
@@ -94,6 +133,8 @@ namespace pure::controller {
             || route.header.frame != in.state.header.frame
             || route.terrain_sequence != g.header.sequence
             || route.terrain_session != g.header.session
+            || (route.translation != TranslationMode::kTrackTrajectory
+                && route.translation != TranslationMode::kTimedVelocity)
             || route.waypoints.empty()) {
           return invalid();
         }
@@ -110,7 +151,8 @@ namespace pure::controller {
         TerrainGuard guard(g, in.robot, in.now_ns, c_.cell_age);
         if (route.recovering) {
           reset();
-          if (route.waypoints.size() != 2
+          if (route.translation != TranslationMode::kTrackTrajectory
+              || route.waypoints.size() != 2
               || !poseValid(route.waypoints.front().pose)
               || !poseValid(route.waypoints.back().pose)) {
             return invalid();
@@ -176,6 +218,20 @@ namespace pure::controller {
         out.valid_until_ns = std::min({in.now_ns + c_.validity,
                                        in.state.valid_until_ns,
                                        route.valid_until_ns, g.valid_until_ns});
+        std::optional<VelocityInterval> interval;
+        if (route.translation == TranslationMode::kTimedVelocity) {
+          interval = velocityInterval(in);
+          if (!interval) {
+            return invalid();
+          }
+          out.valid_until_ns = std::min(out.valid_until_ns, interval->until_ns);
+        }
+        if (translation_mode_ != route.translation) {
+          // 切换平移来源时清除旧跟踪误差，保留角速度限幅的连续性。
+          pid_.reset();
+          solver_.reset();
+          translation_mode_ = route.translation;
+        }
         if (motion_mode_ != in.motion.mode) {
           // Keep position tracking and the last angular command continuous.
           pid_.resetHeading();
@@ -185,8 +241,9 @@ namespace pure::controller {
         const bool spinning = motion_mode_ == ChassisMotionMode::kSpin;
         const bool arrived = route.status == PlanStatus::kArrived;
         const auto& destination = route.waypoints.back().pose;
-        const double distance =
-            (destination.position - pose.position).head<2>().norm();
+        const Vec3d& goal = interval ? *route.goal_position
+                                     : destination.position;
+        const double distance = (goal - pose.position).head<2>().norm();
         const bool at_goal = arrived || distance <= tolerance;
         const double spin_rate = spinning
                                    ? limitedYawRate(in, in.motion.spin_rate_rps)
@@ -198,27 +255,31 @@ namespace pure::controller {
           return out;
         }
 
-        std::size_t nearest = 0;
-        for (std::size_t i = 1; i < route.waypoints.size(); ++i) {
-          if ((route.waypoints[i].pose.position - pose.position).squaredNorm()
-              < (route.waypoints[nearest].pose.position - pose.position)
-                    .squaredNorm()) {
-            nearest = i;
+        std::size_t nearest = interval ? interval->index : 0;
+        Vec3d delta = Vec3d::Zero();
+        if (!interval) {
+          // 仅位置跟踪会驶向前视点。速度模式沿各段执行，弯道上的前视弦
+          // 可能穿越内侧障碍，与实际速度的扫掠区域无关。
+          for (std::size_t i = 1; i < route.waypoints.size(); ++i) {
+            if ((route.waypoints[i].pose.position - pose.position).squaredNorm()
+                < (route.waypoints[nearest].pose.position - pose.position)
+                      .squaredNorm()) {
+              nearest = i;
+            }
           }
-        }
-        std::size_t target = nearest;
-        while (target + 1 < route.waypoints.size()
-               && (route.waypoints[target].pose.position - pose.position)
-                          .head<2>()
-                          .norm()
-                      < c_.lookahead) {
-          ++target;
-        }
-        const auto delta = route.waypoints[target].pose.position
-                         - pose.position;
-        if (!guard.segment(pose.position,
-                           route.waypoints[target].pose.position)) {
-          return invalid();
+          std::size_t target = nearest;
+          while (target + 1 < route.waypoints.size()
+                 && (route.waypoints[target].pose.position - pose.position)
+                            .head<2>()
+                            .norm()
+                        < c_.lookahead) {
+            ++target;
+          }
+          delta = route.waypoints[target].pose.position - pose.position;
+          if (!guard.segment(pose.position,
+                             route.waypoints[target].pose.position)) {
+            return invalid();
+          }
         }
         const double heading = yaw(pose);
         const double goal_heading = yaw(destination);
@@ -226,7 +287,13 @@ namespace pure::controller {
                                      ? std::vector<double>{}
                                      : pathNormalHeadings(route);
         Vec3d world = Vec3d::Zero();
-        if (c_.mpc_enabled) {
+        if (interval && !at_goal) {
+          world = route.waypoints[interval->index].linear_velocity;
+        }
+        if (interval && spinning) {
+          // 两个通道均已有明确指令，无需再通过位置环重求平移。
+          out.yaw_rate_rps = spin_rate;
+        } else if (c_.mpc_enabled) {
           // Sample by trajectory time relative to now, not by waypoint density.
           // Spin holds the issued yaw rate over the prediction window. Normal
           // yaw is unwrapped relative to the measured heading.
@@ -253,7 +320,8 @@ namespace pure::controller {
                         : Vec3d(a.pose.position
                                 + ratio * (b.pose.position - a.pose.position));
             mpc::Reference r;
-            if (!at_goal && t < route.waypoints.back().time_from_start_s) {
+            if (!interval && !at_goal
+                && t < route.waypoints.back().time_from_start_s) {
               r.velocity = a.linear_velocity
                          + ratio * (b.linear_velocity - a.linear_velocity);
             }
@@ -262,9 +330,7 @@ namespace pure::controller {
               r.velocity.z() = spin_rate;
             } else {
               double angle = goal_heading;
-              if (!at_goal
-                  && (destination.position - position).head<2>().norm()
-                         > tolerance) {
+              if (!at_goal && (goal - position).head<2>().norm() > tolerance) {
                 const double start_heading = path_headings[index];
                 const double end_heading = path_headings[std::min(
                     index + 1, path_headings.size() - 1)];
@@ -279,7 +345,10 @@ namespace pure::controller {
               }
               previous_yaw += turn;
             }
-            r.pose = {position.x(), position.y(), previous_yaw};
+            // 全向模型的航向与 XY 解耦。已有平移指令时只使用航向解，
+            // 令 XY 保持当前位置，实际速度在下方独立做扫掠检查。
+            const auto& xy = interval ? pose.position : position;
+            r.pose = {xy.x(), xy.y(), previous_yaw};
             reference.push_back(r);
           }
           const auto solution = solver_.solve(
@@ -293,7 +362,7 @@ namespace pure::controller {
           // Check the entire optimized rollout, including the circumscribed
           // robot footprint. A feasible QP is not evidence of collision-free
           // terrain.
-          if (!at_goal) {
+          if (!interval && !at_goal) {
             for (const auto& x : solution.predicted) {
               const Vec3d next(x.x(), x.y(), pose.position.z());
               if (!guard.segment(previous, next)) {
@@ -307,7 +376,7 @@ namespace pure::controller {
                                ? spin_rate
                                : limitedYawRate(in, solution.velocity.z());
         } else {
-          if (!at_goal) {
+          if (!interval && !at_goal) {
             world.head<2>() = pid_.linear(delta.head<2>(), distance,
                                           in.robot.max_speed_mps, in.dt_s);
           }
@@ -330,7 +399,6 @@ namespace pure::controller {
             || !guard.segment(pose.position, pose.position + world * horizon)) {
           out.linear_velocity.setZero();
           out.yaw_rate_rps = 0;
-          out.valid_until_ns = 0;
           return invalid();
         }
         previous_yaw_rate_ = out.yaw_rate_rps;
@@ -359,6 +427,7 @@ namespace pure::controller {
       pid::Tracking pid_;
       bool initialized_{false};
       ChassisMotionMode motion_mode_{ChassisMotionMode::kPathNormal};
+      TranslationMode translation_mode_{TranslationMode::kTrackTrajectory};
       double previous_yaw_rate_{0};
       std::optional<Timestamp> last_now_, recovery_started_;
       Vec3d recovery_origin_{Vec3d::Zero()};

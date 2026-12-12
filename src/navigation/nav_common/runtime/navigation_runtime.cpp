@@ -323,7 +323,7 @@ namespace pure::app {
   }
 
   bool NavigationRuntime::planningInput(core::PlanningInput& input) const {
-    input = {state_, goal_, terrain_, modules_.robot};
+    input = {state_, goal_, terrain_, modules_.robot, chassis_motion_};
     const auto now = state_.header.stamp_ns;
     return state_.state == core::LocalizationState::kTracking
         && goal_.task != core::NavigationTask::kHold
@@ -367,7 +367,9 @@ namespace pure::app {
         return;
       }
       route = global_route_;
-      if (route.status != core::PlanStatus::kReady
+      // 全局到达后仍需按当前位姿和模式复核，刷新原地控制的有效期。
+      if ((route.status != core::PlanStatus::kReady
+           && route.status != core::PlanStatus::kArrived)
           || route.task_id != goal_.task_id
           || route.header.frame != state_.header.frame
           || route.header.stamp_ns > state_.header.stamp_ns
@@ -503,6 +505,8 @@ namespace pure::app {
       output.recovering = source.recovering;
       output.task_id = source.task_id;
       output.valid_until_ns = source.valid_until_ns;
+      output.translation = source.translation;
+      output.goal_position = source.goal_position;
       const auto count = std::min<std::size_t>(2000, source.waypoints.size());
       for (std::size_t i = 0; i < count; ++i) {
         const auto index = count <= 1
