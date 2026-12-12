@@ -1,0 +1,10 @@
+version: 1
+backend: mujoco
+world: scene.xml
+model: chassis
+step_size_s: 0.001
+base_height_m: 0.09682
+navigation_envelope:
+  length_m: 0.593
+  width_m: 0.593
+  height_m: 0.469

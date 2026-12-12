@@ -48,10 +48,11 @@ namespace pure::simulation {
   GazeboClassicConfig loadConfig(const std::filesystem::path& path) {
     namespace cfg = common::config;
     const auto root = cfg::load(path);
-    cfg::keys(root,
-              {"version", "backend", "world", "model", "step_size_s",
-               "base_height_m", "lidar_link", "chassis_link", "render_sensors"},
-              "simulation");
+    cfg::keys(
+        root,
+        {"version", "backend", "world", "model", "step_size_s", "base_height_m",
+         "lidar_link", "chassis_link", "render_sensors", "navigation_envelope"},
+        "simulation");
     cfg::version(root);
     const auto backend = cfg::value<std::string>(root, "backend");
     if (backend != "gazebo_classic" && backend != "gazebosim"
@@ -63,6 +64,13 @@ namespace pure::simulation {
     config.world = cfg::resolve(path, cfg::value<std::string>(root, "world"));
     config.model = cfg::value<std::string>(root, "model");
     config.step_size_s = cfg::number(root, "step_size_s");
+    if (const auto envelope = root["navigation_envelope"]) {
+      cfg::keys(envelope, {"length_m", "width_m", "height_m"},
+                "navigation_envelope");
+      config.length_m = cfg::number(envelope, "length_m");
+      config.width_m = cfg::number(envelope, "width_m");
+      config.height_m = cfg::number(envelope, "height_m");
+    }
     if (root["base_height_m"]) {
       config.base_height_m = cfg::number(root, "base_height_m", true);
     }

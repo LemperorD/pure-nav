@@ -61,7 +61,10 @@ namespace {
     // 射线真值：雷达应命中场地网格，且不含底盘自回波。
     pure::core::DataHeader header{0, 1, 1, pure::core::Frame::kMap};
     auto* mujoco = dynamic_cast<MujocoSim*>(product.get());
-    const auto scan = mujoco->lidar(header);
+    pure::core::PointCloudMap nonstatic_returns;
+    const auto scan = mujoco->lidar(header, &nonstatic_returns);
+    CHECK(nonstatic_returns.complete);
+    CHECK(nonstatic_returns.points.empty());
     CHECK(scan.complete);
     CHECK(scan.header.frame == pure::core::Frame::kMap);
     CHECK(!scan.points.empty());
