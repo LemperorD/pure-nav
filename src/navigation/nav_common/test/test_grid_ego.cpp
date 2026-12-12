@@ -90,6 +90,19 @@ int main() {
         (local.waypoints.front().pose.position - in.state.pose.position).norm()
             < 1e-9,
         "exact start");
+    auto corner = fixture();
+    corner.robot.safety_margin_m = .02;
+    corner.state.pose.position.x() = 1.095;
+    corner.terrain.surface.cells[20 * 60 + 8].traversal =
+        Traversability::kBlocked;
+    const auto corner_route = planner.globalPlan(corner);
+    check(corner_route.status == PlanStatus::kReady
+              && planner.localPlan(corner, corner_route).status
+                     == PlanStatus::kReady,
+          "safe exact start with blocked cell center");
+    corner.state.pose.position.x() = 1.05;
+    check(planner.localPlan(corner, corner_route).status == PlanStatus::kUnsafe,
+          "unsafe exact start remains blocked");
     auto obstacle_volume = std::make_shared<GridMap3D>(*in.terrain.volume);
     for (int z = 0; z < 5; ++z) {
       for (int y = 18; y <= 22; ++y) {

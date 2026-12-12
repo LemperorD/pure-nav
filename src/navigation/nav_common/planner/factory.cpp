@@ -129,11 +129,23 @@ namespace pure::planner {
           return out;
         }
         const double speed = std::min(c_.speed, in.robot.max_speed_mps);
+        const auto gridX = [&](double x) {
+          return static_cast<int>((x - g.origin.x) / g.resolution_m);
+        };
+        const auto gridY = [&](double y) {
+          return static_cast<int>((y - g.origin.y) / g.resolution_m);
+        };
+        const std::size_t start_col = gridX(start.x());
+        const std::size_t start_row = gridY(start.y());
         std::vector<unsigned char> costs(g.cells.size(), 254);
         for (std::size_t y = 0; y < g.height; ++y) {
           for (std::size_t x = 0; x < g.width; ++x) {
-            if (guard.point(g.origin.x + (x + .5) * g.resolution_m,
-                            g.origin.y + (y + .5) * g.resolution_m)) {
+            const bool at_start = x == start_col && y == start_row;
+            if (guard.point(at_start ? start.x()
+                                     : g.origin.x + (x + .5) * g.resolution_m,
+                            at_start
+                                ? start.y()
+                                : g.origin.y + (y + .5) * g.resolution_m)) {
               costs[y * g.width + x] = static_cast<unsigned char>(
                   std::min(252.0, g.cells[y * g.width + x].traversal_cost));
             }
@@ -143,12 +155,6 @@ namespace pure::planner {
         state.costmap_data = costs.data();
         state.size_x = static_cast<int>(g.width);
         state.size_y = static_cast<int>(g.height);
-        const auto gridX = [&](double x) {
-          return static_cast<int>((x - g.origin.x) / g.resolution_m);
-        };
-        const auto gridY = [&](double y) {
-          return static_cast<int>((y - g.origin.y) / g.resolution_m);
-        };
         std::vector<std::pair<double, double>> path;
         if (!jps_planner::JPSAlgorithm::generatePath(
                 {}, state, gridX(start.x()), gridY(start.y()), gridX(goal.x()),
