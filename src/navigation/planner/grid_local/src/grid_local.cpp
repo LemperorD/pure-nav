@@ -138,7 +138,11 @@ namespace pure::planner::detail {
     if (!snapshotValid(in.state, in.terrain, in.robot, now)) {
       return out;
     }
-    if (!poseValid(in.goal.target)
+    if (!in.motion.valid() || !poseValid(in.goal.target)
+        || !std::isfinite(in.goal.position_tolerance_m)
+        || in.goal.position_tolerance_m < 0
+        || !std::isfinite(in.goal.heading_tolerance_rad)
+        || in.goal.heading_tolerance_rad < 0
         || in.goal.header.frame != in.state.header.frame
         || !fresh(in.goal.header, in.goal.valid_until_ns, now)
         || route.waypoints.empty() || route.waypoints.size() > 10000) {
@@ -170,17 +174,33 @@ namespace pure::planner::detail {
     };
     const double heading_error = std::remainder(
         yaw(in.goal.target) - yaw(in.state.pose), 2 * std::acos(-1.));
-    if (route.status == PlanStatus::kArrived
-        && (start - in.goal.target.position).norm()
-               <= in.goal.position_tolerance_m
-        && std::abs(heading_error) <= in.goal.heading_tolerance_rad) {
-      // Once the current pose satisfies the goal, hold here. A new search to
-      // the exact goal cell may transiently fail, even at a valid stop pose.
+    const bool spinning = in.motion.mode == ChassisMotionMode::kSpin;
+    const bool aligned = std::abs(heading_error)
+                      <= in.goal.heading_tolerance_rad;
+    const bool at_position = (start - in.goal.target.position).norm()
+                          <= in.goal.position_tolerance_m;
+    // 全局路线可能来自上一个模式。按当前快照判定到达，避免把零长引导线
+    // 交给 NeuPAN。切回普通模式时仍可在当前位置对齐任务航向。
+    if (at_position
+        && (spinning || method == LocalTrajectory::kNeuPan
+            || (route.status == PlanStatus::kArrived && aligned))) {
+      // 原地指令也受动态障碍的最短预测期限约束。
+      for (const auto& obstacle : in.terrain.dynamic_obstacles) {
+        out.valid_until_ns = std::min(out.valid_until_ns,
+                                      obstacle.valid_until_ns);
+      }
+      if (!guard.dynamicFree(start, (out.valid_until_ns - now) * 1e-9)) {
+        return out;
+      }
       TrajectoryPoint stopped;
       stopped.pose = in.state.pose;
+      if (!spinning && !aligned) {
+        stopped.pose.orientation = in.goal.target.orientation;
+      }
       stopped.terrain = terrainCell(start).type;
       out.waypoints.push_back(stopped);
-      out.status = PlanStatus::kArrived;
+      out.status = spinning || aligned ? PlanStatus::kArrived
+                                       : PlanStatus::kReady;
       return out;
     }
     speed = std::min(speed, in.robot.max_speed_mps);
@@ -282,19 +302,6 @@ namespace pure::planner::detail {
     if (!safe(guide)) {
       return out;
     }
-    // 目标位置已满足而航向未满足时，仅保留目标朝向，等待下一次全局确认。
-    if (method == LocalTrajectory::kNeuPan
-        && (in.goal.target.position - start).norm()
-               <= in.goal.position_tolerance_m
-        && std::abs(heading_error) > in.goal.heading_tolerance_rad) {
-      TrajectoryPoint hold;
-      hold.pose = in.goal.target;
-      hold.pose.position = start;
-      hold.terrain = terrainCell(start).type;
-      out.waypoints.push_back(hold);
-      out.status = PlanStatus::kReady;
-      return out;
-    }
     if (minco || method == LocalTrajectory::kNeuPan) {
       if (!minco && !solver) {
         return out;
@@ -309,6 +316,26 @@ namespace pure::planner::detail {
                                sample.pose.position.y(), 0.);
       }
       if (!samples.empty() && safe(positions, true)) {
+        if (!minco) {
+          // 优化器的位置增量和速度积分可能不同，复核有效期内实际要执行
+          // 的分段速度，不能只检查预测点之间的连线。
+          std::vector<Vec3d> commanded{positions.front()};
+          const double lease = (out.valid_until_ns - now) * 1e-9;
+          for (std::size_t i = 1; i < samples.size(); ++i) {
+            const auto& prev = samples[i - 1];
+            const double dt = std::min(lease, samples[i].time_from_start_s)
+                            - prev.time_from_start_s;
+            if (dt <= 0) {
+              break;
+            }
+            commanded.push_back(commanded.back() + prev.linear_velocity * dt);
+          }
+          if (!safe(commanded, true)) {
+            return out;
+          }
+          out.translation = TranslationMode::kTimedVelocity;
+          out.goal_position = in.goal.target.position;
+        }
         // The trajectory describes motion along the ground in XY. Query the
         // current terrain rather than interpolating height across terrain
         // steps.

@@ -5,6 +5,7 @@
 
 #include "grid_esdf/grid_esdf.hpp"
 #include "minco/minco.hpp"
+#include "nav_common/controller.hpp"
 #include "nav_common/planner.hpp"
 
 using namespace pure::core;
@@ -90,6 +91,101 @@ namespace {
             "minimum-jerk velocity across knots");
     }
   }
+
+  void checkNeuPanControl(IPlan& planner, const PlanningInput& in,
+                          const Trajectory& route, const Trajectory& local) {
+    check(local.goal_position
+              && local.goal_position->isApprox(in.goal.target.position),
+          "NeuPAN carries the task goal beyond its prediction horizon");
+    const auto& velocity = local.waypoints.front().linear_velocity;
+    const ChassisMotion spin{ChassisMotionMode::kSpin, -.06};
+
+    // 全局规划更新较慢。进入位置容差和切回普通模式时都要复核缓存的结论。
+    auto near_goal = in;
+    near_goal.state.header.stamp_ns += 80000000;
+    near_goal.state.pose.position = in.goal.target.position - Vec3d(.06, 0, 0);
+    near_goal.state.pose.orientation = Eigen::AngleAxisd(-.5, Vec3d::UnitZ());
+    near_goal.motion = spin;
+    const auto arrived = planner.localPlan(near_goal, route);
+    const auto spin_route = planner.globalPlan(near_goal);
+    check(spin_route.status == PlanStatus::kArrived
+              && arrived.status == PlanStatus::kArrived,
+          "spin accepts position alone even with a cached ready route");
+    auto guarded = near_goal;
+    DynamicObstacle obstacle;
+    obstacle.header = guarded.state.header;
+    obstacle.radius_m = .1;
+    obstacle.position = {1., 1., .15};
+    obstacle.valid_until_ns = obstacle.header.stamp_ns + 50000000;
+    guarded.terrain.dynamic_obstacles = {obstacle};
+    const auto short_hold = planner.localPlan(guarded, spin_route);
+    check(short_hold.status == PlanStatus::kArrived
+              && short_hold.valid_until_ns == obstacle.valid_until_ns,
+          "spin hold cannot outlive obstacle prediction");
+    guarded.terrain.dynamic_obstacles[0].position = guarded.state.pose.position;
+    check(planner.localPlan(guarded, spin_route).status == PlanStatus::kUnsafe,
+          "spin cannot ignore a collision at the goal");
+    near_goal.motion = {};
+    const auto align = planner.localPlan(near_goal, spin_route);
+    check(planner.globalPlan(near_goal).status == PlanStatus::kReady
+              && align.status == PlanStatus::kReady
+              && align.waypoints.size() == 1
+              && align.waypoints.front().pose.orientation.isApprox(
+                  in.goal.target.orientation),
+          "normal mode rechecks heading after spin arrival");
+
+    for (const auto* name : {"omni_pid", "mpc"}) {
+      auto product =
+          pure::controller::makeFactoryFor(name)->createTypedProduct();
+      product->init();
+      auto& controller = dynamic_cast<IControl&>(*product);
+      ControlInput input{in.state.header.stamp_ns,
+                         .02,
+                         in.state,
+                         local,
+                         in.terrain,
+                         in.robot,
+                         {},
+                         in.goal.position_tolerance_m};
+      // 首个 100 ms 区间内连续切换模式。用每次实测姿态还原地图系速度。
+      const auto step = [&](double yaw, ChassisMotion motion) {
+        input.motion = motion;
+        input.state.header.stamp_ns = input.now_ns;
+        input.state.pose.orientation = Eigen::AngleAxisd(yaw, Vec3d::UnitZ());
+        const auto command = controller.control(input);
+        check(command.status == DataStatus::kValid
+                  && command.header.frame == Frame::kBase
+                  && command.valid_until_ns > input.now_ns,
+              "NeuPAN valid body command");
+        const Vec3d world = input.state.pose.orientation
+                          * command.linear_velocity;
+        check((world - velocity).norm() < 1e-9,
+              "controller preserves the first NeuPAN velocity");
+        input.now_ns += 20000000;
+        return command.yaw_rate_rps;
+      };
+      check(step(.35, {}) > 0, "normal mode turns toward the path normal");
+      step(1.5, spin);
+      check(std::abs(step(-2., spin) - spin.spin_rate_rps) < 1e-9,
+            "spin follows the requested signed rate");
+      check(step(.35, {}) > 0, "normal mode resumes while moving");
+
+      input.state = near_goal.state;
+      input.trajectory = arrived;
+      input.motion = spin;
+      const auto stopped = controller.control(input);
+      check(stopped.status == DataStatus::kValid
+                && stopped.linear_velocity.isZero() && stopped.yaw_rate_rps < 0,
+            "spin continues without translation at goal");
+      input.now_ns += 20000000;
+      input.trajectory = align;
+      input.motion = {};
+      const auto turning = controller.control(input);
+      check(turning.status == DataStatus::kValid
+                && turning.linear_velocity.isZero() && turning.yaw_rate_rps > 0,
+            "normal mode aligns the task heading in place");
+    }
+  }
 }  // namespace
 int main(int argc, char** argv) {
   try {
@@ -117,9 +213,15 @@ int main(int argc, char** argv) {
     }
     auto route = planner.globalPlan(in);
     check(route.status == PlanStatus::kReady, "default global planner");
+    check(route.translation == TranslationMode::kTrackTrajectory,
+          "global route does not issue velocity commands");
     auto local = planner.localPlan(in, route);
     check(local.status == PlanStatus::kReady && local.waypoints.size() > 2,
           "sampled local path");
+    check(local.translation
+              == (neupan ? TranslationMode::kTimedVelocity
+                         : TranslationMode::kTrackTrajectory),
+          "only NeuPAN issues timed velocity commands");
     check(local.waypoints.back().time_from_start_s <= 2.,
           "bounded local horizon");
     check(
@@ -165,6 +267,7 @@ int main(int argc, char** argv) {
       }
       check(local.waypoints.front().linear_velocity.x() > .1,
             "NeuPAN reference velocity");
+      checkNeuPanControl(planner, in, route, local);
     }
     auto obstacle_volume = std::make_shared<GridMap3D>(*in.terrain.volume);
     for (int z = 0; z < 5; ++z) {

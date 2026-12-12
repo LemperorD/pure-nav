@@ -85,7 +85,8 @@ namespace pure::planner {
         requireInit();
         Trajectory out;
         const auto now = in.state.header.stamp_ns;
-        if (!snapshotValid(in.state, in.terrain, in.robot, now)
+        if (!in.motion.valid()
+            || !snapshotValid(in.state, in.terrain, in.robot, now)
             || !poseValid(in.goal.target)
             || in.goal.header.frame != in.state.header.frame
             || !fresh(in.goal.header, in.goal.valid_until_ns, now)
@@ -275,9 +276,12 @@ namespace pure::planner {
         }
         const double angle = std::remainder(
             yaw(in.goal.target) - yaw(in.state.pose), 2 * std::acos(-1.0));
-        out.status = (in.goal.task == NavigationTask::kHold
-                      || ((goal - start).norm() <= in.goal.position_tolerance_m
-                          && std::abs(angle) <= in.goal.heading_tolerance_rad))
+        // 自转没有固定终点航向，不能等车头偶然转到目标角才报告到达。
+        const bool heading_ready = in.motion.mode == ChassisMotionMode::kSpin
+                                || std::abs(angle)
+                                       <= in.goal.heading_tolerance_rad;
+        out.status = (goal - start).norm() <= in.goal.position_tolerance_m
+                          && heading_ready
                        ? PlanStatus::kArrived
                        : PlanStatus::kReady;
         return out;

@@ -55,7 +55,7 @@ def solve(model, request):
     # Seed the nonlinear velocity direction from the guide, not the chassis yaw.
     model.cur_vel_array[0, :] = ref
     model.cur_vel_array[1, :] = heading[0]
-    _, info = model(
+    action, info = model(
         np.array([[0.0], [0.0], [yaw]]), obstacles.T * scale if len(obstacles) else None
     )
     if info["stop"] or info["collision"] or info["arrive"]:
@@ -65,6 +65,9 @@ def solve(model, request):
     velocity = (
         np.column_stack((np.cos(angle), np.sin(angle))) * (speed_opt / scale)[:, None]
     )
+    # The omni action is already world-frame (vx, vy). Keep the solver's
+    # first action through the same scale and time correction as its horizon.
+    velocity[0] = action[:, 0] / scale
     # Retime the optimized samples uniformly when the solver exceeds cruise speed.
     factor = max(
         1.0,
