@@ -111,6 +111,7 @@ OPTIONS = {
     'slam': [('pointlio', 'Point-LIO'), ('superlio', 'Super-LIO'), ('fasterlio', 'Faster-LIO')],
     'planner': [('grid_esdf_ego', '2D ESDF + EGO Local'),
                 ('grid_esdf_minco', '2D ESDF + MINCO Local'),
+                ('grid_esdf_neupan', '2D ESDF + NeuPAN Local'),
                 ('astar', 'A*'), ('astar_bspline', 'A* B-Spline'),
                 ('jps', 'JPS'), ('jps_bspline', 'JPS B-Spline')],
     'controller': [('omni_pid', '全向 PID'), ('mpc', 'MPC')],

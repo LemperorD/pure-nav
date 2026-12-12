@@ -1,0 +1,8 @@
+# 实验性 NeuPAN 全向局部规划，依赖独立 Python 推理环境。
+version: 1
+algorithm: grid_esdf_neupan
+frequency_hz: 10
+validity_s: 0.5
+max_cell_age_s: 1.0
+cruise_speed_mps: 0.5
+smoothing_samples: 100

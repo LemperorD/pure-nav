@@ -27,9 +27,13 @@ namespace pure::planner {
       std::optional<detail::LocalTrajectory> grid_local;
     };
     bool supported(std::string_view algorithm) {
-      constexpr std::array<std::string_view, 6> algorithms{
-          "jps",           "jps_bspline",   "astar",
-          "astar_bspline", "grid_esdf_ego", "grid_esdf_minco"};
+      constexpr std::array<std::string_view, 7> algorithms{"jps",
+                                                           "jps_bspline",
+                                                           "astar",
+                                                           "astar_bspline",
+                                                           "grid_esdf_ego",
+                                                           "grid_esdf_minco",
+                                                           "grid_esdf_neupan"};
       return std::find(algorithms.begin(), algorithms.end(), algorithm)
           != algorithms.end();
     }
@@ -38,6 +42,9 @@ namespace pure::planner {
       explicit Planner(Config config) : c_(config) {
       }
       void init() override {
+        if (c_.grid_local == detail::LocalTrajectory::kNeuPan) {
+          solver_ = std::make_unique<detail::NeuPanSolver>();
+        }
         initialized_ = true;
       }
       double getFreq() const noexcept override {
@@ -61,7 +68,7 @@ namespace pure::planner {
         }
         if (c_.grid_local) {
           return detail::gridLocalPlan(in, route, c_.cell_age, c_.speed,
-                                       *c_.grid_local);
+                                       *c_.grid_local, solver_.get());
         }
         // Replan against the latest surface; never smooth an obsolete collision
         // map.
@@ -276,6 +283,7 @@ namespace pure::planner {
         return out;
       }
       Config c_;
+      std::unique_ptr<detail::NeuPanSolver> solver_;
       bool initialized_{false};
     };
   }  // namespace
@@ -322,6 +330,8 @@ namespace pure::planner {
         grid_local = detail::LocalTrajectory::kEgo;
       } else if (algorithm == "grid_esdf_minco") {
         grid_local = detail::LocalTrajectory::kMinco;
+      } else if (algorithm == "grid_esdf_neupan") {
+        grid_local = detail::LocalTrajectory::kNeuPan;
       }
       const Config config{
           number(root, "frequency_hz"),

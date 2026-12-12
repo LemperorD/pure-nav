@@ -18,7 +18,7 @@ auto local = planner.localPlan(input, global);
 链接 `pure_nav_planner` 即可获得公共头及 core 接口。
 `nav_common/planner` 提供工厂、配置和构建入口，算法实现放在
 [`src/navigation/planner`](../../planner/) 下的 `astar/`、`jps/`、`grid_local/`、
-`ego_planner/` 和 `minco/`。
+`ego_planner/`、`minco/` 和 `neupan/`。
 全局样条使用[感知层的二维距离变换](../../perception/grid_esdf/)，输入由规划器按车体能力生成的通行栅格。
 B 样条优化位于 `src/common/bspline`，由公共库 `pure_nav_bspline` 提供，
 规划器仅依赖该库；其他模块可独立链接复用。
@@ -31,6 +31,11 @@ B 样条优化位于 `src/common/bspline`，由公共库 `pure_nav_bspline` 提�
   按速度上限调整各段时间，输出最多两秒的轨迹前缀、解析速度及地形高度。三维占据
   或动态障碍检查未通过时回退到通过碰撞检查的 EGO 路径。
   [求解、适配边界与原版对照](../../../../assets/docs/planning-algorithms/MINCO.md)。
+- `algorithm: grid_esdf_neupan`（实验）：复用全局规划及局部 JPS 引导。
+  C++ 产品在 `init()` 启动独立的 NeuPAN CPU 求解进程，输出局部位置与平移速度。
+  首次使用执行 `bash scripts/autoBuild.sh project --neupan`，其他规划器无需此依赖。
+  运行仿真时传入 `--planner grid_esdf_neupan`。求解或复核失败时不切换算法。
+  [接口、适配边界和 Gazebo 对比](../../../../assets/docs/navigation/NEUPAN.md)。
 - `algorithm: astar`：八邻域 A*，全局与局部保留逐格路径点。直行/对角边长分别
   为 1 和 √2，使用 octile 启发式；两个正交邻格均安全才允许对角移动。
 - `algorithm: astar_bspline`：全局 A*；局部 A* 后复用 B 样条优化。逐格输出

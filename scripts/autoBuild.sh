@@ -55,6 +55,7 @@ if [ "$JOBS" -gt 4 ]; then
 fi
 BUILD_TYPE="Release"
 BUILD_TESTS="OFF"
+WITH_NEUPAN="OFF"
 WERROR="OFF"
 REBUILD="OFF"
 COMMAND="all"
@@ -92,6 +93,7 @@ pure-nav 自动构建脚本
   -j N             并行任务数（默认 min(nproc, 4)）
   -t TYPE          构建类型 Release|Debug|RelWithDebInfo|MinSizeRel（默认 Release）
   --tests          同时构建 src/test 单元测试（-DPURE_NAV_BUILD_TESTS=ON）
+  --neupan         为 all、thirdparty 或 project 安装可选 NeuPAN CPU 推理环境（需要 uv）
   --werror         警告视为错误（-DPURE_NAV_WARNINGS_AS_ERRORS=ON）
   --rebuild        先清空对应构建目录再构建
   -D VAR=VALUE     追加/覆盖本项目 CMake 变量，可重复，例如 -D PURE_NAV_BUILD_TESTS=ON
@@ -124,6 +126,7 @@ parse_args() {
             -t)   [ $# -ge 2 ] || die "-t 需要一个参数"; BUILD_TYPE="$2"; shift 2 ;;
             -t*)  BUILD_TYPE="${1#-t}"; shift ;;
             --tests)   BUILD_TESTS="ON"; shift ;;
+            --neupan)  WITH_NEUPAN="ON"; shift ;;
             --werror)  WERROR="ON"; shift ;;
             --rebuild) REBUILD="ON"; shift ;;
             -D)   [ $# -ge 2 ] || die "-D 需要一个参数"; CMAKE_EXTRA+=("-D$2"); shift 2 ;;
@@ -607,6 +610,11 @@ cmd_status() {
 # 入口
 # ----------------------------------------------------------------------------
 parse_args "$@"
+
+if [[ "$WITH_NEUPAN" == "ON" && "$COMMAND" =~ ^(all|thirdparty|project)$ ]]; then
+    have uv || die "NeuPAN 的可选 Python 环境需要 uv"
+    bash "$SCRIPT_DIR/experiments/neupan_replay/install.sh"
+fi
 
 case "$COMMAND" in
     all)        cmd_all ;;

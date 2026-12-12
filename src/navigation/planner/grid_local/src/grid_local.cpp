@@ -132,7 +132,7 @@ namespace pure::planner::detail {
 
   Trajectory gridLocalPlan(const PlanningInput& in, const Trajectory& route,
                            Timestamp max_age, double speed,
-                           LocalTrajectory method) {
+                           LocalTrajectory method, NeuPanSolver* solver) {
     Trajectory out;
     const auto now = in.state.header.stamp_ns;
     if (!snapshotValid(in.state, in.terrain, in.robot, now)) {
@@ -282,9 +282,26 @@ namespace pure::planner::detail {
     if (!safe(guide)) {
       return out;
     }
-    if (minco) {
-      auto samples = sampleMinco(guide, in.state.linear_velocity, speed,
-                                 horizon, sample_step);
+    // 目标位置已满足而航向未满足时，仅保留目标朝向，等待下一次全局确认。
+    if (method == LocalTrajectory::kNeuPan
+        && (in.goal.target.position - start).norm()
+               <= in.goal.position_tolerance_m
+        && std::abs(heading_error) > in.goal.heading_tolerance_rad) {
+      TrajectoryPoint hold;
+      hold.pose = in.goal.target;
+      hold.pose.position = start;
+      hold.terrain = terrainCell(start).type;
+      out.waypoints.push_back(hold);
+      out.status = PlanStatus::kReady;
+      return out;
+    }
+    if (minco || method == LocalTrajectory::kNeuPan) {
+      if (!minco && !solver) {
+        return out;
+      }
+      auto samples = !minco ? solver->solve(in, guide, speed)
+                            : sampleMinco(guide, in.state.linear_velocity,
+                                          speed, horizon, sample_step);
       std::vector<Vec3d> positions;
       positions.reserve(samples.size());
       for (const auto& sample : samples) {
@@ -292,7 +309,7 @@ namespace pure::planner::detail {
                                sample.pose.position.y(), 0.);
       }
       if (!samples.empty() && safe(positions, true)) {
-        // The polynomial describes motion along the ground in XY. Query the
+        // The trajectory describes motion along the ground in XY. Query the
         // current terrain rather than interpolating height across terrain
         // steps.
         for (std::size_t i = 0; i < samples.size(); ++i) {
@@ -306,6 +323,10 @@ namespace pure::planner::detail {
         }
         out.waypoints = std::move(samples);
         out.status = PlanStatus::kReady;
+        return out;
+      }
+      // 保留真实求解失败，避免将 EGO 回退误计为 NeuPAN 成功。
+      if (!minco) {
         return out;
       }
       // A minimum-jerk curve can cut a corner. Reuse the collision-checked

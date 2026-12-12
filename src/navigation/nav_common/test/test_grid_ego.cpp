@@ -94,6 +94,7 @@ namespace {
 int main(int argc, char** argv) {
   try {
     const bool minco = argc > 1 && std::string_view(argv[1]) == "minco";
+    const bool neupan = argc > 1 && std::string_view(argv[1]) == "neupan";
     if (minco) {
       checkMincoPolynomial();
     }
@@ -103,7 +104,9 @@ int main(int argc, char** argv) {
     check(std::abs(d[0] - std::sqrt(8.) * .2) < 1e-6,
           "Euclidean diagonal distance");
     check(d[12] < 0 && std::abs(d[13] - .2) < 1e-6, "signed metric distance");
-    const char* algorithm = minco ? "grid_esdf_minco" : "grid_esdf_ego";
+    const char* algorithm = neupan ? "grid_esdf_neupan"
+                          : minco  ? "grid_esdf_minco"
+                                   : "grid_esdf_ego";
     auto product =
         pure::planner::makeFactoryFor(algorithm)->createTypedProduct();
     product->init();
@@ -140,6 +143,29 @@ int main(int argc, char** argv) {
       }
       in.state.linear_velocity.setZero();
     }
+    if (neupan) {
+      auto turn = fixture();
+      turn.goal.target.position = turn.state.pose.position;
+      turn.goal.target.orientation = Eigen::AngleAxisd(.5, Vec3d::UnitZ());
+      auto turning = planner.localPlan(turn, planner.globalPlan(turn));
+      check(turning.status == PlanStatus::kReady
+                && turning.waypoints.size() == 1
+                && turning.waypoints[0].linear_velocity.isZero()
+                && turning.waypoints[0].pose.orientation.isApprox(
+                    turn.goal.target.orientation),
+            "NeuPAN heading-only goal");
+      check(local.waypoints.size() == 11
+                && local.waypoints.back().pose.position.x() > 1.3,
+            "NeuPAN progress");
+      for (size_t i = 0; i < local.waypoints.size(); ++i) {
+        const auto& p = local.waypoints[i];
+        check(std::abs(p.time_from_start_s - .1 * i) < 1e-8
+                  && p.linear_velocity.norm() <= .500001,
+              "NeuPAN timing and speed");
+      }
+      check(local.waypoints.front().linear_velocity.x() > .1,
+            "NeuPAN reference velocity");
+    }
     auto obstacle_volume = std::make_shared<GridMap3D>(*in.terrain.volume);
     for (int z = 0; z < 5; ++z) {
       for (int y = 18; y <= 22; ++y) {
@@ -148,12 +174,18 @@ int main(int argc, char** argv) {
     }
     in.terrain.volume = obstacle_volume;
     local = planner.localPlan(in, route);
-    check(local.status == PlanStatus::kReady, "3D-only obstacle detour");
-    bool detoured = false;
-    for (const auto& p : local.waypoints) {
-      detoured = detoured || std::abs(p.pose.position.y() - 2.05) > .25;
+    if (neupan && local.status != PlanStatus::kReady) {
+      check(local.status == PlanStatus::kUnsafe && local.waypoints.empty(),
+            "blocked prediction must stop");
+    } else {
+      check(local.status == PlanStatus::kReady, "3D-only obstacle detour");
+      bool detoured = false;
+      for (const auto& p : local.waypoints) {
+        detoured = detoured
+                || std::abs(p.pose.position.y() - 2.05) > (neupan ? .05 : .25);
+      }
+      check(detoured, "3D obstacle changes local geometry");
     }
-    check(detoured, "3D obstacle changes local geometry");
     in.terrain.volume.reset();
     check(planner.localPlan(in, route).status == PlanStatus::kUnsafe,
           "missing volume fails closed");
