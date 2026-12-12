@@ -5,7 +5,7 @@
 
 #include "data/type_alias.hpp"
 
-namespace pure::slam::pointlio {
+namespace pure::slam::pointlio_new {
   /// @brief 叉乘矩阵，满足 skew(a) * b = a × b。
   inline Eigen::Matrix3d skew(const core::Vec3d& a) {
     Eigen::Matrix3d matrix;
@@ -71,4 +71,4 @@ namespace pure::slam::pointlio {
     core::Vec3d angular_velocity = core::Vec3d::Zero();  ///< 机体系，rad/s。
     core::Vec3d specific_force = core::Vec3d::Zero();    ///< 机体系，m/s²。
   };
-}  // namespace pure::slam::pointlio
+}  // namespace pure::slam::pointlio_new

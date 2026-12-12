@@ -2,13 +2,13 @@
 #include <cmath>
 #include <limits>
 
-#include "slam/Point-LIO/native/filter.hpp"
+#include "slam/Point-LIO-new/filter.hpp"
 #include "test_helpers.hpp"
 
 namespace {
   using pure::slam::detail::Filter;
   using pure::slam::detail::Observation;
-  namespace pointlio = pure::slam::pointlio;
+  namespace pointlio = pure::slam::pointlio_new;
 
   void checkLidar(Filter& filter) {
     slam::Config config;
@@ -116,7 +116,7 @@ namespace {
 
 int main() {
   try {
-    auto input = pointlio::makeFilter();
+    auto input = pointlio::makeInputFilter();
     auto output = pointlio::makeOutputFilter({});
     for (auto* filter : {input.get(), output.get()}) {
       checkLidar(*filter);

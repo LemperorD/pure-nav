@@ -2,7 +2,7 @@
 
 #include "ikfom.hpp"
 
-namespace pure::slam::pointlio {
+namespace pure::slam::pointlio_new {
   void compressObservation(detail::Observation& observation) {
     auto& h = observation.h;
     if (h.rows() <= h.cols()) {
@@ -17,11 +17,11 @@ namespace pure::slam::pointlio {
     h = qr.matrixQR().topRows(h.cols()).triangularView<Eigen::Upper>();
   }
 
-  std::unique_ptr<detail::Filter> makeFilter() {
+  std::unique_ptr<detail::Filter> makeInputFilter() {
     return std::make_unique<Ikfom<InputState>>();
   }
 
   std::unique_ptr<detail::Filter> makeOutputFilter(OutputOptions options) {
     return std::make_unique<Ikfom<OutputState>>(options);
   }
-}  // namespace pure::slam::pointlio
+}  // namespace pure::slam::pointlio_new

@@ -2,10 +2,10 @@
 
 #include <type_traits>
 
-#include "../Point-LIO/native/filter.hpp"
+#include "filter.hpp"
 #include "state.hpp"
 
-namespace pure::slam::pointlio {
+namespace pure::slam::pointlio_new {
   /// @brief 将等方差点面观测正交压缩到至多六行，保留位姿信息。
   void compressObservation(detail::Observation& observation);
 
@@ -231,4 +231,4 @@ namespace pure::slam::pointlio {
     double lidar_variance_{};
     OutputOptions options_;
   };
-}  // namespace pure::slam::pointlio
+}  // namespace pure::slam::pointlio_new
