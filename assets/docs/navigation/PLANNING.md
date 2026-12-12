@@ -86,6 +86,7 @@ $$
 | `astar_bspline` 或 `jps_bspline` | 全局点列，局部搜索后可拟合 B 样条 | 检查通过的样条采样点或搜索点 |
 | `grid_esdf_ego` | 全局 JPS 和二维 ESDF 平滑，局部用障碍约束优化 B 样条 | 局部时间轨迹样点 |
 | `grid_esdf_minco` | 复用全局链路，局部求分段五次 MINCO 曲线并分配时间 | 位置和解析速度的时间样点，碰撞复核失败时尝试 EGO |
+| [`grid_esdf_neupan`](NEUPAN.md) | 复用全局链路与局部引导，调用 NeuPAN 全向模型 | 平面位置、速度和时间，复核失败则停止输出 |
 
 B 样条曲线由控制点 \(\mathbf P_i\) 和基函数 \(N_{i,p}\) 组合；控制点一般不是曲线上必须经过的点：
 
@@ -116,7 +117,7 @@ $$
 
 ## 6. 当前地图覆盖与轨迹身份
 
-全局和局部阶段共用同一来源的 `TerrainMap.surface`，各自在调用时获取快照；不是分别加载全局先验图和局部地图。默认 `grid_esdf_ego` 和 `grid_esdf_minco` 从全局路线截取近端引导，再依据新地图局部重规划。基础 A* 和 JPS 产品可对最终目标重搜。地图数量、来源和仿真区别见[地图总览](MAP_REPRESENTATIONS.md)。
+全局和局部阶段共用同一来源的 `TerrainMap.surface`，各自在调用时获取快照；不是分别加载全局先验图和局部地图。`grid_esdf_ego`（默认）、`grid_esdf_minco` 和 `grid_esdf_neupan` 从全局路线截取近端引导，再依据新地图局部重规划。基础 A* 和 JPS 产品可对最终目标重搜。地图数量、来源和仿真区别见[地图总览](MAP_REPRESENTATIONS.md)。
 
 当前输入是 `TerrainMap.surface`，不是直接在 ROG 三维体素中搜索；`TerrainGuard` 构造保守可行性并复核结果。内核含非均匀地形代价处理，因此不能照搬经典均匀代价 JPS 的最优性结论。
 

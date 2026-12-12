@@ -1349,6 +1349,7 @@ IMU 标定 CLI 退出 0 成功、1 参数/格式/求解错误、2 输入结束�
 | `jps` | JPS 规划 | [src/navigation/nav_common/planner/backends/jps/config.yaml](../../../src/navigation/nav_common/planner/backends/jps/config.yaml) | `planner:jps` |
 | `grid_esdf_ego` | 2D ESDF + EGO 局部规划 | [src/navigation/nav_common/planner/backends/grid_esdf_ego/config.yaml](../../../src/navigation/nav_common/planner/backends/grid_esdf_ego/config.yaml) | `planner:grid_esdf_ego` |
 | `grid_esdf_minco` | 2D ESDF + MINCO 局部规划 | [src/navigation/nav_common/planner/backends/grid_esdf_minco/config.yaml](../../../src/navigation/nav_common/planner/backends/grid_esdf_minco/config.yaml) | `planner:grid_esdf_minco` |
+| `grid_esdf_neupan` | 2D ESDF + NeuPAN 局部规划 | [src/navigation/nav_common/planner/backends/grid_esdf_neupan/config.yaml](../../../src/navigation/nav_common/planner/backends/grid_esdf_neupan/config.yaml) | `planner:grid_esdf_neupan` |
 | `jps_bspline` | JPS B-Spline 规划 | [src/navigation/nav_common/planner/backends/jps_bspline/config.yaml](../../../src/navigation/nav_common/planner/backends/jps_bspline/config.yaml) | `planner:jps_bspline` |
 | `omni_pid` | 全向 PID 控制 | [src/navigation/nav_common/controller/backends/omni_pid/config.yaml](../../../src/navigation/nav_common/controller/backends/omni_pid/config.yaml) | `controller:omni_pid` |
 | `mpc` | MPC 控制 | [src/navigation/nav_common/controller/backends/mpc/config.yaml](../../../src/navigation/nav_common/controller/backends/mpc/config.yaml) | `controller:mpc` |
