@@ -42,3 +42,50 @@ ctest --test-dir build -R 'simulation_|gazebosim_|guganav_' --output-on-failure
 还原操作拒绝覆盖与原始哈希不同的已有 PCD 文件，不需要网络或 Git LFS。
 PCD 字段布局并不统一，读取程序应解析头部，不能假定 XYZ 总在前三列。
 运行方式见 [仿真模块说明](../../../src/simulation/README.md)。
+
+## STEP 底盘在 MuJoCo 中绕障
+
+直接看[导航录像](../simulation_render/step-navigation.mp4)。[场景 MJCF](../../simulation/mujoco/step_chassis/scene.xml)、同目录的四个 STL 和 [导航配置](../../simulation/mujoco/step_chassis/navigation.yaml) 已随仓库提供。不需要原始 CAD 就能运行；请保留相对目录，场景还引用了 RMUL 2026 场地网格。原来的 `config/simulation_mujoco.yaml` 仍可单独使用。
+
+在已装项目依赖和 MuJoCo C++ SDK 的机器上，从仓库根目录执行。验证环境的 C++ SDK 是 4.1.1，需要支持带法向量输出的 `mj_ray`；仅安装 Python 渲染包不能替代 CMake 所需的 SDK。
+
+```bash
+bash scripts/autoBuild.sh project --tests -DPURE_NAV_WITH_MUJOCO=ON
+ctest --test-dir build -R 'mujoco_|grid_esdf_ego' --output-on-failure
+bin/pure_nav_sim_navigation --config assets/simulation/mujoco/step_chassis/navigation.yaml \
+  --goal 0.6 -2.3 --duration 25 --fast --require-arrival --snapshot run/step.json
+```
+
+如果本机 MVS 头文件缺少 `MV_E_GC_NODE_NOT_FOUND`，只做仿真时可给构建命令追加 `-DPURE_NAV_MVS_INCLUDE:PATH=`，不启用海康硬件驱动。恢复硬件构建时需传回兼容 SDK 的头文件目录。
+
+实测从 `(-4.4, 2.9)` 绕过高台到 `(0.6, -2.3)`，到点容差 0.12 m。MPC 在 18.00 s 首次报告到达，25 s 末误差 0.0475 m，轨迹长约 8.95 m；改用 `--controller omni_pid --duration 40` 时末端误差 0.1043 m。将目标设为高台内的 `(-2, 1)`，2 s 内没有有效运动指令，位移为零。
+
+**验证边界**：使用仿真真值位姿、地形射线、雷达点云、占据地图、全局和局部规划、底盘速度闭环。完整点云用于建图，动态跟踪只使用 MuJoCo 判定未固定到世界的物体回波，避免把静止墙面当成移动障碍。这是带真值辅助的静态场景，不是实车 SLAM 或动态避障精度验证。模型只有一个自由刚体，速度直接注入，零重力，车轮不独立转动，不计算接触；质量和惯量沿用旧场景占位值，雷达位置也是虚拟挂载。不能用这次结果评估打滑、过坎或训练轮腿策略。
+
+### 重新转换与录像
+
+可在独立 Python 3.10 环境运行。以下是验证过的版本；录制还需系统 FFmpeg（libx264）、OSMesa、fontconfig 和 Noto Sans CJK 字体。
+
+```bash
+python -m pip install cadquery-ocp==7.7.2 mujoco==3.3.7 numpy Pillow
+python scripts/recordStepNavigation.py --output run/step-navigation.mp4
+python scripts/step2mjcf.py --step assets/简化模型.STEP --output run/new-chassis
+```
+
+前一条脚本重新运行 C++ 导航，按 `--trace-poses` 输出的 25 Hz 世界位姿回放，画面保留到首次到达后 2 s；轨迹和里程来自实际位姿，地图来自地形快照。后一条脚本需要本地 STEP；省略 `--output` 会重写仓库中的 `step_chassis` 场景。先在独立目录生成并复核，再用对应 `navigation.yaml` 运行。
+
+转换器针对当前以 Y 向上、车身中心为水平原点的装配，读取实体的装配变换，将 CAD 毫米坐标映射为 `(X, -Z, Y) / 1000` 米。当前 17 个实体按外观分成四组；颜色分组规则不识别运动副。底盘原点离地 96.82 mm，出生点地面高 0.5 m，规划包络向上取整为 **593 × 593 × 469 mm**，额外安全余量 0.1 m。更换模型须核对方向、原点、轮底高度、雷达外参、包络和起点净空。`--deflection-mm` 只控制曲面离散误差，不能去掉整车上的紧固件，也不会自动还原关节或材料。
+
+## 完整装配如何保真并减重
+
+让机械组只维护完整装配，另存可重复导出的仿真配置。**模型按相对运动拆分，不按零件总数拆分**。每个刚体使用稳定名称，三类数据分别维护：
+
+| 数据 | 来源和处理 | 验收方式 |
+| --- | --- | --- |
+| 外观 | 从装配配置抑制螺纹、细小倒角、不可见内部件，按刚体合并。回放用中等精度网格，批量训练可关闭外观。 | 叠加 CAD 检查轮廓、离地间隙和传感器遮挡；记录面数、内存和每秒仿真步数。 |
+| 接触 | 轮胎保留实测半径、宽度和轴向；车身使用多个盒或凸块，保留底部突出物和轮间空隙。场地显示网格也不能直接当成单个凸碰撞体。 | 先做落地、原地转向、贴边、斜坡和越坎测试，检查接触点及是否提前碰撞。 |
+| 动力学 | 从未简化装配按刚体导出实际质量、质心及质心处惯量张量，计入电池、线束等遗漏质量。统一坐标轴和 SI 单位后写入 `inertial`；不得由减面网格反推。 | 对照称重、轮载、加减速与滑行曲线。单独记录关节原点、轴向、零位、限位、传动比、扭矩曲线和控制延迟。 |
+
+建议第一版只替换底盘：固定部分合并、独立轮保留关节，先在简单平面上恢复重力与接触，改为轮端驱动，再切换场地。当前速度注入后端要保留为导航基线，动力学使用独立场景与控制接口。若是闭链轮腿，再按实际机构补约束、校验自由度与全行程。把装配版本、每个刚体参数和网格哈希一起保存，换版后只重建变化的刚体，并对比同一组测试。
+
+公开案例可借鉴流程，不能据此推断多数战队的做法：[复旦星云 EGA](https://bbs.robomaster.com/article/1941627) 强调模型、装配、观测和控制延迟的一致性；[华南虎](https://github.com/scutrobotlab/wheeled-legged_RL) 提供轮腿训练工程。建议先用实测日志标定摩擦、响应和延迟，再在测量范围内随机化，最后用独立仿真回放相同动作，逐项对齐关节顺序、单位和采样频率。几何与惯量约定见 [MuJoCo 建模指南](https://mujoco.readthedocs.io/en/3.3.7/modeling.html) 和 [MJCF 参考](https://mujoco.readthedocs.io/en/3.3.7/XMLreference.html#body-inertial)。
