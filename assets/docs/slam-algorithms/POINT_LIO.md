@@ -17,7 +17,9 @@
 
 ### 上游原名与当前适配对应
 
-状态定义与量测路径见 [state_types.h](../../../src/navigation/slam/Point-LIO/include/state_types.h)、[输入状态滤波器](../../../src/navigation/slam/Point-LIO/native/filter.cpp)和[输出状态滤波器](../../../src/navigation/slam/Point-LIO/native/output_filter.cpp)。
+从 [state.hpp](../../../src/navigation/slam/Point-LIO-new/state.hpp) 查看两种状态的成员和误差块位置。
+[filter.cpp](../../../src/navigation/slam/Point-LIO-new/filter.cpp) 根据工厂选择实例化
+`Ikfom<InputState>` 或 `Ikfom<OutputState>`，两者共用 [ikfom.hpp](../../../src/navigation/slam/Point-LIO-new/ikfom.hpp) 中的传播和观测更新。
 下表是语义对应与实现路径，不宣称数值可以不经单位/离散化核对直接复制。
 
 | 上游配置原名 | 当前配置/状态 | 对应关系与限制 |
@@ -25,14 +27,14 @@
 | `mapping.gyr_cov_input` | `noise.gyro_variance` | input-state 陀螺过程噪声方向；当前桥接直接填 Q 的旋转块 |
 | `mapping.acc_cov_input` | `noise.acceleration_variance` | input-state 加速度过程噪声方向；填速度块 |
 | `mapping.b_gyr_cov` / `mapping.b_acc_cov` | `noise.gyro_bias_variance` / `noise.acceleration_bias_variance` | 偏置过程噪声 |
-| `mapping.lidar_meas_cov` | `solver.measurement_variance` | 点面残差方差；桥接在上游信息形式分支中传倒数精度 |
+| `mapping.lidar_meas_cov` | `solver.measurement_variance` | 每行点面残差的方差，观测行数变化时含义不变 |
 | `mapping.extrinsic_R` / `mapping.extrinsic_T` | `frames.lidar_in_base.orientation_xyzw` / `position_m` | 旋转矩阵与四元数表示不同，必须核对变换方向 |
 | `mapping.plane_thr` / `mapping.match_s` | 项目 `matching.*` | iVox 近邻、平面阈值与基于量程的点面门限 |
 | `mapping.acc_cov_output` / `mapping.gyr_cov_output` / `mapping.imu_meas_acc_cov` / `mapping.imu_meas_omg_cov` | 输出模型的默认常量 | 角速度和比力的随机游走与 IMU 量测噪声 |
 | `mapping.satu_acc` / `mapping.satu_gyro` / `mapping.extrinsic_est_en` | `solver.acceleration_saturation_mps2` / `solver.gyro_saturation_rps` | 输出模型逐轴屏蔽饱和观测，雷达外参固定标定 |
 
-当前 24 维误差状态由位置、旋转、雷达外参旋转/平移、速度、两种偏置和重力八个三维局部块组成；
-确切成员拼写以 state_types.h 为准。当前输出端只公开所需位姿与速度，并不把全部内部块暴露为接口。
+24 维误差状态由位置、旋转、雷达外参旋转与平移、速度、两种偏置和重力八个三维局部块组成。
+30 维输出状态在速度后插入角速度和比力，重力在两个偏置之前。导航接口从中读取位姿、速度和角速度。
 
 当前配置：[ `config/slam/pointlio.yaml` ](../../../config/slam/pointlio.yaml)。下表保留配置键的大小写与层级；默认值是仓库示例，不是跨设备推荐值。
 
@@ -62,7 +64,7 @@
 
 ### 概括性的调参顺序
 
-先校准时间、IMU 单位和外参，再用静态/旋转回放验证传播；然后调公共地图分辨率、匹配距离和平面门限；最后调过程噪声、量测方差和迭代预算。每次对照有效匹配数、残差和轨迹误差，不以“点云看起来重合”作为唯一指标。
+先校准时间、IMU 单位和外参，再用静态和旋转回放验证传播。然后调公共地图分辨率、匹配距离和平面门限，最后调过程噪声和量测方差。每次对照有效匹配数、残差和轨迹误差，不以“点云看起来重合”作为唯一指标。
 
 ## 输入输出的数学合同
 
@@ -92,7 +94,7 @@ Point-LIO 的学习重点是：雷达一帧并非同一时刻采样，估计可�
 
 用 R、p、v 表示 IMU 在世界系的旋转、位置和速度，b_g/b_a 表示偏置，g 表示重力；外参描述雷达到 IMU 的刚性变换。本文先用这些物理量解释共同运动学，不把简化符号表当作完整 24 维内存布局。
 
-IMU 提供角速度与比力，雷达提供 pᵢᴸ 和采样时刻 tᵢ。原生桥接读取 Point-LIO 的状态定义与传播/Jacobian 方程，采用 input-state 路径；论文与上游还包含其他状态及 IMU 处理设计。
+IMU 提供角速度与比力，雷达提供 pᵢᴸ 和采样时刻 tᵢ。默认输入模型用去偏读数传播。输出模型用估计的角速度和比力传播，在真实 IMU 时刻校正这两个量及其偏置。
 
 
 $$
@@ -107,7 +109,7 @@ $$
 
 ### 原生状态的具体组成
 
-`state_input` 的局部自由度按 [p, R, R_IL, t_IL, v, b_g, b_a, g] 共八个三维块排列，因此为 24 维误差状态；旋转块实际用 SO(3) 保存，不能解释成 24 个彼此无约束的普通标量。状态中有外参块不等于原生产品已开放在线外参估计。
+`InputState` 的局部自由度按 [p, R, R_IL, t_IL, v, b_g, b_a, g] 排列为八个三维块，共计 24 维。旋转块在 SO(3) 上以单位四元数保存，每个块对应三个局部误差分量。外参保持标定值。
 
 
 $$
@@ -121,6 +123,14 @@ $$
 
 
 [a]× 是叉乘矩阵，满足 [a]×b=a×b。最后两项解释姿态与加速度偏置为何能影响速度预测，也说明重力与姿态初值错误会被积分成位置漂移。
+
+### 如何阅读模板滤波器
+
+1. `predict` 用当前速度、姿态推进位置和速度。姿态右乘机体系角增量的指数映射，保留小于或等于 10⁻⁷ rad 的微小转动。
+2. `linearize` 在传播后的姿态处计算误差转移矩阵 F，按原实现更新 P ← F P Fᵀ + Δt² Q。输入模型用读数减偏置，偏置增加会减小用于传播的角速度或比力。输出模型直接使用状态中的角速度和比力，因此这两组雅可比的符号相反。
+3. `observeImu` 只用于 `OutputState`。每个轴的观测等于运动状态加偏置。读数绝对值达到对应门限的 99% 时跳过该轴，其余轴照常更新。
+4. `update` 对同一时间组只匹配一次。点面雅可比 H 只有位姿六列。超过六行时，`compressObservation` 对 H 做 QR 分解，并对残差施加相同的正交变换。等方差噪声在变换后仍然独立，六行以外的雅可比为零，可以丢弃对应残差。
+5. `correct` 在同一个切空间内逐行更新。每行先从残差中减去已有增量的贡献，再更新增量和协方差。最后 `inject` 一次性把整组增量加到欧氏状态并右乘到旋转状态。这样既能处理单点，也无需对大矩阵求逆。
 
 ## 2. 为什么更新必须尊重逐点时间
 
@@ -152,7 +162,8 @@ $$
 
 ## 仓库实现与配置
 
-- [src/navigation/slam/Point-LIO/include/state_types.h](../../../src/navigation/slam/Point-LIO/include/state_types.h)
+- [模板滤波器](../../../src/navigation/slam/Point-LIO-new/ikfom.hpp)
+- [整组更新对照、微小转动与饱和测试](../../../src/navigation/nav_common/test/slam/test_pointlio_ikfom.cpp)
 - [src/navigation/slam/Point-LIO/native](../../../src/navigation/slam/Point-LIO/native)
 - [src/navigation/nav_common/slam/README.md](../../../src/navigation/nav_common/slam/README.md)
 
