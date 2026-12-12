@@ -86,9 +86,7 @@ namespace pure::slam::pointlio_new {
       pose.orientation = (pose.orientation * rotation).normalized();
 
       // 沿用 Point-LIO 的离散化顺序，在传播后的姿态上计算 F。
-      const auto transition = linearize(dt, angle, rotation, force);
-      covariance_ = transition * covariance_ * transition.transpose();
-      covariance_.diagonal() += noise_ * (dt * dt);
+      propagateCovariance(dt, angle, rotation, force);
     }
 
     /// @brief 在真实 IMU 时间戳同化未饱和的轴。输入模型无需重复观测。
@@ -150,30 +148,43 @@ namespace pure::slam::pointlio_new {
       return std::abs(value) < 0.99 * limit;
     }
 
-    Covariance linearize(double dt, const core::Vec3d& angle,
-                         const core::Quaterniond& rotation,
-                         const core::Vec3d& force) const {
-      Covariance f = Covariance::Identity();
+    void propagateCovariance(double dt, const core::Vec3d& angle,
+                             const core::Quaterniond& rotation,
+                             const core::Vec3d& force) {
       const Eigen::Matrix3d r = state_.pose.orientation.toRotationMatrix();
-      auto block = [&f](int row, int col) {
-        return f.template block<3, 3>(row, col);
-      };
-      block(State::kPosition, State::kVelocity).diagonal().setConstant(dt);
-      block(State::kRotation,
-            State::kRotation) = rotation.conjugate().toRotationMatrix();
-      block(State::kVelocity, State::kRotation) = -dt * r * skew(force);
-      block(State::kVelocity, State::kGravity).diagonal().setConstant(dt);
-
-      // 输入模型对偏置求导，输出模型对角速度、比力求导，符号相反。
+      const Eigen::Matrix3d transport = rotation.conjugate().toRotationMatrix();
+      const Eigen::Matrix3d tilt = -dt * r * skew(force);
       const Eigen::Matrix3d gyro = dt * rightJacobian(angle);
-      if constexpr (kOutput) {
-        block(State::kRotation, State::kAngularVelocity) = gyro;
-        block(State::kVelocity, State::kSpecificForce) = dt * r;
-      } else {
-        block(State::kRotation, State::kGyroBias) = -gyro;
-        block(State::kVelocity, State::kAccelBias) = -dt * r;
-      }
-      return f;
+      const Eigen::Matrix3d accel = dt * r;
+
+      // F 只有位置、姿态、速度三组行偏离单位阵。直接计算 F X，
+      // 保留每一列的互协方差，避免两次完整的稠密矩阵乘法。
+      auto apply = [&](const Covariance& x) {
+        Covariance result = x;
+        auto rows = [&x](int index) { return x.template middleRows<3>(index); };
+        auto position = result.template middleRows<3>(State::kPosition);
+        auto attitude = result.template middleRows<3>(State::kRotation);
+        auto velocity = result.template middleRows<3>(State::kVelocity);
+        position += dt * rows(State::kVelocity);
+        attitude.noalias() = transport * rows(State::kRotation);
+        velocity.noalias() += tilt * rows(State::kRotation);
+        velocity += dt * rows(State::kGravity);
+
+        // 去偏读数对偏置的导数为负，输出模型直接使用运动状态。
+        if constexpr (kOutput) {
+          attitude.noalias() += gyro * rows(State::kAngularVelocity);
+          velocity.noalias() += accel * rows(State::kSpecificForce);
+        } else {
+          attitude.noalias() -= gyro * rows(State::kGyroBias);
+          velocity.noalias() -= accel * rows(State::kAccelBias);
+        }
+        return result;
+      };
+
+      // (F (F P)ᵀ)ᵀ = F P Fᵀ，两次左乘共用同一套块运算。
+      const Covariance fp = apply(covariance_);
+      covariance_ = apply(fp.transpose()).transpose();
+      covariance_.diagonal() += noise_ * (dt * dt);
     }
 
     // z = x + b + n。每行雅可比只有运动状态和偏置两个非零项。

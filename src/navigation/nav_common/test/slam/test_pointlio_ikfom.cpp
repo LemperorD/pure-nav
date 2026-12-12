@@ -3,6 +3,7 @@
 #include <limits>
 
 #include "slam/Point-LIO-new/filter.hpp"
+#include "slam/Point-LIO-new/state.hpp"
 #include "test_helpers.hpp"
 
 namespace {
@@ -91,6 +92,76 @@ namespace {
           "missing velocity cross covariance");
   }
 
+  // 以完整 F P Fᵀ 为参照，连续转动和加速后用同一个残差检查交叉增益。
+  void checkDensePropagation(Filter& filter, bool output) {
+    slam::Config config;
+    config.initial_covariance = .3;
+    core::ImuSample sample;
+    sample.angular_velocity = {.4, -.2, .8};
+    sample.acceleration = {.6, .1, 9.7};
+    filter.reset(config, sample);
+
+    const int size = output ? 30 : 24;
+    Eigen::MatrixXd p = config.initial_covariance
+                      * Eigen::MatrixXd::Identity(size, size);
+    Eigen::VectorXd q = Eigen::VectorXd::Zero(size);
+    const int bias = output ? 24 : 15;
+    q.segment<3>(bias).setConstant(config.gyro_bias_variance);
+    q.segment<3>(bias + 3).setConstant(config.acceleration_bias_variance);
+    if (output) {
+      const pointlio::OutputOptions options;
+      q.segment<3>(12).setConstant(options.velocity_random_walk_variance);
+      q.segment<3>(15).setConstant(options.gyro_random_walk_variance);
+      q.segment<3>(18).setConstant(options.acceleration_random_walk_variance);
+    } else {
+      q.segment<3>(3).setConstant(config.gyro_variance);
+      q.segment<3>(12).setConstant(config.acceleration_variance);
+    }
+
+    for (double dt : {.01, .025, .005, .03}) {
+      filter.predict(sample, dt);
+      const core::Vec3d angle = dt * sample.angular_velocity;
+      const auto r = filter.pose().orientation.toRotationMatrix();
+      const double sign = output ? 1. : -1.;
+      Eigen::MatrixXd f = Eigen::MatrixXd::Identity(size, size);
+      f.block<3, 3>(0, 12).diagonal().setConstant(dt);
+      f.block<3, 3>(3, 3) = pointlio::expSO3(-angle).toRotationMatrix();
+      f.block<3, 3>(3, 15) = sign * dt * pointlio::rightJacobian(angle);
+      f.block<3, 3>(12, 3) = -dt * r * pointlio::skew(sample.acceleration);
+      f.block<3, 3>(12, 18) = sign * dt * r;
+      f.block<3, 3>(12, 21).diagonal().setConstant(dt);
+      p = f * p * f.transpose();
+      p.diagonal() += dt * dt * q;
+    }
+
+    Observation obs;
+    obs.h = Eigen::MatrixXd::Identity(6, 6);
+    obs.residual = Eigen::VectorXd::LinSpaced(6, -.03, .04);
+    Eigen::MatrixXd innovation = p.topLeftCorner(6, 6);
+    innovation.diagonal().array() += config.measurement_variance;
+    const Eigen::VectorXd delta = p.leftCols(6)
+                                * innovation.ldlt().solve(obs.residual);
+    const auto pose = filter.pose();
+    const auto velocity = filter.velocity();
+    const auto expected = pose.orientation
+                        * pointlio::expSO3(delta.segment<3>(3));
+    check(filter.update([&](const auto&) { return obs; }),
+          "dense reference update");
+    check((filter.pose().position - pose.position - delta.head<3>()).norm()
+                  < 1e-12
+              && filter.pose().orientation.angularDistance(expected) < 1e-12
+              && (filter.velocity() - velocity - delta.segment<3>(12)).norm()
+                     < 1e-12,
+          "block propagation differs from dense reference");
+    if (output) {
+      check((filter.angularVelocity(sample) - sample.angular_velocity
+             - delta.segment<3>(15))
+                    .norm()
+                < 1e-12,
+            "angular cross covariance");
+    }
+  }
+
   void checkSaturation() {
     pointlio::OutputOptions options;
     options.gyro_saturation_rps = 10.;
@@ -122,6 +193,8 @@ int main() {
       checkLidar(*filter);
       checkPrediction(*filter);
     }
+    checkDensePropagation(*input, false);
+    checkDensePropagation(*output, true);
     checkSaturation();
   } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
