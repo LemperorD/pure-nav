@@ -50,6 +50,8 @@ LABELS = {
     'frequency_hz': '运行频率', 'validity_s': '规划有效期',
     'max_cell_age_s': '最大网格年龄', 'cruise_speed_mps': '巡航速度',
     'smoothing_samples': '平滑采样数', 'lookahead_m': '前瞻距离',
+    'mppi_samples': '每轮采样轨迹数', 'mppi_iterations': '优化迭代次数',
+    'mppi_temperature': '权重温度', 'mppi_noise_std_mps': '速度扰动标准差',
     'position_tolerance_m': '位置容差', 'translation_kp': '平移比例 Kp',
     'translation_ki': '平移积分 Ki', 'translation_kd': '平移微分 Kd',
     'rotation_kp': '旋转比例 Kp', 'rotation_ki': '旋转积分 Ki',
@@ -112,6 +114,7 @@ OPTIONS = {
     'planner': [('grid_esdf_ego', '2D ESDF + EGO Local'),
                 ('grid_esdf_minco', '2D ESDF + MINCO Local'),
                 ('grid_esdf_neupan', '2D ESDF + NeuPAN Local'),
+                ('grid_esdf_mppi', '2D ESDF + MPPI Local'),
                 ('astar', 'A*'), ('astar_bspline', 'A* B-Spline'),
                 ('jps', 'JPS'), ('jps_bspline', 'JPS B-Spline')],
     'controller': [('omni_pid', '全向 PID'), ('mpc', 'MPC')],
@@ -152,6 +155,7 @@ INTEGER_FIELDS = {
     'timeout_ms', 'max_frame_bytes', 'shm_capacity', 'baud', 'capacity', 'point_stride',
     'max_points', 'min_matches', 'iterations', 'inflation_step', 'point_filt_num',
     'batch_update_size', 'smoothing_samples', 'horizon', 'port', 'autoaim_port',
+    'mppi_samples', 'mppi_iterations',
     'input_width', 'input_height', 'device_id', 'num_threads', 'max_detections', 'target_color',
     'min_tracking_frames', 'min_geometry_observations', 'large_class_ids',
 }
@@ -168,6 +172,9 @@ FIELD_GROUPS = {
     'navigation': {
         '运行模式': ['mode', 'motion', 'occupancy_mapping', 'web_goals'],
         '地图与输入文件': ['prior_map', 'output_map', 'backend', 'scans', 'debug_snapshot'],
+    },
+    'planner:grid_esdf_mppi': {
+        'MPPI 采样与优化': ['mppi_samples', 'mppi_iterations', 'mppi_temperature', 'mppi_noise_std_mps'],
     },
 }
 

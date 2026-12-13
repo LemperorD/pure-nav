@@ -99,6 +99,23 @@ class ParameterTest(unittest.TestCase):
         self.assertEqual((self.root / result['backup']).read_text(), original)
         self.assertEqual(self.request('/api/parameters/save', body)[0], 409)
 
+    def test_mppi_planner_form(self):
+        key = 'grid_esdf_mppi'
+        body = self.form_body('navigation', ['algorithms', 'planner'], key)
+        code, result = self.request('/api/parameters/validate', body)
+        self.assertEqual(code, 200, result)
+        fields = {f['path'][-1]: f for f in self.store.read(key)['fields']}
+        self.assertEqual(fields['mppi_samples']['type'], 'integer')
+        self.assertEqual(fields['mppi_iterations']['type'], 'integer')
+        self.assertEqual(fields['mppi_temperature']['type'], 'number')
+        self.assertEqual(fields['mppi_noise_std_mps']['unit'], 'm/s')
+        for name, value in [('mppi_samples', 1.5), ('mppi_samples', 1), ('mppi_samples', 4097),
+                            ('mppi_iterations', 0), ('mppi_iterations', 11),
+                            ('mppi_temperature', 0), ('mppi_noise_std_mps', -0.1)]:
+            with self.subTest(field=name):
+                body = self.form_body(key, [name], value)
+                self.assertEqual(self.request('/api/parameters/validate', body)[0], 400)
+
     def test_neural_detector_forms(self):
         for backend in ('cuda', 'onnxruntime', 'openvino'):
             with self.subTest(backend=backend):
