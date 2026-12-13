@@ -178,7 +178,7 @@ runtime.setChassisMotion({ChassisMotionMode::kPathNormal});
 在独立使用 `IControl` 时，通过 `ControlInput::motion` 传入同样的请求，并在保持或取消任务时撤掉活动轨迹。设备后端可选导出 `extern "C" bool pure_nav_read_chassis_motion(pure::app::NavigationBackend*, pure::core::ChassisMotion*)`。导航进程在控制线程调用该函数。函数须非阻塞，有新请求时写入第二个参数并返回 `true`。返回 `false` 时维持上次模式。
 
 两个控制后端都从路径几何生成普通模式航向，每周期用实测 yaw 将地图系平移转换为底盘速度。
-[NeuPAN](NEUPAN.md) 将 `Trajectory::translation` 设为 `kTimedVelocity`，控制器执行当前时间段的地图系平移指令。普通模式由 PID 或 MPC 计算航向，自转模式使用受限角速度。控制器用真实任务终点判断到达，局部预测末点只表示预测范围。
+[NeuPAN](NEUPAN.md) 和 [MPPI](../planning-algorithms/MPPI.md) 将 `Trajectory::translation` 设为 `kTimedVelocity`，控制器执行当前时间段的地图系平移指令。普通模式由 PID 或 MPC 计算航向，自转模式使用受限角速度。控制器用真实任务终点判断到达，局部预测末点只表示预测范围。
 
 对于默认的 `kTrackTrajectory`，PID 小陀螺模式直接使用限幅后的角速度。MPC 在预测窗口内使用当前限幅角速度，基于实测 yaw 积分预测自转，同时优化平移。轮速、功率和执行机构的约束仍由设备层负责。
 

@@ -107,7 +107,7 @@ RogMap 需 `registered_scan.complete`、Map/Odom 坐标、同帧 sequence/sessio
 
 | API | 行为 |
 | --- | --- |
-| pure::planner::defaultConfigPath(algorithm="grid_esdf_ego") | 支持 grid_esdf_ego / grid_esdf_minco / grid_esdf_neupan / astar / astar_bspline / jps / jps_bspline |
+| pure::planner::defaultConfigPath(algorithm="grid_esdf_ego") | 支持 grid_esdf_ego / grid_esdf_minco / grid_esdf_neupan / grid_esdf_mppi / astar / astar_bspline / jps / jps_bspline |
 | pure::planner::makeFactoryFor(algorithm) | 按模块默认参数创建工厂 |
 | pure::planner::makeFactory(config_path=defaultConfigPath()) | 显式调参文件工厂 |
 | IPlan::globalPlan(PlanningInput) | 最新定位、任务、地形、能力 → 几何全局路线 |
@@ -129,7 +129,7 @@ TrajectoryPoint 包含 pose、参考系 linear_velocity、yaw_rate_rps、严格�
 status 和有效期。零点路径不能表示成功。
 
 `Trajectory::translation` 默认使用 `TranslationMode::kTrackTrajectory`，速度仅作跟踪参考。
-`grid_esdf_neupan` 通过复核后使用 `kTimedVelocity`，并填写真实任务终点 `goal_position`。
+`grid_esdf_neupan` 和 `grid_esdf_mppi` 的移动轨迹通过复核后使用 `kTimedVelocity`，并填写真实任务终点 `goal_position`。
 按轨迹头的单调时间起算，在 `[t_i, t_{i+1})` 执行第 i 点的参考系 XY 速度（m/s）。
 首点时间为零，末点后禁止外推，命令不得延续到下一段。
 `PlanningInput::motion` 用于到达判定，`ControlInput::motion` 决定本周期的航向策略。

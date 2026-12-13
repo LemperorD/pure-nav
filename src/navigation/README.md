@@ -6,7 +6,7 @@
 | --- | --- |
 | `slam/` | Faster-LIO、Point-LIO、Super-LIO 的原生滤波、空间索引与具体产品。 |
 | `perception/` | 地形、二维栅格 ESDF、ROG-Map 射线占据和三维 ESDF、M-detector 动态分割。 |
-| `planner/` | A*、JPS、局部栅格引导、EGO、MINCO 与 [NeuPAN](../../assets/docs/navigation/NEUPAN.md)。 |
+| `planner/` | A*、JPS、局部栅格引导、EGO、MINCO、[MPPI](../../assets/docs/planning-algorithms/MPPI.md) 与 [NeuPAN](../../assets/docs/navigation/NEUPAN.md)。 |
 | `controller/` | `pid_controller` 前视点与航向控制，以及基于 acados 的 `mpc_controller`。 |
 | `nav_common/` | 工厂、地图读写、任务信箱、运行时装配、公共地形校验和所有导航测试。 |
 

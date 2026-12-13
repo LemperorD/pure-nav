@@ -831,7 +831,7 @@ step_up_m、drop_down_m、clearance_m、confidence、traversal_cost、observed_n
 <tbody>
 <tr>
 <td>pure::planner::defaultConfigPath(algorithm="grid_esdf_ego")</td>
-<td>支持 grid_esdf_ego / grid_esdf_minco / grid_esdf_neupan / astar / astar_bspline / jps / jps_bspline</td>
+<td>支持 grid_esdf_ego / grid_esdf_minco / grid_esdf_neupan / grid_esdf_mppi / astar / astar_bspline / jps / jps_bspline</td>
 </tr>
 <tr>
 <td>pure::planner::makeFactoryFor(algorithm)</td>
@@ -864,7 +864,7 @@ TraversePassage 的多层穿行须由适配器显式实现，不隐式当成 GoT
 <code>time_from_start_s</code> 和 terrain。Trajectory 包含任务编号、地形 sequence/session、
 status 和有效期。零点路径不能表示成功。</p>
 <p><code>Trajectory::translation</code> 默认使用 <code>TranslationMode::kTrackTrajectory</code>，速度仅作跟踪参考。
-<code>grid_esdf_neupan</code> 通过复核后使用 <code>kTimedVelocity</code>，并填写真实任务终点 <code>goal_position</code>。
+<code>grid_esdf_neupan</code> 和 <code>grid_esdf_mppi</code> 的移动轨迹通过复核后使用 <code>kTimedVelocity</code>，并填写真实任务终点 <code>goal_position</code>。
 按轨迹头的单调时间起算，在 <code>[t_i, t_{i+1})</code> 执行第 i 点的参考系 XY 速度（m/s）。
 首点时间为零，末点后禁止外推，命令不得延续到下一段。
 <code>PlanningInput::motion</code> 用于到达判定，<code>ControlInput::motion</code> 决定本周期的航向策略。
@@ -2811,6 +2811,12 @@ IMU 标定 CLI 退出 0 成功、1 参数/格式/求解错误、2 输入结束�
 <td>2D ESDF + NeuPAN 局部规划</td>
 <td><a href="../../../src/navigation/nav_common/planner/backends/grid_esdf_neupan/config.yaml">src/navigation/nav_common/planner/backends/grid_esdf_neupan/config.yaml</a></td>
 <td><code>planner:grid_esdf_neupan</code></td>
+</tr>
+<tr>
+<td><code>grid_esdf_mppi</code></td>
+<td>2D ESDF + MPPI 局部规划</td>
+<td><a href="../../../src/navigation/nav_common/planner/backends/grid_esdf_mppi/config.yaml">src/navigation/nav_common/planner/backends/grid_esdf_mppi/config.yaml</a></td>
+<td><code>planner:grid_esdf_mppi</code></td>
 </tr>
 <tr>
 <td><code>jps_bspline</code></td>

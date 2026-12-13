@@ -18,7 +18,7 @@ auto local = planner.localPlan(input, global);
 链接 `pure_nav_planner` 即可获得公共头及 core 接口。
 `nav_common/planner` 提供工厂、配置和构建入口，算法实现放在
 [`src/navigation/planner`](../../planner/) 下的 `astar/`、`jps/`、`grid_local/`、
-`ego_planner/`、`minco/` 和 `neupan/`。
+`ego_planner/`、`minco/`、`neupan/` 和 `mppi/`。
 全局样条使用[感知层的二维距离变换](../../perception/grid_esdf/)，输入由规划器按车体能力生成的通行栅格。
 B 样条优化位于 `src/common/bspline`，由公共库 `pure_nav_bspline` 提供，
 规划器仅依赖该库；其他模块可独立链接复用。
@@ -36,6 +36,9 @@ B 样条优化位于 `src/common/bspline`，由公共库 `pure_nav_bspline` 提�
   首次使用执行 `bash scripts/autoBuild.sh project --neupan`，其他规划器无需此依赖。
   运行仿真时传入 `--planner grid_esdf_neupan`。求解或复核失败时不切换算法。
   [接口、适配边界和 Gazebo 对比](../../../../assets/docs/navigation/NEUPAN.md)。
+- `algorithm: grid_esdf_mppi`（实验）：原生 C++ 全向局部规划器。局部 JPS 引导采样，
+  用二维距离场给贴障轨迹加代价，输出 20 段各 0.1 s 的平移指令。复核失败时停车。
+  仿真使用 `--planner grid_esdf_mppi`。详见 [MPPI 参数与验证](../../../../assets/docs/planning-algorithms/MPPI.md)。
 - `algorithm: astar`：八邻域 A*，全局与局部保留逐格路径点。直行/对角边长分别
   为 1 和 √2，使用 octile 启发式；两个正交邻格均安全才允许对角移动。
 - `algorithm: astar_bspline`：全局 A*；局部 A* 后复用 B 样条优化。逐格输出
