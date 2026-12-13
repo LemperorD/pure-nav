@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <climits>
+#include <limits>
 
 #include "ego_planner/ego_planner.hpp"
+#include "grid_esdf/grid_esdf.hpp"
 #include "jps_planner/jps_algorithm.hpp"
 #include "minco/minco.hpp"
 #include "nav_common/terrain_guard.hpp"
@@ -48,11 +50,11 @@ namespace pure::planner::detail {
         const auto& v = *in_.terrain.volume;
         const auto& r = in_.robot;
         const auto& g = in_.terrain.surface;
-        const auto x = static_cast<std::size_t>((p.x() - g.origin.x)
-                                                / g.resolution_m);
-        const auto y = static_cast<std::size_t>((p.y() - g.origin.y)
-                                                / g.resolution_m);
-        const double ground = g.at(x, y).ground_z;
+        const auto column = static_cast<std::size_t>((p.x() - g.origin.x)
+                                                     / g.resolution_m);
+        const auto row = static_cast<std::size_t>((p.y() - g.origin.y)
+                                                  / g.resolution_m);
+        const double ground = g.at(column, row).ground_z;
         // Circumscribed square supports arbitrary chassis yaw. Extra quarter
         // voxel covers the gap between consecutive swept-volume samples.
         const double radius = .5 * std::hypot(r.length_m, r.width_m)
@@ -132,7 +134,8 @@ namespace pure::planner::detail {
 
   Trajectory gridLocalPlan(const PlanningInput& in, const Trajectory& route,
                            Timestamp max_age, double speed,
-                           LocalTrajectory method, NeuPanSolver* solver) {
+                           LocalTrajectory method, NeuPanSolver* solver,
+                           const MppiConfig& mppi) {
     Trajectory out;
     const auto now = in.state.header.stamp_ns;
     if (!snapshotValid(in.state, in.terrain, in.robot, now)) {
@@ -179,11 +182,15 @@ namespace pure::planner::detail {
                       <= in.goal.heading_tolerance_rad;
     const bool at_position = (start - in.goal.target.position).norm()
                           <= in.goal.position_tolerance_m;
+    const bool timed = method == LocalTrajectory::kNeuPan
+                    || method == LocalTrajectory::kMppi;
     // 全局路线可能来自上一个模式。按当前快照判定到达，避免把零长引导线
-    // 交给 NeuPAN。切回普通模式时仍可在当前位置对齐任务航向。
-    if (at_position
-        && (spinning || method == LocalTrajectory::kNeuPan
-            || (route.status == PlanStatus::kArrived && aligned))) {
+    // 交给分段速度求解器。切回普通模式时仍可在当前位置对齐任务航向。
+    const bool hold = in.goal.task == NavigationTask::kHold;
+    if (hold
+        || (at_position
+            && (spinning || timed
+                || (route.status == PlanStatus::kArrived && aligned)))) {
       // 原地指令也受动态障碍的最短预测期限约束。
       for (const auto& obstacle : in.terrain.dynamic_obstacles) {
         out.valid_until_ns = std::min(out.valid_until_ns,
@@ -194,13 +201,13 @@ namespace pure::planner::detail {
       }
       TrajectoryPoint stopped;
       stopped.pose = in.state.pose;
-      if (!spinning && !aligned) {
+      if (!hold && !spinning && !aligned) {
         stopped.pose.orientation = in.goal.target.orientation;
       }
       stopped.terrain = terrainCell(start).type;
       out.waypoints.push_back(stopped);
-      out.status = spinning || aligned ? PlanStatus::kArrived
-                                       : PlanStatus::kReady;
+      out.status = hold || spinning || aligned ? PlanStatus::kArrived
+                                               : PlanStatus::kReady;
       return out;
     }
     speed = std::min(speed, in.robot.max_speed_mps);
@@ -302,13 +309,42 @@ namespace pure::planner::detail {
     if (!safe(guide)) {
       return out;
     }
-    if (minco || method == LocalTrajectory::kNeuPan) {
-      if (!minco && !solver) {
-        return out;
+    if (minco || timed) {
+      std::vector<TrajectoryPoint> samples;
+      if (minco) {
+        samples = sampleMinco(guide, in.state.linear_velocity, speed, horizon,
+                              sample_step);
+      } else if (method == LocalTrajectory::kMppi) {
+        // 复用包含车体膨胀与动态扫掠的局部 JPS 掩码。格心距离仅用于
+        // 采样排序，最终仍独立复核加权后整条轨迹的真实足迹。
+        const auto distance = perception::signedDistance2D(costs, w, h, res,
+                                                           253);
+        const auto obstacleCost = [&](double x, double y) {
+          const double ix = (x - g.origin.x) / res - ox;
+          const double iy = (y - g.origin.y) / res - oy;
+          if (!(ix >= 0 && ix < w && iy >= 0 && iy < h)
+              || costs[int(iy) * w + int(ix)] != 0) {
+            return std::numeric_limits<double>::infinity();
+          }
+          // 双线性插值让同一格内的候选也能区分距障碍边界的远近。
+          const double u = std::clamp(ix - .5, 0., w - 1.);
+          const double v = std::clamp(iy - .5, 0., h - 1.);
+          const int left = int(u), top = int(v);
+          const auto row = [&](int j) {
+            const double a = distance[j * w + left];
+            const double b = distance[j * w + std::min(left + 1, w - 1)];
+            return a + (u - left) * (b - a);
+          };
+          const double d = (1 - (v - top)) * row(top)
+                         + (v - top) * row(std::min(top + 1, h - 1));
+          const double deficit = std::max(0., 1.5 * res - d);
+          return 4. * deficit * deficit;
+        };
+        samples = sampleMppi(guide, in.state.linear_velocity, speed, mppi,
+                             obstacleCost);
+      } else if (solver) {
+        samples = solver->solve(in, guide, speed);
       }
-      auto samples = !minco ? solver->solve(in, guide, speed)
-                            : sampleMinco(guide, in.state.linear_velocity,
-                                          speed, horizon, sample_step);
       std::vector<Vec3d> positions;
       positions.reserve(samples.size());
       for (const auto& sample : samples) {
@@ -316,7 +352,7 @@ namespace pure::planner::detail {
                                sample.pose.position.y(), 0.);
       }
       if (!samples.empty() && safe(positions, true)) {
-        if (!minco) {
+        if (timed) {
           // 优化器的位置增量和速度积分可能不同，复核有效期内实际要执行
           // 的分段速度，不能只检查预测点之间的连线。
           std::vector<Vec3d> commanded{positions.front()};
@@ -352,8 +388,8 @@ namespace pure::planner::detail {
         out.status = PlanStatus::kReady;
         return out;
       }
-      // 保留真实求解失败，避免将 EGO 回退误计为 NeuPAN 成功。
-      if (!minco) {
+      // 保留真实求解失败，分段速度规划失败时不回退到几何跟踪。
+      if (timed) {
         return out;
       }
       // A minimum-jerk curve can cut a corner. Reuse the collision-checked

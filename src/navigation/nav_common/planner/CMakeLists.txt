@@ -9,6 +9,7 @@ set(PURE_NAV_MINCO_ROOT "${PURE_NAV_PLANNER_ALGORITHM_ROOT}/minco")
 add_library(pure_nav_planner STATIC
     factory.cpp
     ${PURE_NAV_PLANNER_ALGORITHM_ROOT}/neupan/src/solver.cpp
+    ${PURE_NAV_PLANNER_ALGORITHM_ROOT}/mppi/src/mppi.cpp
     ${PURE_NAV_ASTAR_ROOT}/src/astar_algorithm.cpp
     ${PURE_NAV_JPS_ROOT}/src/jps_algorithm.cpp
     ${PURE_NAV_JPS_ROOT}/src/detail/jps_obstacle.cpp
@@ -22,6 +23,7 @@ target_include_directories(pure_nav_planner PUBLIC
     ${PURE_NAV_MINCO_ROOT}/include
     ${PURE_NAV_NAV_COMMON_ROOT}/.. ${PURE_NAV_NAV_COMMON_ROOT}
     PRIVATE ${PURE_NAV_PLANNER_ALGORITHM_ROOT}/neupan/include
+    ${PURE_NAV_PLANNER_ALGORITHM_ROOT}/mppi/include
     ${PURE_NAV_EGO_ROOT}/include ${PURE_NAV_GRID_LOCAL_ROOT}/include)
 target_link_libraries(pure_nav_planner PUBLIC pure_nav_core
     PRIVATE pure_nav_config pure_nav_bspline pure_nav_grid_esdf)

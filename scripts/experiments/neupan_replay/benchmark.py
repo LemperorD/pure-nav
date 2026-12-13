@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[3]
 PLANNERS = (
     "grid_esdf_neupan",
+    "grid_esdf_mppi",
     "grid_esdf_ego",
     "grid_esdf_minco",
     "astar",
@@ -78,7 +79,7 @@ def run(planner, goal, duration, tmp):
         "local_p95_ms",
         "valid_commands",
     )
-    if planner == "grid_esdf_neupan":
+    if planner in ("grid_esdf_neupan", "grid_esdf_mppi"):
         # The shared grid guard requires a full two-second prediction.
         leases = [
             int(ns)

@@ -25,15 +25,17 @@ namespace pure::planner {
       bool smooth;
       bool astar;
       std::optional<detail::LocalTrajectory> grid_local;
+      detail::MppiConfig mppi;
     };
     bool supported(std::string_view algorithm) {
-      constexpr std::array<std::string_view, 7> algorithms{"jps",
+      constexpr std::array<std::string_view, 8> algorithms{"jps",
                                                            "jps_bspline",
                                                            "astar",
                                                            "astar_bspline",
                                                            "grid_esdf_ego",
                                                            "grid_esdf_minco",
-                                                           "grid_esdf_neupan"};
+                                                           "grid_esdf_neupan",
+                                                           "grid_esdf_mppi"};
       return std::find(algorithms.begin(), algorithms.end(), algorithm)
           != algorithms.end();
     }
@@ -68,7 +70,7 @@ namespace pure::planner {
         }
         if (c_.grid_local) {
           return detail::gridLocalPlan(in, route, c_.cell_age, c_.speed,
-                                       *c_.grid_local, solver_.get());
+                                       *c_.grid_local, solver_.get(), c_.mppi);
         }
         // Replan against the latest surface; never smooth an obsolete collision
         // map.
@@ -313,11 +315,30 @@ namespace pure::planner {
     using namespace common::config;
     try {
       const auto root = common::config::load(path);
-      keys(root,
-           {"version", "algorithm", "frequency_hz", "validity_s",
-            "max_cell_age_s", "cruise_speed_mps", "smoothing_samples"},
-           "planner");
       const auto algorithm = value<std::string>(root, "algorithm");
+      detail::MppiConfig mppi{};
+      if (algorithm == "grid_esdf_mppi") {
+        keys(root,
+             {"version", "algorithm", "frequency_hz", "validity_s",
+              "max_cell_age_s", "cruise_speed_mps", "smoothing_samples",
+              "mppi_samples", "mppi_iterations", "mppi_temperature",
+              "mppi_noise_std_mps"},
+             "planner");
+        mppi = {value<int>(root, "mppi_samples"),
+                value<int>(root, "mppi_iterations"),
+                number(root, "mppi_temperature"),
+                number(root, "mppi_noise_std_mps")};
+        if (mppi.samples < 2 || mppi.samples > 4096 || mppi.iterations < 1
+            || mppi.iterations > 10) {
+          throw std::invalid_argument(
+              "MPPI sample or iteration count out of range");
+        }
+      } else {
+        keys(root,
+             {"version", "algorithm", "frequency_hz", "validity_s",
+              "max_cell_age_s", "cruise_speed_mps", "smoothing_samples"},
+             "planner");
+      }
       if (value<int>(root, "version") != 1 || !supported(algorithm)) {
         throw std::invalid_argument("unsupported planner version or algorithm");
       }
@@ -336,6 +357,8 @@ namespace pure::planner {
         grid_local = detail::LocalTrajectory::kMinco;
       } else if (algorithm == "grid_esdf_neupan") {
         grid_local = detail::LocalTrajectory::kNeuPan;
+      } else if (algorithm == "grid_esdf_mppi") {
+        grid_local = detail::LocalTrajectory::kMppi;
       }
       const Config config{
           number(root, "frequency_hz"),
@@ -345,7 +368,8 @@ namespace pure::planner {
           samples,
           algorithm == "jps_bspline" || algorithm == "astar_bspline",
           algorithm == "astar" || algorithm == "astar_bspline",
-          grid_local};
+          grid_local,
+          mppi};
       return std::make_unique<NavigationFactory<Planner>>(
           [config] { return std::make_unique<Planner>(config); });
     } catch (const YAML::Exception& e) {

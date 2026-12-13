@@ -92,11 +92,77 @@ namespace {
     }
   }
 
-  void checkNeuPanControl(IPlan& planner, const PlanningInput& in,
-                          const Trajectory& route, const Trajectory& local) {
+  void checkMppiSamples(const Trajectory& local, double speed_limit) {
+    check(local.status == PlanStatus::kReady
+              && local.translation == TranslationMode::kTimedVelocity
+              && local.waypoints.size() == 21,
+          "MPPI returns 20 velocity intervals");
+    for (std::size_t i = 0; i < local.waypoints.size(); ++i) {
+      const auto& p = local.waypoints[i];
+      check(std::abs(p.time_from_start_s - .1 * i) < 1e-9
+                && p.linear_velocity.z() == 0.
+                && p.linear_velocity.norm() <= speed_limit + 1e-9,
+            "MPPI sample period and planar speed limit");
+      if (i > 0) {
+        // 平面模型每段恒速，检查送给控制器的速度能否重建预测位置。
+        const auto& prev = local.waypoints[i - 1];
+        const Vec3d step = p.pose.position - prev.pose.position;
+        check((step - .1 * prev.linear_velocity).head<2>().norm() < 1e-9,
+              "MPPI velocity integrates to the next position");
+      }
+    }
+  }
+
+  void checkMppiPlan(IPlan& planner, const PlanningInput& in,
+                     const Trajectory& route, const Trajectory& local) {
+    checkMppiSamples(local, .5);
+    for (const auto& point : local.waypoints) {
+      check(std::abs(point.linear_velocity.y()) < 1e-9,
+            "symmetric samples preserve a clear straight line");
+    }
+    auto lateral = in;
+    lateral.goal.target.position = in.state.pose.position + Vec3d(0., .45, 0.);
+    const auto sideways = planner.localPlan(lateral,
+                                            planner.globalPlan(lateral));
+    checkMppiSamples(sideways, .5);
+    check(sideways.waypoints.front().linear_velocity.y() > .1
+              && std::abs(sideways.waypoints.front().linear_velocity.x()) < 1e-9
+              && (sideways.waypoints.back().pose.position
+                  - lateral.goal.target.position)
+                         .norm()
+                     < .05,
+          "short lateral goal settles within the horizon");
+    auto close = in;
+    close.goal.target.position = in.state.pose.position + Vec3d(.16, 0., 0.);
+    const auto approach = planner.localPlan(close, planner.globalPlan(close));
+    checkMppiSamples(approach, .5);
+    check(
+        approach.waypoints.front().linear_velocity.x() > .1
+            && approach.waypoints.front().linear_velocity.norm() <= .32 + 1e-9,
+        "MPPI reduces speed on approach");
+    auto limited = in;
+    limited.robot.max_speed_mps = .3;
+    checkMppiSamples(planner.localPlan(limited, route), .3);
+
+    // 平行墙没有挡住原始引导线，采样应主动增大侧向间距。
+    auto near_wall = in;
+    auto wall = std::make_shared<GridMap3D>(*in.terrain.volume);
+    for (int x = 0; x < 60; ++x) {
+      wall->cells[23 * 60 + x] = Occupancy::kOccupied;
+    }
+    near_wall.terrain.volume = wall;
+    const auto clearance = planner.localPlan(near_wall, route);
+    checkMppiSamples(clearance, .5);
+    check(clearance.waypoints[10].pose.position.y()
+              < in.state.pose.position.y() - .005,
+          "MPPI favors clearance when the guide runs alongside a wall");
+  }
+
+  void checkTimedControl(IPlan& planner, const PlanningInput& in,
+                         const Trajectory& route, const Trajectory& local) {
     check(local.goal_position
               && local.goal_position->isApprox(in.goal.target.position),
-          "NeuPAN carries the task goal beyond its prediction horizon");
+          "timed plan carries the task goal beyond its prediction horizon");
     const auto& velocity = local.waypoints.front().linear_velocity;
     const ChassisMotion spin{ChassisMotionMode::kSpin, -.06};
 
@@ -123,7 +189,8 @@ namespace {
               && short_hold.valid_until_ns == obstacle.valid_until_ns,
           "spin hold cannot outlive obstacle prediction");
     guarded.terrain.dynamic_obstacles[0].position = guarded.state.pose.position;
-    check(planner.localPlan(guarded, spin_route).status == PlanStatus::kUnsafe,
+    const auto blocked = planner.localPlan(guarded, spin_route);
+    check(blocked.status == PlanStatus::kUnsafe && blocked.waypoints.empty(),
           "spin cannot ignore a collision at the goal");
     near_goal.motion = {};
     const auto align = planner.localPlan(near_goal, spin_route);
@@ -156,11 +223,11 @@ namespace {
         check(command.status == DataStatus::kValid
                   && command.header.frame == Frame::kBase
                   && command.valid_until_ns > input.now_ns,
-              "NeuPAN valid body command");
+              "timed plan yields valid body command");
         const Vec3d world = input.state.pose.orientation
                           * command.linear_velocity;
         check((world - velocity).norm() < 1e-9,
-              "controller preserves the first NeuPAN velocity");
+              "controller preserves the first planned velocity");
         input.now_ns += 20000000;
         return command.yaw_rate_rps;
       };
@@ -184,6 +251,16 @@ namespace {
       check(turning.status == DataStatus::kValid
                 && turning.linear_velocity.isZero() && turning.yaw_rate_rps > 0,
             "normal mode aligns the task heading in place");
+
+      input.now_ns += 20000000;
+      input.terrain = guarded.terrain;
+      input.trajectory = blocked;
+      input.motion = spin;
+      const auto rejected = controller.control(input);
+      check(rejected.status != DataStatus::kValid
+                && rejected.linear_velocity.isZero()
+                && rejected.yaw_rate_rps == 0.,
+            "unsafe plan stops translation and spin");
     }
   }
 }  // namespace
@@ -191,6 +268,8 @@ int main(int argc, char** argv) {
   try {
     const bool minco = argc > 1 && std::string_view(argv[1]) == "minco";
     const bool neupan = argc > 1 && std::string_view(argv[1]) == "neupan";
+    const bool mppi = argc > 1 && std::string_view(argv[1]) == "mppi";
+    const bool timed = neupan || mppi;
     if (minco) {
       checkMincoPolynomial();
     }
@@ -201,6 +280,7 @@ int main(int argc, char** argv) {
           "Euclidean diagonal distance");
     check(d[12] < 0 && std::abs(d[13] - .2) < 1e-6, "signed metric distance");
     const char* algorithm = neupan ? "grid_esdf_neupan"
+                          : mppi   ? "grid_esdf_mppi"
                           : minco  ? "grid_esdf_minco"
                                    : "grid_esdf_ego";
     auto product =
@@ -219,9 +299,9 @@ int main(int argc, char** argv) {
     check(local.status == PlanStatus::kReady && local.waypoints.size() > 2,
           "sampled local path");
     check(local.translation
-              == (neupan ? TranslationMode::kTimedVelocity
-                         : TranslationMode::kTrackTrajectory),
-          "only NeuPAN issues timed velocity commands");
+              == (timed ? TranslationMode::kTimedVelocity
+                        : TranslationMode::kTrackTrajectory),
+          "only NeuPAN and MPPI issue timed velocity commands");
     check(local.waypoints.back().time_from_start_s <= 2.,
           "bounded local horizon");
     check(
@@ -245,7 +325,7 @@ int main(int argc, char** argv) {
       }
       in.state.linear_velocity.setZero();
     }
-    if (neupan) {
+    if (timed) {
       auto turn = fixture();
       turn.goal.target.position = turn.state.pose.position;
       turn.goal.target.orientation = Eigen::AngleAxisd(.5, Vec3d::UnitZ());
@@ -255,19 +335,22 @@ int main(int argc, char** argv) {
                 && turning.waypoints[0].linear_velocity.isZero()
                 && turning.waypoints[0].pose.orientation.isApprox(
                     turn.goal.target.orientation),
-            "NeuPAN heading-only goal");
-      check(local.waypoints.size() == 11
-                && local.waypoints.back().pose.position.x() > 1.3,
-            "NeuPAN progress");
-      for (size_t i = 0; i < local.waypoints.size(); ++i) {
-        const auto& p = local.waypoints[i];
-        check(std::abs(p.time_from_start_s - .1 * i) < 1e-8
-                  && p.linear_velocity.norm() <= .500001,
-              "NeuPAN timing and speed");
+            "timed planner heading-only goal");
+      check(local.waypoints.back().pose.position.x() > 1.3
+                && local.waypoints.front().linear_velocity.x() > .1,
+            "timed planner forward progress");
+      if (mppi) {
+        checkMppiPlan(planner, in, route, local);
+      } else {
+        check(local.waypoints.size() == 11, "NeuPAN sample count");
+        for (size_t i = 0; i < local.waypoints.size(); ++i) {
+          const auto& p = local.waypoints[i];
+          check(std::abs(p.time_from_start_s - .1 * i) < 1e-8
+                    && p.linear_velocity.norm() <= .500001,
+                "NeuPAN timing and speed");
+        }
       }
-      check(local.waypoints.front().linear_velocity.x() > .1,
-            "NeuPAN reference velocity");
-      checkNeuPanControl(planner, in, route, local);
+      checkTimedControl(planner, in, route, local);
     }
     auto obstacle_volume = std::make_shared<GridMap3D>(*in.terrain.volume);
     for (int z = 0; z < 5; ++z) {
@@ -282,6 +365,9 @@ int main(int argc, char** argv) {
             "blocked prediction must stop");
     } else {
       check(local.status == PlanStatus::kReady, "3D-only obstacle detour");
+      if (mppi) {
+        checkMppiSamples(local, .5);
+      }
       bool detoured = false;
       for (const auto& p : local.waypoints) {
         detoured = detoured
@@ -290,7 +376,9 @@ int main(int argc, char** argv) {
       check(detoured, "3D obstacle changes local geometry");
     }
     in.terrain.volume.reset();
-    check(planner.localPlan(in, route).status == PlanStatus::kUnsafe,
+    const auto rejected = planner.localPlan(in, route);
+    check(rejected.status == PlanStatus::kUnsafe && rejected.waypoints.empty()
+              && !rejected.goal_position,
           "missing volume fails closed");
     in = fixture();
     auto volume = std::make_shared<GridMap3D>(*in.terrain.volume);
@@ -332,6 +420,16 @@ int main(int argc, char** argv) {
     in.terrain.dynamic_obstacles[0].valid_until_ns = in.state.header.stamp_ns;
     check(planner.localPlan(in, route).status == PlanStatus::kUnsafe,
           "expired dynamic evidence");
+
+    auto hold = fixture();
+    hold.goal.task = NavigationTask::kHold;
+    hold.goal.target.orientation = Eigen::AngleAxisd(.5, Vec3d::UnitZ());
+    const auto held = planner.localPlan(hold, planner.globalPlan(hold));
+    check(held.status == PlanStatus::kArrived && held.waypoints.size() == 1
+              && held.waypoints.front().linear_velocity.isZero()
+              && held.waypoints.front().pose.orientation.isApprox(
+                  hold.state.pose.orientation),
+          "hold ignores a leftover target and never samples motion");
 
     auto at_goal = fixture();
     at_goal.goal.target.position = at_goal.state.pose.position

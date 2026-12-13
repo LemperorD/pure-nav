@@ -1,0 +1,12 @@
+# 原生 C++ 全向 MPPI，固定 20 段，每段 0.1 s。
+version: 1
+algorithm: grid_esdf_mppi
+frequency_hz: 10
+validity_s: 0.5
+max_cell_age_s: 1.0
+cruise_speed_mps: 0.5
+smoothing_samples: 100
+mppi_samples: 257  # 每轮 2 至 4096 条，建议奇数，含一条无扰动序列
+mppi_iterations: 2  # 每帧 1 至 10 轮
+mppi_temperature: 0.25  # 正数，越小越偏向低代价轨迹
+mppi_noise_std_mps: 0.12  # 每个平移轴的高斯扰动标准差，须为正
