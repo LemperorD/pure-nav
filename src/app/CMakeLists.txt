@@ -110,6 +110,11 @@ if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav
                 --goal -3.8 3.5 --duration 10 --fast --require-arrival
                 --snapshot "${CMAKE_CURRENT_BINARY_DIR}/test_mujoco_navigation.json")
             set_tests_properties(mujoco_navigation_arrival PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
+            add_test(NAME mujoco_step_chassis_detour COMMAND pure_nav_sim_navigation
+                --config "${PROJECT_SOURCE_DIR}/assets/simulation/mujoco/step_chassis/navigation.yaml"
+                --goal 0.6 -2.3 --duration 25 --fast --require-arrival
+                --snapshot "${CMAKE_CURRENT_BINARY_DIR}/test_step_chassis.json")
+            set_tests_properties(mujoco_step_chassis_detour PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
         endif()
     endif()
 endif()

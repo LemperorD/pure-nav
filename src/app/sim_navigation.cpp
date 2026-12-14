@@ -62,7 +62,7 @@ int main(int argc, char** argv) {
     std::string controller_name = "mpc";
     core::ChassisMotion motion;
     double duration = 0;
-    bool trace = false, render_sensors = false;
+    bool trace = false, trace_poses = false, render_sensors = false;
     bool fast = false, check = false, require_arrival = false, has_goal = false;
     core::Vec3d target = core::Vec3d::Zero();
     for (int i = 1; i < argc; ++i) {
@@ -78,7 +78,7 @@ int main(int argc, char** argv) {
                "[--controller mpc|omni_pid] [--spin-rate RAD_PER_SEC] "
                "[--goal X Y] [--duration SECONDS] "
                "[--fast] [--trace] [--render-sensors] [--require-arrival] "
-               "[--check-config]\n";
+               "[--trace-poses] [--check-config]\n";
         return 0;
       }
       if (arg == "--render-sensors") {
@@ -87,6 +87,10 @@ int main(int argc, char** argv) {
       }
       if (arg == "--trace") {
         trace = true;
+        continue;
+      }
+      if (arg == "--trace-poses") {
+        trace_poses = true;
         continue;
       }
       if (arg == "--fast") {
@@ -217,6 +221,7 @@ int main(int argc, char** argv) {
     }
     auto product = simulation::makeFactory(sim_config)->createTypedProduct();
     auto& simulation = *product;
+    core::PointCloudMap nonstatic_returns;
     auto scan = [&](const core::DataHeader& h) {
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
       if (auto* sim = dynamic_cast<simulation::GazeboSim*>(product.get())) {
@@ -225,7 +230,7 @@ int main(int argc, char** argv) {
 #endif
 #ifdef PURE_NAV_HAS_MUJOCO
       if (auto* sim = dynamic_cast<simulation::MujocoSim*>(product.get())) {
-        return sim->lidar(h);
+        return sim->lidar(h, &nonstatic_returns);
       }
 #endif
 #ifdef PURE_NAV_HAS_GAZEBO_CLASSIC
@@ -269,9 +274,9 @@ int main(int argc, char** argv) {
 #endif
     core::RobotCapability robot;
     robot.configured = true;
-    robot.length_m = .5;
-    robot.width_m = .4;
-    robot.height_m = .3;
+    robot.length_m = sim_config.length_m;
+    robot.width_m = sim_config.width_m;
+    robot.height_m = sim_config.height_m;
     robot.safety_margin_m = .1;
     robot.max_speed_mps = .8;
     robot.max_yaw_rate_rps = 1.;
@@ -357,7 +362,8 @@ int main(int argc, char** argv) {
         core::TerrainInput input;
         input.state = state;
         input.robot = robot;
-        input.registered_scan = cloud;
+        input.registered_scan = nonstatic_returns.complete ? nonstatic_returns
+                                                           : cloud;
         // 与扫描生产者使用同一物理雷达挂载，避免射线清空从虚构的底盘点出发。
         input.sensor_pose = truth.pose;
         input.sensor_pose.position += truth.pose.orientation
@@ -371,6 +377,9 @@ int main(int argc, char** argv) {
         }
         terrain.dynamic_obstacles = dynamic_tracker.update(input);
         if (cloud.complete && !cloud.points.empty()) {
+          if (nonstatic_returns.complete) {
+            input.registered_scan = cloud;
+          }
           occupancy = occupancy_mapper.update(input);
           esdf = occupancy_mapper.distanceSlice(state.pose.position.z() + .2);
         }
@@ -510,6 +519,13 @@ int main(int argc, char** argv) {
         arrival_tick = tick + 1;
       }
       if (tick % 2 == 0) {
+        if (trace_poses) {
+          const auto& rotation = truth.pose.orientation;
+          std::cerr << "sample " << tick * .02 << ' '
+                    << truth.pose.position.transpose() << ' ' << rotation.w()
+                    << ' ' << rotation.vec().transpose() << ' ' << arrived
+                    << '\n';
+        }
         ui::writeDebugSnapshot(snapshot, state, cloud, global, local,
                                {occupancy, goal, !fast, goal_status, surface,
                                 esdf, debugFrames()});

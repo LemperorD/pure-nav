@@ -43,7 +43,9 @@ namespace pure::simulation {
      *       在底盘系的位置（缺省 0,0,0.35），方向在底盘系中表达。
      *       无滚动扫描畸变或随机噪声，仅仿真线程调用。
      */
-    core::PointCloudMap lidar(const core::DataHeader& header) const;
+    core::PointCloudMap lidar(
+        const core::DataHeader& header,
+        core::PointCloudMap* nonstatic_returns = nullptr) const;
     /**
      * @brief 在场地碰撞包围盒内用竖直 mj_ray 查询 0.2 m 地形真值。
      * @param header 主机时间、会话和 Map 参考系。

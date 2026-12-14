@@ -251,7 +251,8 @@ namespace pure::planner::detail {
     std::vector<unsigned char> costs(std::size_t(w) * h, 254);
     for (int y = 0; y < h; ++y) {
       for (int x = 0; x < w; ++x) {
-        const auto p = world(x + .5, y + .5);
+        const auto p = (x + ox == sx && y + oy == sy) ? start
+                                                      : world(x + .5, y + .5);
         if (guard.point(p) && guard.dynamicFree(p, horizon)) {
           costs[y * w + x] = 0;
         }

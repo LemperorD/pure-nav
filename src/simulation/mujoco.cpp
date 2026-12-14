@@ -18,10 +18,14 @@ namespace pure::simulation {
     /// @brief 射线 pnt + x*vec (x>=0) 命中最近几何，返回参数 x 或 -1。
     /// @note mj_ray 返回的是沿 vec 的参数距离；命中点为 pnt + x*vec。
     double castRay(const mjModel* m, const mjData* d, const double pnt[3],
-                   const double vec[3], int bodyexclude) {
+                   const double vec[3], int bodyexclude,
+                   double* normal = nullptr, int* hit_geom = nullptr) {
       int geomid = -1;
       const double x = mj_ray(m, d, pnt, vec, /*geomgroup=*/nullptr,
-                              /*flg_static=*/1, bodyexclude, &geomid, nullptr);
+                              /*flg_static=*/1, bodyexclude, &geomid, normal);
+      if (hit_geom) {
+        *hit_geom = geomid;
+      }
       return x;
     }
 #endif
@@ -153,6 +157,11 @@ namespace pure::simulation {
     impl_->has_command = false;
     impl_->linear.setZero();
     impl_->angular.setZero();
+#ifdef PURE_NAV_HAS_MUJOCO
+    if (impl_->initialized) {
+      mju_zero(impl_->d->qvel + impl_->free_dof, 6);
+    }
+#endif
   }
 
   bool MujocoSim::running() const noexcept {
@@ -215,7 +224,9 @@ namespace pure::simulation {
 #endif
   }
 
-  core::PointCloudMap MujocoSim::lidar(const core::DataHeader& header) const {
+  core::PointCloudMap MujocoSim::lidar(
+      const core::DataHeader& header,
+      core::PointCloudMap* nonstatic_returns) const {
     [[maybe_unused]] const auto truth = state();
     if (header.frame != core::Frame::kMap) {
       throw std::invalid_argument("simulation scan requires Map");
@@ -224,6 +235,9 @@ namespace pure::simulation {
     scan.header = header;
     scan.end_ns = header.stamp_ns;
     scan.complete = true;
+    if (nonstatic_returns) {
+      *nonstatic_returns = scan;
+    }
 #ifdef PURE_NAV_HAS_MUJOCO
     const auto* pos = impl_->d->xpos + impl_->chassis * 3;
     const auto* quat = impl_->d->xquat + impl_->chassis * 4;
@@ -243,7 +257,9 @@ namespace pure::simulation {
         const core::Vec3d vec = dir * range;
         const double pnt[3] = {origin.x(), origin.y(), origin.z()};
         const double v[3] = {vec.x(), vec.y(), vec.z()};
-        const double x = castRay(impl_->m, impl_->d, pnt, v, impl_->chassis);
+        int geom = -1;
+        const double x = castRay(impl_->m, impl_->d, pnt, v, impl_->chassis,
+                                 nullptr, &geom);
         if (x < 0) {
           continue;
         }
@@ -258,6 +274,10 @@ namespace pure::simulation {
                       static_cast<float>(point.z())};
         p.intensity = 1;
         scan.points.push_back(p);
+        if (nonstatic_returns && geom >= 0
+            && impl_->m->body_weldid[impl_->m->geom_bodyid[geom]] != 0) {
+          nonstatic_returns->points.push_back(p);
+        }
       }
     }
 #endif
@@ -276,13 +296,11 @@ namespace pure::simulation {
     g.resolution_m = .2;
     g.valid_until_ns = header.stamp_ns + 500000000;
 #ifdef PURE_NAV_HAS_MUJOCO
-    // 场地范围用整模型的轴对齐包围盒（stat.center ± stat.extent）确定；过界格
-    // 保持未知并阻塞。底盘几何通过 bodyexclude 排除，不影响场地范围。
     const auto* center = impl_->m->stat.center;
-    const auto* extent = impl_->m->stat.extent;
-    double minx = center[0] - extent[0], maxx = center[0] + extent[0];
-    double miny = center[1] - extent[1], maxy = center[1] + extent[1];
-    double minz = center[2] - extent[2], maxz = center[2] + extent[2];
+    const double radius = impl_->m->stat.extent / 2.;
+    double minx = center[0] - radius, maxx = center[0] + radius;
+    double miny = center[1] - radius, maxy = center[1] + radius;
+    double minz = center[2] - radius, maxz = center[2] + radius;
     if (!std::isfinite(minx) || !std::isfinite(maxx) || !std::isfinite(miny)
         || !std::isfinite(maxy) || !std::isfinite(minz)
         || !std::isfinite(maxz) || maxx <= minx || maxy <= miny
@@ -310,15 +328,17 @@ namespace pure::simulation {
         const double wy = g.origin.y + (y + .5) * .2;
         const double pnt[3] = {wx, wy, top_z};
         const double vec[3] = {0, 0, -length};
-        const double hit = castRay(impl_->m, impl_->d, pnt, vec, impl_->chassis);
+        core::Vec3d normal = core::Vec3d::Zero();
+        const double hit = castRay(impl_->m, impl_->d, pnt, vec, impl_->chassis,
+                                   normal.data());
         if (hit < 0) {
           continue;
         }
         const double z = top_z - hit * length;
         cell.observed_ns = header.stamp_ns;
         cell.ground_z = z;
-        cell.normal = {0, 0, 1};
-        cell.slope_rad = 0;
+        cell.normal = normal.normalized();
+        cell.slope_rad = std::acos(std::clamp(cell.normal.z(), -1., 1.));
         cell.roughness_m = 0;
         cell.step_up_m = 0;
         cell.drop_down_m = 0;
@@ -326,32 +346,11 @@ namespace pure::simulation {
         cell.confidence = 1;
         cell.traversal_cost = 0;
         cell.support = core::GroundSupport::kSupported;
-        const bool flat = std::abs(z - ground) <= .08;
+        const bool flat = std::abs(z - ground) <= .08 && cell.slope_rad <= .15;
         cell.type = flat ? core::TerrainType::kFlat
                          : core::TerrainType::kObstacle;
         cell.traversal = flat ? core::Traversability::kTraversable
                               : core::Traversability::kBlocked;
-      }
-    }
-    for (std::size_t y = 1; y + 1 < g.height; ++y) {
-      for (std::size_t x = 1; x + 1 < g.width; ++x) {
-        auto& cell = g.cells[y * g.width + x];
-        if (!std::isfinite(cell.ground_z)) {
-          continue;
-        }
-        const double dx =
-            (g.at(x + 1, y).ground_z - g.at(x - 1, y).ground_z) / .4;
-        const double dy =
-            (g.at(x, y + 1).ground_z - g.at(x, y - 1).ground_z) / .4;
-        if (!std::isfinite(dx) || !std::isfinite(dy)) {
-          cell.traversal = core::Traversability::kBlocked;
-          continue;
-        }
-        cell.normal = core::Vec3d(-dx, -dy, 1).normalized();
-        cell.slope_rad = std::atan(std::hypot(dx, dy));
-        if (cell.slope_rad > .15) {
-          cell.traversal = core::Traversability::kBlocked;
-        }
       }
     }
     terrain.volume = volumeTruth(g, ground);
