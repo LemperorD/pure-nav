@@ -25,6 +25,15 @@ if(PURE_NAV_BUILD_TESTS)
     target_link_libraries(test_driver_contracts PRIVATE pure_nav_driver util)
     add_test(NAME driver_contracts COMMAND test_driver_contracts $<TARGET_FILE:pure_nav_driver_process>)
     set_tests_properties(driver_contracts PROPERTIES TIMEOUT 20)
+
+    # --- bench_shared_ring：flock(v1) vs seqlock(v2) 跨进程基准 -----------------
+    add_executable(bench_shared_ring ../test/test_driver/bench_shared_ring.cpp)
+    target_link_libraries(bench_shared_ring PRIVATE pure_nav_shared_ring)
+    # 冒烟测试：小规模跑一遍 seqlock 端到端收发并校验总数。
+    add_test(NAME shared_ring_bench_smoke
+             COMMAND bench_shared_ring run --impl seqlock --name /pure_nav_bench_smoke
+                     --messages 100000 --bytes 2048 --capacity 256)
+    set_tests_properties(shared_ring_bench_smoke PROPERTIES TIMEOUT 30)
 endif()
 
 target_compile_definitions(pure_nav_serial_driver PRIVATE
