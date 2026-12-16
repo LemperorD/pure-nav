@@ -22,6 +22,11 @@ Gazebo Classic、Ignition Gazebo 和 Gazebo Sim 不是本项目同一个可执�
 
 <div class="flow"><span>仿真世界与机器人<br><small>碰撞 / 刚体 / 安装关系</small></span><b>→</b><span>导航输入<br><small>真值位姿 / 地形 / 扫描</small></span><b>→</b><span>地图与规划控制<br><small>ROG-Map / 默认 Grid ESDF + EGO / MPC</small></span><b>→</b><span>仿真底盘与反馈<br><small>速度跟踪 / 状态快照</small></span></div>
 
+这条链路由 `pure_nav_sim_navigation` 在单进程中执行，直接调用规划/控制工厂并按固定
+仿真周期重新规划；它不经过真实 `NavigationRuntime` 的输入、线程和有效期检查。
+规划器可用 `--planner` 选择，完整差异和调用顺序见
+[导航流程](../navigation/NAVIGATION_FLOW.md)。
+
 - **定位与地形**：当前使用仿真真值位姿与地形信息，不经过实车 LIO 和完整实车地形感知链。
 - **无渲染传感器模式**：使用静态场景 BVH 的 CPU 瞬时真值扫描，适合先验证规划控制，不依赖 GPU 雷达渲染。
 - **开启渲染传感器模式**：使用 Ogre2 生成的雷达扫描并按采样时刻位姿变换到世界系；无有效扫描时不会冒充有效雷达输入。`--gui` 会自动打开这一模式，需要图形与渲染环境。
@@ -82,6 +87,7 @@ bin/pure_nav_sim_navigation --config config/simulation.yaml \
 ```
 
 该命令只运行一个有界实验，不会自动创建 Web 页面或给出新目标。固定目标实验可使用 `--goal X Y`，目标必须依据所选场地确认，不能把其他场地的坐标直接复制过来。
+需要试 MINCO 局部优化时追加 `--planner grid_esdf_minco_opt`。
 
 ## 第五步：如需 Fortress，单独构建同步后端
 

@@ -1,8 +1,53 @@
 # 全向 MPPI 局部规划
 
+## 先读来源：论文与实现关系
+
+采样式模型预测路径积分控制（MPPI）的常见来源包括
+[G. Williams 等，Information-Theoretic Model Predictive Control: Theory and Applications to Autonomous Driving (2018)](https://arxiv.org/abs/1707.02342)
+和
+[Model Predictive Path Integral Control: From Theory to Parallel Computation (2017)](https://arc.aiaa.org/doi/10.2514/1.G001921)。
+本仓库实现的是面向全向底盘的简化采样版本，不包含论文中的车辆模型、完整代价设计或参数复现；
+它与上述论文共享按采样轨迹代价加权更新参考的基本思想，约束和安全性由本项目的局部地图、
+速度上限和发布前复核另行负责。
+
+## 参数概要
+
 在 `config/navigation.yaml` 将 `algorithms.planner` 设为 `grid_esdf_mppi`，或在仿真时使用
 `--planner grid_esdf_mppi`。该实验后端随默认 C++ 构建提供，无额外模型或推理依赖。
-默认规划器仍为 `grid_esdf_ego`。PID 和 MPC 都能执行 [分段平移速度](../navigation/MOTION_CONTROL.md)。
+默认规划器仍为 `grid_esdf_ego`。PID 和 MPC 都能执行
+[分段平移速度](../navigation/MOTION_CONTROL.md)。
+
+[后端配置](../../../src/navigation/nav_common/planner/backends/grid_esdf_mppi/config.yaml)
+可通过 Web 参数页修改。
+
+| 参数 | 默认值 | 作用 |
+| --- | ---: | --- |
+| `mppi_samples` | 257 | 每轮 2 至 4096 条，奇数可配成完整镜像对 |
+| `mppi_iterations` | 2 | 每帧优化 1 至 10 轮 |
+| `mppi_temperature` | 0.25 | 正数，越小越偏向低代价样本 |
+| `mppi_noise_std_mps` | 0.12 | 两轴高斯速度噪声的标准差，单位 m/s，须为正 |
+
+### 概括性的调参顺序
+
+先确认局部地形、车体包络和动态障碍预测时效满足要求，再按计算预算调整
+`mppi_samples` 与 `mppi_iterations`，最后调整 `mppi_temperature` 和
+`mppi_noise_std_mps`。每次只改变一个量，并保留固定随机种子与相同路线。
+温度越低越偏向低代价样本，噪声影响采样覆盖；两者都不能替代局部地图和最终碰撞复核。
+
+## 输入输出的数学合同
+
+| 项目 | 内容 |
+| --- | --- |
+| 输入 | 局部引导折线、当前实测平面速度、局部通行掩码与 ESDF、巡航速度、MPPI 参数和动态障碍预测。 |
+| 输出 | 参考系下 20 段各 0.1 s 的平移速度和由当前位置积分得到的 21 个位置；无可行解或复核失败时返回 `kUnsafe` 和空轨迹。 |
+
+### 参数怎样进入计算
+
+- `mppi_samples` 决定每轮生成的速度扰动轨迹数，`mppi_iterations` 决定同一帧内重复优化的轮数。
+- `mppi_noise_std_mps` 是每个平移速度轴的高斯扰动尺度；`mppi_temperature` 进入 softmax
+  权重，改变相邻代价差异对加权平均的影响。
+- 每段平移速度还受巡航速度、车体速度上限和到引导终点距离的限制；每段时长固定为 0.1 s。
+  速度变化只有软代价，没有硬加速度约束。
 
 ## 每帧如何求解
 
@@ -18,15 +63,6 @@
    逐段对限速后的速度加权平均，供下一轮采样。最后从实测位置积分得到 21 个位置。
 5. 加权平均可能切过障碍，发布前复核整条预测和有效期内指令的扫掠。无可行解或复核失败返回
    `kUnsafe` 和空轨迹。移动轨迹有效期最多 0.2 s，控制器只执行当前时间段，航向由当前模式决定。
-
-[后端配置](../../../src/navigation/nav_common/planner/backends/grid_esdf_mppi/config.yaml)可通过 Web 参数页修改。
-
-| 参数 | 默认值 | 作用 |
-| --- | ---: | --- |
-| `mppi_samples` | 257 | 每轮 2 至 4096 条，奇数可配成完整镜像对 |
-| `mppi_iterations` | 2 | 每帧优化 1 至 10 轮 |
-| `mppi_temperature` | 0.25 | 正数，越小越偏向低代价样本 |
-| `mppi_noise_std_mps` | 0.12 | 两轴高斯速度噪声的标准差，单位 m/s，须为正 |
 
 该运动模型只优化平面平移，对速度变化使用软代价。未建模轮胎打滑、执行延迟或硬加速度限制。
 移动规划要求每个动态障碍的预测都覆盖两秒，预测不足会停车。到达后的原地复核也可能因预测过期被拒绝。

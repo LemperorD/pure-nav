@@ -33,8 +33,12 @@ backend: ""
 scans: []
 ```
 
-SLAM 可选 `superlio`、`pointlio`、`fasterlio`；规划可选 `jps`、`jps_bspline`；
-控制可选 `omni_pid`、`mpc`。遥控建图只加载 SLAM，规划和控制在自主模式装配时加载。
+SLAM 可选 `superlio`、`pointlio`、`fasterlio`；规划可选 `grid_esdf_ego`、
+`grid_esdf_minco`、`grid_esdf_minco_opt`、`grid_esdf_neupan`、`grid_esdf_mppi`、
+`astar`、`astar_bspline`、`jps`、`jps_bspline`；控制可选 `omni_pid`、`mpc`。
+遥控建图只加载 SLAM，规划和控制在自主模式装配时加载。算法说明和回退边界见
+[规划产品](../../../src/navigation/nav_common/planner/README.md)与
+[导航流程](../navigation/NAVIGATION_FLOW.md)。
 `backend` 是实时接入库而非参数文件；`prior_map`、`output_map`、`scans` 是业务数据路径。
 这些路径相对所在进程 YAML，不受启动目录影响。
 
@@ -55,20 +59,27 @@ modules: [livox, serial, hik]
 | Super-LIO | `config/slam/superlio.yaml` |
 | Point-LIO | `config/slam/pointlio.yaml` |
 | Faster-LIO | `config/slam/fasterlio.yaml` |
+| A* | `src/navigation/nav_common/planner/backends/astar/config.yaml` |
+| A* + B 样条 | `src/navigation/nav_common/planner/backends/astar_bspline/config.yaml` |
 | JPS | `src/navigation/nav_common/planner/backends/jps/config.yaml` |
 | JPS + B 样条 | `src/navigation/nav_common/planner/backends/jps_bspline/config.yaml` |
+| 2D ESDF + EGO | `src/navigation/nav_common/planner/backends/grid_esdf_ego/config.yaml` |
+| 2D ESDF + MINCO | `src/navigation/nav_common/planner/backends/grid_esdf_minco/config.yaml` |
+| 2D ESDF + MINCO 优化 | `src/navigation/nav_common/planner/backends/grid_esdf_minco_opt/config.yaml` |
+| 2D ESDF + MPPI | `src/navigation/nav_common/planner/backends/grid_esdf_mppi/config.yaml` |
+| 2D ESDF + NeuPAN | `src/navigation/nav_common/planner/backends/grid_esdf_neupan/config.yaml` |
 | 全向 PID | `src/navigation/nav_common/controller/backends/omni_pid/config.yaml` |
 | 底盘 MPC | `src/navigation/nav_common/controller/backends/mpc/config.yaml` |
 | ROG-Map | `config/perception/rog_map.yaml` |
 | M-detector | `config/perception/m_detector.yaml` |
-
-自主配置中，`algorithms.dynamic_obstacles: m_detector` 启用遮挡事件分割。
-缺省值 `cluster_tracker` 使用地面聚类和关联。Point-LIO 的 `solver.imu_model`
-可选 `input` 或 `output`，后者使用逐轴饱和处理。
 | Livox | `config/driver/livox.yaml` |
 | Livox SDK JSON | `config/driver/livox_mid360.json` |
 | 串口 | `config/driver/serial.yaml` |
 | Hik 工业相机 | `config/driver/hik.yaml` |
+
+自主配置中，`algorithms.dynamic_obstacles: m_detector` 启用遮挡事件分割。
+缺省值 `cluster_tracker` 使用地面聚类和关联。Point-LIO 的 `solver.imu_model`
+可选 `input` 或 `output`，后者使用逐轴饱和处理。
 
 SLAM 文件包含该算法自己的外参、初始位姿、IMU、地图、匹配、求解器和噪声参数，
 不再通过另一个 profiles 文件列表链接。建图/定位模式与先验地图由进程传入。

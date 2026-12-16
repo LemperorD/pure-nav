@@ -1,11 +1,11 @@
 # pure-nav
 
-**[打开 HTML 文档门户](assets/docs/index.html)** · [快速上手](assets/docs/getting-started/QUICK_START.md) · [调参指南](assets/docs/guides/TUNING.md) · [API 查询](assets/docs/reference/API_MANUAL.html) · [目录导航](assets/docs/guides/REPOSITORY.md)
+**[打开 HTML 文档门户](assets/docs/index.html)** · [快速上手](assets/docs/getting-started/QUICK_START.md) · [导航流程](assets/docs/navigation/NAVIGATION_FLOW.md) · [调参指南](assets/docs/guides/TUNING.md) · [API 查询](assets/docs/reference/API_MANUAL.html) · [目录导航](assets/docs/guides/REPOSITORY.md)
 
 下载仓库后可直接用浏览器打开 `assets/docs/index.html`，支持离线全文搜索和深浅主题。
 本地 HTTP 预览：`python3 -m http.server 8088`，访问 `http://localhost:8088/assets/docs/`。
 
-C++17 哨兵导航项目，提供驱动工厂、原生 SLAM、JPS/B 样条规划和全向 PID 控制接口。
+C++17 哨兵导航项目，提供驱动工厂、原生 SLAM、多种全局/局部规划与 PID/MPC 控制接口。
 `pure_nav` 是进程管理总入口，按 YAML 启动、监测并停止子进程。
 
 首次使用请先按 [快速上手](assets/docs/getting-started/QUICK_START.md) **选择雷达安装在底盘或云台**，
@@ -42,7 +42,7 @@ ctest --test-dir build --output-on-failure
 完整依赖、产物和验证边界见 [构建说明](assets/docs/getting-started/BUILD.md)。
 
 基础依赖为 CMake ≥ 3.22、C++17、Eigen3、yaml-cpp；原生 SLAM 另需 PCL 与 Boost。
-已删除的旧定位、决策和仿真源码不再接入默认构建。
+旧版定位、决策和仿真源码已删除；当前工程通过独立模块接入 SLAM、决策信箱和仿真。
 MID360 内置 IMU 与点云的共享内存同步已接入遥控 SLAM；自主运行的地形适配、
 决策和底盘输出仍需接入实时后端；自瞄已提供颜色检测、TensorRT/CUDA、
 ONNX Runtime、OpenVINO 检测、整车/前哨站/大小能量机关预测、四路并行
@@ -53,7 +53,8 @@ UI 进程默认运行局域网 Web，可选同时运行 Pangolin 本地可视化
 [规划](src/navigation/nav_common/planner/README.md)、[控制](src/navigation/nav_common/controller/README.md)、
 [common YAML](src/common/config/README.md)。
 
-Navigation 的算法区与接入层布局见 [导航目录说明](src/navigation/README.md)。
+Navigation 的算法区与接入层布局见 [导航目录说明](src/navigation/README.md)，
+一次自主运行的实际调用顺序见[导航流程](assets/docs/navigation/NAVIGATION_FLOW.md)。
 地图公共工具放在 nav_common；跨模块坐标变换放在整体 common/geometry。
 
 已接入：[MPC 控制](src/navigation/nav_common/controller/README.md)、

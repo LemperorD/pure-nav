@@ -29,7 +29,11 @@
 
 ## 产品组合与实车接入
 
-三种 LIO 提供定位与配准扫描；ROG-Map 提供局部占据；JPS / JPS+B 样条进行二维规划；全向 PID / MPC 输出底盘命令。`NavigationState` 表达底盘三维位姿，`TerrainMap.surface` 是单层 2.5D 地形，可选 `volume` 为三维占据。`TerrainGuard` 复核地形与保守足迹。
+三种 LIO 提供定位与配准扫描；ROG-Map 提供局部占据；全局搜索和局部规划通过工厂选择，
+默认 `grid_esdf_ego`，也可选择 A*、JPS、B 样条、MINCO、MINCO 两阶段优化、MPPI 或 NeuPAN；
+全向 PID / MPC 输出底盘命令。`NavigationState` 表达底盘三维位姿，`TerrainMap.surface`
+是单层 2.5D 地形，可选 `volume` 为三维占据。`TerrainGuard` 复核地形与保守足迹。
+入口、调用顺序与仿真差异见[导航流程](NAVIGATION_FLOW.md)。
 
 先验点云用于定位，不会自动成为整场可通行地图。实车后端需提供地形语义、安装链、目标来源与设备输出；裁判协议及上场策略需按设备接入。现有仿真采用真值定位与地形。
 

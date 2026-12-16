@@ -38,5 +38,5 @@ input:
   max_imu_gap_ms: 50
   max_packet_gap_ms: 5
 
-# 可选调试快照，5 Hz 原子发布；留空关闭。
+# 可选调试快照，20 Hz 原子发布；留空关闭。
 debug_snapshot: ../run/navigation.json

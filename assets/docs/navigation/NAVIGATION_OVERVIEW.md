@@ -4,6 +4,9 @@
 
 SLAM 用激光雷达点云和雷达 IMU 给出里程计状态与当前配准扫描。感知把扫描组织成地表、占据和距离信息，决策从任务策略或 Web 生成目标，规划为控制提供带时间的局部轨迹。底盘执行速度命令后，定位返回下一周期的运动状态。
 
+本页说明各模块的数学职责。按实际代码入口、线程调用顺序和“实时运行时/仿真”差异
+阅读时，先看[导航流程与执行入口](NAVIGATION_FLOW.md)。
+
 | 模块 | 交给下游的数据 | 详解 |
 | --- | --- | --- |
 | SLAM | 末端里程计、配准点云、雷达位姿 | [定位与去畸变](LOCALIZATION.md) |
@@ -385,8 +388,8 @@ $$
 
 - **定位**先读[定位建模](LOCALIZATION.md)，再看 [Point-LIO](../slam-algorithms/POINT_LIO.md)、[Faster-LIO](../slam-algorithms/FASTER_LIO.md) 和 [Super-LIO](../slam-algorithms/SUPER_LIO.md)。
 - **地图与感知**先读[地图表示](MAP_REPRESENTATIONS.md)与[环境感知](PERCEPTION.md)，再看[历史体素](../perception-algorithms/PERSISTENT_VOXEL.md)、[高程图](../perception-algorithms/HEIGHT_MAP.md)、[ROG-Map](../perception-algorithms/ROG_MAP.md)、[M-detector](../perception-algorithms/M_DETECTOR.md) 和 [ESDF](../perception-algorithms/ESDF.md)。
-- **路径与轨迹**先读[规划模型](PLANNING.md)，再看 [Dijkstra](../planning-algorithms/DIJKSTRA.md)、[A*](../planning-algorithms/A_STAR.md)、[JPS](../planning-algorithms/JPS.md)、[B 样条](../planning-algorithms/BSPLINE.md)、[Hybrid A*](../planning-algorithms/HYBRID_A_STAR.md)、[RRT](../planning-algorithms/RRT.md) 和 [RRT*](../planning-algorithms/RRT_STAR.md)。
+- **路径与轨迹**先读[规划模型](PLANNING.md)，再看 [Dijkstra](../planning-algorithms/DIJKSTRA.md)、[A*](../planning-algorithms/A_STAR.md)、[JPS](../planning-algorithms/JPS.md)、[B 样条](../planning-algorithms/BSPLINE.md)、[MINCO](../planning-algorithms/MINCO.md)、[MPPI](../planning-algorithms/MPPI.md)、[NeuPAN](NEUPAN.md)、[Hybrid A*](../planning-algorithms/HYBRID_A_STAR.md)、[RRT](../planning-algorithms/RRT.md) 和 [RRT*](../planning-algorithms/RRT_STAR.md)。
 - **底盘控制**先读[轨迹跟踪与底盘模型](MOTION_CONTROL.md)，再看[全向 PID](../control-algorithms/OMNI_PID.md)和[底盘 MPC](../control-algorithms/BASE_MPC.md)。
-- **运行与接入**可查[模式与消息接入对照](NAVIGATION_INTEGRATION.md)、[导航线程拓扑](../architecture/NAVIGATION_THREAD_TOPOLOGY.md)和[导航接口参考](../reference/NAVIGATION_API.md)。
+- **运行与接入**可查[导航流程](NAVIGATION_FLOW.md)、[模式与消息接入对照](NAVIGATION_INTEGRATION.md)、[导航线程拓扑](../architecture/NAVIGATION_THREAD_TOPOLOGY.md)和[导航接口参考](../reference/NAVIGATION_API.md)。
 
 实验入口见[仿真上手](../getting-started/SIMULATION_QUICK_START.md)与[实车上手](../getting-started/HARDWARE_QUICK_START.md)。
