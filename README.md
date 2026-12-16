@@ -87,3 +87,6 @@ GUI 模式包含 GPU MID360、IMU、相机与雷达显示面板；底盘/云台�
 
 20261203 计划已接入导航地形/ESDF/坐标轴显示、双车真实相机调试及障碍重叠脱困；
 [实施与验证报告](assets/docs/research/IMPLEMENTATION_20261203.md)。
+
+20261217 计划完成仿真目录整理、HWSentryNav 动态障碍时间轴接入、问题驱动的导航入门指南和自瞄弹道/发射许可建议，分支、验证与边界见
+[实施与验证报告](assets/docs/research/IMPLEMENTATION_20261217.md)。
