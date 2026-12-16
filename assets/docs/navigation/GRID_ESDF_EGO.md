@@ -37,7 +37,8 @@
 [EGO-Planner 论文](https://arxiv.org/abs/2008.08835) · [原版源码](https://github.com/ZJU-FAST-Lab/ego-planner)
 
 EGO 算法模块接收已检查的引导路径及碰撞查询。局部栅格规划模块负责搜索、
-三维占据和动态预测复核及轨迹封装。`grid_esdf_minco` 也使用该模块生成局部引导。
+三维占据和动态预测复核及轨迹封装。`grid_esdf_minco` 和 `grid_esdf_minco_opt`
+也使用该模块生成局部引导。
 [EGO 算法模块](../../../src/navigation/planner/ego_planner/src/ego_planner.cpp)
 · [局部栅格规划模块](../../../src/navigation/planner/grid_local/src/grid_local.cpp)
 · [MINCO 最小 jerk 轨迹](../planning-algorithms/MINCO.md)

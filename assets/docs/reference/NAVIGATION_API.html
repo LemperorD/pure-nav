@@ -265,7 +265,7 @@ step_up_m、drop_down_m、clearance_m、confidence、traversal_cost、observed_n
 <tbody>
 <tr>
 <td>pure::planner::defaultConfigPath(algorithm="grid_esdf_ego")</td>
-<td>支持 grid_esdf_ego / grid_esdf_minco / grid_esdf_neupan / grid_esdf_mppi / astar / astar_bspline / jps / jps_bspline</td>
+<td>支持 grid_esdf_ego / grid_esdf_minco / grid_esdf_minco_opt / grid_esdf_neupan / grid_esdf_mppi / astar / astar_bspline / jps / jps_bspline</td>
 </tr>
 <tr>
 <td>pure::planner::makeFactoryFor(algorithm)</td>
@@ -289,7 +289,10 @@ step_up_m、drop_down_m、clearance_m、confidence、traversal_cost、observed_n
 <code>astar_bspline</code> 在局部 A</em> 路径至少 8 点时进行 B 样条优化；平滑结果未通过
 连续足迹检查则回退到原路径。参数位于规划模块 <code>backends/astar*/config.yaml</code>。
 通过导航配置 <code>algorithms.planner: astar_bspline</code> 或仿真参数
-<code>--planner astar_bspline</code> 启用；默认算法为 <code>grid_esdf_ego</code>。</p>
+<code>--planner astar_bspline</code> 启用；默认算法为 <code>grid_esdf_ego</code>。
+<code>grid_esdf_minco_opt</code> 在局部引导上执行两阶段 MINCO 优化，参数位于
+<code>backends/grid_esdf_minco_opt/config.yaml</code>；优化失败、超限或复核失败时回退到
+固定引导点 MINCO 与 EGO，不改变控制接口。</p>
 <p>未知、无支撑、坡度/台阶/净空超限会拒绝。全局几何路线不是底盘运动授权；
 局部轨迹期限受最新定位、地形、任务限制，控制端再复核地形版本。
 当前平面后端支持 Hold、GoTo、ReturnToSupply；Patrol 的点位切换和

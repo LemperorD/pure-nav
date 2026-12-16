@@ -311,7 +311,7 @@ RogMap 需 `registered_scan.complete`、Map/Odom 坐标、同帧 sequence/sessio
 
 | API | 行为 |
 | --- | --- |
-| pure::planner::defaultConfigPath(algorithm="grid_esdf_ego") | 支持 grid_esdf_ego / grid_esdf_minco / grid_esdf_neupan / grid_esdf_mppi / astar / astar_bspline / jps / jps_bspline |
+| pure::planner::defaultConfigPath(algorithm="grid_esdf_ego") | 支持 grid_esdf_ego / grid_esdf_minco / grid_esdf_minco_opt / grid_esdf_neupan / grid_esdf_mppi / astar / astar_bspline / jps / jps_bspline |
 | pure::planner::makeFactoryFor(algorithm) | 按模块默认参数创建工厂 |
 | pure::planner::makeFactory(config_path=defaultConfigPath()) | 显式调参文件工厂 |
 | IPlan::globalPlan(PlanningInput) | 最新定位、任务、地形、能力 → 几何全局路线 |
@@ -322,6 +322,9 @@ RogMap 需 `registered_scan.complete`、Map/Odom 坐标、同帧 sequence/sessio
 连续足迹检查则回退到原路径。参数位于规划模块 `backends/astar*/config.yaml`。
 通过导航配置 `algorithms.planner: astar_bspline` 或仿真参数
 `--planner astar_bspline` 启用；默认算法为 `grid_esdf_ego`。
+`grid_esdf_minco_opt` 在局部引导上执行两阶段 MINCO 优化，参数位于
+`backends/grid_esdf_minco_opt/config.yaml`；优化失败、超限或复核失败时回退到
+固定引导点 MINCO 与 EGO，不改变控制接口。
 
 未知、无支撑、坡度/台阶/净空超限会拒绝。全局几何路线不是底盘运动授权；
 局部轨迹期限受最新定位、地形、任务限制，控制端再复核地形版本。
@@ -1359,6 +1362,7 @@ IMU 标定 CLI 退出 0 成功、1 参数/格式/求解错误、2 输入结束�
 | `jps` | JPS 规划 | [src/navigation/nav_common/planner/backends/jps/config.yaml](../../../src/navigation/nav_common/planner/backends/jps/config.yaml) | `planner:jps` |
 | `grid_esdf_ego` | 2D ESDF + EGO 局部规划 | [src/navigation/nav_common/planner/backends/grid_esdf_ego/config.yaml](../../../src/navigation/nav_common/planner/backends/grid_esdf_ego/config.yaml) | `planner:grid_esdf_ego` |
 | `grid_esdf_minco` | 2D ESDF + MINCO 局部规划 | [src/navigation/nav_common/planner/backends/grid_esdf_minco/config.yaml](../../../src/navigation/nav_common/planner/backends/grid_esdf_minco/config.yaml) | `planner:grid_esdf_minco` |
+| `grid_esdf_minco_opt` | 2D ESDF + MINCO 优化局部规划 | [src/navigation/nav_common/planner/backends/grid_esdf_minco_opt/config.yaml](../../../src/navigation/nav_common/planner/backends/grid_esdf_minco_opt/config.yaml) | `planner:grid_esdf_minco_opt` |
 | `grid_esdf_neupan` | 2D ESDF + NeuPAN 局部规划 | [src/navigation/nav_common/planner/backends/grid_esdf_neupan/config.yaml](../../../src/navigation/nav_common/planner/backends/grid_esdf_neupan/config.yaml) | `planner:grid_esdf_neupan` |
 | `grid_esdf_mppi` | 2D ESDF + MPPI 局部规划 | [src/navigation/nav_common/planner/backends/grid_esdf_mppi/config.yaml](../../../src/navigation/nav_common/planner/backends/grid_esdf_mppi/config.yaml) | `planner:grid_esdf_mppi` |
 | `jps_bspline` | JPS B-Spline 规划 | [src/navigation/nav_common/planner/backends/jps_bspline/config.yaml](../../../src/navigation/nav_common/planner/backends/jps_bspline/config.yaml) | `planner:jps_bspline` |

@@ -6,6 +6,13 @@
 作者的 GCOPTER 在该求解基础上加入对引导点和分段时间的联合优化。
 [Wang 等，MINCO 论文第 IV 节](https://arxiv.org/html/2103.00190#S4)
 
+`grid_esdf_minco_opt` 在保留上述固定引导点求解器的同时，迁移了
+[HERO 2026 MINCO smoother](https://github.com/LiuJinbo1027/HERO_2026_Sentry_NAV)
+的两阶段 L-BFGS 优化器，并增加加速度受限时间分配和起点加速度前馈。
+[navi_minco_bit](https://github.com/Walker152/navi_minco_bit) 的局部前视末速、
+转角限速和 Yaw 优化保留为后续对照项。该后端独立提供，不替换默认的
+`grid_esdf_ego`。
+
 ## 参数概要
 
 | 配置键 | 默认值 | 作用 |
@@ -73,14 +80,103 @@
 上一轮 Gazebo 验证中，平地 1 m 任务到点，最终误差约 0.11 m。仓库自带赛场用例
 在离目标约 0.46 m 处进入脱困阻塞。实车尚未验证。
 
+## ESDF 时间联合优化后端
+
+`grid_esdf_minco_opt` 复用 `grid_esdf_minco` 的二维 JPS 全局路线和局部引导，
+在局部距离场、地形与动态障碍复核前增加以下步骤：
+
+1. 沿局部引导线按弧长细分，依据加速度和巡航速度生成初始速度剖面，再按均匀
+   时间间隔重采样为优化路点。时间间隔和最大路点数由后端参数控制。
+2. 第一阶段以放宽的避障和动力学权重优化中间路点位置与各段时长，第二阶段
+   收紧 ESDF 安全距离、速度和加速度代价。决策变量是中间路点 XY 坐标和经过
+   单调映射的段时长，优化器使用 L-BFGS；避障距离采用二次插值，距离场来自
+   当前局部车体膨胀栅格。
+3. 当实测速度低于巡航速度时，起点使用沿局部引导方向的加速度前馈，高速时
+   归零。纯速度状态接口拿不到真实加速度，因此这是对 HERO 基于历史轨迹投影
+   热启动的无状态近似，不是完整的轨迹连续性实现。
+4. 候选轨迹输出前按巡航速度上限复核，并沿用局部规划器已有的三维占据、动态
+   障碍扫掠、地形足迹和线段复核。优化失败、超限或任意复核不通过时，回退到
+   固定引导点的 `grid_esdf_minco`，再失败才使用 EGO 几何回退。
+
+优化器的速度、加速度、ESDF 距离、时间和平均段时间均为软惩罚，不构成严格
+动力学证明；终点速度与加速度固定为零，局部前视段尚未改为 BIT 风格的巡航
+末速。动态障碍只参与优化后的扫掠复核，没有进入优化代价。
+
+### 参数
+
+| 参数 | 默认值 | 作用 |
+| --- | ---: | --- |
+| `max_acceleration_mps2` | `2.0` | 起点加速度前馈和动力学软约束上限 |
+| `safe_distance_m` | `0.2` | 轨迹到局部障碍膨胀格中心的 ESDF 软安全距离 |
+| `shape_iterations` | `400` | 第一阶段 L-BFGS 迭代上限 |
+| `refine_iterations` | `200` | 第二阶段 L-BFGS 迭代上限 |
+| `integral_samples` | `8` | 每段代价积分的多区间采样数 |
+| `time_resolution_s` | `0.25` | 优化路点重采样的初始时间间隔 |
+| `max_waypoints` | `25` | 优化路点数量上限，含首尾 |
+| `obstacle_weight` | `100.0` | 第二阶段 ESDF 避障权重 |
+| `feasibility_weight` | `100.0` | 第二阶段速度与加速度权重 |
+| `time_weight` | `10.0` | 总时间正则化权重 |
+
+`frequency_hz`、`validity_s`、`max_cell_age_s`、`cruise_speed_mps` 和
+`smoothing_samples` 与原有规划后端含义相同。配置位于
+[`grid_esdf_minco_opt/config.yaml`](../../../src/navigation/nav_common/planner/backends/grid_esdf_minco_opt/config.yaml)，
+可在 Web 参数页修改。
+
+### 上游代码核对与修正
+
+迁移文件保存在
+[`planner/minco/thirdparty`](../../../src/navigation/planner/minco/thirdparty/README.md)，
+保留 MIT 版权声明。本仓库修正了三处会影响接入正确性的上游问题：
+
+1. 上游 `extractSolution()` 使用 `exp()` 提取段时长，而代价函数和反向映射使用
+   二次映射 `forwardT()`/`backwardT()`，两者不一致；现统一使用 `forwardT()`。
+   未修正时，返回轨迹的段时长和代价函数求值所用的时间不同，速度和动力学
+   惩罚与实际输出的轨迹不对应。
+2. 上游 L-BFGS 失败时仍返回成功；现返回失败，交由调用方回退。
+3. 上游相对代价收敛阈值 `5e-3` 会使软速度约束尚未收敛就提前停止；现收紧到
+   `1e-6`，并给优化器设置 5% 的巡航速度余量。
+
+### 当前验证
+
+单元测试在 `test_grid_ego minco_opt` 中验证了 ESDF 将直行引导向障碍反侧推开、
+限速、时间严格递增、首点衔接和回退链路；完整 3D 占据/动态障碍用例与原有
+规划链路共用。
+
+Gazebo Sim 8、RMUL 2026、MPC、普通航向模式，使用
+`scripts/experiments/neupan_replay/benchmark.py` 的相同任务设置（每组一次）：
+
+| 任务 | 旧 `grid_esdf_minco` | 新 `grid_esdf_minco_opt` |
+| --- | --- | --- |
+| 1 m 直线，10 s | 未到达，末帧误差 12.18 cm，34 / 100 次局部请求就绪 | 首次到达 7.0 s，末帧误差 9.16 cm，38 / 51 次就绪 |
+| 1.12 m 斜向，10 s | 未到达，末帧误差 13.92 cm | 未到达，末帧误差 12.14 cm |
+| 2 m 横向，18 s | 首次到达 15.6 s，末帧误差 8.79 cm | 首次到达 12.0 s，末帧误差 11.00 cm |
+
+新后端的单次局部规划 P50/P95 约为 1.2–1.8 ms / 2.4–3.2 ms，旧后端约为
+0.33–0.37 ms / 0.48–0.55 ms；优化和回退都在 50 Hz 规划周期内。斜向 10 s
+用例的末帧误差只减少了 1.8 cm，仍高于当前 12 cm 到达容差，不能据此宣称
+所有路线均改善。仿真使用真值定位与地形，未验证实车、轮速约束或真实动态
+障碍分布。
+
+复现：
+
+```bash
+bash scripts/autoBuild.sh project --tests -D PURE_NAV_WITH_GAZEBO_SIM=ON
+ctest --test-dir build -R 'grid_esdf_minco_opt|gazebosim_navigation_minco_opt' --output-on-failure
+python3 scripts/experiments/neupan_replay/benchmark.py --planner grid_esdf_minco_opt
+```
+
 ## 使用与源码
 
 将 [导航配置](../../../config/navigation.yaml) 的 `algorithms.planner` 设为
-`grid_esdf_minco`，或向 `pure_nav_sim_navigation` 传入 `--planner grid_esdf_minco`。
-[后端配置](../../../src/navigation/nav_common/planner/backends/grid_esdf_minco/config.yaml)
-控制巡航速度和地图证据时效。
+`grid_esdf_minco` 或 `grid_esdf_minco_opt`，或向 `pure_nav_sim_navigation` 传入
+同名 `--planner` 参数。固定引导点后端的配置位于
+[`grid_esdf_minco/config.yaml`](../../../src/navigation/nav_common/planner/backends/grid_esdf_minco/config.yaml)；
+联合优化后端配置位于
+[`grid_esdf_minco_opt/config.yaml`](../../../src/navigation/nav_common/planner/backends/grid_esdf_minco_opt/config.yaml)。
 
 - [MINCO 系数求解、限速与轨迹采样](../../../src/navigation/planner/minco/src/minco.cpp)
+- [两阶段 ESDF/时间联合优化与边界适配](../../../src/navigation/planner/minco/src/minco_opt.cpp)
+- [迁移的 HERO 优化器与修正说明](../../../src/navigation/planner/minco/thirdparty/README.md)
 - [局部栅格引导与碰撞复核](../../../src/navigation/planner/grid_local/src/grid_local.cpp)
 - [EGO-Planner 地面适配与回退链路](../navigation/GRID_ESDF_EGO.md)
 - [EGO 与 MINCO 集成测试](../../../src/navigation/nav_common/test/test_grid_ego.cpp)

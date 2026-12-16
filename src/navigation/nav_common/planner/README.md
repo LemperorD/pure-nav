@@ -31,6 +31,11 @@ B 样条优化位于 `src/common/bspline`，由公共库 `pure_nav_bspline` 提�
   按速度上限调整各段时间，输出最多两秒的轨迹前缀、解析速度及地形高度。三维占据
   或动态障碍检查未通过时回退到通过碰撞检查的 EGO 路径。
   [求解、适配边界与原版对照](../../../../assets/docs/planning-algorithms/MINCO.md)。
+- `algorithm: grid_esdf_minco_opt`（实验）：在 `grid_esdf_minco` 的局部引导上移植
+  HERO 2026 的两阶段 MINCO 优化器，联合调整中间路点位置与分段时间，代价包含
+  ESDF 避障、速度、加速度、平滑性和时间项。候选轨迹仍需通过现有三维占据、动态
+  障碍和速度复核；优化失败、超限或复核不通过时回退到固定引导点 MINCO 和 EGO。
+  [ESDF/时间联合优化说明](../../../../assets/docs/planning-algorithms/MINCO.md#esdf-时间联合优化后端)。
 - `algorithm: grid_esdf_neupan`（实验）：复用全局规划及局部 JPS 引导。
   C++ 产品在 `init()` 启动独立的 NeuPAN CPU 求解进程，输出局部位置与平移速度。
   首次使用执行 `bash scripts/autoBuild.sh project --neupan`，其他规划器无需此依赖。
@@ -75,8 +80,10 @@ A* 参数分别位于 `backends/astar/config.yaml` 和 `backends/astar_bspline/c
 在 `config/navigation.yaml` 中设置 `algorithms.planner: astar_bspline` 即可启用。
 仿真可用 `bin/pure_nav_sim_navigation --planner astar_bspline`，或通过
 `scripts/runGazeboSim.sh --planner astar_bspline` 启动，默认使用 `grid_esdf_ego`。
-试用 MINCO 时将 `algorithms.planner` 设为 `grid_esdf_minco`，或在仿真命令中传入
-`--planner grid_esdf_minco`。巡航速度配置位于 `backends/grid_esdf_minco/config.yaml`。
+试用 MINCO 时将 `algorithms.planner` 设为 `grid_esdf_minco` 或
+`grid_esdf_minco_opt`，或在仿真命令中传入同名 `--planner` 参数。巡航速度配置位于
+`backends/grid_esdf_minco/config.yaml` 和
+`backends/grid_esdf_minco_opt/config.yaml`。
 
 进程只填写算法名；`makeFactory(path)` 保留供模块单独调试与测试使用。
 
