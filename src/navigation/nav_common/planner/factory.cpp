@@ -26,16 +26,19 @@ namespace pure::planner {
       bool astar;
       std::optional<detail::LocalTrajectory> grid_local;
       detail::MppiConfig mppi;
+      detail::MincoOptConfig minco_opt;
     };
     bool supported(std::string_view algorithm) {
-      constexpr std::array<std::string_view, 8> algorithms{"jps",
-                                                           "jps_bspline",
-                                                           "astar",
-                                                           "astar_bspline",
-                                                           "grid_esdf_ego",
-                                                           "grid_esdf_minco",
-                                                           "grid_esdf_neupan",
-                                                           "grid_esdf_mppi"};
+      constexpr std::array<std::string_view, 9> algorithms{
+          "jps",
+          "jps_bspline",
+          "astar",
+          "astar_bspline",
+          "grid_esdf_ego",
+          "grid_esdf_minco",
+          "grid_esdf_minco_opt",
+          "grid_esdf_neupan",
+          "grid_esdf_mppi"};
       return std::find(algorithms.begin(), algorithms.end(), algorithm)
           != algorithms.end();
     }
@@ -70,7 +73,8 @@ namespace pure::planner {
         }
         if (c_.grid_local) {
           return detail::gridLocalPlan(in, route, c_.cell_age, c_.speed,
-                                       *c_.grid_local, solver_.get(), c_.mppi);
+                                       *c_.grid_local, solver_.get(), c_.mppi,
+                                       c_.minco_opt);
         }
         // Replan against the latest surface; never smooth an obsolete collision
         // map.
@@ -323,6 +327,7 @@ namespace pure::planner {
       const auto root = common::config::load(path);
       const auto algorithm = value<std::string>(root, "algorithm");
       detail::MppiConfig mppi{};
+      detail::MincoOptConfig minco_opt{};
       if (algorithm == "grid_esdf_mppi") {
         keys(root,
              {"version", "algorithm", "frequency_hz", "validity_s",
@@ -338,6 +343,39 @@ namespace pure::planner {
             || mppi.iterations > 10) {
           throw std::invalid_argument(
               "MPPI sample or iteration count out of range");
+        }
+      } else if (algorithm == "grid_esdf_minco_opt") {
+        keys(root,
+             {"version", "algorithm", "frequency_hz", "validity_s",
+              "max_cell_age_s", "cruise_speed_mps", "smoothing_samples",
+              "max_acceleration_mps2", "safe_distance_m", "shape_iterations",
+              "refine_iterations", "integral_samples", "time_resolution_s",
+              "max_waypoints", "obstacle_weight", "feasibility_weight",
+              "time_weight"},
+             "planner");
+        minco_opt.max_acceleration_mps2 = number(root, "max_acceleration_mps2");
+        minco_opt.safe_distance_m = number(root, "safe_distance_m", true);
+        minco_opt.shape_iterations = value<int>(root, "shape_iterations");
+        minco_opt.refine_iterations = value<int>(root, "refine_iterations");
+        minco_opt.integral_samples = value<int>(root, "integral_samples");
+        minco_opt.time_resolution_s = number(root, "time_resolution_s");
+        minco_opt.max_waypoints = value<int>(root, "max_waypoints");
+        minco_opt.obstacle_weight = number(root, "obstacle_weight", true);
+        minco_opt.feasibility_weight = number(root, "feasibility_weight", true);
+        minco_opt.time_weight = number(root, "time_weight", true);
+        if (minco_opt.max_acceleration_mps2 < .1
+            || minco_opt.max_acceleration_mps2 > 20
+            || minco_opt.safe_distance_m > 5 || minco_opt.shape_iterations < 1
+            || minco_opt.shape_iterations > 20000
+            || minco_opt.refine_iterations < 1
+            || minco_opt.refine_iterations > 20000
+            || minco_opt.integral_samples < 1 || minco_opt.integral_samples > 64
+            || minco_opt.time_resolution_s < .05
+            || minco_opt.time_resolution_s > 2 || minco_opt.max_waypoints < 3
+            || minco_opt.max_waypoints > 50 || minco_opt.obstacle_weight > 1e6
+            || minco_opt.feasibility_weight > 1e6
+            || minco_opt.time_weight > 1e6) {
+          throw std::invalid_argument("MINCO optimizer parameter out of range");
         }
       } else {
         keys(root,
@@ -361,6 +399,8 @@ namespace pure::planner {
         grid_local = detail::LocalTrajectory::kEgo;
       } else if (algorithm == "grid_esdf_minco") {
         grid_local = detail::LocalTrajectory::kMinco;
+      } else if (algorithm == "grid_esdf_minco_opt") {
+        grid_local = detail::LocalTrajectory::kMincoOpt;
       } else if (algorithm == "grid_esdf_neupan") {
         grid_local = detail::LocalTrajectory::kNeuPan;
       } else if (algorithm == "grid_esdf_mppi") {
@@ -375,7 +415,8 @@ namespace pure::planner {
           algorithm == "jps_bspline" || algorithm == "astar_bspline",
           algorithm == "astar" || algorithm == "astar_bspline",
           grid_local,
-          mppi};
+          mppi,
+          minco_opt};
       return std::make_unique<NavigationFactory<Planner>>(
           [config] { return std::make_unique<Planner>(config); });
     } catch (const YAML::Exception& e) {

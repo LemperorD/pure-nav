@@ -17,7 +17,8 @@ add_library(pure_nav_planner STATIC
     ${PURE_NAV_JPS_ROOT}/src/detail/jps_jump.cpp
     ${PURE_NAV_GRID_LOCAL_ROOT}/src/grid_local.cpp
     ${PURE_NAV_EGO_ROOT}/src/ego_planner.cpp
-    ${PURE_NAV_MINCO_ROOT}/src/minco.cpp)
+    ${PURE_NAV_MINCO_ROOT}/src/minco.cpp
+    ${PURE_NAV_MINCO_ROOT}/src/minco_opt.cpp)
 target_include_directories(pure_nav_planner PUBLIC
     ${PURE_NAV_ASTAR_ROOT}/include ${PURE_NAV_JPS_ROOT}/include
     ${PURE_NAV_MINCO_ROOT}/include
@@ -27,6 +28,8 @@ target_include_directories(pure_nav_planner PUBLIC
     ${PURE_NAV_EGO_ROOT}/include ${PURE_NAV_GRID_LOCAL_ROOT}/include)
 target_link_libraries(pure_nav_planner PUBLIC pure_nav_core
     PRIVATE pure_nav_config pure_nav_bspline pure_nav_grid_esdf)
+target_include_directories(pure_nav_planner SYSTEM PRIVATE
+    ${PURE_NAV_MINCO_ROOT}/thirdparty)
 target_compile_definitions(pure_nav_planner PRIVATE
     PURE_NAV_NEUPAN_PYTHON="${PROJECT_SOURCE_DIR}/.cache/neupan/venv/bin/python"
     PURE_NAV_NEUPAN_WORKER="${PURE_NAV_PLANNER_ALGORITHM_ROOT}/neupan/worker.py"

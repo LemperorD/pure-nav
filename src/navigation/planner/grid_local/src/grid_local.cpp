@@ -135,7 +135,8 @@ namespace pure::planner::detail {
   Trajectory gridLocalPlan(const PlanningInput& in, const Trajectory& route,
                            Timestamp max_age, double speed,
                            LocalTrajectory method, NeuPanSolver* solver,
-                           const MppiConfig& mppi) {
+                           const MppiConfig& mppi,
+                           const MincoOptConfig& minco_opt) {
     Trajectory out;
     const auto now = in.state.header.stamp_ns;
     if (!snapshotValid(in.state, in.terrain, in.robot, now)) {
@@ -236,6 +237,7 @@ namespace pure::planner::detail {
     const double sample_step = .25
                              * std::min(res, in.terrain.volume->resolution_m);
     const bool minco = method == LocalTrajectory::kMinco;
+    const bool use_minco_opt = method == LocalTrajectory::kMincoOpt;
     const int sx = int((start.x() - g.origin.x) / res);
     const int sy = int((start.y() - g.origin.y) / res);
     const int radius = int(std::ceil((speed * horizon + 1.) / res));
@@ -310,9 +312,38 @@ namespace pure::planner::detail {
     if (!safe(guide)) {
       return out;
     }
-    if (minco || timed) {
+    if (minco || use_minco_opt || timed) {
       std::vector<TrajectoryPoint> samples;
-      if (minco) {
+      const auto samplesSafe = [&](const std::vector<TrajectoryPoint>& points) {
+        std::vector<Vec3d> positions;
+        positions.reserve(points.size());
+        for (const auto& sample : points) {
+          positions.emplace_back(sample.pose.position.x(),
+                                 sample.pose.position.y(), 0.);
+        }
+        return !points.empty() && safe(positions, true);
+      };
+      if (use_minco_opt) {
+        // 复用局部 JPS 掩码构造距离场；路点位置、分段时间和末端状态由
+        // MINCO 联合优化。复核失败时退回固定引导点的原 MINCO。
+        auto distance = perception::signedDistance2D(costs, w, h, res, 253);
+        MincoDistanceField field;
+        field.width = w;
+        field.height = h;
+        field.resolution_m = res;
+        field.origin = {g.origin.x + (ox + .5) * res,
+                        g.origin.y + (oy + .5) * res};
+        field.distance_m = std::move(distance);
+        samples = sampleMincoOptimized(guide, in.state.linear_velocity, speed,
+                                       horizon, sample_step, minco_opt, &field);
+        if (!samplesSafe(samples)) {
+          samples.clear();
+        }
+        if (samples.empty()) {
+          samples = sampleMinco(guide, in.state.linear_velocity, speed, horizon,
+                                sample_step);
+        }
+      } else if (minco) {
         samples = sampleMinco(guide, in.state.linear_velocity, speed, horizon,
                               sample_step);
       } else if (method == LocalTrajectory::kMppi) {

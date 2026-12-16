@@ -5,6 +5,7 @@
 
 #include "grid_esdf/grid_esdf.hpp"
 #include "minco/minco.hpp"
+#include "minco/minco_opt.hpp"
 #include "nav_common/controller.hpp"
 #include "nav_common/planner.hpp"
 
@@ -89,6 +90,58 @@ namespace {
             "minimum-jerk position across knots");
       check((p.linear_velocity - rate * delta).norm() < 1e-9,
             "minimum-jerk velocity across knots");
+    }
+  }
+
+  void checkMincoOptimized() {
+    constexpr int width = 120;
+    constexpr int height = 80;
+    constexpr double resolution = .05;
+    std::vector<unsigned char> costs(width * height, 0);
+    for (int y = 35; y <= 36; ++y) {
+      for (int x = 20; x <= 100; ++x) {
+        costs[y * width + x] = 253;
+      }
+    }
+    pure::planner::detail::MincoDistanceField field;
+    field.width = width;
+    field.height = height;
+    field.resolution_m = resolution;
+    field.origin = {.5 * resolution, .5 * resolution};
+    field.distance_m = pure::perception::signedDistance2D(costs, width, height,
+                                                          resolution, 253);
+    pure::planner::detail::MincoOptConfig config;
+    config.safe_distance_m = .4;
+    const std::vector<Vec3d> guide{
+        {1., 2., 0.},
+        {4., 2., 0.}
+    };
+    const auto samples = pure::planner::detail::sampleMincoOptimized(
+        guide, Vec3d::Zero(), .8, 2., .05, config, &field);
+    check(!samples.empty() && samples.size() > 2, "optimized MINCO samples");
+    check(samples.front().time_from_start_s == 0
+              && (samples.front().pose.position - guide.front()).norm() < 1e-9,
+          "optimized MINCO exact start");
+    double maximum_y = guide.front().y();
+    for (std::size_t i = 1; i < samples.size(); ++i) {
+      check(samples[i].time_from_start_s > samples[i - 1].time_from_start_s,
+            "optimized MINCO times strictly increase");
+      check(samples[i].linear_velocity.head<2>().norm() <= .8 + 1e-6,
+            "optimized MINCO speed limit");
+      check((samples[i].pose.position - samples[i - 1].pose.position)
+                    .head<2>()
+                    .norm()
+                <= .05 + 1e-9,
+            "optimized MINCO collision sample spacing");
+      maximum_y = std::max(maximum_y, samples[i].pose.position.y());
+    }
+    check(maximum_y > 2.02, "ESDF clearance pushes the optimized path");
+    const auto straight = pure::planner::detail::sampleMincoOptimized(
+        guide, Vec3d::Zero(), .8, 2., .05, config, nullptr);
+    check(!straight.empty(), "optimized MINCO without ESDF");
+    for (const auto& sample : straight) {
+      check(std::abs(sample.pose.position.y() - 2.) < .05,
+            "clear guide remains straight");
     }
   }
 
@@ -267,11 +320,16 @@ namespace {
 int main(int argc, char** argv) {
   try {
     const bool minco = argc > 1 && std::string_view(argv[1]) == "minco";
+    const bool minco_opt = argc > 1 && std::string_view(argv[1]) == "minco_opt";
     const bool neupan = argc > 1 && std::string_view(argv[1]) == "neupan";
     const bool mppi = argc > 1 && std::string_view(argv[1]) == "mppi";
     const bool timed = neupan || mppi;
+    const bool minco_family = minco || minco_opt;
     if (minco) {
       checkMincoPolynomial();
+    }
+    if (minco_opt) {
+      checkMincoOptimized();
     }
     std::vector<unsigned char> costs(25, 0);
     costs[12] = 254;
@@ -279,16 +337,17 @@ int main(int argc, char** argv) {
     check(std::abs(d[0] - std::sqrt(8.) * .2) < 1e-6,
           "Euclidean diagonal distance");
     check(d[12] < 0 && std::abs(d[13] - .2) < 1e-6, "signed metric distance");
-    const char* algorithm = neupan ? "grid_esdf_neupan"
-                          : mppi   ? "grid_esdf_mppi"
-                          : minco  ? "grid_esdf_minco"
-                                   : "grid_esdf_ego";
+    const char* algorithm = neupan    ? "grid_esdf_neupan"
+                          : mppi      ? "grid_esdf_mppi"
+                          : minco_opt ? "grid_esdf_minco_opt"
+                          : minco     ? "grid_esdf_minco"
+                                      : "grid_esdf_ego";
     auto product =
         pure::planner::makeFactoryFor(algorithm)->createTypedProduct();
     product->init();
     auto& planner = dynamic_cast<IPlan&>(*product);
     auto in = fixture();
-    if (minco) {
+    if (minco_family) {
       in.state.linear_velocity = {.2, .05, 0.};
     }
     auto route = planner.globalPlan(in);
@@ -308,7 +367,7 @@ int main(int argc, char** argv) {
         (local.waypoints.front().pose.position - in.state.pose.position).norm()
             < 1e-9,
         "exact start");
-    if (minco) {
+    if (minco_family) {
       check((local.waypoints.front().linear_velocity - in.state.linear_velocity)
                     .norm()
                 < 1e-9,

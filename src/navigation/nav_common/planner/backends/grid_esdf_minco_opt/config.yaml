@@ -1,0 +1,19 @@
+# 2D JPS + ESDF 全局优化；复用局部引导，联合优化 MINCO 路点位置与分段时间。
+version: 1
+algorithm: grid_esdf_minco_opt
+frequency_hz: 50
+validity_s: 0.5
+max_cell_age_s: 1.0
+cruise_speed_mps: 0.5
+smoothing_samples: 100
+# 以下参数对应 HERO MINCO smoother 的两阶段优化接口。
+max_acceleration_mps2: 2.0  # 加速度前馈和动力学软约束上限，m/s²
+safe_distance_m: 0.2  # 局部 ESDF 到障碍膨胀格的安全距离，m
+shape_iterations: 400  # 第一阶段形状优化迭代上限
+refine_iterations: 200  # 第二阶段动力学与避障优化迭代上限
+integral_samples: 8  # 每段代价积分的采样区间数
+time_resolution_s: 0.25  # 初始路点重采样时间间隔，s
+max_waypoints: 25  # 优化路点数量上限，含首尾
+obstacle_weight: 100.0  # 第二阶段 ESDF 避障权重
+feasibility_weight: 100.0  # 第二阶段速度和加速度惩罚权重
+time_weight: 10.0  # 总时间正则化权重
