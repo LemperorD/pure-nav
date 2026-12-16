@@ -52,6 +52,11 @@ LABELS = {
     'smoothing_samples': '平滑采样数', 'lookahead_m': '前瞻距离',
     'mppi_samples': '每轮采样轨迹数', 'mppi_iterations': '优化迭代次数',
     'mppi_temperature': '权重温度', 'mppi_noise_std_mps': '速度扰动标准差',
+    'max_acceleration_mps2': '最大加速度', 'safe_distance_m': 'ESDF 安全距离',
+    'shape_iterations': '形状阶段迭代', 'refine_iterations': '精修阶段迭代',
+    'integral_samples': '每段积分采样', 'time_resolution_s': '路点时间间隔',
+    'max_waypoints': '最大路点数', 'obstacle_weight': '避障代价权重',
+    'feasibility_weight': '动力学代价权重', 'time_weight': '时间代价权重',
     'position_tolerance_m': '位置容差', 'translation_kp': '平移比例 Kp',
     'translation_ki': '平移积分 Ki', 'translation_kd': '平移微分 Kd',
     'rotation_kp': '旋转比例 Kp', 'rotation_ki': '旋转积分 Ki',
@@ -113,6 +118,7 @@ OPTIONS = {
     'slam': [('pointlio', 'Point-LIO'), ('superlio', 'Super-LIO'), ('fasterlio', 'Faster-LIO')],
     'planner': [('grid_esdf_ego', '2D ESDF + EGO Local'),
                 ('grid_esdf_minco', '2D ESDF + MINCO Local'),
+                ('grid_esdf_minco_opt', '2D ESDF + MINCO Opt Local'),
                 ('grid_esdf_neupan', '2D ESDF + NeuPAN Local'),
                 ('grid_esdf_mppi', '2D ESDF + MPPI Local'),
                 ('astar', 'A*'), ('astar_bspline', 'A* B-Spline'),
@@ -149,13 +155,14 @@ UNITS = {'frame_rate': 'fps', 'exposure_us': 'μs', 'timeout_ms': 'ms',
          'yaw_std_rad': 'rad', 'gate_yaw_rad': 'rad',
          'max_reprojection_error_px': 'px', 'max_prediction_s': 's',
          'max_yaw_rate_rps': 'rad/s', 'max_pitch_rate_rps': 'rad/s',
-         'integral_limit_rps': 'rad/s'}
+         'integral_limit_rps': 'rad/s', 'max_acceleration_mps2': 'm/s²'}
 INTEGER_FIELDS = {
     'version', 'device_index', 'white_balance', 'trigger_source', 'trigger_activation',
     'timeout_ms', 'max_frame_bytes', 'shm_capacity', 'baud', 'capacity', 'point_stride',
     'max_points', 'min_matches', 'iterations', 'inflation_step', 'point_filt_num',
     'batch_update_size', 'smoothing_samples', 'horizon', 'port', 'autoaim_port',
-    'mppi_samples', 'mppi_iterations',
+    'mppi_samples', 'mppi_iterations', 'shape_iterations', 'refine_iterations',
+    'integral_samples', 'max_waypoints',
     'input_width', 'input_height', 'device_id', 'num_threads', 'max_detections', 'target_color',
     'min_tracking_frames', 'min_geometry_observations', 'large_class_ids',
 }
@@ -175,6 +182,14 @@ FIELD_GROUPS = {
     },
     'planner:grid_esdf_mppi': {
         'MPPI 采样与优化': ['mppi_samples', 'mppi_iterations', 'mppi_temperature', 'mppi_noise_std_mps'],
+    },
+    'planner:grid_esdf_minco_opt': {
+        'MINCO 两阶段优化': [
+            'max_acceleration_mps2', 'safe_distance_m', 'shape_iterations',
+            'refine_iterations', 'integral_samples', 'time_resolution_s',
+            'max_waypoints', 'obstacle_weight', 'feasibility_weight',
+            'time_weight',
+        ],
     },
 }
 

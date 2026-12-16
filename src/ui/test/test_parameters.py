@@ -116,6 +116,26 @@ class ParameterTest(unittest.TestCase):
                 body = self.form_body(key, [name], value)
                 self.assertEqual(self.request('/api/parameters/validate', body)[0], 400)
 
+    def test_minco_opt_planner_form(self):
+        key = 'grid_esdf_minco_opt'
+        body = self.form_body('navigation', ['algorithms', 'planner'], key)
+        code, result = self.request('/api/parameters/validate', body)
+        self.assertEqual(code, 200, result)
+        fields = {f['path'][-1]: f for f in self.store.read(key)['fields']}
+        self.assertEqual(fields['shape_iterations']['type'], 'integer')
+        self.assertEqual(fields['max_acceleration_mps2']['type'], 'number')
+        self.assertEqual(fields['max_acceleration_mps2']['unit'], 'm/s²')
+        for name, value in [
+            ('max_acceleration_mps2', 0), ('safe_distance_m', -1),
+            ('shape_iterations', 0), ('refine_iterations', 20001),
+            ('integral_samples', 65), ('time_resolution_s', 0.01),
+            ('max_waypoints', 2), ('obstacle_weight', -1),
+            ('feasibility_weight', -1), ('time_weight', -1)
+        ]:
+            with self.subTest(field=name):
+                body = self.form_body(key, [name], value)
+                self.assertEqual(self.request('/api/parameters/validate', body)[0], 400)
+
     def test_neural_detector_forms(self):
         for backend in ('cuda', 'onnxruntime', 'openvino'):
             with self.subTest(backend=backend):

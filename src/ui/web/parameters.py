@@ -29,6 +29,7 @@ CONFIGS = {
     "jps": ("JPS 规划", "src/navigation/nav_common/planner/backends/jps/config.yaml", "planner:jps"),
     "grid_esdf_ego": ("2D ESDF + EGO 局部规划", "src/navigation/nav_common/planner/backends/grid_esdf_ego/config.yaml", "planner:grid_esdf_ego"),
     "grid_esdf_minco": ("2D ESDF + MINCO 局部规划", "src/navigation/nav_common/planner/backends/grid_esdf_minco/config.yaml", "planner:grid_esdf_minco"),
+    "grid_esdf_minco_opt": ("2D ESDF + MINCO 优化局部规划", "src/navigation/nav_common/planner/backends/grid_esdf_minco_opt/config.yaml", "planner:grid_esdf_minco_opt"),
     "grid_esdf_neupan": ("2D ESDF + NeuPAN 局部规划", "src/navigation/nav_common/planner/backends/grid_esdf_neupan/config.yaml", "planner:grid_esdf_neupan"),
     "grid_esdf_mppi": ("2D ESDF + MPPI 局部规划", "src/navigation/nav_common/planner/backends/grid_esdf_mppi/config.yaml", "planner:grid_esdf_mppi"),
     "jps_bspline": ("JPS B-Spline 规划", "src/navigation/nav_common/planner/backends/jps_bspline/config.yaml", "planner:jps_bspline"),

@@ -65,6 +65,12 @@ if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav
                 --goal -3.8 3.5 --duration 10 --fast --require-arrival
                 --snapshot "${CMAKE_CURRENT_BINARY_DIR}/test_gazebosim_navigation.json")
             set_tests_properties(gazebosim_navigation_arrival PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
+            add_test(NAME gazebosim_navigation_minco_opt COMMAND pure_nav_sim_navigation
+                --config "${PROJECT_SOURCE_DIR}/config/simulation/gazebosim.yaml"
+                --planner grid_esdf_minco_opt --goal -3.8 3.5 --duration 12 --fast
+                --require-arrival
+                --snapshot "${CMAKE_CURRENT_BINARY_DIR}/test_gazebosim_navigation_minco_opt.json")
+            set_tests_properties(gazebosim_navigation_minco_opt PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
             add_test(NAME gazebosim_navigation_recovery COMMAND ${Python3_EXECUTABLE}
                 "${PROJECT_SOURCE_DIR}/src/simulation/test/test_navigation_recovery.py"
                 $<TARGET_FILE:pure_nav_sim_navigation>)

@@ -15,6 +15,7 @@ PLANNERS = (
     "grid_esdf_mppi",
     "grid_esdf_ego",
     "grid_esdf_minco",
+    "grid_esdf_minco_opt",
     "astar",
     "astar_bspline",
     "jps",
