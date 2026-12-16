@@ -25,8 +25,8 @@ HEADERS = [
     'src/core/data/simulation_ds.hpp',
     'src/core/factory/simulation_factory.hpp',
     'src/simulation/simulation.hpp',
-    'src/simulation/gazebo_classic.hpp',
-    'src/simulation/gazebo_sim.hpp',
+    'src/simulation/backends/gazebo_classic/gazebo_classic.hpp',
+    'src/simulation/backends/gazebo_sim/gazebo_sim.hpp',
 ]
 
 

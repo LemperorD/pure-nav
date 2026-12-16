@@ -9,7 +9,7 @@
 #include <iostream>
 #include <thread>
 
-#include "gazebo_sim.hpp"
+#include "simulation/backends/gazebo_sim/gazebo_sim.hpp"
 
 int main() {
   using namespace pure;

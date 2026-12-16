@@ -5,7 +5,7 @@
 #include <limits>
 #include <utility>
 
-#include "volume_truth.hpp"
+#include "simulation/common/volume_truth.hpp"
 
 #ifdef PURE_NAV_HAS_GAZEBO_CLASSIC
 #include <gazebo/gazebo.hh>

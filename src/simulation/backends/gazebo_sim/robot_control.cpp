@@ -1,6 +1,6 @@
 #include "robot_control.hpp"
 
-#include "navigation_frames.hpp"
+#include "simulation/bridge/navigation_frames.hpp"
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
 #include <algorithm>
 #include <cmath>

@@ -1,7 +1,7 @@
 #include <limits>
 #include <type_traits>
 
-#include "mujoco.hpp"
+#include "simulation/backends/mujoco/mujoco.hpp"
 #include "test_check.hpp"
 
 namespace {

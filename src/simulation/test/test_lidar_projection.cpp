@@ -1,7 +1,7 @@
 #include <cmath>
 #include <limits>
 
-#include "lidar_projection.hpp"
+#include "simulation/backends/gazebo_sim/lidar_projection.hpp"
 #include "test_check.hpp"
 
 namespace {

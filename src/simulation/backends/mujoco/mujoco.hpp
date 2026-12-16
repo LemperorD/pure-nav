@@ -1,7 +1,7 @@
 #pragma once
 
 #include "data/nav_ds.hpp"
-#include "simulation.hpp"
+#include "simulation/simulation.hpp"
 
 namespace pure::simulation {
   /**

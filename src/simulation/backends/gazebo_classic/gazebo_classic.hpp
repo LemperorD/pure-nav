@@ -1,7 +1,7 @@
 #pragma once
 
 #include "data/nav_ds.hpp"
-#include "simulation.hpp"
+#include "simulation/simulation.hpp"
 
 namespace pure::simulation {
   /// @brief 进程内无 GUI Gazebo Classic 11 产品；每进程仅能初始化一个实例。

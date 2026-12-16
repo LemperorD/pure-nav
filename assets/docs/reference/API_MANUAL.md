@@ -3050,15 +3050,15 @@ namespace pure::simulation {
 }  // namespace pure::simulation
 ```
 
-### src/simulation/gazebo_classic.hpp
+### src/simulation/backends/gazebo_classic/gazebo_classic.hpp
 
-[查看源文件](../../../src/simulation/gazebo_classic.hpp)
+[查看源文件](../../../src/simulation/backends/gazebo_classic/gazebo_classic.hpp)
 
 ```cpp
 #pragma once
 
 #include "data/nav_ds.hpp"
-#include "simulation.hpp"
+#include "simulation/simulation.hpp"
 
 namespace pure::simulation {
   /// @brief 进程内无 GUI Gazebo Classic 11 产品；每进程仅能初始化一个实例。
@@ -3101,9 +3101,9 @@ namespace pure::simulation {
 }  // namespace pure::simulation
 ```
 
-### src/simulation/gazebo_sim.hpp
+### src/simulation/backends/gazebo_sim/gazebo_sim.hpp
 
-[查看源文件](../../../src/simulation/gazebo_sim.hpp)
+[查看源文件](../../../src/simulation/backends/gazebo_sim/gazebo_sim.hpp)
 
 ```cpp
 #pragma once
@@ -3112,7 +3112,7 @@ namespace pure::simulation {
 
 #include "data/autoaim_ds.hpp"
 #include "data/nav_ds.hpp"
-#include "simulation.hpp"
+#include "simulation/simulation.hpp"
 
 namespace pure::simulation {
   /// @brief 独立于导航状态的底盘/云台物理反馈，用于控制诊断。
@@ -5775,9 +5775,9 @@ namespace pure::driver {
 }  // namespace pure::driver
 ```
 
-### src/simulation/robot_control.hpp
+### src/simulation/backends/gazebo_sim/robot_control.hpp
 
-[查看源文件](../../../src/simulation/robot_control.hpp)
+[查看源文件](../../../src/simulation/backends/gazebo_sim/robot_control.hpp)
 
 ```cpp
 #pragma once
@@ -5828,9 +5828,9 @@ namespace pure::simulation {
 #endif
 ```
 
-### src/simulation/lidar_projection.hpp
+### src/simulation/backends/gazebo_sim/lidar_projection.hpp
 
-[查看源文件](../../../src/simulation/lidar_projection.hpp)
+[查看源文件](../../../src/simulation/backends/gazebo_sim/lidar_projection.hpp)
 
 ```cpp
 #pragma once
@@ -5876,9 +5876,9 @@ namespace pure::simulation {
 #endif
 ```
 
-### src/simulation/scene_ray.hpp
+### src/simulation/backends/gazebo_sim/scene_ray.hpp
 
-[查看源文件](../../../src/simulation/scene_ray.hpp)
+[查看源文件](../../../src/simulation/backends/gazebo_sim/scene_ray.hpp)
 
 ```cpp
 #pragma once

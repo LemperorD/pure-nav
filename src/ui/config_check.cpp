@@ -15,11 +15,11 @@
 #include "nav_common/slam.hpp"
 #include "perception/ROG-Map/rog_map.hpp"
 #ifdef PURE_NAV_CONFIG_SIMULATION
-#include "simulation.hpp"
+#include "simulation/simulation.hpp"
 #endif
 
 #ifdef PURE_NAV_CONFIG_SIM_AUTOAIM
-#include "autoaim_simulation.hpp"
+#include "simulation/bridge/autoaim_simulation.hpp"
 #endif
 
 // 只创建配置工厂，不启动设备、算法线程或仿真。

@@ -123,8 +123,8 @@
 <li><a href="#srccoredatasimulation_dshpp">src/core/data/simulation_ds.hpp</a></li>
 <li><a href="#srccorefactorysimulation_factoryhpp">src/core/factory/simulation_factory.hpp</a></li>
 <li><a href="#srcsimulationsimulationhpp">src/simulation/simulation.hpp</a></li>
-<li><a href="#srcsimulationgazebo_classichpp">src/simulation/gazebo_classic.hpp</a></li>
-<li><a href="#srcsimulationgazebo_simhpp">src/simulation/gazebo_sim.hpp</a></li>
+<li><a href="#srcsimulationbackendsgazebo_classicgazebo_classichpp">src/simulation/backends/gazebo_classic/gazebo_classic.hpp</a></li>
+<li><a href="#srcsimulationbackendsgazebo_simgazebo_simhpp">src/simulation/backends/gazebo_sim/gazebo_sim.hpp</a></li>
 <li><a href="#srccoredataautoaim_dshpp">src/core/data/autoaim_ds.hpp</a></li>
 <li><a href="#srccorefactoryautoaim_factoryhpp">src/core/factory/autoaim_factory.hpp</a></li>
 <li><a href="#srcauto_aimautoaim_commondetectorhpp">src/auto_aim/autoaim_common/detector.hpp</a></li>
@@ -156,9 +156,9 @@
 <li><a href="#srcdriverhik_driverincludehik_driverhik_driverhpp">src/driver/hik_driver/include/hik_driver/hik_driver.hpp</a></li>
 <li><a href="#srcdriverhik_driverincludehik_driverhik_shared_memoryhpp">src/driver/hik_driver/include/hik_driver/hik_shared_memory.hpp</a></li>
 <li><a href="#srcdriverserial_driverincludeserial_driverhpp">src/driver/serial_driver/include/serial_driver.hpp</a></li>
-<li><a href="#srcsimulationrobot_controlhpp">src/simulation/robot_control.hpp</a></li>
-<li><a href="#srcsimulationlidar_projectionhpp">src/simulation/lidar_projection.hpp</a></li>
-<li><a href="#srcsimulationscene_rayhpp">src/simulation/scene_ray.hpp</a></li>
+<li><a href="#srcsimulationbackendsgazebo_simrobot_controlhpp">src/simulation/backends/gazebo_sim/robot_control.hpp</a></li>
+<li><a href="#srcsimulationbackendsgazebo_simlidar_projectionhpp">src/simulation/backends/gazebo_sim/lidar_projection.hpp</a></li>
+<li><a href="#srcsimulationbackendsgazebo_simscene_rayhpp">src/simulation/backends/gazebo_sim/scene_ray.hpp</a></li>
 <li><a href="#srcuivisualviewerhpp">src/ui/visual/viewer.hpp</a></li>
 <li><a href="#srctesttest_driveruidriver_monitorhpp">src/test/test_driver/ui/driver_monitor.hpp</a></li>
 <li><a href="#srctesttest_driveruicamera_monitorhpp">src/test/test_driver/ui/camera_monitor.hpp</a></li>
@@ -4642,12 +4642,12 @@ namespace pure::simulation {
       const std::filesystem::path&amp; path = defaultConfigPath());
 }  // namespace pure::simulation
 </code></pre>
-<h3 id="srcsimulationgazebo_classichpp">src/simulation/gazebo_classic.hpp</h3>
-<p><a href="../../../src/simulation/gazebo_classic.hpp">查看源文件</a></p>
+<h3 id="srcsimulationbackendsgazebo_classicgazebo_classichpp">src/simulation/backends/gazebo_classic/gazebo_classic.hpp</h3>
+<p><a href="../../../src/simulation/backends/gazebo_classic/gazebo_classic.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #include &quot;data/nav_ds.hpp&quot;
-#include &quot;simulation.hpp&quot;
+#include &quot;simulation/simulation.hpp&quot;
 
 namespace pure::simulation {
   /// @brief 进程内无 GUI Gazebo Classic 11 产品；每进程仅能初始化一个实例。
@@ -4689,15 +4689,15 @@ namespace pure::simulation {
   using GazeboClassicFactory = core::SimulationFactory&lt;GazeboClassic&gt;;
 }  // namespace pure::simulation
 </code></pre>
-<h3 id="srcsimulationgazebo_simhpp">src/simulation/gazebo_sim.hpp</h3>
-<p><a href="../../../src/simulation/gazebo_sim.hpp">查看源文件</a></p>
+<h3 id="srcsimulationbackendsgazebo_simgazebo_simhpp">src/simulation/backends/gazebo_sim/gazebo_sim.hpp</h3>
+<p><a href="../../../src/simulation/backends/gazebo_sim/gazebo_sim.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #include &lt;optional&gt;
 
 #include &quot;data/autoaim_ds.hpp&quot;
 #include &quot;data/nav_ds.hpp&quot;
-#include &quot;simulation.hpp&quot;
+#include &quot;simulation/simulation.hpp&quot;
 
 namespace pure::simulation {
   /// @brief 独立于导航状态的底盘/云台物理反馈，用于控制诊断。
@@ -7235,8 +7235,8 @@ namespace pure::driver {
   using SerialDriverFactory = core::DriverFactory&lt;SerialDriver&gt;;
 }  // namespace pure::driver
 </code></pre>
-<h3 id="srcsimulationrobot_controlhpp">src/simulation/robot_control.hpp</h3>
-<p><a href="../../../src/simulation/robot_control.hpp">查看源文件</a></p>
+<h3 id="srcsimulationbackendsgazebo_simrobot_controlhpp">src/simulation/backends/gazebo_sim/robot_control.hpp</h3>
+<p><a href="../../../src/simulation/backends/gazebo_sim/robot_control.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
 #include &lt;gz/sim/System.hh&gt;
@@ -7284,8 +7284,8 @@ namespace pure::simulation {
 }  // namespace pure::simulation
 #endif
 </code></pre>
-<h3 id="srcsimulationlidar_projectionhpp">src/simulation/lidar_projection.hpp</h3>
-<p><a href="../../../src/simulation/lidar_projection.hpp">查看源文件</a></p>
+<h3 id="srcsimulationbackendsgazebo_simlidar_projectionhpp">src/simulation/backends/gazebo_sim/lidar_projection.hpp</h3>
+<p><a href="../../../src/simulation/backends/gazebo_sim/lidar_projection.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
 #include &lt;gz/msgs/laserscan.pb.h&gt;
@@ -7328,8 +7328,8 @@ namespace pure::simulation {
 }  // namespace pure::simulation
 #endif
 </code></pre>
-<h3 id="srcsimulationscene_rayhpp">src/simulation/scene_ray.hpp</h3>
-<p><a href="../../../src/simulation/scene_ray.hpp">查看源文件</a></p>
+<h3 id="srcsimulationbackendsgazebo_simscene_rayhpp">src/simulation/backends/gazebo_sim/scene_ray.hpp</h3>
+<p><a href="../../../src/simulation/backends/gazebo_sim/scene_ray.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #ifdef PURE_NAV_HAS_GAZEBO_SIM

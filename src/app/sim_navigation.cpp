@@ -10,19 +10,19 @@
 
 #include "debug_snapshot.hpp"
 #ifdef PURE_NAV_SIM_AUTOAIM
-#include "autoaim_simulation.hpp"
+#include "simulation/bridge/autoaim_simulation.hpp"
 #endif
-#include "gazebo_classic.hpp"
-#include "gazebo_sim.hpp"
-#include "mujoco.hpp"
+#include "simulation/backends/gazebo_classic/gazebo_classic.hpp"
+#include "simulation/backends/gazebo_sim/gazebo_sim.hpp"
+#include "simulation/backends/mujoco/mujoco.hpp"
 #include "nav_common/controller.hpp"
 #include "nav_common/decision/goal_command.hpp"
 #include "nav_common/planner.hpp"
 #include "nav_common/terrain_guard.hpp"
-#include "navigation_frames.hpp"
+#include "simulation/bridge/navigation_frames.hpp"
 #include "perception/ROG-Map/rog_map.hpp"
 #include "perception/terrain/dynamic_tracker.hpp"
-#include "stuck_recovery.hpp"
+#include "simulation/bridge/stuck_recovery.hpp"
 
 namespace {
   volatile std::sig_atomic_t stopping = 0;

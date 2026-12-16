@@ -1,6 +1,6 @@
 #pragma once
 
-#include "simulation.hpp"
+#include "simulation/simulation.hpp"
 
 namespace pure::simulation {
   /// @brief 进程内 Ignition Gazebo 6 / Fortress 同步仿真。

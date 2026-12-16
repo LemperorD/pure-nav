@@ -1,4 +1,4 @@
-#include "navigation_frames.hpp"
+#include "simulation/bridge/navigation_frames.hpp"
 #include "test_check.hpp"
 
 namespace {

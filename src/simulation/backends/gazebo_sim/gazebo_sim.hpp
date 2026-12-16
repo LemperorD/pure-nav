@@ -4,7 +4,7 @@
 
 #include "data/autoaim_ds.hpp"
 #include "data/nav_ds.hpp"
-#include "simulation.hpp"
+#include "simulation/simulation.hpp"
 
 namespace pure::simulation {
   /// @brief 独立于导航状态的底盘/云台物理反馈，用于控制诊断。

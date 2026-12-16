@@ -2,7 +2,7 @@
 #include <limits>
 #include <type_traits>
 
-#include "gazebo_classic.hpp"
+#include "simulation/backends/gazebo_classic/gazebo_classic.hpp"
 #include "test_check.hpp"
 
 namespace {

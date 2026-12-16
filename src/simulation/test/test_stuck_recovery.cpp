@@ -1,4 +1,4 @@
-#include "stuck_recovery.hpp"
+#include "simulation/bridge/stuck_recovery.hpp"
 #include "test_check.hpp"
 
 namespace {

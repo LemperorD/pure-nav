@@ -1,7 +1,7 @@
 #include <limits>
 #include <type_traits>
 
-#include "ignition_gazebo.hpp"
+#include "simulation/backends/ignition/ignition_gazebo.hpp"
 #include "test_check.hpp"
 
 namespace {

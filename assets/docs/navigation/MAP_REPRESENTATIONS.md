@@ -74,7 +74,7 @@
 | JPS 真正的地图输入和局部重规划行为 | [`planner/factory.cpp`](../../../src/navigation/nav_common/planner/factory.cpp)：`globalPlan`、`localPlan`、`plan` |
 | ROG 占据与距离切片 | [`rog_map.cpp`](../../../src/navigation/nav_common/perception/rog_map.cpp)、[`rog_map.yaml`](../../../config/perception/rog_map.yaml) |
 | 网页先验及显示图层 | [`ui.yaml`](../../../config/ui.yaml)、[`web/app.js`](../../../src/ui/web/app.js) |
-| 仿真真值来源 | [`sim_navigation.cpp`](../../../src/app/sim_navigation.cpp)、[`gazebo_sim.cpp`](../../../src/simulation/gazebo_sim.cpp) |
+| 仿真真值来源 | [`sim_navigation.cpp`](../../../src/app/sim_navigation.cpp)、[`gazebo_sim.cpp`](../../../src/simulation/backends/gazebo_sim/gazebo_sim.cpp) |
 
 以下继续解释地图职责及 2D / 2.5D / 3D 的建模差别。
 

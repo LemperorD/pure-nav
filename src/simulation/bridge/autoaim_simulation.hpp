@@ -4,7 +4,7 @@
 #include <memory>
 
 #include "data/autoaim_ds.hpp"
-#include "gazebo_sim.hpp"
+#include "simulation/backends/gazebo_sim/gazebo_sim.hpp"
 
 namespace pure::simulation {
   struct AutoAimSimulationConfig {

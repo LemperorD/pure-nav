@@ -6,6 +6,29 @@
 
 资源目录与维护规则见 [仿真静态资源目录](../../assets/docs/guides/SIMULATION_ASSETS.md)。
 
+## 目录结构
+
+仿真模块按“公共入口、后端、适配桥、共享构造”分层，避免不同引擎和上层
+导航/自瞄代码混在同一目录：
+
+```text
+src/simulation/
+  simulation.hpp / factory.cpp   # 仿真配置、能力查询与工厂入口
+  backends/gazebo_sim/           # Gazebo Sim 8 产品、物理控制、GPU 雷达与真值射线
+  backends/gazebo_classic/       # Gazebo Classic 11 产品
+  backends/ignition/             # Ignition Gazebo 6（Fortress）产品
+  backends/mujoco/               # MuJoCo 产品
+  bridge/                        # 与导航/自瞄闭环连接的适配层
+  common/                        # 多后端共享的数据构造
+  cmake/                         # 后端 SDK 探测与开关
+  test/                          # C++ 合同测试与运行时脚本测试
+```
+
+后端实现只通过 `simulation/simulation.hpp` 暴露的 `SimulationConfig` 和
+`core::ISimulation` 参与工厂装配；导航位姿初始化、卡滞恢复和自瞄闭环分别
+放在 `bridge/`，不反向依赖具体引擎内部状态。共享头文件统一使用
+`simulation/...` 路径包含，便于目录调整后仍保持公共 API 稳定。
+
 ## 原 guganav 的完整仿真链路
 
 核对版本为 `4efd9182307130172eac85ebf367ea7eb639b4e3`，源目录

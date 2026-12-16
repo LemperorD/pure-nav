@@ -40,8 +40,8 @@
 <li><a href="#srccoredatasimulation_dshpp">src/core/data/simulation_ds.hpp</a></li>
 <li><a href="#srccorefactorysimulation_factoryhpp">src/core/factory/simulation_factory.hpp</a></li>
 <li><a href="#srcsimulationsimulationhpp">src/simulation/simulation.hpp</a></li>
-<li><a href="#srcsimulationgazebo_classichpp">src/simulation/gazebo_classic.hpp</a></li>
-<li><a href="#srcsimulationgazebo_simhpp">src/simulation/gazebo_sim.hpp</a></li>
+<li><a href="#srcsimulationbackendsgazebo_classicgazebo_classichpp">src/simulation/backends/gazebo_classic/gazebo_classic.hpp</a></li>
+<li><a href="#srcsimulationbackendsgazebo_simgazebo_simhpp">src/simulation/backends/gazebo_sim/gazebo_sim.hpp</a></li>
 </ul>
 </li>
 </ul>
@@ -2077,12 +2077,12 @@ namespace pure::simulation {
       const std::filesystem::path&amp; path = defaultConfigPath());
 }  // namespace pure::simulation
 </code></pre>
-<h3 id="srcsimulationgazebo_classichpp">src/simulation/gazebo_classic.hpp</h3>
-<p><a href="../../../src/simulation/gazebo_classic.hpp">查看源文件</a></p>
+<h3 id="srcsimulationbackendsgazebo_classicgazebo_classichpp">src/simulation/backends/gazebo_classic/gazebo_classic.hpp</h3>
+<p><a href="../../../src/simulation/backends/gazebo_classic/gazebo_classic.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #include &quot;data/nav_ds.hpp&quot;
-#include &quot;simulation.hpp&quot;
+#include &quot;simulation/simulation.hpp&quot;
 
 namespace pure::simulation {
   /// @brief 进程内无 GUI Gazebo Classic 11 产品；每进程仅能初始化一个实例。
@@ -2124,15 +2124,15 @@ namespace pure::simulation {
   using GazeboClassicFactory = core::SimulationFactory&lt;GazeboClassic&gt;;
 }  // namespace pure::simulation
 </code></pre>
-<h3 id="srcsimulationgazebo_simhpp">src/simulation/gazebo_sim.hpp</h3>
-<p><a href="../../../src/simulation/gazebo_sim.hpp">查看源文件</a></p>
+<h3 id="srcsimulationbackendsgazebo_simgazebo_simhpp">src/simulation/backends/gazebo_sim/gazebo_sim.hpp</h3>
+<p><a href="../../../src/simulation/backends/gazebo_sim/gazebo_sim.hpp">查看源文件</a></p>
 <pre><code class="language-cpp">#pragma once
 
 #include &lt;optional&gt;
 
 #include &quot;data/autoaim_ds.hpp&quot;
 #include &quot;data/nav_ds.hpp&quot;
-#include &quot;simulation.hpp&quot;
+#include &quot;simulation/simulation.hpp&quot;
 
 namespace pure::simulation {
   /// @brief 独立于导航状态的底盘/云台物理反馈，用于控制诊断。

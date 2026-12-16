@@ -7,7 +7,7 @@
 #include "robot_control.hpp"
 #include "scene_ray.hpp"
 #include "terrain_truth.hpp"
-#include "volume_truth.hpp"
+#include "simulation/common/volume_truth.hpp"
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
 #include <gz/msgs/image.pb.h>
 #include <gz/msgs/laserscan.pb.h>

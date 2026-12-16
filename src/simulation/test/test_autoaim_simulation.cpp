@@ -4,7 +4,7 @@
 #include <filesystem>
 #include <iostream>
 
-#include "autoaim_simulation.hpp"
+#include "simulation/bridge/autoaim_simulation.hpp"
 #include "test_check.hpp"
 
 int main() {

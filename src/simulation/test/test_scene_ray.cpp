@@ -1,7 +1,7 @@
 #include <sdf/Root.hh>
 
-#include "scene_ray.hpp"
-#include "terrain_truth.hpp"
+#include "simulation/backends/gazebo_sim/scene_ray.hpp"
+#include "simulation/backends/gazebo_sim/terrain_truth.hpp"
 #include "test_check.hpp"
 
 void contracts() {

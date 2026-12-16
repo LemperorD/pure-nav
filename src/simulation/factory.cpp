@@ -1,10 +1,10 @@
 #include <cmath>
 
 #include "config/yaml.hpp"
-#include "gazebo_classic.hpp"
-#include "gazebo_sim.hpp"
-#include "ignition_gazebo.hpp"
-#include "mujoco.hpp"
+#include "backends/gazebo_classic/gazebo_classic.hpp"
+#include "backends/gazebo_sim/gazebo_sim.hpp"
+#include "backends/ignition/ignition_gazebo.hpp"
+#include "backends/mujoco/mujoco.hpp"
 #include "simulation.hpp"
 
 namespace pure::simulation {

@@ -1,4 +1,4 @@
-#include "gazebo_sim.hpp"
+#include "simulation/backends/gazebo_sim/gazebo_sim.hpp"
 #include "test_check.hpp"
 
 void contracts() {

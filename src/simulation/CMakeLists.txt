@@ -1,6 +1,20 @@
 include(cmake/backends.cmake)
-add_library(pure_nav_simulation STATIC factory.cpp ignition_gazebo.cpp gazebo_classic.cpp gazebo_sim.cpp mujoco.cpp scene_ray.cpp robot_control.cpp lidar_projection.cpp terrain_truth.cpp navigation_frames.cpp stuck_recovery.cpp)
-target_include_directories(pure_nav_simulation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_SOURCE_DIR})
+# 目录按职责分层：backends 只放仿真引擎实现，bridge 放仿真与导航/自瞄的
+# 适配层，common 放多个后端共享的数据构造。公共入口仍在根目录
+# simulation.hpp，下游只通过 "simulation/..." 包含头文件。
+add_library(pure_nav_simulation STATIC
+    factory.cpp
+    backends/gazebo_classic/gazebo_classic.cpp
+    backends/gazebo_sim/gazebo_sim.cpp
+    backends/gazebo_sim/lidar_projection.cpp
+    backends/gazebo_sim/robot_control.cpp
+    backends/gazebo_sim/scene_ray.cpp
+    backends/gazebo_sim/terrain_truth.cpp
+    backends/ignition/ignition_gazebo.cpp
+    backends/mujoco/mujoco.cpp
+    bridge/navigation_frames.cpp
+    bridge/stuck_recovery.cpp)
+target_include_directories(pure_nav_simulation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(pure_nav_simulation PUBLIC pure_nav_core PRIVATE pure_nav_config)
 target_compile_definitions(pure_nav_simulation PRIVATE
     PURE_NAV_SIMULATION_CONFIG="${PROJECT_SOURCE_DIR}/config/simulation.yaml")
@@ -114,8 +128,8 @@ endif()
 
 # 自瞄闭环适配在完整/standalone 构建中可用；基础仿真独立构建不依赖自瞄。
 if(TARGET pure_nav_auto_aim)
-    add_library(pure_nav_sim_autoaim STATIC autoaim_simulation.cpp)
-    target_include_directories(pure_nav_sim_autoaim PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    add_library(pure_nav_sim_autoaim STATIC bridge/autoaim_simulation.cpp)
+    target_include_directories(pure_nav_sim_autoaim PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
     target_link_libraries(pure_nav_sim_autoaim PUBLIC pure_nav_simulation pure_nav_auto_aim pure_nav_ui_snapshot PRIVATE pure_nav_config)
 endif()
 

@@ -6,7 +6,7 @@
 #include <string>
 #include <utility>
 
-#include "volume_truth.hpp"
+#include "simulation/common/volume_truth.hpp"
 
 #ifdef PURE_NAV_HAS_MUJOCO
 #include <mujoco/mujoco.h>
