@@ -56,7 +56,7 @@ LIO 的可靠位姿和点云是起点。地面机器人仍要判断支撑、坡�
 ## 5. 按整车任务阅读
 
 1. **[快速上手](../getting-started/QUICK_START.md)**：先选择[仿真](../getting-started/SIMULATION_QUICK_START.md)或[实车调试](../getting-started/HARDWARE_QUICK_START.md)。仿真先辨明引擎和链路；实车先确认雷达安装位置、云台类型和控制协议。
-2. **[导航](../navigation/NAVIGATION_OVERVIEW.md)**：先读[建图 / 导航与半自主 / 自主](../navigation/NAVIGATION_OVERVIEW.md#navigation-modes)及[完整数学链路](../navigation/NAVIGATION_OVERVIEW.md#navigation-model)，再按定位、地图与感知、规划、底盘控制学习。代码级调用顺序见[导航流程](../navigation/NAVIGATION_FLOW.md)，各模块的算法、源码和论文入口在导航目录内部。
+2. **[导航](../navigation/NAVIGATION_OVERVIEW.md)**：先读[导航入门指南](../navigation/NAVIGATION_TUTORIAL.md)建立问题驱动的直觉，再读[建图 / 导航与半自主 / 自主](../navigation/NAVIGATION_OVERVIEW.md#navigation-modes)及[完整数学链路](../navigation/NAVIGATION_OVERVIEW.md#navigation-model)，按定位、地图与感知、规划、底盘控制学习。代码级调用顺序见[导航流程](../navigation/NAVIGATION_FLOW.md)，各模块的算法、源码和论文入口在导航目录内部。
 3. **[自瞄](../autoaim/AUTOAIM_OVERVIEW.md)**：按成像与检测、几何估计、目标预测、云台闭环学习。相关算法及调试说明在自瞄目录内部。
 4. **建模与验证**：需要补基础时查[数学建模与坐标时间](MODELING.md)，按[建模验证](VALIDATION.md)设计实验；[算法与论文目录](ALGORITHMS.md)提供跨模块索引。
 5. **工程与开发参考**：最后查[参数体系](../guides/CONFIGURATION.md)、[仓库目录](../guides/REPOSITORY.md)和公共 [API](../reference/API_MANUAL.md)。

@@ -1,6 +1,6 @@
 # pure-nav
 
-**[打开 HTML 文档门户](assets/docs/index.html)** · [快速上手](assets/docs/getting-started/QUICK_START.md) · [导航流程](assets/docs/navigation/NAVIGATION_FLOW.md) · [调参指南](assets/docs/guides/TUNING.md) · [API 查询](assets/docs/reference/API_MANUAL.html) · [目录导航](assets/docs/guides/REPOSITORY.md)
+**[打开 HTML 文档门户](assets/docs/index.html)** · [导航入门指南](assets/docs/navigation/NAVIGATION_TUTORIAL.md) · [快速上手](assets/docs/getting-started/QUICK_START.md) · [导航流程](assets/docs/navigation/NAVIGATION_FLOW.md) · [调参指南](assets/docs/guides/TUNING.md) · [API 查询](assets/docs/reference/API_MANUAL.html) · [目录导航](assets/docs/guides/REPOSITORY.md)
 
 下载仓库后可直接用浏览器打开 `assets/docs/index.html`，支持离线全文搜索和深浅主题。
 本地 HTTP 预览：`python3 -m http.server 8088`，访问 `http://localhost:8088/assets/docs/`。

@@ -1,6 +1,6 @@
 const main=document.querySelector('#main'), nav=document.querySelector('#nav'), dialog=document.querySelector('#search-dialog'), query=document.querySelector('#query');
 const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const learningPath=['introduction','quick_start','simulation_quick_start','hardware_quick_start','navigation_overview','localization','perception','map_representations','planning','motion_control','autoaim_overview','vision_geometry','target_estimation','aim_control','validation'];
+const learningPath=['introduction','quick_start','simulation_quick_start','hardware_quick_start','navigation_overview','navigation_tutorial','localization','perception','map_representations','planning','motion_control','autoaim_overview','vision_geometry','target_estimation','aim_control','validation'];
 document.querySelector('.skip-link').onclick=e=>{e.preventDefault();main.focus();main.scrollIntoView();};
 function sidebar(){
   const pageLinks=pages=>pages.map(p=>`<a href="#${p.id}">${esc(p.title)}</a>`).join('');
