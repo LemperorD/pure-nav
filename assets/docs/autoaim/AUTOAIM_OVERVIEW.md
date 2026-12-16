@@ -22,7 +22,10 @@
 
 几何跟随令云台视线指向目标在控制时刻的预测位置。弹道拦截还需要计算弹丸与目标在同一未来时刻相遇，包含发射延迟、飞行时间、重力、速度和阻力等假设。
 
-当前仓库 `gimbal`、`gimbal_pid`、`gimbal_mpc` 提供几何与反馈跟随，没有接入弹道补偿、发射控制和命中许可。教程会解释拦截的模型边界，但不会把跟随输出说成已经能可靠命中。
+当前仓库除 `gimbal`、`gimbal_pid`、`gimbal_mpc` 的几何与反馈跟随外，
+新增 `gimbal_ballistic` 位置模式：它求解无阻力弹道拦截并给出
+`fire_authorized` 建议位，但不控制扳机、不保证命中，PID/MPC 速度环
+也没有启用弹道。详见[弹道云台](../autoaim-algorithms/GIMBAL_BALLISTIC.md)。
 
 ## 4. 当前算法各自扮演什么角色
 
@@ -33,7 +36,7 @@
 | 目标估计 | constant_velocity | 易理解的恒速原型，尺寸反投影；旋转换面描述弱 |
 | 目标估计 | vehicle_ekf | 四角点 PnP + 11 维整车模型，可表达双半径和高度差 |
 | 专用目标 | outpost / rune_small / rune_large | 分别使用三板固定中心或圆周相位模型 |
-| 云台 | gimbal / gimbal_pid / gimbal_mpc | 位置参考 / 反馈速度控制 / 有限时域速度控制 |
+| 云台 | gimbal / gimbal_pid / gimbal_mpc / gimbal_ballistic | 位置参考 / 反馈速度控制 / 有限时域速度控制 / 弹道拦截与发射许可 |
 
 符检测使用独立五点模型；整车装甲板类别与符激活类别不是同一任务域。工作模式由设备显式选择，不能凭分类编号猜大小符模式。
 

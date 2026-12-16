@@ -178,6 +178,22 @@ class ParameterTest(unittest.TestCase):
                 self.assertEqual(code, 200, result)
                 self.assertTrue(result['saved'])
 
+    def test_ballistic_gimbal_form(self):
+        backend = 'gimbal_ballistic'
+        body = self.form_body('autoaim', ['algorithms', 'gimbal'], backend)
+        code, result = self.request('/api/parameters/validate', body)
+        self.assertEqual(code, 200, result)
+        fields = {tuple(f['path']): f for f in self.store.read(backend)['fields']}
+        self.assertEqual(fields[('ballistics', 'initial_speed_mps')]['unit'], 'm/s')
+        self.assertEqual(fields[('ballistics', 'fire_tolerance_rad')]['unit'], 'rad')
+        self.assertEqual(fields[('ballistics', 'muzzle_offset_m')]['type'], 'vector')
+        body = self.form_body(backend, ['ballistics', 'initial_speed_mps'], 0)
+        self.assertEqual(self.request('/api/parameters/validate', body)[0], 400)
+        body = self.form_body(backend, ['ballistics', 'initial_speed_mps'], 30.0)
+        code, result = self.request('/api/parameters/save', body)
+        self.assertEqual(code, 200, result)
+        self.assertTrue(result['saved'])
+
     def test_form_rejects_wrong_types_options_and_readonly(self):
         for path, value in [(['frame_rate'], '25'), (['device_index'], 1.5),
                             (['trigger_mode'], 'false'), (['frame_rate'], -1),

@@ -150,6 +150,10 @@ namespace pure::ui {
     number(out, solution.yaw_rate_rps);
     out << ",\"pitch_rate\":";
     number(out, solution.pitch_rate_rps);
+    out << ",\"flight_time_s\":";
+    number(out, solution.flight_time_s);
+    out << ",\"fire_authorized\":"
+        << (solution.fire_authorized ? "true" : "false");
     out << "}}";
     const auto payload = out.str();
 

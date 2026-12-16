@@ -1,7 +1,8 @@
 # 自瞄云台 PID 与 MPC 控制
 
 `gimbal` 为原有几何角度解算；`gimbal_pid` 和 `gimbal_mpc` 在同一 `IAimSolver`
-接口下提供真正使用角度、角速度反馈的双轴闭环，输出设备速度环指令。
+接口下提供真正使用角度、角速度反馈的双轴闭环，输出设备速度环指令；
+`gimbal_ballistic` 输出无阻力弹道拦截位置角度和 `fire_authorized` 建议位。
 算法内核在 `src/auto_aim/gimbal/`，工厂、配置与 core 转换在
 `src/auto_aim/autoaim_common/solver/`。
 
@@ -13,20 +14,23 @@
 algorithms:
   detector: onnxruntime
   predictor: vehicle_ekf
-  gimbal: gimbal_pid  # 或 gimbal_mpc
+  gimbal: gimbal_pid  # 或 gimbal_mpc / gimbal / gimbal_ballistic
 ```
 
-参数分别由 `solver/backends/gimbal_pid/config.yaml` 与
-`solver/backends/gimbal_mpc/config.yaml` 管理，不在进程配置传参数文件路径。
+参数分别由 `solver/backends/gimbal_pid/config.yaml`、
+`solver/backends/gimbal_mpc/config.yaml` 与
+`solver/backends/gimbal_ballistic/config.yaml` 管理，不在进程配置传参数文件路径。
 Web 参数界面可选择算法并编辑其内部参数；原生配置校验和运行时使用同一工厂。
 
 `AimSolution` 的执行合同：
 
-| 字段 | 几何 gimbal | PID / MPC |
+| 字段 | 几何 gimbal / 弹道 gimbal_ballistic | PID / MPC |
 |---|---|---|
 | `control_mode` | `kPosition` | `kVelocity` |
-| `yaw_rad/pitch_rad` | 执行目标角度 | 当前瞄准参考角，供诊断 |
+| `yaw_rad/pitch_rad` | 执行目标角度 / 弹道拦截方向 | 当前瞄准参考角，供诊断 |
 | `yaw_rate_rps/pitch_rate_rps` | 0 | 实际角速度指令，rad/s |
+| `flight_time_s` | 弹道预计飞行时间；几何解算为 0 | 0 |
+| `fire_authorized` | 弹道模型、反馈和期限满足时的建议位 | 恒为 false |
 | `status/valid_until_ns` | 有效性和期限 | 有效性和期限，无效输出为零速 |
 
 设备后端 `publish()` 按模式执行，失效或超期停止速度输出。此处实现角度外环及
@@ -46,8 +50,10 @@ Web 参数界面可选择算法并编辑其内部参数；原生配置校验和�
 | `points[k].stamp_ns/pose/velocity` | 绝对时间戳、该时刻靶位/姿态及瞬时速度 |
 
 进程在检测和滤波完成后确定 `now_ns`，再生成预测，确保首点是本次控制时刻。
-PID 和几何解算只请求并读取 `points.front()`；MPC 请求 `horizon+1` 个点，
-其中首点为当前状态，后续 `horizon` 点作为优化参考。读取不会修改共享序列。
+PID 和几何解算只请求并读取 `points.front()`；`gimbal_ballistic` 请求覆盖
+发射延迟加最大飞行时间的 10 ms 网格，并把样本截断到预测有效期；MPC 请求
+`horizon+1` 个点，其中首点为当前状态，后续 `horizon` 点作为优化参考。
+读取不会修改共享序列。
 MPC 只做位置/速度到角度/角速度的坐标变换，不再用当前速度生成目标未来运动。
 
 各预测器负责各自的模型：恒速卡尔曼做线性传播；整车 EKF 传播车心、旋转相位与
@@ -120,7 +126,8 @@ subject to abs(u[k]) <= max_rate_rps
 `step_s` 必须匹配 `1/frequency_hz`。目前进程仍按输入帧调用解算器，
 频率字段不创建独立控制线程；应让设备/相机输入节奏接近配置频率，避免模型时间尺度失配。
 速度指令有硬幅值约束；`slew_weight` 是软平滑项，不保证硬加速度限幅。
-未加入机械行程、轴间动力学耦合、弹道补偿及发射控制。
+MPC 未加入机械行程、轴间动力学耦合、弹道补偿及发射控制；这些由独立位置模式
+产品 `gimbal_ballistic` 提供弹道方向与建议发射位，仍不操作扳机。
 
 ## 验证
 

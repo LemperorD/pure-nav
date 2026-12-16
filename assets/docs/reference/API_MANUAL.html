@@ -138,6 +138,7 @@
 <li><a href="#srcauto_aimpredictorvehicle_ekfhpp">src/auto_aim/predictor/vehicle_ekf.hpp</a></li>
 <li><a href="#srcauto_aimpredictorarmor_posehpp">src/auto_aim/predictor/armor_pose.hpp</a></li>
 <li><a href="#srcauto_aimgimbalgimbal_solverhpp">src/auto_aim/gimbal/gimbal_solver.hpp</a></li>
+<li><a href="#srcauto_aimgimbalballisticshpp">src/auto_aim/gimbal/ballistics.hpp</a></li>
 <li><a href="#srcauto_aimgimbalpid_controllerhpp">src/auto_aim/gimbal/pid_controller.hpp</a></li>
 <li><a href="#srcauto_aimgimbalmpc_controllerhpp">src/auto_aim/gimbal/mpc_controller.hpp</a></li>
 <li><a href="#srcauto_aimautoaim_commonsolvercontroller_producthpp">src/auto_aim/autoaim_common/solver/controller_product.hpp</a></li>
@@ -2931,6 +2932,12 @@ IMU 标定 CLI 退出 0 成功、1 参数/格式/求解错误、2 输入结束�
 <td><code>solver:gimbal</code></td>
 </tr>
 <tr>
+<td><code>gimbal_ballistic</code></td>
+<td>云台弹道与发射许可</td>
+<td><a href="../../../src/auto_aim/autoaim_common/solver/backends/gimbal_ballistic/config.yaml">src/auto_aim/autoaim_common/solver/backends/gimbal_ballistic/config.yaml</a></td>
+<td><code>solver:gimbal_ballistic</code></td>
+</tr>
+<tr>
 <td><code>gimbal_pid</code></td>
 <td>云台 PID 控制</td>
 <td><a href="../../../src/auto_aim/autoaim_common/solver/backends/gimbal_pid/config.yaml">src/auto_aim/autoaim_common/solver/backends/gimbal_pid/config.yaml</a></td>
@@ -5231,6 +5238,8 @@ namespace pure::core {
     DataStatus status{DataStatus::kUnavailable};             ///&lt; 有效性。
     AimControlMode control_mode{AimControlMode::kPosition};  ///&lt; 执行模式。
     double yaw_rate_rps{0}, pitch_rate_rps{0};  ///&lt; 速度模式的指令，rad/s。
+    double flight_time_s{0};      ///&lt; 弹丸预计飞行时间，s；0 表示未做弹道解算。
+    bool fire_authorized{false};  ///&lt; 当前云台对准与预测均满足发射条件。
   };
 }  // namespace pure::core
 </code></pre>
@@ -5743,6 +5752,52 @@ namespace pure::autoaim::gimbal {
   /// @return 水平距离为零或角度非有限时返回 false。
   bool solve(const Eigen::Vector3d&amp; delta, double&amp; yaw_rad, double&amp; pitch_rad);
 
+}  // namespace pure::autoaim::gimbal
+</code></pre>
+<h3 id="srcauto_aimgimbalballisticshpp">src/auto_aim/gimbal/ballistics.hpp</h3>
+<p><a href="../../../src/auto_aim/gimbal/ballistics.hpp">查看源文件</a></p>
+<pre><code class="language-cpp">#pragma once
+
+#include &lt;Eigen/Core&gt;
+#include &lt;vector&gt;
+
+namespace pure::autoaim::gimbal {
+  /// @brief 某时刻在发射参考系中的目标位置样本。
+  struct BallisticSample {
+    double time_s{0};  ///&lt; 相对解算起点的时刻，s。
+    Eigen::Vector3d position{Eigen::Vector3d::Zero()};  ///&lt; 目标位置，m。
+  };
+
+  /// @brief 无空气阻力弹道模型参数。
+  struct BallisticOptions {
+    double initial_speed_mps{25.0};  ///&lt; 弹丸离开枪口时的速度，m/s。
+    double gravity_mps2{9.80665};    ///&lt; 重力加速度，m/s²。
+    double launch_latency_s{0.0};    ///&lt; 解算时刻到实际发射的延迟，s。
+    double max_flight_time_s{1.0};   ///&lt; 最大允许飞行时间，s。
+    double search_step_s{0.002};     ///&lt; 飞行时间扫描步长，s。
+  };
+
+  /// @brief 弹道拦截结果；角度约定与 gimbal::solve 一致。
+  struct BallisticSolution {
+    bool valid{false};                ///&lt; 是否求到有效低弹道解。
+    double yaw_rad{0}, pitch_rad{0};  ///&lt; 发射方向，rad。
+    double flight_time_s{0};          ///&lt; 发射到命中的飞行时间，s。
+    Eigen::Vector3d aim_position{Eigen::Vector3d::Zero()};
+    ///&lt; 命中时刻目标相对枪口的位置，m。
+  };
+
+  /**
+   * @brief 求无阻力弹道的低弧拦截解。
+   * @param[in] samples 按时间递增的目标位置样本；位置在包含重力的同一参考系。
+   * @param[in] gravity 该参考系中的重力加速度向量，m/s²。
+   * @param[in] options 初速、延迟、扫描范围。
+   * @return 求到首个满足 p_target(t_launch+T) = 0.5 g T² + v₀ T d 的 T。
+   * @note 目标样本必须覆盖 t_launch 到 t_launch+T；不外推缺失样本。无解、
+   *       目标样本不足、枪口与目标重合或方向退化时 valid=false。
+   */
+  BallisticSolution solve(const std::vector&lt;BallisticSample&gt;&amp; samples,
+                          const Eigen::Vector3d&amp; gravity,
+                          const BallisticOptions&amp; options);
 }  // namespace pure::autoaim::gimbal
 </code></pre>
 <h3 id="srcauto_aimgimbalpid_controllerhpp">src/auto_aim/gimbal/pid_controller.hpp</h3>
@@ -6441,6 +6496,7 @@ namespace pure::autoaim::detail {
 #include &lt;array&gt;
 
 #include &quot;factory/autoaim_factory.hpp&quot;
+#include &quot;gimbal/ballistics.hpp&quot;
 
 namespace pure::autoaim::detail {
 
@@ -6452,6 +6508,13 @@ namespace pure::autoaim::detail {
       std::array&lt;double, 3&gt; gimbal_offset_m{0, 0, 0};  ///&lt; 云台在 base 位置。
       double frequency_hz{100};                        ///&lt; 建议调度频率。
       double validity_s{0.1};                          ///&lt; 解算结果有效时长。
+      bool ballistic{false};                           ///&lt; 是否启用弹道拦截。
+      gimbal::BallisticOptions projectile;             ///&lt; 弹丸模型。
+      std::array&lt;double, 3&gt; muzzle_offset_m{0, 0, 0};
+      ///&lt; 枪口相对云台转轴的 base 系附加偏移，m。
+      double fire_tolerance_rad{0};  ///&lt; 发射对准容差，rad。
+      double max_target_age_s{0};    ///&lt; 目标观测最大年龄，s。
+      double max_feedback_age_s{0};  ///&lt; 云台反馈最大年龄，s。
     };
 
     /** @brief 使用已校验的参数构造产品。 */
@@ -6463,7 +6526,17 @@ namespace pure::autoaim::detail {
     /** @brief 返回建议调度频率，单位 Hz。 */
     double getFreq() const noexcept override;
 
-    /** @brief 取预测序列首点解算 base 系角度，单位 rad；无效输入返回无效解。 */
+    /** @brief 弹道模式请求覆盖发射延迟与最大飞行时间的预测网格。 */
+    core::TargetPredictionRequest predictionRequest(
+        core::Timestamp now_ns) const override;
+
+    /**
+     * @brief 解算 base 系云台角度和可选的弹道拦截与发射许可。
+     * @param[in] target 预测序列，首点必须为 now_ns。
+     * @param[in] observer 当前观察者与云台反馈。
+     * @param[in] now_ns 当前单调时钟，ns。
+     * @return 无效输入返回无效解；弹道样本不足时回退到几何角度并撤销发射许可。
+     */
     core::AimSolution solve(const core::TargetPrediction&amp; target,
                             const core::ObserverState&amp; observer,
                             core::Timestamp now_ns) override;

@@ -8,7 +8,7 @@
 auto_aim/
   detector/             检测算法实现区（颜色连通域、装甲板网络和三种推理引擎）
   predictor/            跟踪算法实现区（恒速、整车 EKF、三板前哨与大小符运动内核）
-  gimbal/               云台算法实现区（几何解算、双轴 PID 与有限时域 MPC）
+  gimbal/               云台算法实现区（几何解算、双轴 PID、有限时域 MPC 与弹道拦截）
   autoaim_common/
     detector.hpp        检测工厂公共声明
     tracker.hpp         跟踪工厂公共声明
@@ -33,7 +33,9 @@ OpenCV 和可选推理 SDK。产品类在 `autoaim_common`
 `autoaim_common/{detector,tracker,solver}/backends/<算法名>/config.yaml`。
 
 数据流为 `Image → IDetector → DetectionFrame → ITracker::track → TargetState；
-ITracker::predict → TargetPrediction → IAimSolver → AimSolution`，支持 `gimbal` 几何角度、`gimbal_pid` 与 `gimbal_mpc` 角速度控制。
+ITracker::predict → TargetPrediction → IAimSolver → AimSolution`，支持 `gimbal` 几何角度、
+`gimbal_pid` 与 `gimbal_mpc` 角速度控制，以及 `gimbal_ballistic` 位置模式的
+无阻力弹道拦截与 `fire_authorized` 建议位。
 云台模型、配置与设备输出约定见 [云台控制](../../assets/docs/guides/GIMBAL_CONTROL.md)，完整接口与坐标约定见
 [接入层说明](autoaim_common/README.md)，进程入口见 [应用目录](../app/README.md)。
 

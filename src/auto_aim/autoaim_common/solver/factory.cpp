@@ -61,7 +61,7 @@ namespace pure::autoaim {
 
   std::filesystem::path defaultSolverConfigPath(const std::string& algorithm) {
     if (algorithm != "gimbal" && algorithm != "gimbal_pid"
-        && algorithm != "gimbal_mpc") {
+        && algorithm != "gimbal_mpc" && algorithm != "gimbal_ballistic") {
       throw std::invalid_argument("unknown solver algorithm: " + algorithm);
     }
     return cfg::moduleFile(std::filesystem::path(PURE_NAV_AUTOAIM_ROOT)
@@ -85,12 +85,13 @@ namespace pure::autoaim {
       const auto root = cfg::load(path);
       cfg::keys(root,
                 {"version", "algorithm", "frequency_hz", "gimbal_offset_m",
-                 "validity_s", "control", "pid", "mpc"},
+                 "validity_s", "control", "pid", "mpc", "ballistics"},
                 "solver");
       const auto algorithm = cfg::value<std::string>(root, "algorithm");
       if (cfg::value<int>(root, "version") != 1
           || (algorithm != "gimbal" && algorithm != "gimbal_pid"
-              && algorithm != "gimbal_mpc")) {
+              && algorithm != "gimbal_mpc"
+              && algorithm != "gimbal_ballistic")) {
         throw std::invalid_argument("unsupported solver version or algorithm");
       }
       detail::GimbalSolver::Options options;
@@ -101,7 +102,49 @@ namespace pure::autoaim {
       if (options.validity_s > 1) {
         throw std::invalid_argument("validity_s exceeds 1 s");
       }
-      if (algorithm != "gimbal") {
+      if (algorithm == "gimbal_ballistic") {
+        if (!root["ballistics"]) {
+          throw std::invalid_argument(
+              "gimbal_ballistic requires a ballistics block");
+        }
+        const auto ballistics = root["ballistics"];
+        cfg::keys(ballistics,
+                  {"initial_speed_mps", "gravity_mps2", "launch_latency_s",
+                   "muzzle_offset_m", "max_flight_time_s", "fire_tolerance_rad",
+                   "max_target_age_s", "max_feedback_age_s"},
+                  "solver.ballistics");
+        options.ballistic = true;
+        options.projectile.initial_speed_mps = cfg::number(ballistics,
+                                                           "initial_speed_mps");
+        options.projectile.gravity_mps2 = cfg::number(ballistics,
+                                                      "gravity_mps2");
+        options.projectile.launch_latency_s = cfg::number(
+            ballistics, "launch_latency_s", true);
+        options.projectile.max_flight_time_s = cfg::number(ballistics,
+                                                           "max_flight_time_s");
+        options.muzzle_offset_m = detail::readVector3(ballistics,
+                                                      "muzzle_offset_m");
+        options.fire_tolerance_rad = cfg::number(ballistics,
+                                                 "fire_tolerance_rad");
+        options.max_target_age_s = cfg::number(ballistics, "max_target_age_s");
+        options.max_feedback_age_s = cfg::number(ballistics,
+                                                 "max_feedback_age_s");
+        if (options.projectile.initial_speed_mps > 200
+            || options.projectile.gravity_mps2 > 50
+            || options.projectile.launch_latency_s > 1
+            || options.projectile.max_flight_time_s > 2
+            || options.projectile.launch_latency_s
+                       + options.projectile.max_flight_time_s
+                   > 2.
+            || options.fire_tolerance_rad > .5 || options.max_target_age_s > 2
+            || options.max_feedback_age_s > 1) {
+          throw std::invalid_argument("ballistics parameter out of range");
+        }
+      } else if (root["ballistics"]) {
+        throw std::invalid_argument(
+            "ballistics parameters belong only to gimbal_ballistic");
+      }
+      if (algorithm == "gimbal_pid" || algorithm == "gimbal_mpc") {
         detail::GimbalController::Options control;
         control.geometry = options;
         control.use_mpc = algorithm == "gimbal_mpc";

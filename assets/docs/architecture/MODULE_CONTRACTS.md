@@ -159,13 +159,17 @@ distort 表示对归一化坐标执行所选畸变模型，再用 K 投影；不
 ## 10. 云台解算与控制：目标预测到角度或角速度
 
 输入目标/预测序列、当前车体与云台反馈和安装偏移。令 d_B=R_BW(p_target,W−p_base,W)−offset_B，
-输出 `AimSolution` 的 yaw/pitch、角速度、control_mode、track_id 和有效期限。
+输出 `AimSolution` 的 yaw/pitch、角速度、control_mode、track_id、有效期限，
+以及弹道模式下的 flight_time_s 和 fire_authorized 建议位。
 
 <div class="equation">ρ=√(d_x²+d_y²)，yaw=atan2(d_y,d_x)，pitch=atan2(d_z,ρ)<br>yaw_dot=(d_x·v_y−d_y·v_x)/ρ²<br>pitch_dot=(ρ·v_z−d_z·ρ_dot)/(ρ²+d_z²)</div>
 
 速度公式用于解释角速度前馈，须先正确计算相对速度并处理观察者运动；ρ≈0 时几何奇异，不能硬除。
 几何产品输出位置模式；PID/MPC 输出速度模式，设备按 control_mode 解释字段。
-当前几何跟随不等于弹道解算，不会自动考虑重力下坠、空气阻力、弹速与开火授权。
+几何跟随与弹道拦截是两个产品：`gimbal_ballistic` 在位置模式下用无阻力、
+恒定重力和目标预测样本求拦截飞行时间与方向；`fire_authorized` 只是建议位，
+不控制扳机，也不保证命中。空气阻力、移动平台未来运动、发射机制和命中率仍
+需要独立建模与实车验证。
 详见 [几何云台](../autoaim-algorithms/GEOMETRIC_GIMBAL.md)、[PID](../autoaim-algorithms/GIMBAL_PID.md)、
 [MPC](../autoaim-algorithms/GIMBAL_MPC.md)。
 

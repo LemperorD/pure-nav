@@ -26,8 +26,11 @@ int main() {
         std::numeric_limits<double>::quiet_NaN();
     pure::core::TargetPrediction prediction;
     prediction.points.resize(220);
-    pure::ui::writeAutoAimSnapshot(path, input, detections, prediction, {}, 1.2,
-                                   0.5);
+    pure::core::AimSolution solution;
+    solution.flight_time_s = .25;
+    solution.fire_authorized = true;
+    pure::ui::writeAutoAimSnapshot(path, input, detections, prediction,
+                                   solution, 1.2, 0.5);
     const auto aim = YAML::LoadFile(path.string());
     if (aim["image"]["data_url"].as<std::string>().find(
             "data:image/jpeg;base64,")
@@ -38,6 +41,8 @@ int main() {
         || aim["image"]["sequence"].as<std::string>() != "18446744073709551615"
         || aim["detections"].size() != 256
         || aim["prediction"]["points"].size() != 201
+        || !aim["solution"]["fire_authorized"].as<bool>()
+        || std::abs(aim["solution"]["flight_time_s"].as<double>() - .25) > 1e-9
         || !aim["detections"][0]["confidence"].IsNull()) {
       throw std::runtime_error(
           "invalid autoaim snapshot bounds or numeric encoding");

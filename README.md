@@ -46,7 +46,7 @@ ctest --test-dir build --output-on-failure
 MID360 内置 IMU 与点云的共享内存同步已接入遥控 SLAM；自主运行的地形适配、
 决策和底盘输出仍需接入实时后端；自瞄已提供颜色检测、TensorRT/CUDA、
 ONNX Runtime、OpenVINO 检测、整车/前哨站/大小能量机关预测、四路并行
-调度与云台解算的工厂、进程闭环和设备后端接口，见 [自瞄说明](src/auto_aim/README.md)。
+调度、弹道拦截与发射许可建议，以及云台解算的工厂、进程闭环和设备后端接口，见 [自瞄说明](src/auto_aim/README.md)。
 UI 进程默认运行局域网 Web，可选同时运行 Pangolin 本地可视化，见 [UI 说明](src/ui/README.md)。
 
 模块说明：[驱动](src/driver/README.md)、[SLAM](src/navigation/nav_common/slam/README.md)、

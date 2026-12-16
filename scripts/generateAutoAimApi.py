@@ -17,6 +17,7 @@ HEADERS = [
     'src/auto_aim/predictor/vehicle_ekf.hpp',
     'src/auto_aim/predictor/armor_pose.hpp',
     'src/auto_aim/gimbal/gimbal_solver.hpp',
+    'src/auto_aim/gimbal/ballistics.hpp',
     'src/auto_aim/gimbal/pid_controller.hpp',
     'src/auto_aim/gimbal/mpc_controller.hpp',
     'src/auto_aim/autoaim_common/solver/controller_product.hpp',

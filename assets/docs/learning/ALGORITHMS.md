@@ -78,6 +78,7 @@
 | [几何云台解算：三维位置到视线角度](../autoaim-algorithms/GEOMETRIC_GIMBAL.md) | 已接入 gimbal 位置模式 | [S. Hutchinson, G. D. Hager & P. I. Corke, A Tutorial on Visual Servo Control (1996)](https://doi.org/10.1109/70.538972)；视觉几何到反馈闭环的背景；本页视线 atan2 是通用几何，未声称实现论文全部视觉伺服。 |
 | [云台 PID：角速度前馈与反馈阻尼](../autoaim-algorithms/GIMBAL_PID.md) | 已接入 gimbal_pid 速度模式 | [K. J. Åström & T. Hägglund, The Future of PID Control (2001)](https://doi.org/10.1016/S0967-0661(01)00062-4)；PID 设计背景；本页双轴参考前馈和重置合同以代码为准。 |
 | [云台 MPC：一阶速度环与盒约束 QP](../autoaim-algorithms/GIMBAL_MPC.md) | 已接入 gimbal_mpc 速度模式 | [D. Q. Mayne et al., Constrained Model Predictive Control: Stability and Optimality (2000)](https://doi.org/10.1016/S0005-1098(99)00214-9)；有限时域约束控制背景；当前有限迭代、未收敛拒绝与模型假设需单独验证。 |
+| [弹道云台：拦截时间、发射方向与发射许可](../autoaim-algorithms/GIMBAL_BALLISTIC.md) | 已接入 gimbal_ballistic 位置模式 | [Projectile motion](https://en.wikipedia.org/wiki/Projectile_motion)；恒定重力无阻力抛体背景；发射许可、枪口偏移和实车命中率仍是仓库扩展边界。 |
 
 ## 接入与验收
 

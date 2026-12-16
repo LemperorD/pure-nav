@@ -6,8 +6,10 @@
 #include <limits>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include "autoaim_common/solver.hpp"
+#include "gimbal/ballistics.hpp"
 #include "gimbal/mpc_controller.hpp"
 #include "gimbal/pid_controller.hpp"
 #include "test_check.hpp"
@@ -427,6 +429,154 @@ namespace {
     }
   }
 
+  void testBallistics() {
+    using namespace pure::autoaim::gimbal;
+    BallisticOptions options;
+    options.initial_speed_mps = 20.;
+    options.gravity_mps2 = 9.8;
+    options.max_flight_time_s = 1.;
+    options.search_step_s = .002;
+    std::vector<BallisticSample> samples;
+    for (int i = 0; i <= 500; ++i) {
+      samples.push_back({
+          i * .002, {5., 0., 0.}
+      });
+    }
+    const auto stationary = solve(samples, {0., 0., -9.8}, options);
+    CHECK(stationary.valid);
+    const Vec3d gravity(0., 0., -9.8);
+    const auto direction = [](const BallisticSolution& solution) {
+      return Vec3d(std::cos(solution.pitch_rad) * std::cos(solution.yaw_rad),
+                   std::cos(solution.pitch_rad) * std::sin(solution.yaw_rad),
+                   std::sin(solution.pitch_rad));
+    };
+    const double t = stationary.flight_time_s;
+    const Vec3d impact = .5 * gravity * t * t
+                       + options.initial_speed_mps * t * direction(stationary);
+    CHECK((impact - Vec3d(5., 0., 0.)).norm() < 1e-6);
+    CHECK(stationary.pitch_rad > 0.);
+    samples.clear();
+    for (int i = 0; i <= 500; ++i) {
+      const double time = i * .002;
+      samples.push_back({
+          time, {5., time, 0.}
+      });
+    }
+    const auto moving = solve(samples, gravity, options);
+    CHECK(moving.valid);
+    const double moving_t = moving.flight_time_s;
+    const Vec3d moving_impact = .5 * gravity * moving_t * moving_t
+                              + options.initial_speed_mps * moving_t
+                                    * direction(moving);
+    CHECK((moving_impact - Vec3d(5., moving_t, 0.)).norm() < 1e-6);
+    options.initial_speed_mps = 5.;
+    CHECK(!solve(samples, gravity, options).valid);
+    options.initial_speed_mps = 20.;
+    samples.resize(10);
+    CHECK(!solve(samples, gravity, options).valid);
+    options.launch_latency_s = .5;
+    samples.clear();
+    for (int i = 0; i <= 500; ++i) {
+      const double time = i * .002;
+      samples.push_back({
+          time, {5., 0., 0.}
+      });
+    }
+    const auto delayed = solve(samples, gravity, options);
+    CHECK(delayed.valid
+          && std::abs(delayed.flight_time_s - stationary.flight_time_s) < 1e-6);
+  }
+
+  void testBallisticSolver() {
+    auto product =
+        makeSolverFactoryFor("gimbal_ballistic")->createTypedProduct();
+    auto* solver = dynamic_cast<IAimSolver*>(product.get());
+    CHECK(solver != nullptr);
+    solver->init();
+    Scene s;
+    s.target.pose.position = {5., 0., 0.};
+    s.target.velocity.setZero();
+    s.observer.gimbal.yaw = 0.;
+    s.observer.gimbal.pitch = 0.;
+    s.sync();
+    s.target.valid_until_ns = s.now + 1000000000;
+    const auto request = solver->predictionRequest(s.now);
+    CHECK(request.start_ns == s.now && request.count == 81);
+    auto prediction = s.predict(request);
+    const auto unaligned = solver->solve(prediction, s.observer, s.now);
+    CHECK(unaligned.status == DataStatus::kValid
+          && unaligned.control_mode == AimControlMode::kPosition
+          && unaligned.flight_time_s > 0. && unaligned.pitch_rad > 0.
+          && !unaligned.fire_authorized);
+    s.observer.gimbal.yaw = unaligned.yaw_rad;
+    s.observer.gimbal.pitch = unaligned.pitch_rad;
+    const auto aligned = solver->solve(prediction, s.observer, s.now);
+    CHECK(aligned.status == DataStatus::kValid && aligned.fire_authorized);
+    CHECK_NEAR(aligned.flight_time_s, unaligned.flight_time_s, 1e-9);
+    s.observer.gimbal.yaw = unaligned.yaw_rad + .1;
+    CHECK(!solver->solve(prediction, s.observer, s.now).fire_authorized);
+    s.observer.gimbal.yaw = unaligned.yaw_rad;
+    s.observer.gimbal.header.stamp_ns = s.now - 200000000;
+    CHECK(!solver->solve(prediction, s.observer, s.now).fire_authorized);
+    s.observer.gimbal.header.stamp_ns = s.now;
+    prediction.header.stamp_ns = s.now - 300000000;
+    CHECK(!solver->solve(prediction, s.observer, s.now).fire_authorized);
+    prediction.header.stamp_ns = s.now;
+    prediction.valid_until_ns = s.now + 100000000;
+    const auto short_prediction = solver->solve(prediction, s.observer, s.now);
+    CHECK(short_prediction.status == DataStatus::kValid
+          && short_prediction.flight_time_s == 0.
+          && !short_prediction.fire_authorized);
+    prediction.valid_until_ns = s.now + 1000000000;
+    prediction.tracking = TrackingState::kLost;
+    CHECK(solver->solve(prediction, s.observer, s.now).status
+          == DataStatus::kInvalid);
+
+    Scene moving;
+    moving.target.pose.position = {5., 0., 0.};
+    moving.target.velocity = {0., 1., 0.};
+    moving.sync();
+    moving.target.valid_until_ns = moving.now + 1000000000;
+    const auto moving_prediction = moving.predict(
+        solver->predictionRequest(moving.now));
+    const auto intercept = solver->solve(moving_prediction, moving.observer,
+                                         moving.now);
+    CHECK(intercept.status == DataStatus::kValid && intercept.yaw_rad > 0.
+          && intercept.flight_time_s > unaligned.flight_time_s);
+  }
+
+  void testBallisticConfig() {
+    const auto path = std::filesystem::temp_directory_path()
+                    / ("ballistic-config-" + std::to_string(getpid())
+                       + ".yaml");
+    std::ifstream input(defaultSolverConfigPath("gimbal_ballistic"));
+    std::ostringstream buffer;
+    buffer << input.rdbuf();
+    const auto text = buffer.str();
+    std::ofstream(path) << text;
+    auto product = makeSolverFactory(path)->createTypedProduct();
+    CHECK(dynamic_cast<IAimSolver*>(product.get()) != nullptr);
+    const auto reject = [&](const std::string& from, const std::string& to) {
+      std::string source = text;
+      const auto position = source.find(from);
+      CHECK(position != std::string::npos);
+      source.replace(position, from.size(), to);
+      std::ofstream(path) << source;
+      bool rejected = false;
+      try {
+        (void)makeSolverFactory(path);
+      } catch (const std::invalid_argument&) {
+        rejected = true;
+      }
+      CHECK(rejected);
+    };
+    reject("initial_speed_mps: 25.0", "initial_speed_mps: -1");
+    reject("max_flight_time_s: 0.8", "max_flight_time_s: 3.0");
+    reject("launch_latency_s: 0.0", "launch_latency_s: 1.5");
+    reject("fire_tolerance_rad: 0.01", "fire_tolerance_rad: 1.0");
+    std::filesystem::remove(path);
+  }
+
   void testConfig() {
     const auto path = std::filesystem::temp_directory_path()
                     / ("gimbal-config-" + std::to_string(getpid()) + ".yaml");
@@ -473,6 +623,10 @@ int main() {
   pure_nav_test::run("gimbal input validity and lifecycle", testContracts);
   pure_nav_test::run("predictor sequence consumption and coverage",
                      testPredictionConsumption);
+  pure_nav_test::run("ballistic interception math", testBallistics);
+  pure_nav_test::run("ballistic solver and fire authorization",
+                     testBallisticSolver);
+  pure_nav_test::run("ballistic configuration", testBallisticConfig);
   pure_nav_test::run("gimbal controller configuration", testConfig);
   return pure_nav_test::summary();
 }

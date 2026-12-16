@@ -3,15 +3,19 @@
 ## 本模块的输入、输出与数学边界
 
 输入目标/预测序列、当前车体与云台反馈和安装偏移。令 d_B=R_BW(p_target,W−p_base,W)−offset_B，
-输出 `AimSolution` 的 yaw/pitch、角速度、control_mode、track_id 和有效期限。
+输出 `AimSolution` 的 yaw/pitch、角速度、control_mode、track_id、
+flight_time_s、fire_authorized 和有效期限。
 
 <div class="equation">ρ=√(d_x²+d_y²)，yaw=atan2(d_y,d_x)，pitch=atan2(d_z,ρ)<br>yaw_dot=(d_x·v_y−d_y·v_x)/ρ²<br>pitch_dot=(ρ·v_z−d_z·ρ_dot)/(ρ²+d_z²)</div>
 
 速度公式用于解释角速度前馈，须先正确计算相对速度并处理观察者运动；ρ≈0 时几何奇异，不能硬除。
 几何产品输出位置模式；PID/MPC 输出速度模式，设备按 control_mode 解释字段。
-当前几何跟随不等于弹道解算，不会自动考虑重力下坠、空气阻力、弹速与开火授权。
+当前 `gimbal_ballistic` 进一步求解无阻力拦截：用目标预测样本和重力项
+`F(T)=0` 求最小低弧飞行时间，输出拦截方向、飞行时间和 `fire_authorized`
+建议位；它仍不控制扳机，也不包含空气阻力、目标突加速或 PID/MPC 的
+速度环弹道跟踪。
 详见 [几何云台](../autoaim-algorithms/GEOMETRIC_GIMBAL.md)、[PID](../autoaim-algorithms/GIMBAL_PID.md)、
-[MPC](../autoaim-algorithms/GIMBAL_MPC.md)。
+[MPC](../autoaim-algorithms/GIMBAL_MPC.md)、[弹道云台](../autoaim-algorithms/GIMBAL_BALLISTIC.md)。
 
 统一符号、模块上下游与失效条件见[模块输入输出总表](../architecture/MODULE_CONTRACTS.md)。
 
@@ -57,17 +61,25 @@ yaw 使用最短周期误差，pitch 用非周期误差。微分项使用速度�
 
 ## 4. 时延预测与弹道拦截
 
-几何跟随先把目标从观测时刻预测到控制时刻。若扩展弹道，需进一步求解发射后飞行时间 T 与相遇位置。一个无阻力教学模型为：
+几何跟随先把目标从观测时刻预测到控制时刻。弹道拦截进一步求解发射后飞行时间 T 与相遇位置。一个无阻力模型为：
 
 <div class="equation">p_projectile(T) = p_muzzle + v₀ d · T + ½g T²<br>p_projectile(T) = p_target(t_fire + T)</div>
 
-d 是发射方向单位向量，v₀ 为相应参考系中的初速。移动平台的初始速度、枪口位置与运动、发射延迟、空气阻力、初速变化都需要额外建模。这个模型用于说明为何飞行时间和瞄准方向相互耦合，尚未接入当前产品。
+d 是发射方向单位向量，v₀ 为相应参考系中的初速。当前 `gimbal_ballistic` 使用
+发射延迟、枪口附加偏移、目标预测样本和 base 系重力向量求解该方程的低弧根；
+飞行时间和拦截方向因此相互耦合。模型不包含空气阻力、移动底盘未来运动、
+枪口随动或初速随发射状态变化，仍需要实车标定。
 
-预测窗口必须覆盖控制和可能的飞行延迟；不能越过数据有效期任意外推。目标状态和不确定度传播到拦截误差后，还需独立定义发射许可，不能把“云台误差很小”当作“命中已保证”。
+预测窗口必须覆盖发射延迟和可能的飞行时间；不能越过数据有效期任意外推。
+发射许可要求云台反馈、目标观测年龄、预测覆盖、命中时刻和反馈角误差同时
+满足条件，但 `fire_authorized=true` 仍不是命中保证，也不是扳机命令。
 
 ## 5. 当前验证边界
 
-现有测试覆盖静止与移动目标闭环、角度环绕、限速、反馈、预测时域与输入拒绝。实机仍需辨识速度环、检查零位和符号、测量时延、验收机械边界与跟随误差。
+现有测试覆盖静止与移动目标闭环、角度环绕、限速、反馈、预测时域与输入拒绝；
+弹道测试用独立抛体公式回代拦截点，并检查发射许可对目标年龄、反馈年龄、
+对准误差、预测覆盖和丢失状态的拒绝。实机仍需辨识速度环、初速、枪口偏移
+与发射延迟，检查零位和符号、验收机械边界与跟随误差。
 
 继续读[云台配置与实现](../guides/GIMBAL_CONTROL.md)和[建模验证](../learning/VALIDATION.md)，最后再查 [API](../reference/AUTO_AIM_API.md)。
 
@@ -76,5 +88,6 @@ d 是发射方向单位向量，v₀ 为相应参考系中的初速。移动平�
 - [几何云台解算：三维位置到视线角度](../autoaim-algorithms/GEOMETRIC_GIMBAL.md)：已接入 gimbal 位置模式。
 - [云台 PID：角速度前馈与反馈阻尼](../autoaim-algorithms/GIMBAL_PID.md)：已接入 gimbal_pid 速度模式。
 - [云台 MPC：一阶速度环与盒约束 QP](../autoaim-algorithms/GIMBAL_MPC.md)：已接入 gimbal_mpc 速度模式。
+- [弹道云台：拦截时间、发射方向与发射许可](../autoaim-algorithms/GIMBAL_BALLISTIC.md)：已接入 gimbal_ballistic 位置模式。
 
 每篇独立说明数学模型、计算步骤、参数、验证与论文引用关系。也可从[完整算法目录](../learning/ALGORITHMS.md)选择。

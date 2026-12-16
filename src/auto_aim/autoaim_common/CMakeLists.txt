@@ -25,6 +25,7 @@ add_library(pure_nav_auto_aim STATIC
     ../predictor/outpost.cpp
     ../predictor/rune_motion.cpp
     ../gimbal/gimbal_solver.cpp
+    ../gimbal/ballistics.cpp
     ../gimbal/pid_controller.cpp
     ../gimbal/mpc_controller.cpp)
 target_include_directories(pure_nav_auto_aim PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)

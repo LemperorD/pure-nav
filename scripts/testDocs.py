@@ -23,7 +23,7 @@ class DocumentationTests(unittest.TestCase):
 
     def test_algorithm_reading_order(self):
         paths = list(DOCS.glob('*-algorithms/*.md'))
-        self.assertEqual(len(paths), 30)
+        self.assertEqual(len(paths), 31)
         for path in paths:
             with self.subTest(page=path.name):
                 source = path.read_text()

@@ -1,0 +1,15 @@
+# 几何云台 + 无阻力弹道拦截与发射许可；输出位置模式角度。
+version: 1
+algorithm: gimbal_ballistic
+frequency_hz: 100
+gimbal_offset_m: [0, 0, 0]   # 云台转轴在 base 系的位置，m。
+validity_s: 0.1              # 解算结果有效时长，s。
+ballistics:
+  initial_speed_mps: 25.0    # 实测弹丸初速，m/s；必须按本车弹丸和摩擦轮标定。
+  gravity_mps2: 9.80665      # 重力加速度，m/s²。
+  launch_latency_s: 0.0      # 解算时刻到实际发射的延迟，s。
+  muzzle_offset_m: [0, 0, 0] # 枪口相对云台转轴的 base 系附加偏移，m。
+  max_flight_time_s: 0.8     # 最大预测飞行时间，s；与延迟之和不超过 2 s。
+  fire_tolerance_rad: 0.01   # 云台反馈与弹道瞄准方向的最大允许误差，rad。
+  max_target_age_s: 0.2      # 允许开火的最大目标观测年龄，s。
+  max_feedback_age_s: 0.1    # 允许开火的最大云台反馈年龄，s。

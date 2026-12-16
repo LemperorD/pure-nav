@@ -199,5 +199,7 @@ namespace pure::core {
     DataStatus status{DataStatus::kUnavailable};             ///< 有效性。
     AimControlMode control_mode{AimControlMode::kPosition};  ///< 执行模式。
     double yaw_rate_rps{0}, pitch_rate_rps{0};  ///< 速度模式的指令，rad/s。
+    double flight_time_s{0};      ///< 弹丸预计飞行时间，s；0 表示未做弹道解算。
+    bool fire_authorized{false};  ///< 当前云台对准与预测均满足发射条件。
   };
 }  // namespace pure::core

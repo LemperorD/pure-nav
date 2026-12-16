@@ -42,6 +42,7 @@ auto frame = detector->detect(image);
 | 检测 `IDetector` | `rune_cuda` / `rune_onnxruntime` / `rune_openvino` | `detector/armor_network.cpp` 独立 18 通道五点符契约 | `detector/neural_product.cpp` | `detector/backends/rune_*/config.yaml` |
 | 控制 `IAimSolver` | `gimbal_pid` / `gimbal_mpc` | `gimbal/pid_controller.cpp` / `gimbal/mpc_controller.cpp` | `solver/controller_product.cpp` | `solver/backends/<名称>/config.yaml` |
 | 解算 `IAimSolver` | `gimbal` | `gimbal/` yaw/pitch 几何解算 | `solver/product.cpp` | `solver/backends/gimbal/config.yaml` |
+| 解算 `IAimSolver` | `gimbal_ballistic` | `gimbal/ballistics.cpp` 无阻力拦截与发射许可 | `solver/product.cpp` | `solver/backends/gimbal_ballistic/config.yaml` |
 
 内核不依赖 core 接口；基础内核依赖 Eigen 与标准库，网络检测增加 OpenCV
 图像处理及可选 TensorRT/CUDA、ONNX Runtime、OpenVINO SDK。产品类负责格式
@@ -132,7 +133,7 @@ V5/V8 解码、FP16 转换与失败状态。`test_armor_inference` 随默认构�
 
 ## PID 与 MPC 云台控制
 
-在 `config/autoaim.yaml` 中选择 `algorithms.gimbal: gimbal_pid` 或 `gimbal_mpc`。
+在 `config/autoaim.yaml` 中选择 `algorithms.gimbal: gimbal`、`gimbal_pid`、`gimbal_mpc` 或 `gimbal_ballistic`。
 两者都以同步 `GimbalState` 为反馈，通过 `AimSolution.control_mode=kVelocity`
 输出 yaw/pitch 角速度；角度字段保留瞄准参考。设备端须执行速度环并核对输出有效期。
 默认 `gimbal` 继续输出位置模式。`AimSolution` 结构已扩展，设备动态库需要重新编译。
