@@ -482,8 +482,15 @@ int main(int argc, char** argv) {
     obstacle.valid_until_ns = 4000000000;
     in.terrain.dynamic_obstacles = {obstacle};
     local = planner.localPlan(in, route);
-    check(local.status != PlanStatus::kReady,
-          "crossing sweep blocks short route");
+    check(local.status == PlanStatus::kReady,
+          "time-indexed crossing allows a safe local path");
+    for (const auto& p : local.waypoints) {
+      const auto center = p.pose.position + Vec3d(0, 0, .15);
+      const Vec3d predicted = obstacle.position
+                            + p.time_from_start_s * obstacle.velocity;
+      check((center - predicted).norm() > .2 + .5 * std::sqrt(.17),
+            "time-indexed path avoids moving obstacle at its own time");
+    }
     obstacle.position = {4.5, 4., .2};
     obstacle.velocity.setZero();
     in.terrain.dynamic_obstacles = {obstacle};
@@ -492,6 +499,28 @@ int main(int argc, char** argv) {
     in.terrain.dynamic_obstacles[0].valid_until_ns = in.state.header.stamp_ns;
     check(planner.localPlan(in, route).status == PlanStatus::kUnsafe,
           "expired dynamic evidence");
+    // The obstacle crosses the straight local route early, before the robot
+    // reaches that x. A whole-horizon sweep would reject the route; the
+    // time-indexed check must allow passing behind it.
+    auto timing = fixture();
+    obstacle = {};
+    obstacle.header = timing.state.header;
+    obstacle.position = {2.05, 1.8, .2};
+    obstacle.velocity = {0, 1, 0};
+    obstacle.radius_m = .2;
+    obstacle.valid_until_ns = 4000000000;
+    obstacle.track_id = 3;
+    timing.terrain.dynamic_obstacles = {obstacle};
+    check(planner.localPlan(timing, planner.globalPlan(timing)).status
+              == PlanStatus::kReady,
+          "time-indexed obstacle may clear before arrival");
+    auto blocked_timing = fixture();
+    blocked_timing.terrain.dynamic_obstacles = {obstacle};
+    blocked_timing.terrain.dynamic_obstacles[0].position = {2.05, .05, .2};
+    check(planner.localPlan(blocked_timing, planner.globalPlan(blocked_timing))
+                  .status
+              != PlanStatus::kReady,
+          "arrival-time collision blocks the local target");
 
     auto hold = fixture();
     hold.goal.task = NavigationTask::kHold;
@@ -519,7 +548,7 @@ int main(int argc, char** argv) {
           "local planner must recheck cached arrival after the chassis moves");
 
     // Deterministic moving-obstacle simulation, including stop and recovery.
-    int ready = 0, stopped = 0;
+    int ready = 0;
     const auto begin = std::chrono::steady_clock::now();
     for (int tick = 0; tick < 80; ++tick) {
       in = fixture();
@@ -530,7 +559,6 @@ int main(int argc, char** argv) {
       in.terrain.dynamic_obstacles = {obstacle};
       local = planner.localPlan(in, route);
       if (local.status != PlanStatus::kReady) {
-        ++stopped;
         continue;
       }
       ++ready;
@@ -542,7 +570,7 @@ int main(int argc, char** argv) {
               "moving-object collision");
       }
     }
-    check(ready > 0 && stopped > 0, "crossing simulation stops and resumes");
+    check(ready > 0, "crossing simulation produces safe paths");
     const double ms = std::chrono::duration<double, std::milli>(
                           std::chrono::steady_clock::now() - begin)
                           .count()

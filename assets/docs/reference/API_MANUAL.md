@@ -1712,13 +1712,17 @@ namespace pure::core {
     GroundSupport support{GroundSupport::kUnknown};      ///< 通道内支撑证据。
     Timestamp observed_ns{0};                            ///< 最近一次确认时刻。
   };
-  /// @brief 常速度动态障碍预测，位置为世界系包围球中心，单位 m、m/s。
+  /// @brief 动态障碍跟踪结果，位置为世界系包围球中心，单位 m、m/s。
+  /// @note 感知层只输出已跟踪对象；预测帧由 nav_common 的时间轴构造，避免
+  ///       不同消费者各自套用不同的外推规则。
   struct DynamicObstacle {
     DataHeader header;              ///< 观测时刻、参考系和定位会话。
     Vec3d position{Vec3d::Zero()};  ///< 包围球中心，m。
     Vec3d velocity{Vec3d::Zero()};  ///< 常速度预测，m/s。
     double radius_m{0};             ///< 包围球半径，包含检测误差。
     Timestamp valid_until_ns{0};    ///< 预测可信期限，超期禁止沿用。
+    std::uint64_t track_id{0};      ///< 跟踪身份，0 表示数据源未提供。
+    bool confirmed{true};  ///< 是否经多帧确认；false 只按当前位置处理。
   };
   /// @brief 地形处理结果，区分地面坑洞与可穿行洞口。
   struct TerrainMap {
@@ -2433,26 +2437,276 @@ namespace pure::perception {
 
 ```cpp
 #pragma once
+#include <Eigen/Core>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
 #include "data/nav_ds.hpp"
 
 namespace pure::perception {
+  /// @brief 基于点云聚类的动态障碍跟踪参数。
+  struct DynamicTrackerOptions {
+    double cluster_resolution_m{0.25};  ///< 聚类栅格边长，m。
+    double min_speed_mps{0.15};         ///< 低于该速度按静态环境处理，m/s。
+    double max_speed_mps{5.0};          ///< 单步速度上限，m/s。
+    double association_gate_m{0.8};     ///< 航迹关联的最大质心距离，m。
+    double measurement_noise_m{0.12};   ///< 质心量测噪声标准差，m。
+    double process_noise_mps2{0.5};     ///< 加速度过程噪声标准差，m/s²。
+    double prediction_valid_s{2.5};     ///< 最后一次观测后的预测期限，s。
+    int max_lost_frames{12};            ///< 连续未关联帧数上限。
+    int max_static_frames{3};           ///< 已确认航迹低于速度门限的保留帧数。
+  };
+
   /**
-   * @brief 配准点云的保守平面聚类/最近邻速度跟踪器，供地面车辆默认后端使用。
-   * @note 过滤地面和车体；仅对可关联的小型聚类输出常速度预测。
-   *       不具备遮挡重识别或语义检测能力；设备可通过 track_obstacles 替换。
-   *       单实例由感知线程独占，定位会话切换时清空。
+   * @brief 配准点云的动态目标聚类、航迹关联与常速度卡尔曼跟踪器。
+   * @note 过滤地面、车体及过大的静态聚类，只输出出现帧间运动的目标。
+   *       静态结构由地形和占据地图层负责；不提供语义识别、遮挡重识别或
+   *       多传感器融合。单实例由感知线程独占，定位会话切换时清空。
    */
   class DynamicTracker {
   public:
-    /// @brief 输入同帧世界系点云和底盘状态，返回带误差余量的动态包围球。
+    /// @brief 保存参数；非法参数抛 invalid_argument。
+    explicit DynamicTracker(DynamicTrackerOptions options = {});
+
+    /// @brief 输入同帧世界系点云和底盘状态，返回带身份的常速度目标。
     std::vector<core::DynamicObstacle> update(const core::TerrainInput& input);
 
+    /// @brief 当前仍保留的航迹数量，供诊断和测试；不包含静态聚类。
+    std::size_t trackCount() const noexcept {
+      return tracks_.size();
+    }
+
   private:
+    struct Track {
+      std::uint64_t id{0};  ///< 会话内稳定的跟踪身份。
+      Eigen::Matrix<double, 6, 1> state{
+          Eigen::Matrix<double, 6, 1>::Zero()};  ///< [位置, 速度]，m、m/s。
+      Eigen::Matrix<double, 6, 6> covariance{
+          Eigen::Matrix<double, 6, 6>::Identity()};  ///< 状态误差协方差。
+      double radius_m{0};                            ///< 最近观测包围球半径。
+      int hits{0};                                   ///< 成功关联的观测次数。
+      int lost_frames{0};                            ///< 连续未关联次数。
+      int still_frames{0};                   ///< 低于速度门限的连续观测帧数。
+      bool confirmed{false};                 ///< 已通过连续观测确认。
+      core::Timestamp state_stamp_ns{0};     ///< state 对应的预测时刻。
+      core::Timestamp observed_stamp_ns{0};  ///< 最近真实观测时刻。
+      core::DataHeader observed_header;      ///< 最近观测的消息身份。
+      Eigen::Matrix<double, 6, 1> observed_state{
+          Eigen::Matrix<double, 6, 1>::Zero()};  ///< 最近观测时刻的后验状态。
+    };
+
+    void predict(Track& track, core::Timestamp stamp_ns);
+    void updateWithMeasurement(Track& track,
+                               const core::DynamicObstacle& measurement,
+                               core::Timestamp stamp_ns);
+    std::vector<core::DynamicObstacle> output(core::Timestamp now) const;
+
+    DynamicTrackerOptions options_;
     core::DataHeader previous_header_;
-    std::vector<core::DynamicObstacle> previous_;
-    std::vector<core::DynamicObstacle> moving_;
+    std::vector<core::DynamicObstacle> previous_clusters_;
+    std::vector<core::DynamicObstacle> last_output_;
+    std::vector<Track> tracks_;
+    std::uint64_t next_track_id_{1};
   };
 }  // namespace pure::perception
+```
+
+### src/navigation/nav_common/dynamic_forecast.hpp
+
+[查看源文件](../../../src/navigation/nav_common/dynamic_forecast.hpp)
+
+```cpp
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+#include "data/nav_ds.hpp"
+
+namespace pure::navigation::detail {
+  /// @brief 动态障碍时间轴构造参数。
+  struct DynamicPredictionOptions {
+    double step_s{0.05};           ///< 预测帧间隔，s。
+    double horizon_s{2.0};         ///< 最大预测时长，s。
+    double velocity_decay_s{0.0};  ///< 速度指数衰减时间常数，s；0 表示恒速。
+    double max_speed_mps{5.0};     ///< 对外预测的速度上限，m/s。
+  };
+
+  /// @brief 单个障碍在某个预测时刻的几何状态。
+  struct DynamicPredictionObstacle {
+    std::size_t source{0};      ///< 对应输入 obstacles 的下标。
+    std::uint64_t track_id{0};  ///< 输入跟踪身份；0 表示未提供。
+    core::Vec3d position{core::Vec3d::Zero()};  ///< 预测时刻的包围球中心，m。
+    core::Vec3d velocity{core::Vec3d::Zero()};  ///< 该时刻的预测速度，m/s。
+    double radius_m{0};                         ///< 包围球半径，m。
+    bool confirmed{true};                       ///< 是否按运动模型外推。
+  };
+
+  /// @brief 一个绝对时刻的预测快照。
+  struct DynamicPredictionFrame {
+    core::Timestamp stamp_ns{0};                       ///< 预测时刻，ns。
+    std::vector<DynamicPredictionObstacle> obstacles;  ///< 与输入同序。
+  };
+
+  /**
+   * @brief 将感知层的跟踪列表展开为当前帧加未来帧的时间轴。
+   * @note 未确认目标只做静态保底；已确认目标按衰减速度外推。帧数由输入
+   *       valid_until_ns 与预测总时长共同截断，消费者必须检查 covers()。
+   *       所有帧与输入障碍保持相同顺序，positionAt() 可按时标插值。
+   */
+  struct DynamicPrediction {
+    core::DataHeader header;                     ///< 时间轴起点及其坐标系。
+    std::vector<DynamicPredictionFrame> frames;  ///< 当前帧在前，时间递增。
+    double step_s{0};                            ///< 名义帧间隔，s。
+    double horizon_s{0};                         ///< 实际覆盖时长，s。
+    bool valid{false};                           ///< 输入是否完整可信。
+
+    /// @brief 时间轴是否覆盖 [0, time_s]，并允许在该时刻查询。
+    bool covers(double time_s) const noexcept {
+      return valid && time_s >= 0 && time_s <= horizon_s + 1e-9;
+    }
+
+    /**
+     * @brief 查询某个障碍在相对时刻 time_s 的包围球中心。
+     * @param[in] obstacle 输入障碍下标。
+     * @param[in] time_s 相对时间轴起点的秒数，必须被 covers() 覆盖。
+     * @param[out] position 预测位置，m。
+     * @return 覆盖或下标无效时返回 false，且不修改 position。
+     */
+    bool positionAt(std::size_t obstacle, double time_s,
+                    core::Vec3d& position) const {
+      if (!covers(time_s) || frames.empty()
+          || obstacle >= frames.front().obstacles.size()) {
+        return false;
+      }
+      const auto target = header.stamp_ns
+                        + static_cast<core::Timestamp>(
+                              std::llround(time_s * 1e9));
+      auto upper = std::lower_bound(
+          frames.begin(), frames.end(), target,
+          [](const DynamicPredictionFrame& frame, core::Timestamp stamp) {
+            return frame.stamp_ns < stamp;
+          });
+      if (upper == frames.begin()) {
+        position = upper->obstacles[obstacle].position;
+        return true;
+      }
+      if (upper == frames.end()) {
+        position = frames.back().obstacles[obstacle].position;
+        return true;
+      }
+      const auto& high = *upper;
+      const auto& low = *(upper - 1);
+      if (high.stamp_ns == low.stamp_ns) {
+        position = low.obstacles[obstacle].position;
+        return true;
+      }
+      const double ratio = static_cast<double>(target - low.stamp_ns)
+                         / static_cast<double>(high.stamp_ns - low.stamp_ns);
+      position = low.obstacles[obstacle].position * (1. - ratio)
+               + high.obstacles[obstacle].position * ratio;
+      return true;
+    }
+  };
+
+  /**
+   * @brief 由感知层跟踪列表构造时间索引预测。
+   * @param[in] obstacles 同一坐标系、会话下的跟踪目标。
+   * @param[in] now 当前单调时间，ns；不得早于任一观测时刻。
+   * @param[in] options 帧间隔、时长与速度衰减参数。
+   * @return 输入非法或预算耗尽时 valid=false；无目标时仍返回有效空时间轴。
+   */
+  inline DynamicPrediction buildDynamicPrediction(
+      const std::vector<core::DynamicObstacle>& obstacles, core::Timestamp now,
+      const DynamicPredictionOptions& options = {}) {
+    DynamicPrediction result;
+    result.header.stamp_ns = now;
+    if (!(options.step_s > 0) || !(options.horizon_s > 0)
+        || options.step_s > options.horizon_s
+        || !std::isfinite(options.velocity_decay_s)
+        || options.velocity_decay_s < 0 || !std::isfinite(options.max_speed_mps)
+        || options.max_speed_mps <= 0) {
+      return result;
+    }
+    core::Timestamp limit = now
+                          + static_cast<core::Timestamp>(
+                                std::llround(options.horizon_s * 1e9));
+    for (const auto& obstacle : obstacles) {
+      if (!obstacle.position.allFinite() || !obstacle.velocity.allFinite()
+          || !std::isfinite(obstacle.radius_m) || obstacle.radius_m <= 0
+          || obstacle.header.stamp_ns > now || obstacle.valid_until_ns <= now) {
+        return result;
+      }
+      if (!obstacles.empty()) {
+        if (obstacle.header.frame != obstacles.front().header.frame
+            || obstacle.header.session != obstacles.front().header.session) {
+          return result;
+        }
+      }
+      limit = std::min(limit, obstacle.valid_until_ns);
+    }
+    if (!obstacles.empty()) {
+      result.header = obstacles.front().header;
+      result.header.stamp_ns = now;
+    }
+    result.horizon_s = static_cast<double>(limit - now) * 1e-9;
+    result.step_s = options.step_s;
+    std::vector<double> times;
+    for (double t = 0; t < result.horizon_s - 1e-9; t += options.step_s) {
+      times.push_back(t);
+    }
+    if (times.empty() || result.horizon_s - times.back() > 1e-9) {
+      times.push_back(result.horizon_s);
+    }
+    result.frames.reserve(times.size());
+    for (const double time_s : times) {
+      DynamicPredictionFrame frame;
+      frame.stamp_ns = now
+                     + static_cast<core::Timestamp>(std::llround(time_s * 1e9));
+      frame.obstacles.reserve(obstacles.size());
+      for (std::size_t i = 0; i < obstacles.size(); ++i) {
+        const auto& obstacle = obstacles[i];
+        const double age = static_cast<double>(now - obstacle.header.stamp_ns)
+                         * 1e-9;
+        core::Vec3d velocity = core::Vec3d::Zero();
+        if (obstacle.confirmed) {
+          velocity = obstacle.velocity;
+          const double speed = velocity.norm();
+          if (speed > options.max_speed_mps) {
+            velocity *= options.max_speed_mps / speed;
+          }
+        }
+        core::Vec3d current = obstacle.position;
+        if (obstacle.confirmed) {
+          current += obstacle.velocity * age;
+        }
+        const double travel =
+            options.velocity_decay_s > 0
+                ? options.velocity_decay_s
+                      * (1. - std::exp(-time_s / options.velocity_decay_s))
+                : time_s;
+        DynamicPredictionObstacle predicted;
+        predicted.source = i;
+        predicted.track_id = obstacle.track_id;
+        predicted.position = current + velocity * travel;
+        predicted.velocity = velocity
+                           * (options.velocity_decay_s > 0
+                                  ? std::exp(-time_s / options.velocity_decay_s)
+                                  : 1.);
+        predicted.radius_m = obstacle.radius_m;
+        predicted.confirmed = obstacle.confirmed;
+        frame.obstacles.push_back(predicted);
+      }
+      result.frames.push_back(std::move(frame));
+    }
+    result.valid = !result.frames.empty();
+    return result;
+  }
+}  // namespace pure::navigation::detail
 ```
 
 ### src/navigation/nav_common/runtime/navigation_backend.hpp

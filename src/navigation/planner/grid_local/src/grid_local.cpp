@@ -8,6 +8,7 @@
 #include "grid_esdf/grid_esdf.hpp"
 #include "jps_planner/jps_algorithm.hpp"
 #include "minco/minco.hpp"
+#include "nav_common/dynamic_forecast.hpp"
 #include "nav_common/terrain_guard.hpp"
 
 namespace pure::planner::detail {
@@ -39,6 +40,9 @@ namespace pure::planner::detail {
                 && o.header.session == in.state.header.session
                 && fresh(o.header, o.valid_until_ns, in.state.header.stamp_ns);
         }
+        prediction_ = buildDynamicPrediction(in.terrain.dynamic_obstacles,
+                                             in.state.header.stamp_ns);
+        valid_ = valid_ && prediction_.valid;
       }
       bool valid() const {
         return valid_;
@@ -92,42 +96,64 @@ namespace pure::planner::detail {
         }
         return terrain_.segment(a, b);
       }
-      // Reserve the whole constant-velocity obstacle sweep over the local
-      // horizon. Conservative in time: prevents crossing even before retiming.
-      bool dynamicFree(const Vec3d& p, double horizon,
-                       double sample_margin = 0.) const {
-        const auto& r = in_.robot;
+      // 检查点在相对时刻 time_s 是否避开所有已预测障碍；缺帧视为不自由。
+      bool dynamicFreeAt(const Vec3d& p, double time_s,
+                         double sample_margin = 0.) const {
+        if (!valid_ || !prediction_.covers(time_s)) {
+          return false;
+        }
+        const auto& obstacles = prediction_.frames.front().obstacles;
+        if (obstacles.empty()) {
+          return true;
+        }
         Vec3d center = p;
-        center.z() += .5 * r.height_m;
+        center.z() += .5 * in_.robot.height_m;
         const double body = .5
-                              * std::sqrt(r.length_m * r.length_m
-                                          + r.width_m * r.width_m
-                                          + r.height_m * r.height_m)
-                          + r.safety_margin_m;
-        for (const auto& o : in_.terrain.dynamic_obstacles) {
-          const double age = (in_.state.header.stamp_ns - o.header.stamp_ns)
-                           * 1e-9;
-          if ((o.valid_until_ns - in_.state.header.stamp_ns) * 1e-9 < horizon) {
+                              * std::sqrt(
+                                  in_.robot.length_m * in_.robot.length_m
+                                  + in_.robot.width_m * in_.robot.width_m
+                                  + in_.robot.height_m * in_.robot.height_m)
+                          + in_.robot.safety_margin_m;
+        for (std::size_t i = 0; i < obstacles.size(); ++i) {
+          Vec3d predicted;
+          if (!prediction_.positionAt(i, time_s, predicted)) {
             return false;
           }
-          const Vec3d a = o.position + age * o.velocity;
-          const Vec3d delta = horizon * o.velocity;
-          const double u = delta.squaredNorm() > 1e-12
-                             ? std::clamp((center - a).dot(delta)
-                                              / delta.squaredNorm(),
-                                          0., 1.)
-                             : 0.;
-          if ((center - a - u * delta).norm()
-              <= body + o.radius_m + sample_margin) {
+          if ((center - predicted).norm()
+              <= body + obstacles[i].radius_m + sample_margin) {
             return false;
           }
         }
         return true;
       }
+      // 检查点在当前时刻是否避开障碍，供局部栅格搜索使用。
+      bool dynamicFreeNow(const Vec3d& p) const {
+        return dynamicFreeAt(p, 0.);
+      }
+      // 保留到 horizon 的避障检查，用于原地保持或到达判定。采样覆盖
+      // [0, horizon]；预测期限不足时直接拒绝。
+      bool dynamicFree(const Vec3d& p, double horizon,
+                       double sample_margin = 0.) const {
+        if (!valid_ || horizon < 0 || horizon > prediction_.horizon_s + 1e-9) {
+          return false;
+        }
+        const double step = prediction_.step_s > 0 ? prediction_.step_s : .05;
+        for (double time_s = 0.; time_s <= horizon + 1e-9; time_s += step) {
+          if (!dynamicFreeAt(p, std::min(time_s, horizon), sample_margin)) {
+            return false;
+          }
+        }
+        return dynamicFreeAt(p, horizon, sample_margin);
+      }
+      // 预测时间轴覆盖到该相对时刻；更远的位置不在本轮局部执行范围内。
+      double predictionHorizon() const noexcept {
+        return prediction_.horizon_s;
+      }
 
     private:
       const PlanningInput& in_;
       TerrainGuard terrain_;
+      DynamicPrediction prediction_;
       bool valid_{false};
     };
   }  // namespace
@@ -255,7 +281,12 @@ namespace pure::planner::detail {
       for (int x = 0; x < w; ++x) {
         const auto p = (x + ox == sx && y + oy == sy) ? start
                                                       : world(x + .5, y + .5);
-        if (guard.point(p) && guard.dynamicFree(p, horizon)) {
+        // 到达时刻按到起点的名义路程估计；最终轨迹仍由 actual time 复核。
+        // 这样搜索不会把“当前在附近、但经过时已经离开”的移动目标当成
+        // 永久静态障碍。
+        const double arrival_s = std::min(horizon,
+                                          (p - start).head<2>().norm() / speed);
+        if (guard.point(p) && guard.dynamicFreeAt(p, arrival_s)) {
           costs[y * w + x] = 0;
         }
       }
@@ -279,17 +310,40 @@ namespace pure::planner::detail {
     }
     guide.push_back(target);
     const auto safe = [&](const std::vector<Vec3d>& points,
-                          bool ground_projected = false) {
-      const auto dynamicFree = [&](const Vec3d& p) {
+                          bool ground_projected = false,
+                          const std::vector<double>* required_times = nullptr) {
+      if (points.empty()) {
+        return false;
+      }
+      std::vector<double> nominal;
+      if (!required_times) {
+        nominal.assign(points.size(), 0.);
+        for (std::size_t i = 1; i < points.size(); ++i) {
+          nominal[i] = nominal[i - 1]
+                     + (points[i] - points[i - 1]).norm() / speed;
+        }
+      }
+      const auto& times = required_times ? *required_times : nominal;
+      if (times.size() != points.size()) {
+        return false;
+      }
+      const bool guide_times = required_times == nullptr;
+      const auto dynamicFree = [&](const Vec3d& p, double time_s) {
         if (ground_projected) {
           Vec3d ground = p;
           ground.z() = terrainCell(p).ground_z;
-          return guard.dynamicFree(ground, horizon, .5 * sample_step);
+          return guard.dynamicFreeAt(ground, time_s, .5 * sample_step);
         }
-        return guard.dynamicFree(p, horizon);
+        return guard.dynamicFreeAt(p, time_s);
       };
       for (std::size_t i = 0; i < points.size(); ++i) {
-        if (!guard.point(points[i]) || !dynamicFree(points[i])) {
+        if (times[i] < 0 || !guard.point(points[i])) {
+          return false;
+        }
+        // 引导路径可能因绕障长于局部时域；超出时域的部分不会在本轮执行，
+        // 由最终采样的时间标定重新检查。采样轨迹则必须被预测覆盖。
+        if ((!guide_times || times[i] <= guard.predictionHorizon())
+            && !dynamicFree(points[i], times[i])) {
           return false;
         }
         if (i && !guard.segment(points[i - 1], points[i])) {
@@ -299,9 +353,14 @@ namespace pure::planner::detail {
           const double spacing = ground_projected ? sample_step : .25 * res;
           const int n = std::max(
               1, int(std::ceil((points[i] - points[i - 1]).norm() / spacing)));
+          const double t0 = times[i - 1], t1 = times[i];
           for (int j = 1; j < n; ++j) {
-            if (!dynamicFree(points[i - 1]
-                             + (points[i] - points[i - 1]) * (double(j) / n))) {
+            const double fraction = static_cast<double>(j) / n;
+            const double time_s = t0 + (t1 - t0) * fraction;
+            if ((!guide_times || time_s <= guard.predictionHorizon())
+                && !dynamicFree(
+                    points[i - 1] + (points[i] - points[i - 1]) * fraction,
+                    time_s)) {
               return false;
             }
           }
@@ -314,6 +373,14 @@ namespace pure::planner::detail {
     }
     if (minco || use_minco_opt || timed) {
       std::vector<TrajectoryPoint> samples;
+      const auto sampleTimes = [](const std::vector<TrajectoryPoint>& points) {
+        std::vector<double> times;
+        times.reserve(points.size());
+        for (const auto& sample : points) {
+          times.push_back(sample.time_from_start_s);
+        }
+        return times;
+      };
       const auto samplesSafe = [&](const std::vector<TrajectoryPoint>& points) {
         std::vector<Vec3d> positions;
         positions.reserve(points.size());
@@ -321,7 +388,8 @@ namespace pure::planner::detail {
           positions.emplace_back(sample.pose.position.x(),
                                  sample.pose.position.y(), 0.);
         }
-        return !points.empty() && safe(positions, true);
+        const auto times = sampleTimes(points);
+        return !points.empty() && safe(positions, true, &times);
       };
       if (use_minco_opt) {
         // 复用局部 JPS 掩码构造距离场；路点位置、分段时间和末端状态由
@@ -347,8 +415,8 @@ namespace pure::planner::detail {
         samples = sampleMinco(guide, in.state.linear_velocity, speed, horizon,
                               sample_step);
       } else if (method == LocalTrajectory::kMppi) {
-        // 复用包含车体膨胀与动态扫掠的局部 JPS 掩码。格心距离仅用于
-        // 采样排序，最终仍独立复核加权后整条轨迹的真实足迹。
+        // 复用包含车体膨胀与当前动态障碍的局部 JPS 掩码。格心距离仅用于
+        // 采样排序，最终仍独立复核加权后整条轨迹在各自时刻的足迹。
         const auto distance = perception::signedDistance2D(costs, w, h, res,
                                                            253);
         const auto obstacleCost = [&](double x, double y) {
@@ -383,11 +451,13 @@ namespace pure::planner::detail {
         positions.emplace_back(sample.pose.position.x(),
                                sample.pose.position.y(), 0.);
       }
-      if (!samples.empty() && safe(positions, true)) {
+      const auto times = sampleTimes(samples);
+      if (!samples.empty() && safe(positions, true, &times)) {
         if (timed) {
           // 优化器的位置增量和速度积分可能不同，复核有效期内实际要执行
           // 的分段速度，不能只检查预测点之间的连线。
           std::vector<Vec3d> commanded{positions.front()};
+          std::vector<double> command_times{0.};
           const double lease = (out.valid_until_ns - now) * 1e-9;
           for (std::size_t i = 1; i < samples.size(); ++i) {
             const auto& prev = samples[i - 1];
@@ -397,8 +467,9 @@ namespace pure::planner::detail {
               break;
             }
             commanded.push_back(commanded.back() + prev.linear_velocity * dt);
+            command_times.push_back(command_times.back() + dt);
           }
-          if (!safe(commanded, true)) {
+          if (!safe(commanded, true, &command_times)) {
             return out;
           }
           out.translation = TranslationMode::kTimedVelocity;
@@ -430,9 +501,9 @@ namespace pure::planner::detail {
     const auto points = egoSmoothPath(
         guide, res,
         [&](const Vec3d& p) {
-          return guard.point(p) && guard.dynamicFree(p, horizon);
+          return guard.point(p) && guard.dynamicFreeNow(p);
         },
-        safe);
+        [&](const std::vector<Vec3d>& path) { return safe(path); });
     double elapsed = 0;
     for (const auto& p : points) {
       if (!out.waypoints.empty()) {

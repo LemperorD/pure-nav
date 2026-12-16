@@ -160,13 +160,17 @@ namespace pure::core {
     GroundSupport support{GroundSupport::kUnknown};      ///< 通道内支撑证据。
     Timestamp observed_ns{0};                            ///< 最近一次确认时刻。
   };
-  /// @brief 常速度动态障碍预测，位置为世界系包围球中心，单位 m、m/s。
+  /// @brief 动态障碍跟踪结果，位置为世界系包围球中心，单位 m、m/s。
+  /// @note 感知层只输出已跟踪对象；预测帧由 nav_common 的时间轴构造，避免
+  ///       不同消费者各自套用不同的外推规则。
   struct DynamicObstacle {
     DataHeader header;              ///< 观测时刻、参考系和定位会话。
     Vec3d position{Vec3d::Zero()};  ///< 包围球中心，m。
     Vec3d velocity{Vec3d::Zero()};  ///< 常速度预测，m/s。
     double radius_m{0};             ///< 包围球半径，包含检测误差。
     Timestamp valid_until_ns{0};    ///< 预测可信期限，超期禁止沿用。
+    std::uint64_t track_id{0};      ///< 跟踪身份，0 表示数据源未提供。
+    bool confirmed{true};  ///< 是否经多帧确认；false 只按当前位置处理。
   };
   /// @brief 地形处理结果，区分地面坑洞与可穿行洞口。
   struct TerrainMap {

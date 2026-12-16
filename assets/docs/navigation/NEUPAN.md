@@ -58,7 +58,7 @@ python3 scripts/experiments/neupan_replay/benchmark.py > /tmp/planner-results.js
 
 ## 适配方式与限制
 
-- 与 EGO、MINCO 共用二维 JPS 与 ESDF 全局规划，以及基于新地形和动态障碍扫掠的
+- 与 EGO、MINCO 共用二维 JPS 与 ESDF 全局规划，以及基于新地形和分时动态预测的
   [局部引导与轨迹复核](../../../src/navigation/planner/grid_local/src/grid_local.cpp)。
   在当前车体高度范围内按 XY 列投影占据体素，取距离最近的至多 100 列。
   动态障碍由 C++ 侧检查，未将其速度送入网络。

@@ -93,7 +93,7 @@ Web 入口写入 `<debug_snapshot>.goal.json`，导航决策线程校验任务�
 | `grid_esdf_neupan` | 局部引导 + 独立 CPU 求解进程 | 求解或复核失败返回不安全，不切换到其他算法 |
 | `astar` / `jps` 及其 B 样条变体 | 逐格或跳点搜索；可选局部样条平滑 | 平滑结果复核失败时退回已检查的搜索结果 |
 
-`grid_esdf_minco_opt` 的局部引导、ESDF 距离场、动态障碍扫掠和地形足迹由
+`grid_esdf_minco_opt` 的局部引导、ESDF 距离场、按时间点复核的动态障碍和地形足迹由
 [`grid_local.cpp`](../../../src/navigation/planner/grid_local/src/grid_local.cpp) 组织；
 两阶段 L-BFGS、ESDF/速度/加速度/时间软代价和固定引导点回退见
 [`minco_opt.cpp`](../../../src/navigation/planner/minco/src/minco_opt.cpp)。
@@ -120,7 +120,8 @@ ESDF、速度和加速度是软代价，最终仍以局部规划器的速度、�
 
 1. 从 Gazebo Sim / MuJoCo 读取真值位姿、扫描和静态场景真值地形；
 2. 用 `NavigationFrames` 维持与真实运行时相同的 map/odom/base 坐标合同；
-3. 用 `DynamicTracker` 和 ROG-Map 生成动态预测与调试占据；
+3. 用 `DynamicTracker` 和 ROG-Map 生成带身份的跟踪结果与调试占据，再由
+   `dynamic_forecast` 展开为当前帧和未来帧的时间轴；
 4. 直接用同一套规划、控制工厂产品调用 `globalPlan`、`localPlan` 和
    `control`，全局约每 0.2 s、局部约每 0.1 s 重新请求；
 5. 用 `StuckRecovery` 在车体叠加障碍时执行低速退出，写出调试快照并统计轨迹时长。

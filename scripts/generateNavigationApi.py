@@ -16,6 +16,7 @@ HEADERS = [
     'src/navigation/perception/ROG-Map/rog_map.hpp',
     'src/navigation/perception/M-detector/m_detector.hpp',
     'src/navigation/perception/terrain/dynamic_tracker.hpp',
+    'src/navigation/nav_common/dynamic_forecast.hpp',
     'src/navigation/nav_common/runtime/navigation_backend.hpp',
     'src/navigation/nav_common/runtime/navigation_runtime.hpp',
     'src/navigation/nav_common/runtime/livox_input.hpp',
