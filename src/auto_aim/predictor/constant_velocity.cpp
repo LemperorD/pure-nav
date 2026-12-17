@@ -102,6 +102,26 @@ namespace pure::autoaim::predictor {
     covariance_ = (Cov::Identity() - k * h) * covariance_;
   }
 
+  void Filter::updateVelocity(const Eigen::Vector3d& velocity,
+                              double variance) {
+    if (!initialized_ || !velocity.allFinite() || !(variance > 0)
+        || !std::isfinite(variance)) {
+      return;
+    }
+    Eigen::Matrix<double, 3, 6> h = Eigen::Matrix<double, 3, 6>::Zero();
+    h.rightCols<3>() = Eigen::Matrix3d::Identity();
+    const Eigen::Matrix3d r = Eigen::Matrix3d::Identity() * variance;
+    const Eigen::Matrix3d s = h * covariance_ * h.transpose() + r;
+    const Eigen::Matrix<double, 6, 3> k = covariance_ * h.transpose()
+                                        * s.inverse();
+    const Eigen::Vector3d residual = velocity - state_.tail<3>();
+    state_ += k * residual;
+    const Cov identity = Cov::Identity();
+    covariance_ = (identity - k * h) * covariance_
+                    * (identity - k * h).transpose()
+                + k * r * k.transpose();
+  }
+
   Eigen::Vector3d Filter::position() const {
     return state_.head<3>();
   }

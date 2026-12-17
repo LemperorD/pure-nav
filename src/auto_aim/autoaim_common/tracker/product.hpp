@@ -21,6 +21,11 @@ namespace pure::autoaim::detail {
       double measurement_noise{0.05};  ///< 位置测量噪声，m。
       double gate_distance_m{1.0};     ///< 关联门限，m。
       double min_confidence{0.3};      ///< 采用检测的最低置信度。
+      bool lidar_assist{false};        ///< 视觉丢失时启用雷达动态航迹辅助。
+      double lidar_max_age_s{0.3};     ///< 雷达快照最大年龄，s。
+      double lidar_association_gate_m{1.0};  ///< 与视觉航迹的关联门限，m。
+      double lidar_velocity_noise_mps{0.3};  ///< 雷达速度伪量测标准差，m/s。
+      double lidar_max_hold_s{1.2};  ///< 视觉丢失后最长辅助保持时间，s。
     };
 
     /** @brief 使用已校验的参数构造滤波器。 */

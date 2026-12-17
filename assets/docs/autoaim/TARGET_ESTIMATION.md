@@ -71,6 +71,11 @@ EKF 在当前预测状态对 f、h 线性化。用 F=∂f/∂x、H=∂h/∂x 替
 
 `TargetState` 是图像时刻估计，`TargetPrediction` 是按控制器请求网格生成的只读序列，保留原观测时间与期限。PID 取控制时刻首点；MPC 还需后续完整时域。预测不得推进滤波历史、改变真实关联或刷新观测年龄。
 
+视觉丢失期间，恒速产品可选用同参考系雷达动态航迹的速度伪量测延长短时保持，
+但会置 `lidar_assisted=true`，不更新最后视觉观测时刻，也不把雷达簇中心当作
+装甲板量测。该辅助只用于跟踪连续性，不作为发射许可；具体条件见
+[恒速卡尔曼](../autoaim-algorithms/CONSTANT_VELOCITY.md)第 6 节。
+
 下一章：[云台控制与拦截模型](AIM_CONTROL.md)。验证参考[建模验证](../learning/VALIDATION.md)。
 
 ## 逐个算法深入阅读

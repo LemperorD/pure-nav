@@ -1,0 +1,13 @@
+# 雷达辅助自瞄：与 autoaim_visual.yaml 相同目标运动与遮挡，额外提供带噪声和延迟的模拟雷达动态航迹。
+version: 1
+target_offset_m: [3.0, 0.3, 0.2]
+lateral_amplitude_m: 0.6
+vertical_amplitude_m: 0.05
+period_s: 8.0
+dropout_start_s: 4.0
+dropout_duration_s: 1.0
+target_width_m: 0.135
+target_height_m: 0.055
+lidar_assist: true
+lidar_noise_m: 0.02
+lidar_delay_s: 0.08

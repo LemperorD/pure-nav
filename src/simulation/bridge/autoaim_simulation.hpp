@@ -12,6 +12,9 @@ namespace pure::simulation {
     double lateral_amplitude_m{.6}, vertical_amplitude_m{.1}, period_s{8};
     double dropout_start_s{0}, dropout_duration_s{0};
     double target_width_m{.135}, target_height_m{.055};
+    bool lidar_assist{false};   ///< 虚拟相机模式下馈送模拟雷达动态航迹。
+    double lidar_noise_m{0.0};  ///< 模拟雷达点簇位置噪声标准差，m。
+    double lidar_delay_s{0.0};  ///< 模拟雷达跟踪延迟，s。
   };
   // 仅加载场景参数，不初始化物理或算法。
   AutoAimSimulationConfig loadAutoAimSimulationConfig(
@@ -19,7 +22,7 @@ namespace pure::simulation {
 
   // 理想针孔相机 + 现有算法 + 真实物理关节；所有调用在仿真线程。
   class AutoAimSimulation {
-   public:
+  public:
     AutoAimSimulation(AutoAimSimulationConfig config, GazeboSim& sim,
                       std::filesystem::path snapshot);
     ~AutoAimSimulation();
@@ -28,7 +31,7 @@ namespace pure::simulation {
     std::size_t validSolutions() const;
     double angularError() const;
 
-   private:
+  private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
   };

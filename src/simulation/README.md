@@ -326,6 +326,15 @@ Gazebo 云台物理关节 → 下一帧相机姿态**。检测、跟踪、预测
 `config/simulation/autoaim.yaml`，重启仿真后生效。可调初始相对位置、运动幅度/
 周期、实际尺寸，以及 `dropout_start_s`/`dropout_duration_s` 连续黑帧区间。
 目标尺寸应与恒速跟踪器的 `target_size_m` 匹配；颜色检测应保留蓝色目标。
+
+`lidar_assist: true` 仅适用于虚拟相机路径；仿真每帧围绕目标真值生成 9 个世界系点簇，交给真实
+`DynamicTracker` 形成`DynamicObstacle`，并可按 `lidar_noise_m`、`lidar_delay_s`
+加入点簇噪声和跟踪延迟，再填入 `AutoAimInput.lidar_obstacles`。这只验证
+“雷达动态航迹合同 + 自瞄消费端”，不运行 M-detector，也不代表真实 MID360
+扫描。仿真快照中的 `oracle`（目标真值和投影像素）、`lidar_obstacles` 与
+`prediction.lidar_assisted` 仅用于诊断，不属于设备输入；对应实验见
+[雷达辅助自瞄仿真报告](../../assets/docs/research/AUTOAIM_LIDAR_ASSIST_20261217.md)。
+
 使用原生二进制时自瞄为显式选项，保留旧导航实验行为：
 
 ```bash
@@ -334,7 +343,7 @@ bin/pure_nav_sim_navigation --config config/simulation.yaml \
   --autoaim-snapshot /tmp/pure-nav-aim.json \
   --snapshot /tmp/pure-nav-nav.json --duration 3 --fast
 ctest --test-dir build --output-on-failure \
-  -R 'gazebosim_autoaim_closed_loop|gazebosim_web_navigation_autoaim'
+  -R 'gazebosim_autoaim(_lidar)?_closed_loop|gazebosim_web_navigation_autoaim'
 ```
 
 仿真和导航快照、目标信箱不得覆盖场景配置或世界文件，两个快照不能共用路径。

@@ -1,6 +1,7 @@
 #include "autoaim_common/tracker/product.hpp"
 
 #include <Eigen/Geometry>
+#include <algorithm>
 #include <stdexcept>
 
 #include "autoaim_common/tracker/prediction.hpp"
@@ -50,6 +51,8 @@ namespace pure::autoaim::detail {
         result.track_id = track_id_;
         result.tracking = core::TrackingState::kLost;
         result.valid_until_ns = now;
+        result.header.stamp_ns = now;
+        result.header.frame = input.observer.header.frame;
         return result;
       }
       dt = static_cast<double>(now - *last_now_ns_) * 1e-9;
@@ -86,9 +89,45 @@ namespace pure::autoaim::detail {
       }
     }
 
+    const bool have_prior = filter_.initialized();
+    if (have_prior && dt > 0) {
+      filter_.predict(dt);
+    }
+
+    // 没有视觉新观测时，才允许雷达动态航迹作为短时辅助。雷达只提供平移
+    // 速度，不提供装甲面身份和朝向；因此不能把它的中心直接当成装甲点。
+    std::optional<core::Vec3d> lidar_velocity;
+    core::Timestamp lidar_valid_until = 0;
+    if (!measurement && options_.lidar_assist && have_prior && last_obs_ns_) {
+      const core::Vec3d predicted = filter_.position();
+      double best_distance = options_.lidar_association_gate_m;
+      for (const auto& obstacle : input.lidar_obstacles) {
+        if (!obstacle.confirmed
+            || obstacle.header.frame != input.observer.header.frame
+            || obstacle.header.stamp_ns > now || obstacle.valid_until_ns <= now
+            || !obstacle.position.allFinite() || !obstacle.velocity.allFinite()
+            || !std::isfinite(obstacle.radius_m) || obstacle.radius_m <= 0) {
+          continue;
+        }
+        const double age = static_cast<double>(now - obstacle.header.stamp_ns)
+                         * 1e-9;
+        if (!(age >= 0) || age > options_.lidar_max_age_s) {
+          continue;
+        }
+        const core::Vec3d position = obstacle.position
+                                   + obstacle.velocity * age;
+        const double distance = (position - predicted).norm();
+        if (!position.allFinite() || distance >= best_distance) {
+          continue;
+        }
+        best_distance = distance;
+        lidar_velocity = obstacle.velocity;
+        lidar_valid_until = obstacle.valid_until_ns;
+      }
+    }
+
     if (measurement) {
       if (last_obs_ns_) {
-        filter_.predict(dt);
         // 预测位置与观测距离超过门限视为目标跳变，重置并换新 track_id。
         const core::Vec3d predicted = filter_.position();
         if ((predicted - *measurement).norm() > options_.gate_distance_m) {
@@ -113,14 +152,33 @@ namespace pure::autoaim::detail {
         result.pose.position = core::Vec3d::Zero();
         result.velocity = core::Vec3d::Zero();
         result.track_id = track_id_;
+        result.header.stamp_ns = now;
+        result.header.frame = input.observer.header.frame;
         return result;
       }
       const double since_obs = static_cast<double>(now - *last_obs_ns_) * 1e-9;
-      if (since_obs > options_.max_prediction_s) {
+      const bool visual_hold = since_obs <= options_.max_prediction_s;
+      const bool lidar_hold = lidar_velocity
+                           && since_obs <= options_.lidar_max_hold_s;
+      if (!visual_hold && !lidar_hold) {
         result.tracking = core::TrackingState::kLost;
+        result.valid_until_ns = now;
       } else {
-        filter_.predict(dt);
+        if (lidar_hold) {
+          filter_.updateVelocity(*lidar_velocity,
+                                 options_.lidar_velocity_noise_mps
+                                     * options_.lidar_velocity_noise_mps);
+          result.lidar_assisted = true;
+        }
         result.tracking = core::TrackingState::kPredicting;
+      }
+      if (result.tracking == core::TrackingState::kLost) {
+        result.pose.position = filter_.position();
+        result.velocity = filter_.velocity();
+        result.track_id = track_id_;
+        result.header.stamp_ns = now;
+        result.header.frame = input.observer.header.frame;
+        return result;
       }
     }
 
@@ -128,9 +186,18 @@ namespace pure::autoaim::detail {
     result.pose.orientation = core::Quaterniond::Identity();
     result.velocity = filter_.velocity();
     result.track_id = track_id_;
-    result.valid_until_ns = *last_obs_ns_
-                          + static_cast<core::Timestamp>(
-                              options_.max_prediction_s * 1e9);
+    const core::Timestamp visual_lease = *last_obs_ns_
+                                       + static_cast<core::Timestamp>(
+                                           options_.max_prediction_s * 1e9);
+    if (result.lidar_assisted) {
+      const core::Timestamp hold_lease = *last_obs_ns_
+                                       + static_cast<core::Timestamp>(
+                                           options_.lidar_max_hold_s * 1e9);
+      result.valid_until_ns = std::min(lidar_valid_until,
+                                       std::max(visual_lease, hold_lease));
+    } else {
+      result.valid_until_ns = visual_lease;
+    }
     result.header.stamp_ns = now;
     result.header.frame = input.observer.header.frame;
     return result;

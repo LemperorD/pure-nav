@@ -3460,6 +3460,7 @@ namespace pure::simulation {
 #include <optional>
 #include <vector>
 
+#include "data/nav_ds.hpp"
 #include "data/type_alias.hpp"
 
 namespace pure::core {
@@ -3601,6 +3602,7 @@ namespace pure::core {
     std::optional<VehicleState> vehicle;  ///< 整车后端的扩展输出，旧后端为空。
     std::optional<OutpostState> outpost;  ///< 前哨站专用输出。
     std::optional<RuneState> rune;        ///< 大小能量机关专用输出。
+    bool lidar_assisted{false};  ///< 当前估计是否依赖雷达动态航迹保持。
   };
   /** @brief 控制器向预测器请求的采样网格，包含控制时刻本身。 */
   struct TargetPredictionRequest {
@@ -3628,6 +3630,7 @@ namespace pure::core {
     double confidence{0};                       ///< 估计快照置信度。
     Timestamp valid_until_ns{0};                ///< 整个序列的有效期限。
     std::vector<TargetPredictionPoint> points;  ///< 当前状态及模型预测状态。
+    bool lidar_assisted{false};  ///< 序列是否来自雷达辅助的视觉丢失保持。
   };
   /** @brief 由设备/操作手显式选择，分类器不推断大小符工作模式。 */
   enum class AutoAimMode : std::uint8_t {
@@ -3642,6 +3645,8 @@ namespace pure::core {
     CameraModel camera;                       ///< 对应相机标定。
     ObserverState observer;                   ///< 曝光时刻的姿态和云台反馈。
     AutoAimMode mode{AutoAimMode::kVehicle};  ///< 本帧需输出的目标类型。
+    std::vector<DynamicObstacle> lidar_obstacles;
+    ///< 可选雷达动态航迹，参考系须与 observer 相同；仅用于视觉丢失辅助。
   };
   /** @brief 云台输出语义；设备后端必须按此字段选择位置环或速度环。 */
   enum class AimControlMode : std::uint8_t { kPosition, kVelocity };
@@ -4007,6 +4012,14 @@ namespace pure::autoaim::predictor {
 
     /// @brief 用位置观测执行卡尔曼量测更新。
     void update(const Eigen::Vector3d& position);
+
+    /**
+     * @brief 用速度观测执行卡尔曼量测更新。
+     * @param[in] velocity 同一参考系中的目标速度，m/s。
+     * @param[in] variance 速度量测噪声方差，m²/s²，必须为有限正数。
+     * @note 只用于视觉丢失时的雷达动态航迹辅助保持；视觉量测仍是主观测。
+     */
+    void updateVelocity(const Eigen::Vector3d& velocity, double variance);
 
     /// @brief 当前位置估计。
     Eigen::Vector3d position() const;
@@ -4674,6 +4687,11 @@ namespace pure::autoaim::detail {
       double measurement_noise{0.05};  ///< 位置测量噪声，m。
       double gate_distance_m{1.0};     ///< 关联门限，m。
       double min_confidence{0.3};      ///< 采用检测的最低置信度。
+      bool lidar_assist{false};        ///< 视觉丢失时启用雷达动态航迹辅助。
+      double lidar_max_age_s{0.3};     ///< 雷达快照最大年龄，s。
+      double lidar_association_gate_m{1.0};  ///< 与视觉航迹的关联门限，m。
+      double lidar_velocity_noise_mps{0.3};  ///< 雷达速度伪量测标准差，m/s。
+      double lidar_max_hold_s{1.2};  ///< 视觉丢失后最长辅助保持时间，s。
     };
 
     /** @brief 使用已校验的参数构造滤波器。 */
@@ -4755,6 +4773,7 @@ namespace pure::autoaim::detail {
     result.tracking = state.tracking;
     result.confidence = state.confidence;
     result.valid_until_ns = state.valid_until_ns;
+    result.lidar_assisted = state.lidar_assisted;
     if (state.header.stamp_ns < 0 || state.header.frame == core::Frame::kUnknown
         || request.start_ns < state.header.stamp_ns
         || request.start_ns >= state.valid_until_ns

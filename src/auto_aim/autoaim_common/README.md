@@ -73,6 +73,9 @@ TargetPrediction + ObserverState → IAimSolver → AimSolution
   按各自几何模型输出朝向。
 - 解算输入目标与观察者须处于同一参考系。输出 `AimSolution.header.frame`
   为 `kBase`，yaw 绕 +z、pitch 绕 +y（向上为正），单位 rad。
+- `AutoAimInput.lidar_obstacles` 为可选的雷达动态航迹，参考系须与 observer
+  相同；当前只由恒速跟踪器用于视觉丢失时的速度保持，不刷新视觉观测年龄，
+  并拒绝参与弹道发射许可。
 - 云台相对 base 仅有旋转叠加（yaw/pitch/roll），安装平移未在
   `GimbalState` 中表达，`gimbal_offset_m` 仅补偿平移；实车按标定扩展外参。
 

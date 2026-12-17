@@ -35,7 +35,9 @@ OpenCV 和可选推理 SDK。产品类在 `autoaim_common`
 数据流为 `Image → IDetector → DetectionFrame → ITracker::track → TargetState；
 ITracker::predict → TargetPrediction → IAimSolver → AimSolution`，支持 `gimbal` 几何角度、
 `gimbal_pid` 与 `gimbal_mpc` 角速度控制，以及 `gimbal_ballistic` 位置模式的
-无阻力弹道拦截与 `fire_authorized` 建议位。
+无阻力弹道拦截与 `fire_authorized` 建议位。恒速跟踪器可用
+`AutoAimInput.lidar_obstacles` 在视觉短时丢失时做雷达速度辅助，保持状态标记为
+`lidar_assisted` 且不授权发射；该字段的跨进程供给由设备/应用层接入。
 云台模型、配置与设备输出约定见 [云台控制](../../assets/docs/guides/GIMBAL_CONTROL.md)，完整接口与坐标约定见
 [接入层说明](autoaim_common/README.md)，进程入口见 [应用目录](../app/README.md)。
 

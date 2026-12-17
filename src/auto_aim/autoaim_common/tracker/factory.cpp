@@ -202,7 +202,7 @@ namespace pure::autoaim {
       cfg::keys(root,
                 {"version", "algorithm", "frequency_hz", "target_size_m",
                  "max_prediction_s", "process_noise", "measurement_noise",
-                 "gate_distance_m", "min_confidence"},
+                 "gate_distance_m", "min_confidence", "lidar_assist"},
                 "tracker");
       if (cfg::value<int>(root, "version") != 1
           || cfg::value<std::string>(root, "algorithm")
@@ -223,6 +223,28 @@ namespace pure::autoaim {
       options.min_confidence = cfg::value<double>(root, "min_confidence");
       if (options.min_confidence < 0 || options.min_confidence > 1) {
         throw std::invalid_argument("min_confidence must be within [0,1]");
+      }
+      if (root["lidar_assist"]) {
+        const auto lidar = root["lidar_assist"];
+        cfg::keys(lidar,
+                  {"enabled", "max_age_s", "association_gate_m",
+                   "velocity_noise_mps", "max_hold_s"},
+                  "tracker.lidar_assist");
+        options.lidar_assist = cfg::value<bool>(lidar, "enabled");
+        options.lidar_max_age_s = cfg::number(lidar, "max_age_s");
+        options.lidar_association_gate_m = cfg::number(lidar,
+                                                       "association_gate_m");
+        options.lidar_velocity_noise_mps = cfg::number(lidar,
+                                                       "velocity_noise_mps");
+        options.lidar_max_hold_s = cfg::number(lidar, "max_hold_s");
+        if (options.lidar_max_age_s <= 0 || options.lidar_max_age_s > 2
+            || options.lidar_association_gate_m <= 0
+            || options.lidar_association_gate_m > 5
+            || options.lidar_velocity_noise_mps <= 0
+            || options.lidar_velocity_noise_mps > 5
+            || options.lidar_max_hold_s <= 0 || options.lidar_max_hold_s > 60) {
+          throw std::invalid_argument("lidar assist bounds are invalid");
+        }
       }
       return std::make_unique<
           core::AutoAimFactory<detail::ConstantVelocityTracker>>([options] {

@@ -513,6 +513,9 @@ namespace {
     const auto aligned = solver->solve(prediction, s.observer, s.now);
     CHECK(aligned.status == DataStatus::kValid && aligned.fire_authorized);
     CHECK_NEAR(aligned.flight_time_s, unaligned.flight_time_s, 1e-9);
+    prediction.lidar_assisted = true;
+    CHECK(!solver->solve(prediction, s.observer, s.now).fire_authorized);
+    prediction.lidar_assisted = false;
     s.observer.gimbal.yaw = unaligned.yaw_rad + .1;
     CHECK(!solver->solve(prediction, s.observer, s.now).fire_authorized);
     s.observer.gimbal.yaw = unaligned.yaw_rad;

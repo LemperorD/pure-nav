@@ -12,3 +12,7 @@ dropout_duration_s: 0.0
 # 虚拟蓝色矩形的实际尺寸；跟踪器的标定尺寸应与之匹配。
 target_width_m: 0.135
 target_height_m: 0.055
+# 可选的模拟雷达动态航迹辅助；真实设备由导航感知层提供同一合同。
+lidar_assist: false
+lidar_noise_m: 0.0
+lidar_delay_s: 0.0

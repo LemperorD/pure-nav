@@ -36,6 +36,7 @@ namespace pure::autoaim::detail {
     result.tracking = state.tracking;
     result.confidence = state.confidence;
     result.valid_until_ns = state.valid_until_ns;
+    result.lidar_assisted = state.lidar_assisted;
     if (state.header.stamp_ns < 0 || state.header.frame == core::Frame::kUnknown
         || request.start_ns < state.header.stamp_ns
         || request.start_ns >= state.valid_until_ns

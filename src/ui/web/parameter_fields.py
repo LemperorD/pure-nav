@@ -80,6 +80,10 @@ LABELS = {
     'max_yaw_rate_rps': '偏航速度上限', 'max_pitch_rate_rps': '俯仰速度上限',
     'max_feedback_age_s': '反馈最大年龄', 'reset_interval_s': '长间隔重置阈值',
     'initial_speed_mps': '弹丸初速', 'launch_latency_s': '发射延迟',
+    'lidar_assist': '启用雷达动态航迹辅助', 'lidar_noise_m': '雷达点簇位置噪声',
+    'lidar_delay_s': '雷达航迹延迟', 'max_age_s': '最大数据年龄',
+    'association_gate_m': '航迹关联门限', 'velocity_noise_mps': '速度伪量测噪声',
+    'max_hold_s': '雷达辅助保持时长',
     'muzzle_offset_m': '枪口附加偏移', 'max_flight_time_s': '最大飞行时间',
     'fire_tolerance_rad': '发射对准容差', 'max_target_age_s': '目标最大年龄',
     'kp': '比例增益 Kp', 'ki': '积分增益 Ki', 'kd': '微分增益 Kd',
@@ -113,6 +117,7 @@ GROUPS = {
     'filter': '整车滤波与几何参数',
     'control': '云台控制约束', 'pid': 'PID 参数', 'mpc': 'MPC 参数',
     'ballistics': '弹道与发射许可',
+    'lidar_assist': '雷达动态航迹辅助',
     'yaw': '偏航轴', 'pitch': '俯仰轴',
     'special_targets': '并行目标预测', 'outpost': '前哨站运动', 'rune': '能量机关几何',
 }

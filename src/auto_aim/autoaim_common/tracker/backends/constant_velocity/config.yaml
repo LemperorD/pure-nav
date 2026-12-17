@@ -8,3 +8,9 @@ process_noise: 5.0             # 加速度过程噪声，m/s^2。
 measurement_noise: 0.05        # 位置测量噪声，m。
 gate_distance_m: 1.0           # 目标关联门限，m。
 min_confidence: 0.3            # 采用检测的最低置信度。
+lidar_assist:
+  enabled: true             # 仅在视觉丢失时使用；目标几何与身份仍来自视觉。
+  max_age_s: 0.3            # 雷达动态航迹快照最大年龄，s。
+  association_gate_m: 1.0   # 与视觉预测中心的最大关联距离，m。
+  velocity_noise_mps: 0.3   # 雷达速度作为伪速度量测的标准差，m/s。
+  max_hold_s: 1.2           # 距最后一次视觉观测的最长辅助保持时间，s。

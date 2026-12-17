@@ -172,6 +172,90 @@ namespace {
         tracker->predict({state.header.stamp_ns, 10000000, 21}).points.empty());
   }
 
+  void testLidarAssist() {
+    auto factory = makeTrackerFactoryFor("constant_velocity");
+    auto product = factory->createTypedProduct();
+    auto* tracker = dynamic_cast<ITracker*>(product.get());
+    tracker->init();
+
+    AutoAimInput input;
+    input.camera.calibrated = true;
+    input.camera.intrinsics << 100, 0, 320, 0, 100, 240, 0, 0, 1;
+    input.camera.camera_in_gimbal.orientation = Quaterniond::Identity();
+    input.observer.status = DataStatus::kValid;
+    input.observer.header.frame = Frame::kMap;
+    input.observer.base_pose.orientation = Quaterniond::Identity();
+    input.observer.gimbal.status = DataStatus::kValid;
+    input.observer.gimbal.header.frame = Frame::kBase;
+
+    DetectionFrame detections;
+    detections.header.frame = Frame::kCamera;
+    detections.status = DataStatus::kValid;
+    DetectResult detection;
+    detection.bounding_box = {320 - 6.75 / 2, 240 - 2.75 / 2, 6.75, 2.75};
+    detection.confidence = 0.9;
+    detection.class_id = 0;
+    detections.detections.push_back(detection);
+    DetectionFrame none;
+    none.header.frame = Frame::kCamera;
+    none.status = DataStatus::kValid;
+
+    constexpr Timestamp step = 100000000;
+    TargetState state;
+    for (int i = 0; i < 5; ++i) {
+      input.observer.header.stamp_ns = (i + 1) * step;
+      state = tracker->track(input, detections);
+    }
+    CHECK(state.tracking == TrackingState::kTracking);
+    const Timestamp last_obs = 5 * step;
+
+    const auto lidar_obstacle = [&](Timestamp now, Frame frame) {
+      DynamicObstacle obstacle;
+      obstacle.header = {now, 1, 1, frame};
+      obstacle.position = {0, 0, 2};
+      obstacle.velocity = {0, 1, 0};
+      obstacle.radius_m = .2;
+      obstacle.valid_until_ns = now + 1000000000;
+      obstacle.track_id = 7;
+      obstacle.confirmed = true;
+      return obstacle;
+    };
+
+    input.observer.header.stamp_ns = last_obs + 400000000;
+    input.lidar_obstacles = {
+        lidar_obstacle(input.observer.header.stamp_ns, Frame::kMap)};
+    state = tracker->track(input, none);
+    CHECK(state.tracking == TrackingState::kPredicting && state.lidar_assisted
+          && state.valid_until_ns > last_obs);
+    CHECK(state.velocity.y() > .1);
+    const auto forecast = tracker->predict(
+        {input.observer.header.stamp_ns, 10000000, 3});
+    CHECK(forecast.lidar_assisted && forecast.points.size() == 3);
+
+    input.observer.header.stamp_ns = last_obs + 500000000;
+    input.lidar_obstacles = {
+        lidar_obstacle(input.observer.header.stamp_ns, Frame::kOdom)};
+    state = tracker->track(input, none);
+    CHECK(state.tracking == TrackingState::kLost && !state.lidar_assisted);
+
+    input.observer.header.stamp_ns = last_obs + 600000000;
+    input.lidar_obstacles = {
+        lidar_obstacle(input.observer.header.stamp_ns, Frame::kMap)};
+    state = tracker->track(input, none);
+    CHECK(state.tracking == TrackingState::kPredicting && state.lidar_assisted);
+
+    input.observer.header.stamp_ns = last_obs + 1300000000;
+    input.lidar_obstacles = {
+        lidar_obstacle(input.observer.header.stamp_ns, Frame::kMap)};
+    state = tracker->track(input, none);
+    CHECK(state.tracking == TrackingState::kLost);
+
+    input.observer.header.stamp_ns = last_obs + 1400000000;
+    input.lidar_obstacles.clear();
+    state = tracker->track(input, detections);
+    CHECK(state.tracking == TrackingState::kTracking && !state.lidar_assisted);
+  }
+
   void testSolver() {
     auto factory = makeSolverFactoryFor("gimbal");
     auto product = factory->createTypedProduct();
@@ -216,6 +300,7 @@ int main() {
   pure_nav_test::run("auto aim factories", testFactories);
   pure_nav_test::run("color detector", testDetector);
   pure_nav_test::run("constant velocity tracker", testTracker);
+  pure_nav_test::run("lidar assisted visual hold", testLidarAssist);
   pure_nav_test::run("gimbal solver", testSolver);
   return pure_nav_test::summary();
 }

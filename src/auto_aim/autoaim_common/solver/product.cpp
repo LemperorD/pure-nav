@@ -132,6 +132,7 @@ namespace pure::autoaim::detail {
             static_cast<double>(target.valid_until_ns - now_ns) * 1e-9;
         solution.fire_authorized =
             feedback_valid && target_valid && required_s <= remaining_s
+            && !target.lidar_assisted
             && std::abs(yaw_error) <= options_.fire_tolerance_rad
             && std::abs(pitch_error) <= options_.fire_tolerance_rad;
       }

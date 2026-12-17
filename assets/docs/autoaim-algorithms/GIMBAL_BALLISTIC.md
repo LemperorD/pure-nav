@@ -85,7 +85,8 @@
 1. 目标处于跟踪/预测状态，且目标观测年龄不超过 `max_target_age_s`；
 2. 云台反馈有效、处于 base 系、反馈年龄不超过 `max_feedback_age_s`；
 3. 目标样本覆盖发射延迟加飞行时间，且命中时刻不越过预测有效期；
-4. 将反馈角按反馈年龄外推到当前时刻后，与弹道 `yaw/pitch` 的环绕误差不超过 `fire_tolerance_rad`。
+4. 目标不是雷达辅助保持状态（`lidar_assisted=false`）；
+5. 将反馈角按反馈年龄外推到当前时刻后，与弹道 `yaw/pitch` 的环绕误差不超过 `fire_tolerance_rad`。
 
 <div class="equation">|wrap(yaw_ref − yaw_fb(t_now))| ≤ tol<br>|pitch_ref − pitch_fb(t_now)| ≤ tol</div>
 

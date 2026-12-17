@@ -26,11 +26,27 @@ int main() {
         std::numeric_limits<double>::quiet_NaN();
     pure::core::TargetPrediction prediction;
     prediction.points.resize(220);
+    prediction.lidar_assisted = true;
+    pure::core::DynamicObstacle obstacle;
+    obstacle.header = {5, 1, 1, pure::core::Frame::kMap};
+    obstacle.position = {1, 2, 3};
+    obstacle.velocity = {.1, .2, .3};
+    obstacle.radius_m = .2;
+    obstacle.valid_until_ns = 9;
+    obstacle.track_id = 3;
+    obstacle.confirmed = true;
+    input.lidar_obstacles.push_back(obstacle);
+    pure::ui::AutoAimSimulationTruth truth;
+    truth.target_position = {1, 2, 3};
+    truth.target_image_point = {7, 8};
+    truth.target_image_valid = true;
+    truth.angular_error_rad = .01;
+    truth.time_s = 2.5;
     pure::core::AimSolution solution;
     solution.flight_time_s = .25;
     solution.fire_authorized = true;
     pure::ui::writeAutoAimSnapshot(path, input, detections, prediction,
-                                   solution, 1.2, 0.5);
+                                   solution, 1.2, 0.5, false, false, &truth);
     const auto aim = YAML::LoadFile(path.string());
     if (aim["image"]["data_url"].as<std::string>().find(
             "data:image/jpeg;base64,")
@@ -43,7 +59,13 @@ int main() {
         || aim["prediction"]["points"].size() != 201
         || !aim["solution"]["fire_authorized"].as<bool>()
         || std::abs(aim["solution"]["flight_time_s"].as<double>() - .25) > 1e-9
-        || !aim["detections"][0]["confidence"].IsNull()) {
+        || !aim["detections"][0]["confidence"].IsNull()
+        || aim["lidar_obstacles"].size() != 1
+        || std::abs(aim["lidar_obstacles"][0]["velocity"][1].as<double>() - .2)
+               > 1e-9
+        || !aim["prediction"]["lidar_assisted"].as<bool>()
+        || std::abs(aim["oracle"]["time_s"].as<double>() - 2.5) > 1e-9
+        || aim["oracle"]["target_image_point"].size() != 2) {
       throw std::runtime_error(
           "invalid autoaim snapshot bounds or numeric encoding");
     }

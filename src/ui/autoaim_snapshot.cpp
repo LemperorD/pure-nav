@@ -50,7 +50,8 @@ namespace pure::ui {
                             const core::TargetPrediction& prediction,
                             const core::AimSolution& solution,
                             double processing_ms, double detection_ms,
-                            bool simulated, bool rendered) {
+                            bool simulated, bool rendered,
+                            const AutoAimSimulationTruth* truth) {
     const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
                          std::chrono::system_clock::now().time_since_epoch())
                          .count();
@@ -89,6 +90,44 @@ namespace pure::ui {
     out << ",\"pitch\":";
     number(out, input.observer.gimbal.pitch);
     out << "}";
+    out << ",\"lidar_obstacles\":[";
+    for (std::size_t i = 0;
+         i < std::min<std::size_t>(16, input.lidar_obstacles.size()); ++i) {
+      if (i) {
+        out << ',';
+      }
+      const auto& obstacle = input.lidar_obstacles[i];
+      out << "{\"track_id\":" << obstacle.track_id
+          << ",\"confirmed\":" << (obstacle.confirmed ? "true" : "false")
+          << ",\"position\":";
+      vector(out, obstacle.position);
+      out << ",\"velocity\":";
+      vector(out, obstacle.velocity);
+      out << ",\"radius_m\":";
+      number(out, obstacle.radius_m);
+      out << ",\"age_s\":";
+      number(out, static_cast<double>(input.observer.header.stamp_ns
+                                      - obstacle.header.stamp_ns)
+                      * 1e-9);
+      out << '}';
+    }
+    out << "]";
+    if (truth) {
+      out << ",\"oracle\":{\"target_position\":";
+      vector(out, truth->target_position);
+      out << ",\"angular_error_rad\":";
+      number(out, truth->angular_error_rad);
+      out << ",\"time_s\":";
+      number(out, truth->time_s);
+      if (truth->target_image_valid) {
+        out << ",\"target_image_point\":[";
+        number(out, truth->target_image_point.x);
+        out << ',';
+        number(out, truth->target_image_point.y);
+        out << ']';
+      }
+      out << '}';
+    }
     out << ",\"detection_status\":" << int(detections.status)
         << ",\"detections\":[";
     for (std::size_t i = 0;
@@ -129,6 +168,8 @@ namespace pure::ui {
         << ",\"valid_until_ns\":\"" << prediction.valid_until_ns
         << "\",\"confidence\":";
     number(out, prediction.confidence);
+    out << ",\"lidar_assisted\":"
+        << (prediction.lidar_assisted ? "true" : "false");
     out << ",\"points\":[";
     for (std::size_t i = 0;
          i < std::min<std::size_t>(201, prediction.points.size()); ++i) {

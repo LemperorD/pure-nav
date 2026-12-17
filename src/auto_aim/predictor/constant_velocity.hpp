@@ -33,6 +33,14 @@ namespace pure::autoaim::predictor {
     /// @brief 用位置观测执行卡尔曼量测更新。
     void update(const Eigen::Vector3d& position);
 
+    /**
+     * @brief 用速度观测执行卡尔曼量测更新。
+     * @param[in] velocity 同一参考系中的目标速度，m/s。
+     * @param[in] variance 速度量测噪声方差，m²/s²，必须为有限正数。
+     * @note 只用于视觉丢失时的雷达动态航迹辅助保持；视觉量测仍是主观测。
+     */
+    void updateVelocity(const Eigen::Vector3d& velocity, double variance);
+
     /// @brief 当前位置估计。
     Eigen::Vector3d position() const;
 

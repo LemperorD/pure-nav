@@ -130,7 +130,9 @@ endif()
 if(TARGET pure_nav_auto_aim)
     add_library(pure_nav_sim_autoaim STATIC bridge/autoaim_simulation.cpp)
     target_include_directories(pure_nav_sim_autoaim PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
-    target_link_libraries(pure_nav_sim_autoaim PUBLIC pure_nav_simulation pure_nav_auto_aim pure_nav_ui_snapshot PRIVATE pure_nav_config)
+    target_link_libraries(pure_nav_sim_autoaim PUBLIC pure_nav_simulation
+        pure_nav_auto_aim pure_nav_ui_snapshot PRIVATE pure_nav_config
+        pure_nav_perception)
 endif()
 
 if(TARGET pure_nav_sim_autoaim AND PURE_NAV_HAS_GAZEBO_SIM AND PURE_NAV_BUILD_TESTS)
@@ -143,6 +145,15 @@ if(TARGET pure_nav_sim_autoaim AND PURE_NAV_HAS_GAZEBO_SIM AND PURE_NAV_BUILD_TE
     add_test(NAME gazebosim_autoaim_closed_loop COMMAND test_autoaim_simulation)
     set_tests_properties(gazebosim_autoaim_closed_loop PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
         ENVIRONMENT "GZ_PARTITION=pure_nav_autoaim_test")
+    add_executable(test_autoaim_lidar_simulation test/test_autoaim_lidar_simulation.cpp)
+    target_include_directories(test_autoaim_lidar_simulation PRIVATE ../test/test_common)
+    target_link_libraries(test_autoaim_lidar_simulation PRIVATE pure_nav_sim_autoaim yaml-cpp)
+    target_compile_definitions(test_autoaim_lidar_simulation PRIVATE
+        PURE_NAV_SIM_AIM_CONFIG="${PROJECT_SOURCE_DIR}/config/simulation/autoaim_lidar.yaml"
+        PURE_NAV_SIM_GZ_CONFIG="${PROJECT_SOURCE_DIR}/config/simulation.yaml")
+    add_test(NAME gazebosim_autoaim_lidar_closed_loop COMMAND test_autoaim_lidar_simulation)
+    set_tests_properties(gazebosim_autoaim_lidar_closed_loop PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
+        ENVIRONMENT "GZ_PARTITION=pure_nav_autoaim_lidar_test")
 endif()
 
 if(TARGET pure_nav_sim_autoaim AND PURE_NAV_HAS_GAZEBO_SIM AND PURE_NAV_BUILD_TESTS AND PURE_NAV_TEST_RENDERING)

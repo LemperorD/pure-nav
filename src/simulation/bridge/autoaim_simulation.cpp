@@ -3,14 +3,18 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <deque>
 #include <iostream>
+#include <random>
 #include <stdexcept>
+#include <vector>
 
 #include "autoaim_common/detector.hpp"
 #include "autoaim_common/solver.hpp"
 #include "autoaim_common/tracker.hpp"
 #include "autoaim_snapshot.hpp"
 #include "config/yaml.hpp"
+#include "perception/terrain/dynamic_tracker.hpp"
 
 namespace pure::simulation {
   AutoAimSimulationConfig loadAutoAimSimulationConfig(
@@ -20,7 +24,8 @@ namespace pure::simulation {
     cfg::keys(root,
               {"version", "target_offset_m", "lateral_amplitude_m",
                "vertical_amplitude_m", "period_s", "dropout_start_s",
-               "dropout_duration_s", "target_width_m", "target_height_m"},
+               "dropout_duration_s", "target_width_m", "target_height_m",
+               "lidar_assist", "lidar_noise_m", "lidar_delay_s"},
               "simulation_autoaim");
     cfg::version(root);
     AutoAimSimulationConfig c;
@@ -38,6 +43,15 @@ namespace pure::simulation {
     c.dropout_duration_s = cfg::number(root, "dropout_duration_s", true);
     c.target_width_m = cfg::number(root, "target_width_m");
     c.target_height_m = cfg::number(root, "target_height_m");
+    if (root["lidar_assist"]) {
+      c.lidar_assist = cfg::value<bool>(root, "lidar_assist");
+    }
+    if (root["lidar_noise_m"]) {
+      c.lidar_noise_m = cfg::number(root, "lidar_noise_m", true);
+    }
+    if (root["lidar_delay_s"]) {
+      c.lidar_delay_s = cfg::number(root, "lidar_delay_s", true);
+    }
     if (!c.target_offset_m.allFinite() || c.target_offset_m.norm() > 100
         || c.target_offset_m.x() < .5 || c.lateral_amplitude_m < 0
         || c.lateral_amplitude_m > 10 || c.vertical_amplitude_m < 0
@@ -45,7 +59,9 @@ namespace pure::simulation {
         || c.dropout_start_s < 0 || c.dropout_start_s > 86400
         || c.dropout_duration_s < 0 || c.dropout_duration_s > 86400
         || c.target_width_m <= 0 || c.target_width_m > 1
-        || c.target_height_m <= 0 || c.target_height_m > 1) {
+        || c.target_height_m <= 0 || c.target_height_m > 1
+        || c.lidar_noise_m < 0 || c.lidar_noise_m > 1 || c.lidar_delay_s < 0
+        || c.lidar_delay_s > 1) {
       throw std::invalid_argument(
           "invalid autoaim simulation target or timing");
     }
@@ -63,6 +79,12 @@ namespace pure::simulation {
     core::AimSolution solution;
     core::Pose3D origin;
     core::Vec3d target{core::Vec3d::Zero()};
+    perception::DynamicTracker lidar_tracker;
+    std::deque<std::pair<core::Timestamp, std::vector<core::DynamicObstacle>>>
+        lidar_history;
+    std::mt19937 random{20261217U};
+    core::RobotCapability lidar_robot;
+    ui::AutoAimSimulationTruth truth_info;
     double start_time, last_publish{-1}, error{0};
     std::size_t valid{0};
     Impl(AutoAimSimulationConfig c, GazeboSim& s, std::filesystem::path p)
@@ -71,6 +93,18 @@ namespace pure::simulation {
           snapshot(std::move(p)),
           origin(s.state().pose),
           start_time(s.state().time_s) {
+      lidar_robot.configured = true;
+      lidar_robot.length_m = .5;
+      lidar_robot.width_m = .4;
+      lidar_robot.height_m = .3;
+      lidar_robot.safety_margin_m = .1;
+      lidar_robot.max_speed_mps = .8;
+      lidar_robot.max_yaw_rate_rps = 1.;
+      lidar_robot.max_uphill_rad = .15;
+      lidar_robot.max_downhill_rad = .15;
+      lidar_robot.max_cross_slope_rad = .15;
+      lidar_robot.max_step_up_m = .05;
+      lidar_robot.max_drop_down_m = .05;
       detector = autoaim::makeDetectorFactoryFor("color_detector")
                      ->createTypedProduct();
       tracker = autoaim::makeTrackerFactoryFor("constant_velocity")
@@ -95,7 +129,8 @@ namespace pure::simulation {
       try {
         ui::writeAutoAimSnapshot(snapshot, input, detections, prediction,
                                  solution, processing_ms, detection_ms, true,
-                                 sim.rendersSensors());
+                                 sim.rendersSensors(),
+                                 sim.rendersSensors() ? nullptr : &truth_info);
       } catch (const std::exception& e) {
         std::cerr << "simulation autoaim snapshot: " << e.what() << '\n';
       }
@@ -118,7 +153,56 @@ namespace pure::simulation {
     offset.y() += p.config.lateral_amplitude_m * std::sin(phase);
     offset.z() += p.config.vertical_amplitude_m * std::sin(phase * .7);
     p.target = p.origin.position + p.origin.orientation * offset;
+    p.truth_info.target_position = p.target;
+    p.truth_info.time_s = t;
     auto& input = p.input;
+    input.lidar_obstacles.clear();
+    // 渲染模式的目标是场景中的实体车，不能用虚拟目标真值伪造雷达航迹。
+    if (p.config.lidar_assist && !p.sim.rendersSensors()) {
+      core::TerrainInput lidar;
+      lidar.state.header = header;
+      lidar.state.header.frame = core::Frame::kMap;
+      lidar.state.state = core::LocalizationState::kTracking;
+      lidar.state.pose = truth.pose;
+      lidar.state.valid_until_ns = header.stamp_ns + 300000000;
+      lidar.robot = p.lidar_robot;
+      lidar.registered_scan.header = lidar.state.header;
+      lidar.registered_scan.complete = true;
+      std::normal_distribution<double> noise(
+          0., p.config.lidar_noise_m > 0 ? p.config.lidar_noise_m : 1.);
+      const auto sample_noise = [&] {
+        return p.config.lidar_noise_m > 0 ? noise(p.random) : 0.;
+      };
+      // 用 9 个世界系点模拟目标的一帧雷达回波；点的运动完全来自目标真值
+      // 轨迹，后续身份、速度和预测时间轴由真实 DynamicTracker 生成。
+      for (int ix = -1; ix <= 1; ++ix) {
+        for (int iy = -1; iy <= 1; ++iy) {
+          core::LidarPoint point;
+          point.position = (p.target
+                            + core::Vec3d(ix * .04 + sample_noise(),
+                                          iy * .04 + sample_noise(),
+                                          sample_noise()))
+                               .cast<float>();
+          point.intensity = 100.f;
+          lidar.registered_scan.points.push_back(point);
+        }
+      }
+      auto obstacles = p.lidar_tracker.update(lidar);
+      p.lidar_history.emplace_back(header.stamp_ns, std::move(obstacles));
+      const auto keep_since = header.stamp_ns - 2000000000LL;
+      while (!p.lidar_history.empty()
+             && p.lidar_history.front().first < keep_since) {
+        p.lidar_history.pop_front();
+      }
+      const auto delayed = std::max<core::Timestamp>(
+          0, header.stamp_ns
+                 - static_cast<core::Timestamp>(p.config.lidar_delay_s * 1e9));
+      for (const auto& entry : p.lidar_history) {
+        if (entry.first <= delayed) {
+          input.lidar_obstacles = entry.second;
+        }
+      }
+    }
     input.image.header = header;
     input.image.header.frame = core::Frame::kCamera;
     input.observer.header = header;
@@ -137,14 +221,22 @@ namespace pure::simulation {
     const core::Vec3d optical =
         input.camera.camera_in_gimbal.orientation.conjugate()
         * (gimbal_rotation.conjugate() * in_base);
+    const bool optical_valid = optical.z() > .1;
+    const double target_u = optical_valid
+                              ? 320 + 600 * optical.x() / optical.z()
+                              : 0.;
+    const double target_v = optical_valid
+                              ? 180 + 600 * optical.y() / optical.z()
+                              : 0.;
+    p.truth_info.target_image_point = {target_u, target_v};
+    p.truth_info.target_image_valid = optical_valid && !p.sim.rendersSensors();
     std::fill(input.image.pixels.begin(), input.image.pixels.end(), 0);
     const bool dropout = p.config.dropout_duration_s > 0
                       && t >= p.config.dropout_start_s
                       && t < p.config.dropout_start_s
                                  + p.config.dropout_duration_s;
-    if (!p.sim.rendersSensors() && optical.z() > .1 && !dropout) {
-      const double u = 320 + 600 * optical.x() / optical.z(),
-                   v = 180 + 600 * optical.y() / optical.z();
+    if (!p.sim.rendersSensors() && optical_valid && !dropout) {
+      const double u = target_u, v = target_v;
       const double w = 600 * p.config.target_width_m / optical.z(),
                    h = 600 * p.config.target_height_m / optical.z();
       // 目标未完整进入视野时不画半框，防止尺寸测距使用被裁切的宽高。
@@ -233,6 +325,7 @@ namespace pure::simulation {
                       / input.camera.intrinsics(1, 1)));
       }
     }
+    p.truth_info.angular_error_rad = p.error;
     if (p.last_publish < 0 || t - p.last_publish >= .05 - 1e-9) {
       p.last_publish = t;
       const auto finished = std::chrono::steady_clock::now();
@@ -246,6 +339,8 @@ namespace pure::simulation {
     auto& p = *impl_;
     p.input.image.header = header;
     p.input.observer.status = core::DataStatus::kUnavailable;
+    p.input.lidar_obstacles.clear();
+    p.truth_info = {};
     p.detections = {};
     p.prediction = {};
     p.solution = {};
