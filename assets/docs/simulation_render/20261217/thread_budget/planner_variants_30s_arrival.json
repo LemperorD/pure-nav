@@ -1,0 +1,70 @@
+[
+  {
+    "label": "minco",
+    "planner": "grid_esdf_minco",
+    "controller": "mpc",
+    "duration": 30,
+    "returncode": 0,
+    "wall_s": 18.907748041005107,
+    "data": {
+      "arrived": true,
+      "goal_distance_m": 0.0888113,
+      "path_length_m": 2.30194,
+      "valid_commands": 1060,
+      "first_arrival_s": 16.6,
+      "local_calls": 166,
+      "local_ready": 79
+    }
+  },
+  {
+    "label": "minco_opt",
+    "planner": "grid_esdf_minco_opt",
+    "controller": "mpc",
+    "duration": 30,
+    "returncode": 0,
+    "wall_s": 21.000007909024134,
+    "data": {
+      "arrived": true,
+      "goal_distance_m": 0.0942996,
+      "path_length_m": 2.21469,
+      "valid_commands": 850,
+      "first_arrival_s": 20,
+      "local_calls": 200,
+      "local_ready": 72
+    }
+  },
+  {
+    "label": "mppi",
+    "planner": "grid_esdf_mppi",
+    "controller": "mpc",
+    "duration": 30,
+    "returncode": 0,
+    "wall_s": 18.975779688975308,
+    "data": {
+      "arrived": true,
+      "goal_distance_m": 0.115141,
+      "path_length_m": 2.60188,
+      "valid_commands": 695,
+      "first_arrival_s": 22.2,
+      "local_calls": 222,
+      "local_ready": 62
+    }
+  },
+  {
+    "label": "ego_pid",
+    "planner": "grid_esdf_ego",
+    "controller": "omni_pid",
+    "duration": 30,
+    "returncode": 0,
+    "wall_s": 20.033678303996567,
+    "data": {
+      "arrived": true,
+      "goal_distance_m": 0.0990741,
+      "path_length_m": 2.17502,
+      "valid_commands": 1030,
+      "first_arrival_s": 18,
+      "local_calls": 180,
+      "local_ready": 87
+    }
+  }
+]

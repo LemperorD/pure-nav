@@ -1,0 +1,35 @@
+{
+  "host": {
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12700H",
+    "logical_cpus": 20,
+    "physical_cores": 14,
+    "memory_gib": 31,
+    "kernel": "6.8.0-106-generic"
+  },
+  "simulation_process": {
+    "binary": "pure_nav_sim_navigation",
+    "peak_threads": 29,
+    "peak_threads_without_autoaim": 29,
+    "peak_threads_with_autoaim": 29,
+    "note": "Peak threads include Gazebo/library thread pools; they are not the navigation/autoaim deployment processes. The navigation loop is synchronous and truth-localized.",
+    "total_process_cpu_seconds_10s_sim": 8.67,
+    "profile_stage_total_seconds_10s_sim": 6.22
+  },
+  "ui_process": {
+    "threads_idle": 3,
+    "rss_mb": 22.6,
+    "note": "Python main + one HTTP server thread each for navigation and autoaim; request handler adds transient threads."
+  },
+  "deployment_thread_inventory": {
+    "pure_nav_supervisor": 1,
+    "driver_livox": "2 application + 4 Livox SDK IO/detection threads = 6",
+    "driver_hik": "1 application worker plus MVS SDK-internal threads (not counted)",
+    "driver_serial": 1,
+    "navigation_autonomous": "8 application threads; +1 debug-snapshot worker when debug_snapshot is non-empty",
+    "autoaim_main": 1,
+    "autoaim_parallel_predictors": "up to 4 std::async workers per frame when special_targets.enabled=true",
+    "autoaim_detector": "ONNX Runtime 2 intra-op threads per CPU session; Rune detector can run concurrently with parallel predictors",
+    "autoaim_open_cv_pool": "OpenCV pthreads pool defaults to logical CPUs; cv::resize on 1080p spawned 19 extra threads on the 20-thread host in a Python probe; OPENCV_FOR_THREADS_NUM=1 prevented it",
+    "device_backend": "unknown, supplied by the real device shared library"
+  }
+}

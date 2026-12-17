@@ -1,0 +1,452 @@
+[
+  {
+    "label": "minco",
+    "planner": "grid_esdf_minco",
+    "controller": "mpc",
+    "returncode": 0,
+    "wall_s": 10.870094493991928,
+    "data": {
+      "arrived": false,
+      "goal_distance_m": 0.291989,
+      "path_length_m": 2.08148,
+      "valid_commands": 355,
+      "first_arrival_s": -1,
+      "local_calls": 150,
+      "local_ready": 71
+    },
+    "stages": {
+      "control": {
+        "calls": 750,
+        "mean_ms": 0.273127,
+        "p95_ms": 0.721417,
+        "total_ms": 204.846
+      },
+      "debug_snapshot": {
+        "calls": 375,
+        "mean_ms": 7.90005,
+        "p95_ms": 9.77929,
+        "total_ms": 2962.52
+      },
+      "dynamic_tracker": {
+        "calls": 75,
+        "mean_ms": 0.181126,
+        "p95_ms": 0.235562,
+        "total_ms": 13.5845
+      },
+      "esdf_slice": {
+        "calls": 75,
+        "mean_ms": 0.0941079,
+        "p95_ms": 0.151923,
+        "total_ms": 7.05809
+      },
+      "global_plan": {
+        "calls": 75,
+        "mean_ms": 0.763382,
+        "p95_ms": 3.0375,
+        "total_ms": 57.2537
+      },
+      "lidar_scan": {
+        "calls": 75,
+        "mean_ms": 3.41821,
+        "p95_ms": 5.63282,
+        "total_ms": 256.366
+      },
+      "local_plan": {
+        "calls": 150,
+        "mean_ms": 0.217138,
+        "p95_ms": 0.469583,
+        "total_ms": 32.5707
+      },
+      "occupancy_mapper": {
+        "calls": 75,
+        "mean_ms": 11.8089,
+        "p95_ms": 17.2521,
+        "total_ms": 885.665
+      },
+      "physics": {
+        "calls": 750,
+        "mean_ms": 4.36051,
+        "p95_ms": 7.03904,
+        "total_ms": 3270.38
+      },
+      "stuck_recovery": {
+        "calls": 750,
+        "mean_ms": 0.00339214,
+        "p95_ms": 0.004477,
+        "total_ms": 2.5441
+      },
+      "surface_snapshot": {
+        "calls": 75,
+        "mean_ms": 0.0172422,
+        "p95_ms": 0.022171,
+        "total_ms": 1.29316
+      },
+      "terrain_truth": {
+        "calls": 75,
+        "mean_ms": 1.39389,
+        "p95_ms": 2.18272,
+        "total_ms": 104.542
+      }
+    }
+  },
+  {
+    "label": "minco_opt",
+    "planner": "grid_esdf_minco_opt",
+    "controller": "mpc",
+    "returncode": 0,
+    "wall_s": 10.920014458009973,
+    "data": {
+      "arrived": false,
+      "goal_distance_m": 1.11713,
+      "path_length_m": 1.13877,
+      "valid_commands": 220,
+      "first_arrival_s": -1,
+      "local_calls": 150,
+      "local_ready": 44
+    },
+    "stages": {
+      "control": {
+        "calls": 750,
+        "mean_ms": 0.181439,
+        "p95_ms": 0.717652,
+        "total_ms": 136.079
+      },
+      "debug_snapshot": {
+        "calls": 375,
+        "mean_ms": 7.85661,
+        "p95_ms": 9.37429,
+        "total_ms": 2946.23
+      },
+      "dynamic_tracker": {
+        "calls": 75,
+        "mean_ms": 0.187367,
+        "p95_ms": 0.236943,
+        "total_ms": 14.0525
+      },
+      "esdf_slice": {
+        "calls": 75,
+        "mean_ms": 0.101495,
+        "p95_ms": 0.160908,
+        "total_ms": 7.61212
+      },
+      "global_plan": {
+        "calls": 75,
+        "mean_ms": 1.40165,
+        "p95_ms": 3.97818,
+        "total_ms": 105.124
+      },
+      "lidar_scan": {
+        "calls": 75,
+        "mean_ms": 3.78348,
+        "p95_ms": 5.70648,
+        "total_ms": 283.761
+      },
+      "local_plan": {
+        "calls": 150,
+        "mean_ms": 0.843738,
+        "p95_ms": 3.14902,
+        "total_ms": 126.561
+      },
+      "occupancy_mapper": {
+        "calls": 75,
+        "mean_ms": 12.5324,
+        "p95_ms": 17.1984,
+        "total_ms": 939.933
+      },
+      "physics": {
+        "calls": 750,
+        "mean_ms": 4.51855,
+        "p95_ms": 7.33499,
+        "total_ms": 3388.91
+      },
+      "stuck_recovery": {
+        "calls": 750,
+        "mean_ms": 0.00365756,
+        "p95_ms": 0.004776,
+        "total_ms": 2.74317
+      },
+      "surface_snapshot": {
+        "calls": 75,
+        "mean_ms": 0.0166926,
+        "p95_ms": 0.023086,
+        "total_ms": 1.25194
+      },
+      "terrain_truth": {
+        "calls": 75,
+        "mean_ms": 1.50824,
+        "p95_ms": 2.20149,
+        "total_ms": 113.118
+      }
+    }
+  },
+  {
+    "label": "mppi",
+    "planner": "grid_esdf_mppi",
+    "controller": "mpc",
+    "returncode": 0,
+    "wall_s": 11.590644971991424,
+    "data": {
+      "arrived": false,
+      "goal_distance_m": 0.942656,
+      "path_length_m": 1.70027,
+      "valid_commands": 190,
+      "first_arrival_s": -1,
+      "local_calls": 150,
+      "local_ready": 38
+    },
+    "stages": {
+      "control": {
+        "calls": 750,
+        "mean_ms": 0.163717,
+        "p95_ms": 0.81764,
+        "total_ms": 122.787
+      },
+      "debug_snapshot": {
+        "calls": 375,
+        "mean_ms": 8.22605,
+        "p95_ms": 10.0614,
+        "total_ms": 3084.77
+      },
+      "dynamic_tracker": {
+        "calls": 75,
+        "mean_ms": 0.203,
+        "p95_ms": 0.261962,
+        "total_ms": 15.225
+      },
+      "esdf_slice": {
+        "calls": 75,
+        "mean_ms": 0.111231,
+        "p95_ms": 0.16367,
+        "total_ms": 8.34235
+      },
+      "global_plan": {
+        "calls": 75,
+        "mean_ms": 0.828598,
+        "p95_ms": 3.88557,
+        "total_ms": 62.1448
+      },
+      "lidar_scan": {
+        "calls": 75,
+        "mean_ms": 4.13082,
+        "p95_ms": 5.78124,
+        "total_ms": 309.812
+      },
+      "local_plan": {
+        "calls": 150,
+        "mean_ms": 0.302755,
+        "p95_ms": 1.0412,
+        "total_ms": 45.4133
+      },
+      "occupancy_mapper": {
+        "calls": 75,
+        "mean_ms": 13.3251,
+        "p95_ms": 18.0701,
+        "total_ms": 999.38
+      },
+      "physics": {
+        "calls": 750,
+        "mean_ms": 5.04723,
+        "p95_ms": 7.59773,
+        "total_ms": 3785.42
+      },
+      "stuck_recovery": {
+        "calls": 750,
+        "mean_ms": 0.00380058,
+        "p95_ms": 0.004962,
+        "total_ms": 2.85043
+      },
+      "surface_snapshot": {
+        "calls": 75,
+        "mean_ms": 0.016863,
+        "p95_ms": 0.025708,
+        "total_ms": 1.26472
+      },
+      "terrain_truth": {
+        "calls": 75,
+        "mean_ms": 1.63146,
+        "p95_ms": 2.22542,
+        "total_ms": 122.36
+      }
+    }
+  },
+  {
+    "label": "ego_pid",
+    "planner": "grid_esdf_ego",
+    "controller": "omni_pid",
+    "returncode": 0,
+    "wall_s": 11.254363929008832,
+    "data": {
+      "arrived": false,
+      "goal_distance_m": 0.496491,
+      "path_length_m": 1.77309,
+      "valid_commands": 295,
+      "first_arrival_s": -1,
+      "local_calls": 150,
+      "local_ready": 59
+    },
+    "stages": {
+      "control": {
+        "calls": 750,
+        "mean_ms": 0.0372004,
+        "p95_ms": 0.129278,
+        "total_ms": 27.9003
+      },
+      "debug_snapshot": {
+        "calls": 375,
+        "mean_ms": 8.33784,
+        "p95_ms": 9.43585,
+        "total_ms": 3126.69
+      },
+      "dynamic_tracker": {
+        "calls": 75,
+        "mean_ms": 0.205365,
+        "p95_ms": 0.260398,
+        "total_ms": 15.4024
+      },
+      "esdf_slice": {
+        "calls": 75,
+        "mean_ms": 0.112951,
+        "p95_ms": 0.1544,
+        "total_ms": 8.47133
+      },
+      "global_plan": {
+        "calls": 75,
+        "mean_ms": 0.818143,
+        "p95_ms": 4.06809,
+        "total_ms": 61.3607
+      },
+      "lidar_scan": {
+        "calls": 75,
+        "mean_ms": 4.29197,
+        "p95_ms": 5.95811,
+        "total_ms": 321.898
+      },
+      "local_plan": {
+        "calls": 150,
+        "mean_ms": 0.2119,
+        "p95_ms": 0.558228,
+        "total_ms": 31.785
+      },
+      "occupancy_mapper": {
+        "calls": 75,
+        "mean_ms": 13.5502,
+        "p95_ms": 18.1813,
+        "total_ms": 1016.27
+      },
+      "physics": {
+        "calls": 750,
+        "mean_ms": 4.91683,
+        "p95_ms": 7.334,
+        "total_ms": 3687.62
+      },
+      "stuck_recovery": {
+        "calls": 750,
+        "mean_ms": 0.00377623,
+        "p95_ms": 0.005039,
+        "total_ms": 2.83218
+      },
+      "surface_snapshot": {
+        "calls": 75,
+        "mean_ms": 0.0169549,
+        "p95_ms": 0.032407,
+        "total_ms": 1.27161
+      },
+      "terrain_truth": {
+        "calls": 75,
+        "mean_ms": 1.67417,
+        "p95_ms": 2.21661,
+        "total_ms": 125.563
+      }
+    }
+  },
+  {
+    "label": "astar",
+    "planner": "astar",
+    "controller": "mpc",
+    "returncode": 0,
+    "wall_s": 11.367517931008479,
+    "data": {
+      "arrived": true,
+      "goal_distance_m": 0.0814624,
+      "path_length_m": 2.25665,
+      "valid_commands": 750,
+      "first_arrival_s": 4.6,
+      "local_calls": 46,
+      "local_ready": 46
+    },
+    "stages": {
+      "control": {
+        "calls": 750,
+        "mean_ms": 0.190588,
+        "p95_ms": 0.753696,
+        "total_ms": 142.941
+      },
+      "debug_snapshot": {
+        "calls": 375,
+        "mean_ms": 8.1087,
+        "p95_ms": 9.4947,
+        "total_ms": 3040.76
+      },
+      "dynamic_tracker": {
+        "calls": 75,
+        "mean_ms": 0.194796,
+        "p95_ms": 0.248712,
+        "total_ms": 14.6097
+      },
+      "esdf_slice": {
+        "calls": 75,
+        "mean_ms": 0.121582,
+        "p95_ms": 0.186745,
+        "total_ms": 9.11863
+      },
+      "global_plan": {
+        "calls": 543,
+        "mean_ms": 0.533848,
+        "p95_ms": 0.713742,
+        "total_ms": 289.88
+      },
+      "lidar_scan": {
+        "calls": 75,
+        "mean_ms": 4.01232,
+        "p95_ms": 5.75017,
+        "total_ms": 300.924
+      },
+      "local_plan": {
+        "calls": 150,
+        "mean_ms": 0.554062,
+        "p95_ms": 0.722357,
+        "total_ms": 83.1093
+      },
+      "occupancy_mapper": {
+        "calls": 75,
+        "mean_ms": 13.3425,
+        "p95_ms": 18.5955,
+        "total_ms": 1000.68
+      },
+      "physics": {
+        "calls": 750,
+        "mean_ms": 4.79016,
+        "p95_ms": 7.28087,
+        "total_ms": 3592.62
+      },
+      "stuck_recovery": {
+        "calls": 750,
+        "mean_ms": 0.00425199,
+        "p95_ms": 0.00539,
+        "total_ms": 3.18899
+      },
+      "surface_snapshot": {
+        "calls": 75,
+        "mean_ms": 0.017182,
+        "p95_ms": 0.025271,
+        "total_ms": 1.28865
+      },
+      "terrain_truth": {
+        "calls": 75,
+        "mean_ms": 1.6141,
+        "p95_ms": 2.24667,
+        "total_ms": 121.058
+      }
+    }
+  }
+]

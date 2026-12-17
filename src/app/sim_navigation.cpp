@@ -5,23 +5,26 @@
 #include <csignal>
 #include <filesystem>
 #include <iostream>
+#include <map>
+#include <string>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 #include "debug_snapshot.hpp"
 #ifdef PURE_NAV_SIM_AUTOAIM
 #include "simulation/bridge/autoaim_simulation.hpp"
 #endif
-#include "simulation/backends/gazebo_classic/gazebo_classic.hpp"
-#include "simulation/backends/gazebo_sim/gazebo_sim.hpp"
-#include "simulation/backends/mujoco/mujoco.hpp"
 #include "nav_common/controller.hpp"
 #include "nav_common/decision/goal_command.hpp"
 #include "nav_common/planner.hpp"
 #include "nav_common/terrain_guard.hpp"
-#include "simulation/bridge/navigation_frames.hpp"
 #include "perception/ROG-Map/rog_map.hpp"
 #include "perception/terrain/dynamic_tracker.hpp"
+#include "simulation/backends/gazebo_classic/gazebo_classic.hpp"
+#include "simulation/backends/gazebo_sim/gazebo_sim.hpp"
+#include "simulation/backends/mujoco/mujoco.hpp"
+#include "simulation/bridge/navigation_frames.hpp"
 #include "simulation/bridge/stuck_recovery.hpp"
 
 namespace {
@@ -38,6 +41,30 @@ namespace {
     return std::chrono::duration_cast<std::chrono::milliseconds>(
                std::chrono::system_clock::now().time_since_epoch())
         .count();
+  }
+
+  template <class Callback>
+  decltype(auto) timed(bool enabled,
+                       std::map<std::string, std::vector<double>>& stages,
+                       const char* name, Callback&& callback) {
+    using Result = decltype(callback());
+    if (!enabled) {
+      return callback();
+    }
+    const auto start = std::chrono::steady_clock::now();
+    if constexpr (std::is_void_v<Result>) {
+      callback();
+      stages[name].push_back(std::chrono::duration<double, std::milli>(
+                                 std::chrono::steady_clock::now() - start)
+                                 .count());
+      return;
+    } else {
+      Result result = callback();
+      stages[name].push_back(std::chrono::duration<double, std::milli>(
+                                 std::chrono::steady_clock::now() - start)
+                                 .count());
+      return result;
+    }
   }
   template <class T>
   std::unique_ptr<T> create(const pure::core::INavigationFactory& factory) {
@@ -64,6 +91,8 @@ int main(int argc, char** argv) {
     double duration = 0;
     bool trace = false, trace_poses = false, render_sensors = false;
     bool fast = false, check = false, require_arrival = false, has_goal = false;
+    bool profile = false;
+    std::map<std::string, std::vector<double>> profile_stages;
     core::Vec3d target = core::Vec3d::Zero();
     for (int i = 1; i < argc; ++i) {
       const std::string arg = argv[i];
@@ -79,7 +108,7 @@ int main(int argc, char** argv) {
                "[--controller mpc|omni_pid] [--spin-rate RAD_PER_SEC] "
                "[--goal X Y] [--duration SECONDS] "
                "[--fast] [--trace] [--render-sensors] [--require-arrival] "
-               "[--trace-poses] [--check-config]\n";
+               "[--trace-poses] [--profile] [--check-config]\n";
         return 0;
       }
       if (arg == "--render-sensors") {
@@ -92,6 +121,10 @@ int main(int argc, char** argv) {
       }
       if (arg == "--trace-poses") {
         trace_poses = true;
+        continue;
+      }
+      if (arg == "--profile") {
+        profile = true;
         continue;
       }
       if (arg == "--fast") {
@@ -351,15 +384,20 @@ int main(int argc, char** argv) {
       state = navigation_frames.mapState(odom);
 #ifdef PURE_NAV_SIM_AUTOAIM
       if (autoaim) {
-        autoaim->update(state.header);
+        timed(profile, profile_stages, "autoaim",
+              [&] { autoaim->update(state.header); });
       }
 #endif
       goal.header = state.header;
       goal.valid_until_ns = now + 500000000;
       if (tick % 10 == 0) {
-        terrain = terrainTruth(state.header);
-        surface = std::make_shared<const core::GridMap2D>(terrain.surface);
-        cloud = scan(state.header);
+        terrain = timed(profile, profile_stages, "terrain_truth",
+                        [&] { return terrainTruth(state.header); });
+        surface = timed(profile, profile_stages, "surface_snapshot", [&] {
+          return std::make_shared<const core::GridMap2D>(terrain.surface);
+        });
+        cloud = timed(profile, profile_stages, "lidar_scan",
+                      [&] { return scan(state.header); });
         core::TerrainInput input;
         input.state = state;
         input.robot = robot;
@@ -376,17 +414,25 @@ int main(int argc, char** argv) {
             }
           }
         }
-        terrain.dynamic_obstacles = dynamic_tracker.update(input);
+        terrain.dynamic_obstacles = timed(
+            profile, profile_stages, "dynamic_tracker",
+            [&] { return dynamic_tracker.update(input); });
         if (cloud.complete && !cloud.points.empty()) {
           if (nonstatic_returns.complete) {
             input.registered_scan = cloud;
           }
-          occupancy = occupancy_mapper.update(input);
-          esdf = occupancy_mapper.distanceSlice(state.pose.position.z() + .2);
+          occupancy = timed(profile, profile_stages, "occupancy_mapper",
+                            [&] { return occupancy_mapper.update(input); });
+          esdf = timed(profile, profile_stages, "esdf_slice", [&] {
+            return occupancy_mapper.distanceSlice(state.pose.position.z() + .2);
+          });
         }
         if (!fast) {
-          if (const auto web_goal = mailbox.poll(
-                  snapshot.string() + ".goal.json", state, wallMs(), now)) {
+          if (const auto web_goal = timed(
+                  profile, profile_stages, "goal_mailbox", [&] {
+                    return mailbox.poll(snapshot.string() + ".goal.json", state,
+                                        wallMs(), now);
+                  })) {
             if (web_goal->task_id != goal.task_id
                 || web_goal->task != goal.task) {
               global = {};
@@ -399,8 +445,11 @@ int main(int argc, char** argv) {
           goal_status = mailbox.status();
         }
       }
-      auto recovery_update = recovery.update(now, state, goal, terrain, robot,
-                                             previous_tracking_speed);
+      auto recovery_update = timed(
+          profile, profile_stages, "stuck_recovery", [&] {
+            return recovery.update(now, state, goal, terrain, robot,
+                                   previous_tracking_speed);
+          });
       if (recovery_update.phase != recovery_phase) {
         recovery_phase = recovery_update.phase;
         if (trace) {
@@ -424,11 +473,13 @@ int main(int argc, char** argv) {
         const bool replan = recovery_phase == RecoveryPhase::kReplanning;
         if (replan || tick % 10 == 0
             || global.status != core::PlanStatus::kReady) {
-          global = planner->globalPlan(input);
+          global = timed(profile, profile_stages, "global_plan",
+                         [&] { return planner->globalPlan(input); });
         }
         if (replan || tick % 5 == 0) {
           const auto before = std::chrono::steady_clock::now();
-          local = planner->localPlan(input, global);
+          local = timed(profile, profile_stages, "local_plan",
+                        [&] { return planner->localPlan(input, global); });
           const auto elapsed = std::chrono::steady_clock::now() - before;
           const bool planning = global.status == core::PlanStatus::kReady
                              && local.status != core::PlanStatus::kArrived;
@@ -493,7 +544,8 @@ int main(int argc, char** argv) {
       if (local.goal_position) {
         control.goal_position_tolerance_m = goal.position_tolerance_m;
       }
-      const auto command = controller->control(control);
+      const auto command = timed(profile, profile_stages, "control",
+                                 [&] { return controller->control(control); });
       core::Vec3d angular = core::Vec3d::Zero();
       core::Vec3d linear = core::Vec3d::Zero();
       if (command.status == core::DataStatus::kValid
@@ -527,13 +579,17 @@ int main(int argc, char** argv) {
                     << ' ' << rotation.vec().transpose() << ' ' << arrived
                     << '\n';
         }
-        ui::writeDebugSnapshot(snapshot, state, cloud, global, local,
-                               {occupancy, goal, !fast, goal_status, surface,
-                                esdf, debugFrames()});
+        timed(profile, profile_stages, "debug_snapshot", [&] {
+          ui::writeDebugSnapshot(snapshot, state, cloud, global, local,
+                                 {occupancy, goal, !fast, goal_status, surface,
+                                  esdf, debugFrames()});
+        });
       }
-      for (int i = 0; i < 20; ++i) {
-        simulation.step();
-      }
+      timed(profile, profile_stages, "physics", [&] {
+        for (int i = 0; i < 20; ++i) {
+          simulation.step();
+        }
+      });
       ++tick;
       if (!fast) {
         std::this_thread::sleep_until(start
@@ -590,14 +646,46 @@ int main(int argc, char** argv) {
               << ",\"arrived\":" << (arrived ? "true" : "false")
               << ",\"position\":[" << final.pose.position.x() << ','
               << final.pose.position.y() << ',' << final.pose.position.z()
-              << "]"
+              << ']';
 #ifdef PURE_NAV_SIM_AUTOAIM
-              << ",\"autoaim_valid_solutions\":"
+    std::cout << ",\"autoaim_valid_solutions\":"
               << (autoaim ? autoaim->validSolutions() : 0)
               << ",\"autoaim_angular_error_rad\":"
-              << (autoaim ? autoaim->angularError() : 0)
+              << (autoaim ? autoaim->angularError() : 0);
 #endif
-              << "}\n";
+    if (profile) {
+      double total_ms = 0;
+      std::cout << ",\"profile\":{\"sim_time_s\":" << duration
+                << ",\"ticks\":" << tick << ",\"stages\":{";
+      bool first = true;
+      for (const auto& [name, samples] : profile_stages) {
+        if (samples.empty()) {
+          continue;
+        }
+        std::vector<double> sorted = samples;
+        std::sort(sorted.begin(), sorted.end());
+        double sum = 0;
+        for (const auto value : sorted) {
+          sum += value;
+        }
+        const auto percentile = [&](double q) {
+          return sorted[std::size_t(std::ceil(sorted.size() * q)) - 1];
+        };
+        if (!first) {
+          std::cout << ',';
+        }
+        first = false;
+        std::cout << "\"" << name << "\":{\"calls\":" << samples.size()
+                  << ",\"total_ms\":" << sum
+                  << ",\"mean_ms\":" << sum / samples.size()
+                  << ",\"p50_ms\":" << percentile(.5)
+                  << ",\"p95_ms\":" << percentile(.95)
+                  << ",\"max_ms\":" << sorted.back() << '}';
+        total_ms += sum;
+      }
+      std::cout << "},\"stages_total_ms\":" << total_ms << '}';
+    }
+    std::cout << "}\n";
     return require_arrival && (!arrived || distance > .2) ? 2 : 0;
   } catch (const std::exception& e) {
     std::cerr << "simulation navigation: " << e.what() << '\n';

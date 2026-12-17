@@ -350,6 +350,12 @@ ctest --test-dir build --output-on-failure \
 自瞄适配需要完整构建中的 `pure_nav_auto_aim`；Fortress / Classic 和仅基础仿真构建
 不提供这条云台闭环，显式启用时会报错。
 
+`--profile` 会在末尾 JSON 增加 `profile` 字段，按阶段输出 `calls`、均值、p50/p95/max
+和 `stages_total_ms`。仿真阶段 `lidar_scan`/`terrain_truth`/`physics` 和
+`debug_snapshot` 属于仿真或调试层，不能直接相加当作实机负载；仿真进程的线程数也
+不等于生产 `pure_nav_navigation_process` 的 8 线程拓扑。跨地图测量和线程预算方案见
+[线程与占用报告](../../assets/docs/research/THREAD_BUDGET_20261217.md)。
+
 ## Ignition Gazebo 6 / Fortress
 
 `IgnitionGazebo` 是独立的 `core::ISimulation` 产品，
