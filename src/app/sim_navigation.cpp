@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <string>
 #include <thread>
 #include <type_traits>
@@ -18,6 +19,7 @@
 #include "nav_common/controller.hpp"
 #include "nav_common/decision/goal_command.hpp"
 #include "nav_common/planner.hpp"
+#include "nav_common/runtime/navigation_recorder.hpp"
 #include "nav_common/terrain_guard.hpp"
 #include "perception/ROG-Map/rog_map.hpp"
 #include "perception/terrain/dynamic_tracker.hpp"
@@ -85,6 +87,7 @@ int main(int argc, char** argv) {
     std::filesystem::path config = PURE_NAV_SIM_NAVIGATION_CONFIG;
     std::filesystem::path snapshot = PURE_NAV_SIM_SNAPSHOT;
     std::filesystem::path autoaim_config, autoaim_snapshot;
+    common::recording::Options record_options;
     std::string planner_name = "grid_esdf_ego";
     std::string controller_name = "mpc";
     core::ChassisMotion motion;
@@ -108,7 +111,10 @@ int main(int argc, char** argv) {
                "[--controller mpc|omni_pid] [--spin-rate RAD_PER_SEC] "
                "[--goal X Y] [--duration SECONDS] "
                "[--fast] [--trace] [--render-sensors] [--require-arrival] "
-               "[--trace-poses] [--profile] [--check-config]\n";
+               "[--trace-poses] [--profile] [--check-config] "
+               "[--record DIR] [--record-stationary-stop SECONDS] "
+               "[--record-start-motion SECONDS] "
+               "[--record-event-hold SECONDS]\n";
         return 0;
       }
       if (arg == "--render-sensors") {
@@ -170,6 +176,14 @@ int main(int argc, char** argv) {
         }
         target.y() = std::stod(argv[i]);
         has_goal = true;
+      } else if (arg == "--record") {
+        record_options.directory = argv[i];
+      } else if (arg == "--record-stationary-stop") {
+        record_options.stationary_stop_s = std::stod(argv[i]);
+      } else if (arg == "--record-start-motion") {
+        record_options.start_motion_s = std::stod(argv[i]);
+      } else if (arg == "--record-event-hold") {
+        record_options.event_hold_s = std::stod(argv[i]);
       } else {
         throw std::invalid_argument("unknown option: " + arg);
       }
@@ -184,6 +198,7 @@ int main(int argc, char** argv) {
     if (!autoaim_snapshot.empty() && autoaim_config.empty()) {
       throw std::invalid_argument("autoaim-snapshot requires autoaim-config");
     }
+    common::recording::validateOptions(record_options);
     if (!autoaim_config.empty() && autoaim_snapshot.empty()) {
       autoaim_snapshot = snapshot.parent_path() / "autoaim.json";
     }
@@ -232,6 +247,18 @@ int main(int argc, char** argv) {
             == std::filesystem::weakly_canonical(source)) {
           throw std::invalid_argument(
               "simulation snapshot/mailbox must not overwrite config/world");
+        }
+      }
+    }
+    if (!record_options.directory.empty()) {
+      for (const auto& source :
+           {config, sim_config.world, snapshot,
+            std::filesystem::path(snapshot.string() + ".goal.json")}) {
+        if (std::filesystem::weakly_canonical(record_options.directory)
+            == std::filesystem::weakly_canonical(source)) {
+          throw std::invalid_argument(
+              "recording directory must not overwrite configs, world or "
+              "navigation outputs");
         }
       }
     }
@@ -298,6 +325,10 @@ int main(int argc, char** argv) {
     }
     simulation::NavigationFrames navigation_frames(sim_config.base_height_m);
     navigation_frames.initialize(simulation.state());
+    std::unique_ptr<app::NavigationRecorder> recorder;
+    if (!record_options.directory.empty()) {
+      recorder = std::make_unique<app::NavigationRecorder>(record_options);
+    }
 #ifdef PURE_NAV_SIM_AUTOAIM
     std::unique_ptr<simulation::AutoAimSimulation> autoaim;
     if (!autoaim_config.empty()) {
@@ -390,6 +421,9 @@ int main(int argc, char** argv) {
 #endif
       goal.header = state.header;
       goal.valid_until_ns = now + 500000000;
+      if (recorder) {
+        recorder->recordState(state);
+      }
       if (tick % 10 == 0) {
         terrain = timed(profile, profile_stages, "terrain_truth",
                         [&] { return terrainTruth(state.header); });
@@ -444,6 +478,11 @@ int main(int argc, char** argv) {
           }
           goal_status = mailbox.status();
         }
+        if (recorder) {
+          recorder->recordScan(cloud);
+          recorder->recordTerrain(terrain, state);
+          recorder->recordGoal(goal);
+        }
       }
       auto recovery_update = timed(
           profile, profile_stages, "stuck_recovery", [&] {
@@ -462,6 +501,14 @@ int main(int argc, char** argv) {
             || recovery_phase == RecoveryPhase::kBlocked
             || recovery_phase == RecoveryPhase::kReplanning) {
           controller->init();
+        }
+        if (recorder) {
+          const bool important = recovery_phase == RecoveryPhase::kBackingOff
+                              || recovery_phase == RecoveryPhase::kReplanning
+                              || recovery_phase == RecoveryPhase::kBlocked;
+          recorder->recordEvent(now, "recovery",
+                                simulation::recoveryPhaseName(recovery_phase),
+                                important);
         }
       }
       if (recovery_phase == RecoveryPhase::kBackingOff) {
@@ -522,6 +569,10 @@ int main(int argc, char** argv) {
         global = {};
         local = {};
       }
+      if (recorder) {
+        recorder->recordTrajectory(global, true);
+        recorder->recordTrajectory(local, false);
+      }
       if (trace && tick % 100 == 0) {
         navigation::detail::TerrainGuard guard(terrain.surface, robot, now,
                                                1000000000);
@@ -546,6 +597,9 @@ int main(int argc, char** argv) {
       }
       const auto command = timed(profile, profile_stages, "control",
                                  [&] { return controller->control(control); });
+      if (recorder) {
+        recorder->recordCommand(command);
+      }
       core::Vec3d angular = core::Vec3d::Zero();
       core::Vec3d linear = core::Vec3d::Zero();
       if (command.status == core::DataStatus::kValid
@@ -570,6 +624,9 @@ int main(int argc, char** argv) {
       arrived = local.status == core::PlanStatus::kArrived;
       if (arrived && !arrival_tick) {
         arrival_tick = tick + 1;
+        if (recorder) {
+          recorder->recordEvent(now, "arrived", "", false);
+        }
       }
       if (tick % 2 == 0) {
         if (trace_poses) {
@@ -608,6 +665,9 @@ int main(int argc, char** argv) {
     }
 #endif
     simulation.stop();
+    if (recorder) {
+      recorder->close();
+    }
     // Publish a terminal non-tracking frame so a closed simulation cannot
     // accept further goals during the HTTP service's stale-data grace period.
     state.header.stamp_ns =
@@ -653,6 +713,12 @@ int main(int argc, char** argv) {
               << ",\"autoaim_angular_error_rad\":"
               << (autoaim ? autoaim->angularError() : 0);
 #endif
+    if (recorder) {
+      const auto status = recorder->status();
+      std::cout << ",\"recording_files\":" << status.files
+                << ",\"recording_packets\":" << status.packets
+                << ",\"recording_dropped\":" << status.dropped;
+    }
     if (profile) {
       double total_ms = 0;
       std::cout << ",\"profile\":{\"sim_time_s\":" << duration

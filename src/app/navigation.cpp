@@ -1,7 +1,9 @@
+#include <atomic>
 #include <chrono>
 #include <csignal>
 #include <future>
 #include <iostream>
+#include <memory>
 #include <thread>
 
 #include "app_common/bounded_queue.hpp"
@@ -11,6 +13,7 @@
 #include "log/log.hpp"
 #include "nav_common/controller.hpp"
 #include "nav_common/planner.hpp"
+#include "nav_common/runtime/navigation_recorder.hpp"
 #include "nav_common/runtime/navigation_runtime.hpp"
 #include "nav_common/slam.hpp"
 
@@ -288,11 +291,58 @@ int main(int argc, char** argv) {
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
 
+    std::unique_ptr<pure::app::NavigationRecorder> recorder;
+    if (!config.recording.directory.empty()) {
+      recorder = std::make_unique<pure::app::NavigationRecorder>(
+          config.recording);
+      PN_LOG_INFO("navigation", "automatic recording directory=",
+                  config.recording.directory.string());
+    }
+    if (backend && recorder) {
+      auto original_next = backend->next;
+      auto original_publish = backend->publish;
+      auto* target = recorder.get();
+      auto warned = std::make_shared<std::atomic<bool>>(false);
+      backend->next = [original_next, target,
+                       warned](pure::core::LocalizationInput& input) {
+        const auto status = original_next(input);
+        if (status == pure::app::NavigationInputStatus::kScan) {
+          try {
+            target->recordInput(input);
+          } catch (const std::exception& error) {
+            if (!warned->exchange(true)) {
+              PN_LOG_WARN("navigation", "recording input: ", error.what());
+            }
+          }
+        }
+        return status;
+      };
+      if (original_publish) {
+        backend->publish = [original_publish, target,
+                            warned](const pure::core::ChassisCommand& command) {
+          try {
+            target->recordCommand(command);
+          } catch (const std::exception& error) {
+            if (!warned->exchange(true)) {
+              PN_LOG_WARN("navigation", "recording command: ", error.what());
+            }
+          }
+          original_publish(command);
+        };
+      }
+    }
+
     bool debug_failed = false;
     auto publish_debug = [&] {
-      if (!config.debug_snapshot.empty()) {
-        try {
-          auto snapshot = runtime.debugSnapshot();
+      if (config.debug_snapshot.empty() && !recorder) {
+        return;
+      }
+      try {
+        auto snapshot = runtime.debugSnapshot();
+        if (recorder) {
+          recorder->recordSnapshot(snapshot);
+        }
+        if (!config.debug_snapshot.empty()) {
           pure::ui::writeDebugSnapshot(config.debug_snapshot, snapshot.state,
                                        snapshot.map, snapshot.global_route,
                                        snapshot.trajectory,
@@ -304,17 +354,17 @@ int main(int argc, char** argv) {
                                         snapshot.esdf,
                                         {},
                                         std::move(snapshot.scan)});
-          debug_failed = false;
-        } catch (const std::exception& error) {
-          if (!debug_failed) {
-            PN_LOG_WARN("navigation", "debug snapshot: ", error.what());
-          }
-          debug_failed = true;
         }
+        debug_failed = false;
+      } catch (const std::exception& error) {
+        if (!debug_failed) {
+          PN_LOG_WARN("navigation", "debug snapshot: ", error.what());
+        }
+        debug_failed = true;
       }
     };
     pure::app::WorkerGroup debug_workers;
-    if (!config.debug_snapshot.empty()) {
+    if (!config.debug_snapshot.empty() || recorder) {
       debug_workers.launch([&] {
         pure::app::runPeriodic(20, debug_workers.stopFlag(),
                                [&](auto, double) { publish_debug(); });
@@ -379,6 +429,13 @@ int main(int argc, char** argv) {
     debug_workers.requestStop();
     debug_workers.joinAll();
     publish_debug();
+    if (recorder) {
+      recorder->close();
+      const auto status = recorder->status();
+      PN_LOG_INFO("navigation", "recording files=", status.files,
+                  " packets=", status.packets, " dropped=", status.dropped,
+                  status.error.empty() ? "" : " error=", status.error);
+    }
     if (config.mapping) {
       if (runtime.debugSnapshot().map.points.size() >= 5) {
         runtime.saveMap();

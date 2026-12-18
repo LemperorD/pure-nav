@@ -356,6 +356,26 @@ ctest --test-dir build --output-on-failure \
 不等于生产 `pure_nav_navigation_process` 的 8 线程拓扑。跨地图测量和线程预算方案见
 [线程与占用报告](../../assets/docs/research/THREAD_BUDGET_20261217.md)。
 
+## 自动 MCAP 录包
+
+仿真入口支持 `--record DIR` 打开自动录包，输出可由 Foxglove 打开的标准 MCAP：
+
+```bash
+bin/pure_nav_sim_navigation --config config/simulation/gazebosim.yaml \
+  --goal -3.8 3.5 --duration 13 --fast --require-arrival \
+  --snapshot /tmp/nav.json --record /tmp/pure-nav-recording \
+  --record-start-motion 0.2 --record-stationary-stop 3 \
+  --record-event-hold 0.2
+```
+
+录制器在车辆持续运动后自动开始，短暂静止不会打断，静止超过
+`--record-stationary-stop` 且没有新事件后自动停止；再次运动会生成新文件。
+可选参数 `--record-start-motion` 和 `--record-event-hold` 调整开始确认与事件保持。
+录制期间写入定位/姿态、底盘命令、扫描、地形、动态障碍、全局/局部路线和事件，
+仿真末尾 JSON 会增加 `recording_files`、`recording_packets`、
+`recording_dropped`。不传 `--record` 时行为不变。主题、目录约束和限制见
+[自动录包模块](../../common/recording/README.md)。
+
 ## Ignition Gazebo 6 / Fortress
 
 `IgnitionGazebo` 是独立的 `core::ISimulation` 产品，
