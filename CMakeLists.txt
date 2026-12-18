@@ -96,6 +96,7 @@ if(PURE_NAV_WARNINGS_AS_ERRORS)
 endif()
 
 add_subdirectory(src/common/log)
+add_subdirectory(src/common/recording)
 
 option(PURE_NAV_BUILD_IMU_CALIBRATION "构建纯 C++ IMU 六面标定工具" ON)
 if(PURE_NAV_BUILD_IMU_CALIBRATION)

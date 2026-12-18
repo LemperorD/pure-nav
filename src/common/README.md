@@ -73,3 +73,10 @@ ctest --test-dir build --output-on-failure
 
 `log/log.hpp` 提供统一级别过滤、线程安全终端输出和文件轮转，链接 `pure_nav_log` 使用。
 运行入口支持 `PURE_NAV_LOG_LEVEL` 和 `PURE_NAV_LOG_DIR`，详见 [日志模块](log/README.md)。
+
+## 自动录包
+
+`recording/` 提供轻量 MCAP 写入器和按车速/事件自动启停的后台录包器，链接
+`pure_nav_recording` 使用。导航进程的 `recording` 配置和仿真 `--record` 都通过
+这个模块输出可由 Foxglove 打开的文件。触发策略、主题和限制见
+[自动录包](recording/README.md)。
