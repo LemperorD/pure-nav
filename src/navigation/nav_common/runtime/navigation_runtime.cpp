@@ -495,6 +495,8 @@ namespace pure::app {
     result.accepts_goals = config_.autonomous && config_.web_goals
                         && !config_.debug_snapshot.empty();
     result.goal_status = result.accepts_goals ? goal_status_ : "disabled";
+    result.terrain_status = terrain_.status;
+    result.dynamic_obstacles = terrain_.dynamic_obstacles;
     // 均匀抽样而非复制整幅地图，约束调试线程占锁时间与传输体积。
     result.map = sampleDebugCloud(map_);
     result.scan = debug_scan_;

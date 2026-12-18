@@ -10,6 +10,7 @@
 #include "nav_common/runtime/livox_input.hpp"
 #include "nav_common/runtime/navigation_backend.hpp"
 #include "perception/terrain/dynamic_tracker.hpp"
+#include "recording/auto_recorder.hpp"
 
 namespace pure::app {
 
@@ -24,8 +25,10 @@ namespace pure::app {
     std::string goal_status{"disabled"};  ///< Web 信箱处理结果。
     core::PointCloudMap map;              ///< 抽样后的地图，最多 20000 点。
     core::PointCloudMap scan;             ///< 当前配准扫描，最多 20000 点。
-    core::Trajectory global_route;        ///< 最多 2000 个全局路径点。
-    core::Trajectory trajectory;          ///< 最多 2000 个局部轨迹点。
+    core::DataStatus terrain_status{core::DataStatus::kUnavailable};
+    std::vector<core::DynamicObstacle> dynamic_obstacles;  ///< 当前跟踪目标。
+    core::Trajectory global_route;  ///< 最多 2000 个全局路径点。
+    core::Trajectory trajectory;    ///< 最多 2000 个局部轨迹点。
   };
 
   /// @brief 导航进程的模式、模块选择、文件路径与应用调度频率。
@@ -48,10 +51,11 @@ namespace pure::app {
     bool use_livox{false};             ///< 内置实时 SLAM 输入。
     LivoxInputConfig livox;
     std::vector<std::filesystem::path>
-        scans;                     ///< 离线扫描文件，不与实时输入混用。
-    double decision_hz{10};        ///< 决策目标频率，Hz。
-    double global_planning_hz{5};  ///< 全局规划目标频率，Hz。
-    double local_planning_hz{50};  ///< 局部规划目标频率，Hz。
+        scans;                             ///< 离线扫描文件，不与实时输入混用。
+    double decision_hz{10};                ///< 决策目标频率，Hz。
+    double global_planning_hz{5};          ///< 全局规划目标频率，Hz。
+    double local_planning_hz{50};          ///< 局部规划目标频率，Hz。
+    common::recording::Options recording;  ///< 自动录包配置；目录为空关闭。
   };
 
   /// @brief 校验导航配置，将文件路径解析为相对配置文件的绝对路径。

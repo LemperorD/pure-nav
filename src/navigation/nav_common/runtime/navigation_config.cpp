@@ -9,11 +9,12 @@ namespace pure::app {
   NavigationConfig loadNavigationConfig(const std::filesystem::path& path) {
     namespace cfg = common::config;
     const auto root = cfg::load(path);
-    cfg::keys(root,
-              {"version", "mode", "motion", "algorithms", "prior_map",
-               "output_map", "backend", "scans", "scheduling", "debug_snapshot",
-               "input", "occupancy_mapping", "web_goals", "frames"},
-              "navigation process");
+    cfg::keys(
+        root,
+        {"version", "mode", "motion", "algorithms", "prior_map", "output_map",
+         "backend", "scans", "scheduling", "debug_snapshot", "input",
+         "occupancy_mapping", "web_goals", "frames", "recording"},
+        "navigation process");
     cfg::version(root);
 
     NavigationConfig c;
@@ -90,6 +91,33 @@ namespace pure::app {
       return cfg::resolve(path, name);
     };
     c.debug_snapshot = resolve(root["debug_snapshot"].as<std::string>(""));
+    if (const auto recording = root["recording"]) {
+      cfg::keys(
+          recording,
+          {"directory", "prefix", "motion_speed_mps", "motion_yaw_rate_rps",
+           "start_motion_s", "stationary_stop_s", "event_hold_s", "pre_roll_s",
+           "max_file_duration_s", "max_file_bytes", "queue_capacity"},
+          "navigation.recording");
+      c.recording.directory = resolve(
+          recording["directory"].as<std::string>(""));
+      c.recording.prefix = recording["prefix"].as<std::string>("pure_nav");
+      c.recording.motion_speed_mps = recording["motion_speed_mps"].as<double>(
+          0.05);
+      c.recording.motion_yaw_rate_rps =
+          recording["motion_yaw_rate_rps"].as<double>(0.1);
+      c.recording.start_motion_s = recording["start_motion_s"].as<double>(0.3);
+      c.recording.stationary_stop_s = recording["stationary_stop_s"].as<double>(
+          10.0);
+      c.recording.event_hold_s = recording["event_hold_s"].as<double>(5.0);
+      c.recording.pre_roll_s = recording["pre_roll_s"].as<double>(2.0);
+      c.recording.max_file_duration_s =
+          recording["max_file_duration_s"].as<double>(600.0);
+      c.recording.max_file_bytes = recording["max_file_bytes"].as<std::size_t>(
+          256U * 1024U * 1024U);
+      c.recording.queue_capacity = recording["queue_capacity"].as<std::size_t>(
+          4096);
+      common::recording::validateOptions(c.recording);
+    }
     c.backend = resolve(root["backend"].as<std::string>(""));
     c.prior_map = resolve(root["prior_map"].as<std::string>(""));
     c.output_map = resolve(root["output_map"].as<std::string>(""));
@@ -186,6 +214,33 @@ namespace pure::app {
         if (collides(scan)) {
           throw std::invalid_argument(
               "debug snapshot/mailbox must not overwrite scans");
+        }
+      }
+    }
+    if (!c.recording.directory.empty()) {
+      if (std::filesystem::exists(c.recording.directory)
+          && !std::filesystem::is_directory(c.recording.directory)) {
+        throw std::invalid_argument("recording directory must be a directory");
+      }
+      auto collides = [&](const std::filesystem::path& file) {
+        return !file.empty()
+            && (c.recording.directory == file
+                || (std::filesystem::exists(c.recording.directory)
+                    && std::filesystem::exists(file)
+                    && std::filesystem::equivalent(c.recording.directory,
+                                                   file)));
+      };
+      if (collides(std::filesystem::absolute(path).lexically_normal())
+          || collides(c.prior_map) || collides(c.output_map)
+          || collides(c.backend) || collides(c.debug_snapshot)
+          || collides(c.livox.driver_config)) {
+        throw std::invalid_argument(
+            "recording directory must not overwrite navigation files");
+      }
+      for (const auto& scan : c.scans) {
+        if (collides(scan)) {
+          throw std::invalid_argument(
+              "recording directory must not overwrite scans");
         }
       }
     }

@@ -193,6 +193,25 @@ int main() {
         << "algorithms: {slam: superlio}\noutput_map: state.json.goal.json\n"
         << "debug_snapshot: state.json\nweb_goals: true\n";
     rejects([&] { app::loadNavigationConfig(yaml); });
+    config("mapping", "remote", "");
+    std::ofstream(yaml, std::ios::app)
+        << "recording: {directory: recordings, stationary_stop_s: 4.5, "
+           "pre_roll_s: 0.5, motion_yaw_rate_rps: 0.25}\n";
+    const auto recorded = app::loadNavigationConfig(yaml);
+    check(recorded.recording.directory == dir / "recordings");
+    check(std::abs(recorded.recording.stationary_stop_s - 4.5) < 1e-9);
+    check(std::abs(recorded.recording.pre_roll_s - 0.5) < 1e-9);
+    check(std::abs(recorded.recording.motion_yaw_rate_rps - 0.25) < 1e-9);
+    std::ofstream(yaml)
+        << "version: 1\nmode: mapping\nmotion: remote\n"
+        << "algorithms: {slam: superlio}\noutput_map: new.xyz\n"
+        << "recording: {directory: recordings, stationary_stop_s: 0}\n";
+    rejects([&] { app::loadNavigationConfig(yaml); });
+    std::ofstream(yaml) << "version: 1\nmode: mapping\nmotion: remote\n"
+                        << "algorithms: {slam: superlio}\noutput_map: new.xyz\n"
+                        << "debug_snapshot: recordings\n"
+                        << "recording: {directory: recordings}\n";
+    rejects([&] { app::loadNavigationConfig(yaml); });
     c = config("mapping", "remote", "");
     Slam* slam = nullptr;
     core::NavigationFactory<Slam> factory([&] {

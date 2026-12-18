@@ -116,6 +116,14 @@ SIGTERM，等待最多 3 秒后 SIGKILL 并回收。消费端需处理生产端 
 通过 `PURE_NAV_LOG_DIR=/path/to/logs` 同时启用各进程独立的轮转日志文件。
 用法和保留策略见 [日志模块](../../../common/log/README.md)。
 
+## 自动录包
+
+`navigation.yaml` 的 `recording.directory` 非空时，进程把状态、任务、路线、地形和
+底盘命令写入 MCAP，并根据水平速度或原地偏航角速度自动开始、静止后自动停止。录制复用 20 Hz 调试
+快照线程；`debug_snapshot` 为空时也会为录制启动该线程。后端输入/输出回调外包一层
+记录，序列化失败不影响控制指令。触发门限、兼容主题与限制见
+[自动录包模块](../../../common/recording/README.md)。
+
 ## Web 任务覆盖
 
 自主模式可以设置 `web_goals: true`，通过 `<debug_snapshot>.goal.json` 固定信箱
