@@ -19,6 +19,7 @@ HEADERS = [
     'src/navigation/nav_common/dynamic_forecast.hpp',
     'src/navigation/nav_common/runtime/navigation_backend.hpp',
     'src/navigation/nav_common/runtime/navigation_runtime.hpp',
+    'src/navigation/nav_common/runtime/navigation_recorder.hpp',
     'src/navigation/nav_common/runtime/livox_input.hpp',
     'src/navigation/nav_common/decision/goal_command.hpp',
     'src/navigation/controller/mpc_controller/mpc.hpp',

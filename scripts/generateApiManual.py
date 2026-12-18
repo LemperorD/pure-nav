@@ -31,6 +31,8 @@ EXTRA_HEADERS = [
     'src/test/test_driver/ui/camera_monitor.hpp',
     'src/common/config/yaml.hpp',
     'src/common/log/log.hpp',
+    'src/common/recording/auto_recorder.hpp',
+    'src/common/recording/mcap_writer.hpp',
     'src/common/geometry/frame_transforms.hpp',
     'src/common/ring_buffer/ring_buffer.hpp',
     'src/common/ring_buffer/shared_ring_buffer.hpp',

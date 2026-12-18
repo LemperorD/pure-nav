@@ -90,3 +90,8 @@ GUI 模式包含 GPU MID360、IMU、相机与雷达显示面板；底盘/云台�
 
 20261217 计划完成仿真目录整理、HWSentryNav 动态障碍时间轴接入、问题驱动的导航入门指南和自瞄弹道/发射许可建议，分支、验证与边界见
 [实施与验证报告](assets/docs/research/IMPLEMENTATION_20261217.md)。
+
+20261218 将 `feat/thread-budget` 合入主线，审计全部本地/远端分支的合入情况，
+并新增按车速和事件自动启停、静止后自动停止的 MCAP 调试录包（Foxglove 可打开）。
+功能清单、仿真测试方案与录包用法见
+[分支合入与自动录包报告](assets/docs/research/INTEGRATION_20261218.md)。

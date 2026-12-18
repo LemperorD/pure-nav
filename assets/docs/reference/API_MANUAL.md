@@ -2816,6 +2816,7 @@ namespace pure::app {
 #include "nav_common/runtime/livox_input.hpp"
 #include "nav_common/runtime/navigation_backend.hpp"
 #include "perception/terrain/dynamic_tracker.hpp"
+#include "recording/auto_recorder.hpp"
 
 namespace pure::app {
 
@@ -2830,8 +2831,10 @@ namespace pure::app {
     std::string goal_status{"disabled"};  ///< Web 信箱处理结果。
     core::PointCloudMap map;              ///< 抽样后的地图，最多 20000 点。
     core::PointCloudMap scan;             ///< 当前配准扫描，最多 20000 点。
-    core::Trajectory global_route;        ///< 最多 2000 个全局路径点。
-    core::Trajectory trajectory;          ///< 最多 2000 个局部轨迹点。
+    core::DataStatus terrain_status{core::DataStatus::kUnavailable};
+    std::vector<core::DynamicObstacle> dynamic_obstacles;  ///< 当前跟踪目标。
+    core::Trajectory global_route;  ///< 最多 2000 个全局路径点。
+    core::Trajectory trajectory;    ///< 最多 2000 个局部轨迹点。
   };
 
   /// @brief 导航进程的模式、模块选择、文件路径与应用调度频率。
@@ -2854,10 +2857,11 @@ namespace pure::app {
     bool use_livox{false};             ///< 内置实时 SLAM 输入。
     LivoxInputConfig livox;
     std::vector<std::filesystem::path>
-        scans;                     ///< 离线扫描文件，不与实时输入混用。
-    double decision_hz{10};        ///< 决策目标频率，Hz。
-    double global_planning_hz{5};  ///< 全局规划目标频率，Hz。
-    double local_planning_hz{50};  ///< 局部规划目标频率，Hz。
+        scans;                             ///< 离线扫描文件，不与实时输入混用。
+    double decision_hz{10};                ///< 决策目标频率，Hz。
+    double global_planning_hz{5};          ///< 全局规划目标频率，Hz。
+    double local_planning_hz{50};          ///< 局部规划目标频率，Hz。
+    common::recording::Options recording;  ///< 自动录包配置；目录为空关闭。
   };
 
   /// @brief 校验导航配置，将文件路径解析为相对配置文件的绝对路径。
@@ -2980,6 +2984,157 @@ namespace pure::app {
     std::uint64_t terrain_epoch_{0};
   };
 
+}  // namespace pure::app
+```
+
+### src/navigation/nav_common/runtime/navigation_recorder.hpp
+
+[查看源文件](../../../src/navigation/nav_common/runtime/navigation_recorder.hpp)
+
+```cpp
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "data/nav_ds.hpp"
+#include "recording/auto_recorder.hpp"
+
+namespace pure::app {
+  struct NavigationDebugSnapshot;
+
+  /**
+   * @brief 将导航进程和仿真共用的状态、控制、规划与传感器数据写入 MCAP。
+   * @note
+   * - 只注册主题并转发到 AutoRecorder；自动开始/停止由其中根据车速决定；
+   * - 点云、地图和 ESDF 只在录制已开始后序列化，避免静止空闲时复制大数组；
+   * - 状态、命令、事件、目标和轨迹摘要会进入开始前的内存预录；
+   * - 类本身线程安全，允许输入、控制与调试快照线程并发调用。
+   */
+  class NavigationRecorder {
+  public:
+    /// @brief 按给定触发参数创建录制器；目录为空时禁用。
+    explicit NavigationRecorder(common::recording::Options options);
+    ~NavigationRecorder();
+    NavigationRecorder(const NavigationRecorder&) = delete;
+    NavigationRecorder& operator=(const NavigationRecorder&) = delete;
+
+    /// @brief 当前配置是否启用了目录输出。
+    bool enabled() const;
+    /// @brief 当前是否正在写 MCAP 文件。
+    bool recording() const;
+    /// @brief 返回底层录制器状态。
+    common::recording::Status status() const;
+    /// @brief 返回已完成的 MCAP 文件。
+    std::vector<std::filesystem::path> files() const;
+    /// @brief 刷新异步写入队列并完成当前文件。
+    void close();
+    /// @brief 等待已提交数据写入完成，不关闭当前文件。
+    void flush();
+
+    /// @brief 记录定位状态、速度姿态，并用水平速度驱动自动开始/停止。
+    void recordState(const core::NavigationState& state);
+    /// @brief 记录底盘命令。
+    void recordCommand(const core::ChassisCommand& command);
+    /// @brief 记录一次原始扫描与随帧惯性测量序列。
+    void recordInput(const core::LocalizationInput& input);
+    /// @brief 记录当前导航任务。
+    void recordGoal(const core::NavigationGoal& goal);
+    /// @brief 记录地形摘要、动态障碍物和地形点云。
+    void recordTerrain(const core::TerrainMap& terrain,
+                       const core::NavigationState& state);
+    /// @brief 记录全局路线或局部轨迹及对应点云。
+    /// @param[in] trajectory 规划结果。
+    /// @param[in] global true 为全局路线，false 为局部轨迹。
+    void recordTrajectory(const core::Trajectory& trajectory, bool global);
+    /// @brief 记录单帧点云；仅录制期间序列化。
+    void recordScan(const core::PointCloudMap& scan);
+    /// @brief 记录调试地图点云；仅录制期间序列化。
+    void recordMap(const core::PointCloudMap& map);
+    /// @brief 记录调试快照中的状态、地图、路线和地形等可用数据。
+    void recordSnapshot(const NavigationDebugSnapshot& snapshot);
+    /**
+     * @brief 记录一条导航事件，并可触发自动开始录制。
+     * @param[in] stamp_ns 事件时间，ns。
+     * @param[in] type 简短事件类别。
+     * @param[in] detail 补充说明，可为空。
+     * @param[in] trigger true 表示重要事件，可开始或延长录制。
+     */
+    void recordEvent(std::int64_t stamp_ns, std::string_view type,
+                     std::string_view detail, bool trigger = true);
+
+  private:
+    enum class Topic {
+      kState,
+      kCommand,
+      kEvent,
+      kGoal,
+      kGlobalRoute,
+      kLocalTrajectory,
+      kTerrain,
+      kObstacles,
+      kPose,
+      kImu,
+      kGlobalPoints,
+      kLocalPoints,
+      kScan,
+      kMap,
+      kSurface,
+      kEsdf,
+      kCount
+    };
+
+    bool allow(Topic topic, std::int64_t stamp_ns, std::int64_t interval_ns);
+    void submitState(const core::NavigationState& state);
+    void submitPose(const core::NavigationState& state);
+    void recordPointTopic(Topic topic, std::uint16_t channel,
+                          const core::PointCloudMap& cloud,
+                          const std::string& frame, std::int64_t stamp_ns,
+                          std::size_t max_points);
+    void recordSurface(const core::GridMap2D& surface, std::int64_t stamp_ns);
+    void recordObstacles(const std::vector<core::DynamicObstacle>& obstacles,
+                         const core::DataHeader& header);
+    void recordImu(const std::vector<core::ImuSample>& samples);
+    void submit(std::uint16_t channel, std::int64_t stamp_ns,
+                std::string payload);
+    std::int64_t wallFromStamp(std::int64_t stamp_ns) const;
+    std::int64_t eventStamp(std::int64_t stamp_ns) const;
+
+    common::recording::Options options_;
+    common::recording::AutoRecorder auto_recorder_;
+    std::uint16_t state_channel_{0};
+    std::uint16_t command_channel_{0};
+    std::uint16_t event_channel_{0};
+    std::uint16_t goal_channel_{0};
+    std::uint16_t global_route_channel_{0};
+    std::uint16_t local_trajectory_channel_{0};
+    std::uint16_t terrain_channel_{0};
+    std::uint16_t obstacles_channel_{0};
+    std::uint16_t pose_channel_{0};
+    std::uint16_t imu_channel_{0};
+    std::uint16_t global_points_channel_{0};
+    std::uint16_t local_points_channel_{0};
+    std::uint16_t scan_channel_{0};
+    std::uint16_t map_channel_{0};
+    std::uint16_t surface_channel_{0};
+    std::uint16_t esdf_channel_{0};
+
+    mutable std::mutex state_mutex_;
+    std::array<std::int64_t, static_cast<std::size_t>(Topic::kCount)>
+        last_emit_ns_{};
+    std::int64_t last_state_stamp_{0};
+    core::LocalizationState previous_localization_{
+        core::LocalizationState::kInitializing};
+    bool has_previous_localization_{false};
+    std::uint64_t previous_session_{0};
+    std::int64_t wall_offset_ns_{0};
+  };
 }  // namespace pure::app
 ```
 
@@ -6644,6 +6799,260 @@ inline const std::string BLUE_LIGHT = "\033[1;94m", PINK_LIGHT = "\033[1;95m",
                          CYAN_LIGHT = "\033[1;96m", WHITE_LIGHT = "\033[1;97m";
 inline const std::string RESET = "\033[0m", BOLD = "\033[1m",
                          UNDERLINE = "\033[4m";
+```
+
+### src/common/recording/auto_recorder.hpp
+
+[查看源文件](../../../src/common/recording/auto_recorder.hpp)
+
+```cpp
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace pure::common::recording {
+  /// @brief 一个可录制主题的数据格式与 Schema 定义。
+  struct ChannelDefinition {
+    std::string topic;        ///< MCAP 主题名。
+    std::string schema_name;  ///< Schema 名称，例如 pure_nav.NavigationState。
+    std::string schema_encoding{"jsonschema"};  ///< Schema 编码。
+    std::string message_encoding{"json"};       ///< 消息编码。
+    std::string schema_data;                    ///< 编码后的 Schema 文本。
+    bool pre_roll{true};  ///< 空闲时是否保留在开始录制前的内存缓冲中。
+  };
+
+  /// @brief 自动录包配置；所有时间阈值使用消息时间，支持确定性仿真回放。
+  struct Options {
+    std::filesystem::path directory;    ///< 输出目录；为空表示禁用录制。
+    std::string prefix{"pure_nav"};     ///< 输出文件名前缀。
+    double motion_speed_mps{0.05};      ///< 判定车辆运动的水平速度门限，m/s。
+    double motion_yaw_rate_rps{0.1};    ///< 原地旋转的偏航角速度门限，rad/s。
+    double start_motion_s{0.3};         ///< 超过速度门限持续多久后开始录制。
+    double stationary_stop_s{10.0};     ///< 持续静止多久后自动停止录制。
+    double event_hold_s{5.0};           ///< 重要事件后至少保持录制的时间。
+    double pre_roll_s{2.0};             ///< 开始录制前保留的内存历史长度。
+    double max_file_duration_s{600.0};  ///< 单个文件的最长时间。
+    std::size_t max_file_bytes{256U * 1024U * 1024U};  ///< 单文件大小上限。
+    std::size_t queue_capacity{4096};  ///< 异步写入队列容量，满时丢弃新包。
+  };
+
+  /**
+   * @brief 校验录制配置的数值范围和前缀。
+   * @param[in] options 待检查配置。
+   * @throws std::invalid_argument
+   * 前缀为空、门限非有限、停止时长非正或队列为零。
+   */
+  void validateOptions(const Options& options);
+
+  /// @brief 录制器状态快照，用于界面、日志和测试检查。
+  struct Status {
+    bool enabled{false};
+    bool recording{false};
+    bool moving{false};
+    std::uint64_t files{0};      ///< 已完成的 MCAP 文件数。
+    std::uint64_t packets{0};    ///< 已写入的消息数。
+    std::uint64_t dropped{0};    ///< 队列满或禁用时丢弃的消息数。
+    std::uint64_t bytes{0};      ///< 当前文件和已完成文件累计写入量。
+    std::uint64_t starts{0};     ///< 自动/手动开始次数。
+    std::uint64_t stops{0};      ///< 自动/手动停止次数。
+    std::uint64_t rotations{0};  ///< 达到大小或时长上限后的轮转次数。
+    double last_speed_mps{0};
+    double last_yaw_rate_rps{0};
+    std::int64_t last_stamp_ns{0};
+    std::string current_file;
+    std::string last_reason;
+    std::string error;
+  };
+
+  /**
+   * @brief 自动触发并异步写入 MCAP 的调试录包器。
+   * @note
+   * - 运动超过门限并保持 start_motion_s 后开始，静止超过 stationary_stop_s
+   *   且没有新事件后停止；重要事件可单独触发或延长录制；
+   * - 写盘由独立工作线程完成，接口不会等待磁盘；队列满时丢弃新包并计数；
+   * - 消息时间来自调用方的单调时钟纳秒，录制文件中的 log_time 会统一加上
+   *   构造时的墙钟偏移，以便 Foxglove 按时间轴显示；
+   * - 开始录制时先补写 pre_roll_s 内标记为 pre_roll 的主题，再写当前消息。
+   */
+  class AutoRecorder {
+  public:
+    /**
+     * @brief 校验配置并启动后台写入线程。
+     * @param[in] options 目录、触发门限和队列容量。
+     * @throws std::invalid_argument 数值参数或前缀无效。
+     */
+    explicit AutoRecorder(Options options);
+    /// @brief 结束录制并回收后台线程，等价于 close()。
+    ~AutoRecorder();
+    AutoRecorder(const AutoRecorder&) = delete;
+    AutoRecorder& operator=(const AutoRecorder&) = delete;
+
+    /**
+     * @brief 注册一个主题，返回后续 submit 使用的通道标识。
+     * @param[in] channel 主题、Schema 和预录属性。
+     * @return 从 0 开始的通道标识。
+     * @throws std::logic_error 已开始提交数据或录制。
+     * @throws std::invalid_argument 主题或 Schema 缺失。
+     */
+    std::uint16_t addChannel(ChannelDefinition channel);
+    /**
+     * @brief 提交一条已编码的数据包。
+     * @param[in] channel 已注册通道标识。
+     * @param[in] stamp_ns 消息单调时间，ns，用于触发判断、排序和日志时间。
+     * @param[in] payload 已编码的消息字节。
+     * @note 未启用、已关闭、通道无效、非预录通道在空闲期或队列满时丢弃。
+     */
+    void submit(std::uint16_t channel, std::int64_t stamp_ns,
+                std::string payload);
+    /**
+     * @brief 报告车辆水平速度并驱动开始/停止判断。
+     * @param[in] stamp_ns 当前消息时间，ns。
+     * @param[in] speed_mps 水平速度大小，m/s；非有限值按 0 处理。
+     * @param[in] yaw_rate_rps 偏航角速度，rad/s；绝对值超过门限视为运动。
+     */
+    void reportMotion(std::int64_t stamp_ns, double speed_mps,
+                      double yaw_rate_rps = 0);
+    /**
+     * @brief 标记一个重要事件，触发开始录制或延长事件保持时间。
+     * @param[in] stamp_ns 事件时间，ns。
+     */
+    void markEvent(std::int64_t stamp_ns);
+    /// @brief 手动开始录制；空闲时写入一个从指定时间开始的 MCAP 文件。
+    void requestStart(std::int64_t stamp_ns, std::string reason);
+    /// @brief 手动停止录制并完成当前文件；未录制时忽略。
+    void requestStop(std::int64_t stamp_ns, std::string reason);
+    /// @brief 等待此前提交的命令全部处理完成。
+    void flush();
+    /// @brief 停止接收新数据、处理剩余队列并完成当前文件；可重复调用。
+    void close();
+    /// @brief 当前是否启用输出目录。
+    bool enabled() const noexcept;
+    /// @brief 当前是否处于录制状态。
+    bool recording() const;
+    /// @brief 返回当前状态快照。
+    Status status() const;
+    /// @brief 返回已完成的 MCAP 文件路径。
+    std::vector<std::filesystem::path> files() const;
+    /// @brief 返回只读配置。
+    const Options& options() const noexcept {
+      return options_;
+    }
+
+  private:
+    struct Impl;
+    Options options_;
+    std::unique_ptr<Impl> impl_;
+  };
+}  // namespace pure::common::recording
+```
+
+### src/common/recording/mcap_writer.hpp
+
+[查看源文件](../../../src/common/recording/mcap_writer.hpp)
+
+```cpp
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace pure::common::recording {
+  /**
+   * @brief 最小 MCAP 写入器，只写由 Schema、Channel 和 Message 构成的数据段。
+   * @note 不写 Summary 与索引，读取方顺序扫描数据段即可得到全部消息；文件
+   *       以标准 MCAP magic、Header、DataEnd、Footer 收尾，可由 Foxglove 打开。
+   *       当前实现用于低依赖调试录包，不支持 Chunk 压缩、附件和元数据记录。
+   */
+  class McapWriter {
+  public:
+    /**
+     * @brief 创建并初始化目标 MCAP 文件。
+     * @param[in] path 输出文件路径，父目录不存在时自动创建。
+     * @param[in] profile Header 中的 profile 标识，可为空。
+     * @param[in] library Header 中的写入器名称。
+     * @throws std::exception 目录、文件或初始字节写入失败。
+     */
+    McapWriter(std::filesystem::path path, std::string profile = {},
+               std::string library = "pure-nav");
+    /// @brief 尽力完成文件收尾；已显式 close 或收尾失败时不抛异常。
+    ~McapWriter();
+    McapWriter(const McapWriter&) = delete;
+    McapWriter& operator=(const McapWriter&) = delete;
+
+    /**
+     * @brief 写入一个 Schema 记录，返回本文件内唯一标识。
+     * @param[in] name Schema 名称，例如 foxglove.PointCloud。
+     * @param[in] encoding Schema 编码，例如 jsonschema。
+     * @param[in] data 编码后的 Schema 内容。
+     * @return 非零 Schema 标识，供 Channel 引用。
+     * @throws std::exception 文件写入失败或标识耗尽。
+     */
+    std::uint16_t addSchema(const std::string& name,
+                            const std::string& encoding,
+                            const std::string& data);
+    /**
+     * @brief 写入一个引用既有 Schema 的 Channel 记录。
+     * @param[in] schema_id 先前 addSchema 返回的非零标识。
+     * @param[in] topic 逻辑主题名称。
+     * @param[in] message_encoding Message 数据编码，例如 json。
+     * @param[in] metadata 可选的键值对元数据。
+     * @return 非零 Channel 标识，供 writeMessage 引用。
+     * @throws std::exception 参数无效或文件写入失败。
+     */
+    std::uint16_t addChannel(
+        std::uint16_t schema_id, const std::string& topic,
+        const std::string& message_encoding,
+        const std::vector<std::pair<std::string, std::string>>& metadata = {});
+    /**
+     * @brief 追加一条消息，日志时间与发布时间取同一值。
+     * @param[in] channel_id 先前 addChannel 返回的标识。
+     * @param[in] sequence 该通路的会话内序号，由调用方维护。
+     * @param[in] log_time_ns 消息时间，纳秒。
+     * @param[in] data 已编码的消息字节。
+     * @throws std::exception 通道无效、文件已关闭或写入失败。
+     */
+    void writeMessage(std::uint16_t channel_id, std::uint32_t sequence,
+                      std::uint64_t log_time_ns, const std::string& data);
+    /**
+     * @brief 写入 DataEnd 与 Footer 并关闭文件，可重复调用。
+     * @throws std::exception 收尾写入或关闭失败；失败状态会保留供查询。
+     */
+    void close();
+    /// @brief 文件是否仍可写入；close 后为 false。
+    bool isOpen() const noexcept {
+      return open_;
+    }
+    /// @brief 已成功写入文件的字节数，用于轮转判断。
+    std::uint64_t bytesWritten() const noexcept {
+      return bytes_;
+    }
+    /// @brief 输出文件路径。
+    const std::filesystem::path& path() const noexcept {
+      return path_;
+    }
+
+  private:
+    void writeRaw(const void* data, std::size_t size, bool update_crc);
+    void writeRecord(std::uint8_t opcode, const std::string& body,
+                     bool update_crc = true);
+    std::filesystem::path path_;
+    std::ofstream out_;
+    std::uint32_t crc_{0xFFFFFFFFU};
+    std::uint64_t bytes_{0};
+    std::uint16_t next_schema_{1};
+    std::uint16_t next_channel_{1};
+    bool open_{false};
+  };
+}  // namespace pure::common::recording
 ```
 
 ### src/common/geometry/frame_transforms.hpp
