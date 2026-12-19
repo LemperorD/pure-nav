@@ -93,7 +93,7 @@ CPU 模式通过静态碰撞网格 BVH 生成瞬时扫描，360 方位×16 俯�
 
 `PURE_NAV_WITH_GAZEBO_SIM=ON` 需要 Sim 8；Classic 11 使用
 `PURE_NAV_WITH_GAZEBO_CLASSIC=ON`。默认配置使用原 RMUL 2026 世界。
-`runSimulation.sh` 转交 `runGazeboSim.sh`，支持 world/robot/team/gui 等资源选择。
+`scripts/runSimulation.sh` 转交 `scripts/simulation/runGazeboSim.sh`，支持 world/robot/team/gui 等资源选择。
 `--gui` 同时启用渲染传感器，需要 Ogre2 和可用图形环境。
 
 ```bash

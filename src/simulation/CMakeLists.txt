@@ -35,7 +35,7 @@ if(PURE_NAV_HAS_GAZEBO_SIM)
     find_package(gz-sim8 REQUIRED)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     add_custom_target(pure_nav_sim_resources ALL
-        COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/scripts/prepareGuganavVisuals.py
+        COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/scripts/simulation/prepareGuganavVisuals.py
         COMMENT "Preparing original visual meshes with unit normals")
     add_dependencies(pure_nav_simulation pure_nav_sim_resources)
     target_compile_definitions(pure_nav_simulation PUBLIC PURE_NAV_HAS_GAZEBO_SIM=1)

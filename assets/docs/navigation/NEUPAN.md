@@ -38,7 +38,7 @@ CPU 环境和[固定版本的官方代码与权重](https://github.com/hanruihua
 ```bash
 bash scripts/autoBuild.sh project --neupan --tests -D PURE_NAV_WITH_GAZEBO_SIM=ON
 ctest --test-dir build -R grid_esdf --output-on-failure
-source scripts/guganavResources.sh
+source scripts/simulation/guganavResources.sh
 bin/pure_nav_sim_navigation --config config/simulation/gazebosim.yaml \
   --planner grid_esdf_neupan --controller mpc --goal -3.8 3.5 \
   --duration 16 --fast --require-arrival --spin-rate 0.8 --trace \

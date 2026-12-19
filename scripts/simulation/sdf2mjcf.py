@@ -7,11 +7,11 @@
   - front_mid360 的雷达挂载 site。
 
 轮胎/云台/装甲等铰链与外观几何在运动学阶段省略，做动力学仿真时再补。
-输入 SDF 由 scripts/prepareGuganavSimulation.py 展开（assets/simulation/robots/
+输入 SDF 由 scripts/simulation/prepareGuganavSimulation.py 展开（assets/simulation/robots/
 与 assets/simulation/models/ 下的 .sdf 已是展开结果）。
 
 用法示例：
-  python3 scripts/sdf2mjcf.py \
+  python3 scripts/simulation/sdf2mjcf.py \
       --robot assets/simulation/robots/simulation_robot.sdf \
       --field assets/simulation/models/rmul_2026/model.sdf \
       --spawn "-4.8 3.5 0.55 0 0 0" \

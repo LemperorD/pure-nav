@@ -12,7 +12,7 @@ import struct
 import tempfile
 import os
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 MODELS = ROOT / 'assets/simulation/models'
 CACHE = ROOT / 'assets/simulation/cache/pure_nav_visuals'
 

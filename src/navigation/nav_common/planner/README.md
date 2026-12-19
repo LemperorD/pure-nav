@@ -74,7 +74,7 @@ A* 参数分别位于 `backends/astar/config.yaml` 和 `backends/astar_bspline/c
 
 在 `config/navigation.yaml` 中设置 `algorithms.planner: astar_bspline` 即可启用。
 仿真可用 `bin/pure_nav_sim_navigation --planner astar_bspline`，或通过
-`scripts/runGazeboSim.sh --planner astar_bspline` 启动，默认使用 `grid_esdf_ego`。
+`scripts/runSimulation.sh --planner astar_bspline` 启动，默认使用 `grid_esdf_ego`。
 试用 MINCO 时将 `algorithms.planner` 设为 `grid_esdf_minco`，或在仿真命令中传入
 `--planner grid_esdf_minco`。巡航速度配置位于 `backends/grid_esdf_minco/config.yaml`。
 

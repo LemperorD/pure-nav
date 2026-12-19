@@ -284,7 +284,7 @@ bin/test/test_armor_inference openvino assets/models/robotpilots/armor_v8.xml v8
 ## 11. 精确声明附录
 
 以下从当前工作区头文件生成，包含公共接口和供扩展使用的模块声明；`detail`
-类不视为稳定二进制 API。维护命令：`python3 scripts/generateAutoAimApi.py`。
+类不视为稳定二进制 API。维护命令：`python3 scripts/docs/generateAutoAimApi.py`。
 
 <!-- API_HEADERS_BEGIN -->
 

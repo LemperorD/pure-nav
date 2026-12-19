@@ -4,10 +4,8 @@ on:
     branches: [main]
     paths:
       - 'assets/docs/**'
+      - 'scripts/docs/**'
       - 'scripts/buildDocs.py'
-      - 'scripts/docsMath.py'
-      - 'scripts/prepareDocsSite.py'
-      - 'scripts/testDocs.py'
       - '.github/workflows/static.yml'
   workflow_dispatch:
 permissions:
@@ -25,9 +23,9 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install Markdown==3.7 pypandoc-binary==1.15
       - run: python -c "import pathlib, pypandoc; print(pathlib.Path(pypandoc.get_pandoc_path()).parent)" >> "$GITHUB_PATH"
-      - run: python scripts/testDocs.py
+      - run: python scripts/docs/testDocs.py
       - run: python scripts/buildDocs.py
-      - run: python scripts/prepareDocsSite.py --repository "$GITHUB_REPOSITORY" --ref "$GITHUB_SHA" --output "$RUNNER_TEMP/docs-site"
+      - run: python scripts/docs/prepareDocsSite.py --repository "$GITHUB_REPOSITORY" --ref "$GITHUB_SHA" --output "$RUNNER_TEMP/docs-site"
       - uses: actions/upload-pages-artifact@v4
         with:
           path: ${{ runner.temp }}/docs-site

@@ -32,7 +32,7 @@
 原许可证目录已移除，不再纳入资源清单。
 
 `model://` 原模型从 `models/` 解析，`model://pure_nav_visuals/` 从 `cache/` 解析。
-运行 `source scripts/guganavResources.sh` 可设置资源搜索路径，已有环境路径会保留。
+运行 `source scripts/simulation/guganavResources.sh` 可设置资源搜索路径，已有环境路径会保留。
 脚本名和 `GUGANAV_ASSET_ROOT` 环境变量保留兼容，其中根路径现在指向 `assets/simulation/`。
 场景生成器的临时世界和配置仍输出到 `run/guganav/`，不写入静态资源目录。
 
@@ -58,7 +58,7 @@ Harmonic 场景用 SDF 材质加载 PNG 贴图和灯条颜色，静态几何沿�
 在仓库根目录运行以下命令可预览场地。
 
 ```bash
-source scripts/guganavResources.sh
+source scripts/simulation/guganavResources.sh
 gz sim -r assets/simulation/worlds/rmuc2027_official.sdf
 ```
 
@@ -67,8 +67,8 @@ gz sim -r assets/simulation/worlds/rmuc2027_official.sdf
 在仓库根目录验证和离线还原点云：
 
 ```bash
-python3 scripts/guganavAssets.py
-python3 scripts/guganavAssets.py --extract
+python3 scripts/simulation/guganavAssets.py
+python3 scripts/simulation/guganavAssets.py --extract
 python3 src/simulation/test/test_guganav_visuals.py
 bash scripts/autoBuild.sh project --tests
 ctest --test-dir build -R 'simulation_|gazebosim_|guganav_' --output-on-failure

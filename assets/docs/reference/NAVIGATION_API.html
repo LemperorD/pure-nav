@@ -600,7 +600,7 @@ bin/pure_nav_sim_navigation --goal -3.8 3.5 --duration 10 --fast \
 再运行 <code>ctest --test-dir build --output-on-failure</code>。HTTP/Gazebo 需允许本机 socket，
 Pangolin/gzclient 需图形环境；单元测试不能替代真机和 GUI 验证。</p>
 <h2 id="12">12. 精确声明附录</h2>
-<p>运行 <code>python3 scripts/generateNavigationApi.py</code> 可重新生成下面的公共头文件附录
+<p>运行 <code>python3 scripts/docs/generateNavigationApi.py</code> 可重新生成下面的公共头文件附录
 及离线 HTML（文档生成脚本需要 <code>python3-markdown</code>，运行程序不依赖它）。
 附录完整保留声明和 Doxygen，涵盖数据字段、所有公开方法和默认值；
 内部实现头、第三方代码不属于公共导航接口。</p>

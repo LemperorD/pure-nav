@@ -3,4 +3,4 @@
 export QT_QPA_PLATFORM=xcb
 set -Eeuo pipefail
 SIM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-exec bash "$SIM_ROOT/scripts/runGazeboSim.sh" "$@"
+exec bash "$SIM_ROOT/scripts/simulation/runGazeboSim.sh" "$@"
