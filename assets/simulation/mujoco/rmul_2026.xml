@@ -1,7 +1,7 @@
 <!--
   MuJoCo 导航仿真世界（运动学阶段）。
 
-  由 scripts/sdf2mjcf.py 从展开后的 SDF 生成，或手动维护。底盘是带自由关节的
+  由 scripts/simulation/sdf2mjcf.py 从展开后的 SDF 生成，或手动维护。底盘是带自由关节的
   刚体，重力置零、接触禁用（contype/conaffinity=0），仅做运动学速度注入；
   lidar / terrain 真值用 mj_ray 对静态场地网格做 CPU 射线查询。
 

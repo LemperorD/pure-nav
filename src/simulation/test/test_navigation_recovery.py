@@ -22,7 +22,7 @@ def static_box(world, name, x, z, size):
 root = Path(__file__).resolve().parents[3]
 with tempfile.TemporaryDirectory(prefix='pure-nav-recovery-') as directory:
     config = Path(directory) / 'simulation.yaml'
-    subprocess.run([sys.executable, str(root / 'scripts/prepareGuganavSimulation.py'),
+    subprocess.run([sys.executable, str(root / 'scripts/simulation/prepareGuganavSimulation.py'),
                     '--world', 'empty', '--output', str(config)],
                    check=True, capture_output=True, timeout=10)
     sdf = config.with_suffix('.sdf')

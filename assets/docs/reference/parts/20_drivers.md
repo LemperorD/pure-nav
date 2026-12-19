@@ -102,7 +102,11 @@ init。正常 stop 后可重新 start；重新 init/创建者重启会建立新 
 | 串口 RX / TX | `/pure_nav_serial`、`/pure_nav_serial_tx` / 各 256 槽 | 固定布局 `SerialMessage` |
 | Hik 最新图像区 | `/pure_nav_hik` / 24 MiB 像素区 | 最新完整 RGB8，一次 read 复制整帧 |
 
-`pure::common::SharedRingBuffer<T>(name,capacity,create)` 是有锁 POSIX 广播环，
+`pure::common::SharedRingBuffer<T>(name,capacity,create)` 使用 v2 逐槽 seqlock 实现 POSIX 广播。
+v1 与 v2 布局不兼容，升级时须停止旧会话并同步重启所有读写端。
+写者等待槽位超时（1 秒）会抛出 std::runtime_error。
+未发布时读取立即返回 false，输出对象不变且 missed 为零。跨轮询 2 秒无进展时跳过该槽，
+下次读取成功时通过 missed 报告累计缺口。
 T 须 standard-layout 且 trivially-copyable，不含指针等进程私有引用。
 `write(message)` 发布；`read(message,missed)` 无新消息 false，每个连接有独立游标，
 首次从当前最旧可读样本开始。满环覆盖旧数据，不提供确认、持久化或零拷贝。

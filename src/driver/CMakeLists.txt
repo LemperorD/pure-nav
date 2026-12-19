@@ -16,6 +16,10 @@ target_link_libraries(pure_nav_serial_driver PUBLIC pure_nav_driver_support PRIV
 add_library(pure_nav_driver INTERFACE)
 target_link_libraries(pure_nav_driver INTERFACE pure_nav_livox_driver pure_nav_serial_driver pure_nav_hik_driver)
 
+add_executable(bench_shared_ring ../test/test_driver/bench_shared_ring.cpp)
+target_link_libraries(bench_shared_ring PRIVATE pure_nav_shared_ring)
+pure_nav_set_executable_output_directory(bench_shared_ring tools)
+
 if(PURE_NAV_BUILD_TESTS)
     add_executable(test_driver_configuration ../test/test_driver/test_driver_configuration.cpp)
     target_link_libraries(test_driver_configuration PRIVATE pure_nav_driver pure_nav_config)
@@ -25,6 +29,14 @@ if(PURE_NAV_BUILD_TESTS)
     target_link_libraries(test_driver_contracts PRIVATE pure_nav_driver util)
     add_test(NAME driver_contracts COMMAND test_driver_contracts $<TARGET_FILE:pure_nav_driver_process>)
     set_tests_properties(driver_contracts PROPERTIES TIMEOUT 20)
+
+    # 冒烟测试：小规模跑一遍 seqlock 端到端收发并校验总数。
+    add_test(NAME shared_ring_bench_smoke
+             COMMAND bench_shared_ring run --impl seqlock --name /pure_nav_bench_smoke
+                     --messages 100000 --bytes 2048 --capacity 256)
+    add_test(NAME shared_ring_multi_writer COMMAND bench_shared_ring run --impl seqlock
+             --name /pure_nav_bench_multi --messages 100003 --writers 4 --bytes 2048 --capacity 8)
+    set_tests_properties(shared_ring_multi_writer shared_ring_bench_smoke PROPERTIES TIMEOUT 30)
 endif()
 
 target_compile_definitions(pure_nav_serial_driver PRIVATE

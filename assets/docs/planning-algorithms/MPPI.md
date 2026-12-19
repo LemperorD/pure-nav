@@ -74,7 +74,7 @@
 ```bash
 bash scripts/autoBuild.sh project --tests -D PURE_NAV_WITH_GAZEBO_SIM=ON
 ctest --test-dir build -R 'grid_esdf_mppi|motion_factories|ui_parameters' --output-on-failure
-source scripts/guganavResources.sh
+source scripts/simulation/guganavResources.sh
 bin/pure_nav_sim_navigation --config config/simulation/gazebosim.yaml \
   --planner grid_esdf_mppi --controller mpc --goal -3.8 3.5 \
   --duration 16 --fast --trace --require-arrival --snapshot /tmp/mppi.json

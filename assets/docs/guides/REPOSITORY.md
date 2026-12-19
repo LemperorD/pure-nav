@@ -24,7 +24,10 @@
 | `assets/docs/reference` | 生成的 API 手册与专题 | 用生成器更新 |
 | `assets/docs/research` | 研究报告与论文 | 历史证据与参考 |
 | `assets/docs/site` | 文档门户样式与交互源码 | 修改后重新生成 |
-| `scripts` | 构建、运行、生成与维护工具 | 保持现有脚本命令兼容 |
+| `scripts/` | 构建、验收、仿真启动、模型下载与 Git 工具 | 常用入口保留在顶层，如 `autoBuild.sh` 和 `runSimulation.sh` |
+| `scripts/docs/` | API 手册、文档门户、测试和发布打包 | 顶层保留 `generateApiManual.py` 和 `buildDocs.py` 两个快捷入口 |
+| `scripts/simulation/` | Gazebo 启动实现、场景生成、资源校验和模型转换 | 单独设置资源路径用 `source scripts/simulation/guganavResources.sh` |
+| `scripts/experiments/` | 地图内存测量、NeuPAN 回放与基准测试 | 按实验查看依赖和结果 |
 | `build` / `bin` | 构建中间文件与可执行产物 | 不手动当源码维护 |
 | `run` / `maps` | 运行快照与实测地图 | 清理前确认是否需要保留 |
 

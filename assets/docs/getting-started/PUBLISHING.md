@@ -6,7 +6,7 @@ Markdown、图片与本地论文发布为在线站点。源文档只有一份，
 ## 首次启用
 
 1. 提交并推送 `.github/workflows/static.yml`、`scripts/buildDocs.py`、
-   `scripts/prepareDocsSite.py` 和 `assets/docs/` 到 `main`。本文说明操作，不会自动替你推送。
+   `scripts/docs/prepareDocsSite.py` 和 `assets/docs/` 到 `main`。本文说明操作，不会自动替你推送。
 2. 在 GitHub 仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。
    当前仓库使用 `assets/docs`，分支发布下拉框不能直接选任意子目录，因此采用 Actions 打包。
 3. 在 **Actions → Publish documentation → Run workflow** 选择 `main`，或推送文档更新触发构建。
@@ -35,7 +35,7 @@ python3 -m pip install Markdown==3.7 pypandoc-binary==1.15
 export PATH="$(python3 -c 'import pathlib, pypandoc; print(pathlib.Path(pypandoc.get_pandoc_path()).parent)'):$PATH"
 python3 scripts/buildDocs.py
 python3 scripts/buildDocs.py --check
-python3 scripts/prepareDocsSite.py --repository LemperorD/pure-nav --ref main --output /tmp/pure-nav-docs-site
+python3 scripts/docs/prepareDocsSite.py --repository LemperorD/pure-nav --ref main --output /tmp/pure-nav-docs-site
 python3 -m http.server 8000 --directory /tmp/pure-nav-docs-site
 ```
 

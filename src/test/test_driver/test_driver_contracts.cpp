@@ -117,6 +117,33 @@ namespace {
       ::close(fd);
     }
   }
+  void testUnpublishedClaim() {
+    const auto name = uniqueName("_hole");
+    SharedRingBuffer<std::uint64_t> owner(name, 2, true);
+    SharedRingBuffer<std::uint64_t> reader(name, 2, false);
+    // 模拟写者在认领后、更新槽位前退出。v2 的写入序号紧随四个头字段。
+    const int fd = ::shm_open(name.c_str(), O_RDWR, 0);
+    CHECK(fd >= 0);
+    const std::uint64_t claimed = 1;
+    CHECK(::pwrite(fd, &claimed, sizeof(claimed), 4 * sizeof(claimed))
+          == sizeof(claimed));
+    ::close(fd);
+    std::uint64_t value = 42, missed = 99;
+    const auto start = std::chrono::steady_clock::now();
+    CHECK(!reader.read(value, &missed));
+    CHECK(std::chrono::steady_clock::now() - start
+          < std::chrono::milliseconds(500));
+    CHECK(value == 42 && missed == 0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(2050));
+    CHECK(!reader.read(value, &missed));
+    CHECK(value == 42 && missed == 0);
+    owner.write(7);
+    CHECK(reader.read(value, &missed));
+    CHECK(value == 7 && missed == 1);
+    owner.write(8);
+    CHECK(reader.read(value, &missed));
+    CHECK(value == 8 && missed == 0);
+  }
   void testConcurrentWriters() {
     const auto name = uniqueName("_writers");
     SharedRingBuffer<std::uint64_t> owner(name, 256, true);
@@ -283,6 +310,7 @@ namespace {
 }  // namespace
 int main(int argc, char** argv) {
   pure_nav_test::run("shared_ring_cross_process_broadcast", testRing);
+  pure_nav_test::run("shared_ring_unpublished_claim", testUnpublishedClaim);
   pure_nav_test::run("shared_ring_concurrent_writers", testConcurrentWriters);
   pure_nav_test::run("driver_factory_lifecycle", testFactory);
   pure_nav_test::run("serial_bidirectional_pty", testSerial);

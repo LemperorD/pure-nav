@@ -71,15 +71,15 @@ SLAM 需 PCL/Boost 等。具体可复现构建规则见 [BUILD](../getting-start
 `*_ONLY/STANDALONE` 是互斥的独立验证构建方式，不能替代默认完整构建验收。
 脚本会清除部分旧独立模式缓存再应用本次显式 -D，详细行为以 autoBuild.sh 为准。
 
-| 脚本 | 接入入口 |
+| 脚本（相对于 `scripts/`） | 接入入口 |
 |---|---|
-| `runSimulation.sh` / `runGazeboSim.sh` | 世界/模型/队伍选择和仿真应用启动；`--help` 查资源选项 |
-| `prepareGuganavSimulation.py` | 生成本工程使用的派生 SDF / 仿真资源，不启动原 ROS 导航 |
-| `prepareGuganavVisuals.py` | 为异常 STL 法向量生成视觉缓存，保持碰撞原资源 |
-| `guganavAssets.py` / `guganavResources.sh` | 校验/准备仿真资源；目录与清单见 assets/simulation |
+| `runSimulation.sh` / `simulation/runGazeboSim.sh` | 世界/模型/队伍选择和仿真应用启动；`--help` 查资源选项 |
+| `simulation/prepareGuganavSimulation.py` | 生成本工程使用的派生 SDF / 仿真资源，不启动原 ROS 导航 |
+| `simulation/prepareGuganavVisuals.py` | 为异常 STL 法向量生成视觉缓存，保持碰撞原资源 |
+| `simulation/guganavAssets.py` / `simulation/guganavResources.sh` | 校验/准备仿真资源；目录与清单见 assets/simulation |
 | `fetchArmorModel.py --format all|onnx|openvino --output-dir DIR` | 固定版本模型 SHA256 下载；不会创建 TensorRT engine |
 | `acceptance.sh` | 构建 standalone 并运行 CTest，报告输出到 `build/standalone/acceptance/` |
-| `generateNavigationApi.py/generateAutoAimApi.py/generateApiManual.py` | 专题和统一 API 文档再生成 |
+| `docs/generateNavigationApi.py` / `docs/generateAutoAimApi.py` / `generateApiManual.py` | 专题和统一 API 文档再生成 |
 
 gitPush 等仓库操作脚本属于开发工具，不是机器人运行时 API；第三方原仓库的全部
 C++/ROS 接口、生成网格和论文资料不列为本工程承诺的对外接口。

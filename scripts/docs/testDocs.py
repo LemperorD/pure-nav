@@ -36,6 +36,21 @@ class DocumentationTests(unittest.TestCase):
                 self.assertIn('| 输入 |', source)
                 self.assertIn('| 输出 |', source)
 
+    def test_mppi_reproduction(self):
+        source = (DOCS / 'planning-algorithms/MPPI.md').read_text()
+        sections = ['## 每帧如何求解', '## 复现', '## Gazebo Sim 实测']
+        offsets = [source.index(section) for section in sections]
+        self.assertEqual(offsets, sorted(offsets))
+        commands = source[offsets[1]:offsets[2]]
+        self.assertIn('source scripts/simulation/guganavResources.sh', commands)
+        self.assertIn('python3 scripts/experiments/neupan_replay/benchmark.py', commands)
+
+    def test_documented_script_paths(self):
+        for page in DOCS.rglob('*.md'):
+            for script in re.findall(r'\bscripts/[\w./-]+\.(?:py|sh)\b', page.read_text()):
+                with self.subTest(page=page.name, script=script):
+                    self.assertTrue((ROOT / script).is_file())
+
     def test_pages_and_search(self):
         pages = {p['id']: p for p in self.offline['pages']}
         for name in ['module_contracts', 'publishing', 'point_lio', 'gimbal_mpc',
@@ -60,7 +75,7 @@ class DocumentationTests(unittest.TestCase):
     def test_packaged_site(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / 'site'
-            subprocess.run([sys.executable, str(ROOT / 'scripts/prepareDocsSite.py'),
+            subprocess.run([sys.executable, str(Path(__file__).with_name('prepareDocsSite.py')),
                             '--repository', 'example/project', '--ref', 'test-revision',
                             '--output', str(output)], check=True, capture_output=True)
             self.assertTrue((output / '.nojekyll').exists())

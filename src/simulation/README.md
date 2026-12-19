@@ -35,7 +35,7 @@ src/simulation/
 `guga_sim/rmu_gazebo_simulator`、`guga_description` 和 `guga_sim/rmoss_gazebo`。
 静态资源按用途存放于 `assets/simulation/`，来源与哈希记录在 `manifest.json`。
 
-1. `scripts/simulation.sh` 同时组织 Gazebo 与导航；这个脚本默认 RMUL 2025，
+1. 上游的 `scripts/simulation.sh` 同时组织 Gazebo 与导航；这个脚本默认 RMUL 2025，
    用户显式选择 RMUL 2026 时将选择传到两侧。单独调用 `bringup_sim.launch.py`
    时，`gz_world.yaml` 的默认值是 RMUL 2026；导航 launch 单独调用默认 RMUC 2025。
    三个入口的默认值不同，不能仅从其中一个推断实际运行场地。
@@ -87,7 +87,7 @@ empty 是原平面世界。本项目生成一台受控车，`--team red|blue` �
 对这些输入的处理结果不同：Harmonic 的地面出现明显三角面明暗块。
 只归一化法向量、保持全部顶点和三角形不变，即可消除这类大幅外观变化。
 
-[`prepareGuganavVisuals.py`](../../scripts/prepareGuganavVisuals.py) 为 STL 生成视觉副本：
+[`prepareGuganavVisuals.py`](../../scripts/simulation/prepareGuganavVisuals.py) 为 STL 生成视觉副本：
 
 - 原模型 `assets/simulation/models/` 不写入，碰撞仍使用原 URI、原顶点与原缩放。
 - 仅视觉 STL 的 12 字节法向量字段归一化，三角形顶点和属性字节保持不变。
@@ -250,7 +250,7 @@ Web 访问 [本机调试页面](http://127.0.0.1:8080)，选点按钮自动切�
 只需 Python 3 + PyYAML；重新展开整车另需原工程使用的 xmacro 包。
 
 ```bash
-python3 scripts/prepareGuganavSimulation.py --expand-robots --output /tmp/simulation.yaml
+python3 scripts/simulation/prepareGuganavSimulation.py --expand-robots --output /tmp/simulation.yaml
 bin/pure_nav_sim_navigation --goal -3.8 3.5 --duration 10 --fast \
   --snapshot /tmp/pure-nav-sim.json
 ctest --test-dir build --output-on-failure
@@ -475,7 +475,7 @@ python3 src/simulation/test/test_rendered_autoaim.py bin/pure_nav_sim_navigation
 世界系 `qvel`，`mj_step` 在重力置零、接触禁用（`contype/conaffinity=0`）下推进，等价于
 平面匀速运动。这是运动学验证，不是物理精度。
 
-MJCF 世界由 [`sdf2mjcf.py`](../../scripts/sdf2mjcf.py) 从展开后的 SDF 生成（或手动维护），
+MJCF 世界由 [`sdf2mjcf.py`](../../scripts/simulation/sdf2mjcf.py) 从展开后的 SDF 生成（或手动维护），
 只保留导航必需的最小几何：场地静态网格 + 底盘自由刚体及其 box 碰撞盒 + 雷达 site。
 轮胎/云台/装甲等铰链与外观几何在运动学阶段省略，做动力学时再补。`mj_ray` 通过
 `bodyexclude` 排除底盘自回波，雷达/地形只命中场地。
@@ -490,7 +490,7 @@ ctest --test-dir build -R '^mujoco_contracts$' --output-on-failure
 bin/pure_nav_sim_navigation --config config/simulation_mujoco.yaml \
   --goal -3.8 3.5 --duration 10 --fast --require-arrival
 # 重新生成 MJCF（不同场地/出生点）
-python3 scripts/sdf2mjcf.py \
+python3 scripts/simulation/sdf2mjcf.py \
   --robot assets/simulation/robots/simulation_robot.sdf \
   --field assets/simulation/models/rmul_2026/model.sdf \
   --spawn "-4.8 3.5 0.55 0 0 0" \

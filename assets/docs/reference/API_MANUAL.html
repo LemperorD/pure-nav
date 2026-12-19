@@ -610,7 +610,11 @@ init。正常 stop 后可重新 start；重新 init/创建者重启会建立新 
 </tr>
 </tbody>
 </table>
-<p><code>pure::common::SharedRingBuffer&lt;T&gt;(name,capacity,create)</code> 是有锁 POSIX 广播环，
+<p><code>pure::common::SharedRingBuffer&lt;T&gt;(name,capacity,create)</code> 使用 v2 逐槽 seqlock 实现 POSIX 广播。
+v1 与 v2 布局不兼容，升级时须停止旧会话并同步重启所有读写端。
+写者等待槽位超时（1 秒）会抛出 std::runtime_error。
+未发布时读取立即返回 false，输出对象不变且 missed 为零。跨轮询 2 秒无进展时跳过该槽，
+下次读取成功时通过 missed 报告累计缺口。
 T 须 standard-layout 且 trivially-copyable，不含指针等进程私有引用。
 <code>write(message)</code> 发布；<code>read(message,missed)</code> 无新消息 false，每个连接有独立游标，
 首次从当前最旧可读样本开始。满环覆盖旧数据，不提供确认、持久化或零拷贝。
@@ -1755,7 +1759,7 @@ sim-&gt;stop();
 <h3 id="65">6.5 启动、资源与诊断</h3>
 <p><code>PURE_NAV_WITH_GAZEBO_SIM=ON</code> 需要 Sim 8；Classic 11 使用
 <code>PURE_NAV_WITH_GAZEBO_CLASSIC=ON</code>。默认配置使用原 RMUL 2026 世界。
-<code>runSimulation.sh</code> 转交 <code>runGazeboSim.sh</code>，支持 world/robot/team/gui 等资源选择。
+<code>scripts/runSimulation.sh</code> 转交 <code>scripts/simulation/runGazeboSim.sh</code>，支持 world/robot/team/gui 等资源选择。
 <code>--gui</code> 同时启用渲染传感器，需要 Ogre2 和可用图形环境。</p>
 <pre><code class="language-bash">bash scripts/runSimulation.sh --world rmuc_2025 --robot pb2025_sentry_robot --team blue --gui
 bin/tools/pure_nav_simulation_cli --config config/simulation.yaml --steps 100 --fast
@@ -2349,7 +2353,7 @@ lookup 一次再自行批量应用。所有长度单位由调用者统一。</p>
 </tr>
 <tr>
 <td><code>pure::common::SharedRingBuffer&lt;T&gt;</code> / <code>pure_nav_shared_ring</code></td>
-<td>共享广播环，write/read/name；跨进程 flock，满时覆盖旧数据，见驱动章节</td>
+<td>共享广播环，write/read/name；跨进程逐槽 seqlock，满时覆盖旧数据，见驱动章节</td>
 </tr>
 <tr>
 <td><code>pure::driver::BlockingQueue&lt;T&gt;</code></td>
@@ -3043,25 +3047,25 @@ SLAM 需 PCL/Boost 等。具体可复现构建规则见 <a href="../getting-star
 <table>
 <thead>
 <tr>
-<th>脚本</th>
+<th>脚本（相对于 <code>scripts/</code>）</th>
 <th>接入入口</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>runSimulation.sh</code> / <code>runGazeboSim.sh</code></td>
+<td><code>runSimulation.sh</code> / <code>simulation/runGazeboSim.sh</code></td>
 <td>世界/模型/队伍选择和仿真应用启动；<code>--help</code> 查资源选项</td>
 </tr>
 <tr>
-<td><code>prepareGuganavSimulation.py</code></td>
+<td><code>simulation/prepareGuganavSimulation.py</code></td>
 <td>生成本工程使用的派生 SDF / 仿真资源，不启动原 ROS 导航</td>
 </tr>
 <tr>
-<td><code>prepareGuganavVisuals.py</code></td>
+<td><code>simulation/prepareGuganavVisuals.py</code></td>
 <td>为异常 STL 法向量生成视觉缓存，保持碰撞原资源</td>
 </tr>
 <tr>
-<td><code>guganavAssets.py</code> / <code>guganavResources.sh</code></td>
+<td><code>simulation/guganavAssets.py</code> / <code>simulation/guganavResources.sh</code></td>
 <td>校验/准备仿真资源；目录与清单见 assets/simulation</td>
 </tr>
 <tr>
@@ -3073,7 +3077,7 @@ SLAM 需 PCL/Boost 等。具体可复现构建规则见 <a href="../getting-star
 <td>构建 standalone 并运行 CTest，报告输出到 <code>build/standalone/acceptance/</code></td>
 </tr>
 <tr>
-<td><code>generateNavigationApi.py/generateAutoAimApi.py/generateApiManual.py</code></td>
+<td><code>docs/generateNavigationApi.py</code> / <code>docs/generateAutoAimApi.py</code> / <code>generateApiManual.py</code></td>
 <td>专题和统一 API 文档再生成</td>
 </tr>
 </tbody>
@@ -8591,12 +8595,14 @@ using ringbuffer = pure::common::RingBuffer&lt;T&gt;;
 <pre><code class="language-cpp">#pragma once
 
 #include &lt;fcntl.h&gt;
-#include &lt;sys/file.h&gt;
 #include &lt;sys/mman.h&gt;
 #include &lt;sys/stat.h&gt;
 #include &lt;unistd.h&gt;
 
+#include &lt;array&gt;
+#include &lt;atomic&gt;
 #include &lt;cerrno&gt;
+#include &lt;chrono&gt;
 #include &lt;cstddef&gt;
 #include &lt;cstdint&gt;
 #include &lt;cstring&gt;
@@ -8605,39 +8611,61 @@ using ringbuffer = pure::common::RingBuffer&lt;T&gt;;
 #include &lt;stdexcept&gt;
 #include &lt;string&gt;
 #include &lt;system_error&gt;
+#include &lt;thread&gt;
 #include &lt;type_traits&gt;
 #include &lt;utility&gt;
 
 namespace pure::common {
 
-  /// @brief POSIX 共享内存广播环；每个连接维护独立读取游标，满时覆盖最旧样本。
-  /// @tparam T 无指针、固定布局且可平凡复制的消息；所有进程须使用同一消息版本。
+  /// @brief 跨进程自旋暂停；无对应指令的平台退化为线程让出。
+  inline void sharedRingSpinPause() noexcept {
+#if defined(__x86_64__) || defined(__i386__)
+    __builtin_ia32_pause();
+#elif defined(__aarch64__)
+    __asm__ __volatile__(&quot;yield&quot;);
+#else
+    std::this_thread::yield();
+#endif
+  }
+
+  /// @brief POSIX 共享内存广播环（v2，逐槽 seqlock）；每个连接维护独立读取
+  /// 游标，满时覆盖最旧样本。消息提交在进程间无需系统调用（v1 的 flock
+  /// 每条消息需要两次系统调用），写入与读取之间用逐槽序号保证读者永远
+  /// 看不到半条消息，也永远不会把&quot;尚未发布的新槽位&quot;误读成旧内容。
+  ///
+  /// 布局（v2）：
+  ///   [0..31]   magic / version(2) / elementSize / capacity
+  ///   [32..39]  write_index：单调递增的写入认领序号（原子）
+  ///   [40..]    seq[capacity]：逐槽序号（原子）
+  ///             奇数 = 写入中；偶数 2*(claim+1) = 认领序号 claim 的消息已发布
+  ///   [对齐后]  capacity 个消息槽
+  ///
+  /// 多写者可并发发布，读者按认领顺序消费、每连接独立游标、慢消费者
+  /// 跳过被覆盖的消息并报告 missed、排他创建拒绝同名对象、连接校验布局。
+  ///
+  /// 崩溃语义：写者在&quot;认领槽位后、发布前&quot;崩溃会留下一个空洞（奇数序号或
+  /// 旧序号槽），读者轮询超时后跳过该槽，其他槽不受影响——与 v1 的
+  /// &quot;异常中断的消息写入不保证可恢复，应废弃该会话&quot;一致，但不再阻塞整环。
+  ///
+  /// 原子性前提：std::atomic&lt;uint64_t&gt; 在共享内存映射上无锁可用（x86-64 /
+  /// aarch64 均满足，锁自由类型无构造副作用）；mmap 基址页对齐保证原子对齐。
   template &lt;typename T&gt;
   class SharedRingBuffer {
-    static_assert(
-        std::is_trivially_copyable_v&lt;T&gt; &amp;&amp; std::is_standard_layout_v&lt;T&gt;);
-    struct Header {
-      std::uint64_t magic, version, elementSize, capacity, sequence;
-    };
+    static_assert(std::is_trivially_copyable_v&lt;T&gt;
+                  &amp;&amp; std::is_standard_layout_v&lt;T&gt;);
+    static_assert(sizeof(std::uint64_t) == 8, &quot;uint64_t must be 8 bytes&quot;);
+    // 共享内存里按 std::atomic 使用：锁自由类型的原子没有构造副作用，
+    // mmap 基址页对齐保证原子对齐；x86-64 / aarch64 均满足。
+    static_assert(std::atomic&lt;std::uint64_t&gt;::is_always_lock_free,
+                  &quot;lock-free 64-bit atomics required&quot;);
+
     static constexpr std::uint64_t kMagic = 0x5055524552494e47ULL;
-
-    class Lock {
-    public:
-      explicit Lock(int fd) : fd_(fd) {
-        while (::flock(fd_, LOCK_EX) != 0) {
-          if (errno != EINTR) {
-            throw std::system_error(errno, std::generic_category(),
-                                    &quot;ring lock&quot;);
-          }
-        }
-      }
-      ~Lock() {
-        ::flock(fd_, LOCK_UN);
-      }
-
-    private:
-      int fd_;
-    };
+    static constexpr std::uint64_t kVersion = 2;
+    static constexpr std::size_t kWriteIndexOffset = 32;
+    static constexpr std::size_t kSeqOffset = 40;
+    // 读者跨轮询累计等待时间，写者在槽位冲突时有界重试。
+    static constexpr std::chrono::milliseconds kReaderWaitBudget{2000};
+    static constexpr std::chrono::milliseconds kWriterWaitBudget{1000};
 
   public:
     /// @brief 创建专属环或连接已有环；所有者析构时解除名称，不影响已连接映射。
@@ -8650,12 +8678,14 @@ namespace pure::common {
       if (name_.size() &lt; 2 || name_[0] != '/'
           || name_.find('/', 1) != std::string::npos || name_.size() &gt; 240
           || capacity == 0
-          || capacity
-                 &gt; (std::numeric_limits&lt;std::size_t&gt;::max() - sizeof(Header))
-                       / sizeof(T)) {
+          || capacity &gt; (std::numeric_limits&lt;std::size_t&gt;::max() - kSeqOffset
+                         - (alignof(T) - 1))
+                            / (sizeof(T) + sizeof(std::uint64_t))) {
         throw std::invalid_argument(&quot;invalid shared ring name or capacity&quot;);
       }
-      bytes_ = sizeof(Header) + capacity * sizeof(T);
+      const std::size_t slots_begin = slotsBegin(capacity);
+      slot_offset_ = (slots_begin + alignof(T) - 1) &amp; ~(alignof(T) - 1);
+      bytes_ = slot_offset_ + capacity * sizeof(T);
       if (bytes_
           &gt; static_cast&lt;std::uintmax_t&gt;(std::numeric_limits&lt;off_t&gt;::max())) {
         throw std::invalid_argument(&quot;shared ring size overflows off_t&quot;);
@@ -8668,11 +8698,10 @@ namespace pure::common {
                                 &quot;shm_open &quot; + name_);
       }
       try {
-        Lock lock(fd_);
         if (create &amp;&amp; ::ftruncate(fd_, static_cast&lt;off_t&gt;(bytes_)) != 0) {
           throw std::system_error(errno, std::generic_category(), &quot;ftruncate&quot;);
         }
-        struct stat status {};
+        struct stat status{};
         if (::fstat(fd_, &amp;status) != 0
             || status.st_size != static_cast&lt;off_t&gt;(bytes_)) {
           throw std::runtime_error(&quot;shared ring size mismatch or not ready&quot;);
@@ -8682,20 +8711,23 @@ namespace pure::common {
         if (mapping_ == MAP_FAILED) {
           throw std::system_error(errno, std::generic_category(), &quot;mmap&quot;);
         }
-        Header header{};
         if (create) {
-          header = {kMagic, 1, sizeof(T), capacity, 0};
-          std::memcpy(mapping_, &amp;header, sizeof(header));
+          // 排他创建的映射由内核清零（ftruncate 新页），显式写入固定头。
+          writeFixed(kMagic, kVersion, sizeof(T), capacity);
         } else {
-          std::memcpy(&amp;header, mapping_, sizeof(header));
-          if (header.magic != kMagic || header.version != 1
-              || header.elementSize != sizeof(T)
-              || header.capacity != capacity) {
-            throw std::runtime_error(&quot;shared ring ABI mismatch&quot;);
+          std::uint64_t magic = 0, version = 0, element = 0, cap = 0;
+          readFixed(magic, version, element, cap);
+          if (magic != kMagic || version != kVersion || element != sizeof(T)
+              || cap != capacity) {
+            throw std::runtime_error(
+                &quot;shared ring ABI mismatch: wrong version, element size or &quot;
+                &quot;capacity&quot;);
           }
         }
         capacity_ = capacity;
-        cursor_ = header.sequence &gt; capacity ? header.sequence - capacity : 0;
+        const auto written = loadWriteIndex();
+        cursor_ = written &gt; capacity ? written - capacity : 0;
+        next_expected_ = cursor_;
       } catch (...) {
         close();
         throw;
@@ -8708,43 +8740,64 @@ namespace pure::common {
     SharedRingBuffer(const SharedRingBuffer&amp;) = delete;
     SharedRingBuffer&amp; operator=(const SharedRingBuffer&amp;) = delete;
 
-    /// @brief 发布固定大小样本，覆盖最旧槽；线程和进程之间串行化。
+    /// @brief 发布固定大小样本，覆盖最旧槽；同一连接串行化。
+    /// @throws std::runtime_error 槽持续占用超时，需检查写者并重建会话。
     /// @param value 不包含进程私有指针的消息。
     void write(const T&amp; value) {
       std::lock_guard&lt;std::mutex&gt; local(mutex_);
-      Lock lock(fd_);
-      auto header = readHeader();
-      auto* slot = static_cast&lt;unsigned char*&gt;(mapping_) + sizeof(Header)
-                 + (header.sequence % capacity_) * sizeof(T);
-      std::memcpy(slot, &amp;value, sizeof(T));
-      ++header.sequence;
-      // 序号在数据拷贝后提交，读取者不会观察到半条消息。
-      std::memcpy(mapping_, &amp;header, sizeof(header));
+      // 认领写入序号：不同槽的写者可独立完成。
+      const std::uint64_t claim = writeIndexPtr()-&gt;fetch_add(
+          1, std::memory_order_relaxed);
+      writeAt(claim, &amp;value);
     }
-    /// @brief 读取本连接的下一条样本；慢消费者跳过被覆盖的数据。
-    /// @param value 接收消息的进程内对象。
-    /// @param missed 可选输出本次跳过的样本数。
-    /// @return 当前有消息返回 true，空环返回 false。
+    /// @brief 轮询下一条已发布样本，不等待其他连接完成写入。
+    /// @param value 仅成功时更新的进程内对象。
+    /// @param missed 成功时返回自上次成功读取后跳过的数量，失败时置零。
+    /// @return 空环、尚未发布或复制期间被覆盖时返回 false，可再次轮询。
     bool read(T&amp; value, std::uint64_t* missed = nullptr) {
       std::lock_guard&lt;std::mutex&gt; local(mutex_);
-      Lock lock(fd_);
-      const auto header = readHeader();
-      const auto oldest = header.sequence &gt; capacity_
-                            ? header.sequence - capacity_
-                            : 0;
       if (missed) {
-        *missed = cursor_ &lt; oldest ? oldest - cursor_ : 0;
+        *missed = 0;
       }
+      const auto written = loadWriteIndex();
+      const auto oldest = written &gt; capacity_ ? written - capacity_ : 0;
       if (cursor_ &lt; oldest) {
         cursor_ = oldest;
+        waiting_ = false;
       }
-      if (cursor_ &gt;= header.sequence) {
+      if (cursor_ &gt;= written) {
         return false;
       }
-      const auto* slot = static_cast&lt;const unsigned char*&gt;(mapping_)
-                       + sizeof(Header) + (cursor_ % capacity_) * sizeof(T);
-      std::memcpy(&amp;value, slot, sizeof(T));
-      ++cursor_;
+      const auto index = cursor_ % capacity_;
+      auto* seq = sequencePtr() + index;
+      const auto expected = 2 * (cursor_ + 1);
+      const auto before = seq-&gt;load(std::memory_order_acquire);
+      if (before != expected) {
+        // 未发布不阻塞串口或 UI。只有同一槽持续无进展才跳过空洞。
+        const auto now = std::chrono::steady_clock::now();
+        if (!waiting_ || before != last_seen_) {
+          waiting_ = true;
+          last_seen_ = before;
+          deadline_ = now + kReaderWaitBudget;
+        } else if (now &gt;= deadline_) {
+          ++cursor_;
+          waiting_ = false;
+        }
+        return false;
+      }
+      waiting_ = false;
+      // 串口复用上次发送的对象，校验失败时不能让半条消息改变发送长度。
+      std::array&lt;unsigned char, sizeof(T)&gt; snapshot;
+      copyPayload&lt;false&gt;(index, snapshot.data());
+      std::atomic_thread_fence(std::memory_order_acquire);
+      if (seq-&gt;load(std::memory_order_relaxed) != expected) {
+        return false;
+      }
+      std::memcpy(&amp;value, snapshot.data(), sizeof(T));
+      if (missed) {
+        *missed = cursor_ - next_expected_;
+      }
+      next_expected_ = ++cursor_;
       return true;
     }
     /// @brief 返回命名共享内存名称。
@@ -8753,10 +8806,98 @@ namespace pure::common {
     }
 
   private:
-    Header readHeader() const {
-      Header header{};
-      std::memcpy(&amp;header, mapping_, sizeof(header));
-      return header;
+    static std::size_t slotsBegin(std::size_t capacity) {
+      return kSeqOffset + capacity * sizeof(std::uint64_t);
+    }
+    std::atomic&lt;std::uint64_t&gt;* writeIndexPtr() const noexcept {
+      return reinterpret_cast&lt;std::atomic&lt;std::uint64_t&gt;*&gt;(
+          static_cast&lt;unsigned char*&gt;(mapping_) + kWriteIndexOffset);
+    }
+    std::atomic&lt;std::uint64_t&gt;* sequencePtr() const noexcept {
+      return reinterpret_cast&lt;std::atomic&lt;std::uint64_t&gt;*&gt;(
+          static_cast&lt;unsigned char*&gt;(mapping_) + kSeqOffset);
+    }
+    void* slotPtr(std::size_t index) const noexcept {
+      return static_cast&lt;unsigned char*&gt;(mapping_) + slot_offset_
+           + index * sizeof(T);
+    }
+    std::uint64_t loadWriteIndex() const noexcept {
+      return writeIndexPtr()-&gt;load(std::memory_order_acquire);
+    }
+    void writeFixed(std::uint64_t magic, std::uint64_t version,
+                    std::uint64_t element, std::uint64_t capacity) const {
+      auto* header = static_cast&lt;std::uint64_t*&gt;(mapping_);
+      header[1] = version;
+      header[2] = element;
+      header[3] = capacity;
+      // 最后发布魔数，避免连接方在初始化窗口读到部分头部。
+      __atomic_store_n(header, magic, __ATOMIC_RELEASE);
+    }
+    void readFixed(std::uint64_t&amp; magic, std::uint64_t&amp; version,
+                   std::uint64_t&amp; element, std::uint64_t&amp; capacity) const {
+      auto* header = static_cast&lt;std::uint64_t*&gt;(mapping_);
+      magic = __atomic_load_n(header, __ATOMIC_ACQUIRE);
+      if (!magic) {
+        throw std::runtime_error(&quot;shared ring size mismatch or not ready&quot;);
+      }
+      version = header[1];
+      element = header[2];
+      capacity = header[3];
+    }
+    // 读写可能重叠，普通 memcpy 即使事后校验序号也会产生数据竞争。
+    // 共享端按自然对齐的字访问；非整字长度的消息用字节保持原布局。
+    template &lt;bool Write, typename Byte&gt;
+    void copyPayload(std::size_t index, Byte* local) {
+      using Word =
+          std::conditional_t&lt;sizeof(T) % 8 == 0, std::uint64_t, unsigned char&gt;;
+      auto* shared = static_cast&lt;Word*&gt;(slotPtr(index));
+      for (std::size_t i = 0; i &lt; sizeof(T) / sizeof(Word); ++i) {
+        Word word;
+        if constexpr (Write) {
+          std::memcpy(&amp;word, local + i * sizeof(Word), sizeof(Word));
+          __atomic_store_n(shared + i, word, __ATOMIC_RELAXED);
+        } else {
+          word = __atomic_load_n(shared + i, __ATOMIC_RELAXED);
+          std::memcpy(local + i * sizeof(Word), &amp;word, sizeof(Word));
+        }
+      }
+    }
+    void writeAt(std::uint64_t claim, const T* value) {
+      const auto index = claim % capacity_;
+      auto* seq = sequencePtr() + index;
+      int spins = 0;
+      const auto deadline = std::chrono::steady_clock::now()
+                          + kWriterWaitBudget;
+      for (;;) {
+        auto before = seq-&gt;load(std::memory_order_acquire);
+        // 认领后被抢占的写者可能已落后整圈，不能覆盖更新的发布。
+        if (before &gt;= 2 * (claim + 1)) {
+          return;
+        }
+        if ((before &amp; 1) != 0) {
+          // 不能抢占仍可能恢复的写者，也不能在所有槽损坏时无限认领。
+          if (std::chrono::steady_clock::now() &gt;= deadline) {
+            throw std::runtime_error(&quot;shared ring writer timeout&quot;);
+          }
+          ++spins;
+          if ((spins &amp; 0x3FF) == 0) {
+            std::this_thread::yield();
+          } else {
+            sharedRingSpinPause();
+          }
+          continue;
+        }
+        // 用 CAS 原子抢占写权限：回绕到同一槽的多个写者只有一个能成功。
+        if (seq-&gt;compare_exchange_weak(before, 2 * claim + 1,
+                                       std::memory_order_acq_rel,
+                                       std::memory_order_acquire)) {
+          break;
+        }
+      }
+      // 与读侧 acquire 栅栏配对，读到新数据时也必须能看到写入中标记。
+      std::atomic_thread_fence(std::memory_order_release);
+      copyPayload&lt;true&gt;(index, reinterpret_cast&lt;const unsigned char*&gt;(value));
+      seq-&gt;store(2 * (claim + 1), std::memory_order_release);
     }
     void close() noexcept {
       if (mapping_ != MAP_FAILED) {
@@ -8775,8 +8916,13 @@ namespace pure::common {
     bool owner_;
     int fd_{-1};
     void* mapping_{MAP_FAILED};
-    std::size_t bytes_{0}, capacity_{0};
+    std::size_t bytes_{0}, capacity_{0}, slot_offset_{0};
     std::uint64_t cursor_{0};
+    // 仅成功交付才推进，确保轮询返回 false 时不丢失缺口计数。
+    std::uint64_t next_expected_{0};
+    bool waiting_{false};
+    std::uint64_t last_seen_{0};
+    std::chrono::steady_clock::time_point deadline_{};
     std::mutex mutex_;
   };
 }  // namespace pure::common

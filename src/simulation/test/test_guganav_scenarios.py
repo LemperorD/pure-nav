@@ -1,5 +1,4 @@
 """Load every original world and robot with actual native physics and scans."""
-import importlib.util
 import json
 from pathlib import Path
 import subprocess
@@ -10,10 +9,8 @@ import xml.etree.ElementTree as ET
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / 'scripts'))
-spec = importlib.util.spec_from_file_location('prepare_sim', ROOT / 'scripts/prepareGuganavSimulation.py')
-prepare = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(prepare)
+sys.path.insert(0, str(ROOT / 'scripts/simulation'))
+import prepareGuganavSimulation as prepare
 
 with tempfile.TemporaryDirectory(prefix='pure-nav-guganav-') as directory:
     directory = Path(directory)

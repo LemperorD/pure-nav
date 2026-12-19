@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 
 import yaml
 
-ROOT = Path(__file__).resolve().parents[1] / 'assets' / 'simulation'
+ROOT = Path(__file__).resolve().parents[2] / 'assets' / 'simulation'
 
 
 def digest(path):

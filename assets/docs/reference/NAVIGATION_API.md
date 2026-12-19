@@ -308,7 +308,7 @@ Pangolin/gzclient 需图形环境；单元测试不能替代真机和 GUI 验证
 
 ## 12. 精确声明附录
 
-运行 `python3 scripts/generateNavigationApi.py` 可重新生成下面的公共头文件附录
+运行 `python3 scripts/docs/generateNavigationApi.py` 可重新生成下面的公共头文件附录
 及离线 HTML（文档生成脚本需要 `python3-markdown`，运行程序不依赖它）。
 附录完整保留声明和 Doxygen，涵盖数据字段、所有公开方法和默认值；
 内部实现头、第三方代码不属于公共导航接口。

@@ -42,7 +42,7 @@ lookup 一次再自行批量应用。所有长度单位由调用者统一。
 |---|---|
 | `pure::common::RingBuffer<T>` / `pure_nav_ring_buffer` | `write(ptr,count)/read(ptr,count)` 返回实际元素数；capacity/getOccupied/getFree/clear；满时部分写、不覆盖，非线程安全，构造后读写不分配 |
 | 兼容 `ringbuffer<T>` | 进程内 RingBuffer 的全局别名 |
-| `pure::common::SharedRingBuffer<T>` / `pure_nav_shared_ring` | 共享广播环，write/read/name；跨进程 flock，满时覆盖旧数据，见驱动章节 |
+| `pure::common::SharedRingBuffer<T>` / `pure_nav_shared_ring` | 共享广播环，write/read/name；跨进程逐槽 seqlock，满时覆盖旧数据，见驱动章节 |
 | `pure::driver::BlockingQueue<T>` | `reset(capacity,policy)/push(item)/pop(out,timeout_ms)/close()`，以及 size/capacity/dropped/closed；push 永不等空位，满时 DropOldest 或 DropNewest |
 | `pure::driver::DriverFrequency` / 驱动支持目标 | `reset()/tick()/get()`，原子字段；一个采集线程记录、多个线程查询，少于两个样本为 0；产品停止时的返回由驱动控制 |
 

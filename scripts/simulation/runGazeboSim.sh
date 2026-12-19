@@ -2,7 +2,7 @@
 # Gazebo Sim + native navigation + Web, with unified child cleanup.
 export QT_QPA_PLATFORM=xcb
 set -Eeuo pipefail
-SIM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SIM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SIM_GUI=0
 SIM_AUTOAIM=1
 SIM_SELECTION=()
@@ -64,13 +64,13 @@ for arg in "$@"; do
   fi
 done
 # Make the migrated model and mesh resources available to the server and GUI.
-source "$SIM_ROOT/scripts/guganavResources.sh"
-python3 "$SIM_ROOT/scripts/prepareGuganavVisuals.py"
+source "$SIM_ROOT/scripts/simulation/guganavResources.sh"
+python3 "$SIM_ROOT/scripts/simulation/prepareGuganavVisuals.py"
 if (( ! SIM_CUSTOM_CONFIG )); then
   if (( SIM_AUTOAIM )); then SIM_SELECTION+=(--target-robot); fi
   if (( SIM_GUI )); then SIM_SELECTION+=(--render-sensors); fi
   SIM_SELECTION+=(--output "$SIM_RUN_DIR/guganav/simulation.yaml")
-  SIM_CONFIG="$(python3 "$SIM_ROOT/scripts/prepareGuganavSimulation.py" "${SIM_SELECTION[@]}")"
+  SIM_CONFIG="$(python3 "$SIM_ROOT/scripts/simulation/prepareGuganavSimulation.py" "${SIM_SELECTION[@]}")"
 fi
 mkdir -p "$SIM_RUN_DIR"
 SIM_CHILDREN=()

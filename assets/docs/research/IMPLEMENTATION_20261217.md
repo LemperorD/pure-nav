@@ -38,7 +38,7 @@ src/simulation/
 下游只通过 `simulation/...` 公共路径包含头文件，后端内部实现不再被当作公共入口。
 
 验证：`bash scripts/autoBuild.sh project` 通过；仿真相关 CTest 13/13 通过；
-`python3 scripts/testDocs.py` 通过。
+`python3 scripts/docs/testDocs.py` 通过。
 
 ## 2. HWSentryNav 借鉴：动态障碍数据真正进入规划
 
@@ -83,7 +83,7 @@ SE(3) 坐标链、LIO 预测/更新、log-odds 占据、ESDF、动态预测时�
 MINCO 代价、PID/MPC、命令有效期、安全/活性与地形能力不等式。
 
 验证：`python3 scripts/buildDocs.py` 重新生成离线门户；
-`python3 scripts/testDocs.py` 通过（算法页总数更新为 31，包含新增弹道云台页）。
+`python3 scripts/docs/testDocs.py` 通过（算法页总数更新为 31，包含新增弹道云台页）。
 
 ## 4. 自瞄：弹道拦截与发射许可
 
@@ -115,7 +115,7 @@ ctest --test-dir build --output-on-failure
 export PATH="$(python3 -c 'import pypandoc, pathlib; print(pathlib.Path(pypandoc.get_pandoc_path()).parent)'):$PATH"
 python3 scripts/generateApiManual.py
 python3 scripts/buildDocs.py
-python3 scripts/testDocs.py
+python3 scripts/docs/testDocs.py
 ```
 
 本机 2026-12-17 的 Release 构建结果：

@@ -295,7 +295,7 @@ CPU 亲和性的建议分组（若实现进程级 affinity）：
 单次示例（先按本页表格选地图和目标）：
 
 ```bash
-python3 scripts/prepareGuganavSimulation.py --world rmul_2026 \
+python3 scripts/simulation/prepareGuganavSimulation.py --world rmul_2026 \
   --robot simulation_robot --team red \
   --output run/thread_bench/configs/rmul_2026.yaml
 bin/pure_nav_sim_navigation \
@@ -304,7 +304,7 @@ bin/pure_nav_sim_navigation \
   --snapshot run/thread_bench/out/example.json
 ```
 
-场景配置由 `scripts/prepareGuganavSimulation.py` 为每个世界生成；目标选择、线程和
+场景配置由 `scripts/simulation/prepareGuganavSimulation.py` 为每个世界生成；目标选择、线程和
 矩阵采样数据保存在本页链接的 `thread_budget` 数据目录中。正式部署前还应在目标板
 上重复：进程线程数、`/proc` 级 CPU、`--profile`、真实 SLAM/autoaim 模型和实车
 控制抖动测试。

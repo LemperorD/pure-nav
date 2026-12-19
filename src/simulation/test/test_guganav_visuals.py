@@ -6,7 +6,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT=Path(__file__).resolve().parents[3]
-sys.path.insert(0,str(ROOT/'scripts'))
+sys.path.insert(0,str(ROOT/'scripts/simulation'))
 from prepareGuganavVisuals import visual_uri, MODELS, CACHE
 
 for source in sorted(MODELS.glob('*/meshes/*.stl')):
