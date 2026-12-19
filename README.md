@@ -1,97 +1,59 @@
 # pure-nav
 
-**[打开 HTML 文档门户](assets/docs/index.html)** · [导航入门指南](assets/docs/navigation/NAVIGATION_TUTORIAL.md) · [快速上手](assets/docs/getting-started/QUICK_START.md) · [导航流程](assets/docs/navigation/NAVIGATION_FLOW.md) · [调参指南](assets/docs/guides/TUNING.md) · [API 查询](assets/docs/reference/API_MANUAL.html) · [目录导航](assets/docs/guides/REPOSITORY.md)
+面向 RoboMaster 哨兵的 C++17 导航与自瞄工程。导航从点云和 IMU 估计位姿，结合地形与障碍生成轨迹和底盘指令。自瞄从图像估计目标运动，生成云台参考。核心运行链路不依赖 ROS。
 
-下载仓库后可直接用浏览器打开 `assets/docs/index.html`，支持离线全文搜索和深浅主题。
-本地 HTTP 预览：`python3 -m http.server 8088`，访问 `http://localhost:8088/assets/docs/`。
+**[离线文档门户](assets/docs/index.html)** · [项目总览](assets/docs/learning/INTRODUCTION.md) · [构建依赖](assets/docs/getting-started/BUILD.md) · [仓库目录](assets/docs/guides/REPOSITORY.md) · [API 手册](assets/docs/reference/API_MANUAL.md)
 
-C++17 哨兵导航项目，提供驱动工厂、原生 SLAM、多种全局/局部规划与 PID/MPC 控制接口。
-`pure_nav` 是进程管理总入口，按 YAML 启动、监测并停止子进程。
+下载后用浏览器打开 `assets/docs/index.html`，按 Ctrl+K 全文搜索。在 GitHub 上可直接阅读下方 Markdown。
 
-首次使用请先按 [快速上手](assets/docs/getting-started/QUICK_START.md) **选择雷达安装在底盘或云台**，
-确认坐标链和外参，再构建、检查并启动。
+## 选择运行路线
 
-日常修改 `config/` 下的进程配置后运行：
+| 目标 | 从这里开始 | 首次验收 |
+|---|---|---|
+| 没有硬件，先跑导航 | [仿真快速上手](assets/docs/getting-started/SIMULATION_QUICK_START.md) | 在 Web 选近距离目标，观察轨迹、跟随与停车 |
+| 接入 MID360 和内置 IMU | [实车快速上手](assets/docs/getting-started/HARDWARE_QUICK_START.md) → [Point-LIO 测试](assets/docs/getting-started/POINTLIO_LIVE_TEST.md) | 核对安装外参、时间同步和遥控建图 |
+| 分析一次运行 | [MCAP 录包与性能采样](assets/docs/guides/RECORDING_AND_PROFILING.md) | 对照事件、轨迹、指令与分阶段耗时 |
 
-```bash
-bin/pure_nav
-```
+### 仿真
 
-默认实机调试配置为 MID360 驱动 + Point-LIO 遥控建图（仅 SLAM），同时启动
-局域网 Web 可视化，可选启用 Pangolin。完整接线、参数和验证步骤见
-[Point-LIO 实机测试](assets/docs/getting-started/POINTLIO_LIVE_TEST.md)。
-
-进程 YAML 选择算法/模块；各算法读取自身默认参数，SLAM 配置集中在 `config/slam/`。
-目录与读取规则见 [参数体系](assets/docs/guides/CONFIGURATION.md)，
-模式、进程生命周期及实时后端接入见 [应用运行时](src/navigation/nav_common/runtime/README.md)。
-
-使用项目自定义脚本构建与测试：
+从仓库根目录执行。先按[构建说明](assets/docs/getting-started/BUILD.md)安装公共依赖、第三方库和 Gazebo Harmonic 开发库。
 
 ```bash
-scripts/autoBuild.sh all --tests
-ctest --test-dir build --output-on-failure
+bash scripts/autoBuild.sh project --tests \
+  -D PURE_NAV_WITH_GAZEBO_SIM=ON \
+  -D PURE_NAV_WITH_IGNITION_GAZEBO=OFF \
+  -D PURE_NAV_WITH_GAZEBO_CLASSIC=OFF
+bin/pure_nav_sim_navigation --check-config
+bash scripts/runSimulation.sh --world rmul_2026
 ```
 
-应用程序输出到 `bin/`，手动工具输出到 `bin/tools/`，名称含 `test` 的测试和诊断程序
-输出到 `bin/test/`。自定义 `PURE_NAV_BIN_DIR` 时沿用这两个子目录。
+检查输出应包含 `backend=gazebosim` 和 `available=1`。打开[导航工作台](http://127.0.0.1:8080)或[自瞄工作台](http://127.0.0.1:8081)，按 Ctrl+C 结束。仅运行导航可追加 `--no-autoaim`，开启场景渲染可追加 `--gui`。
 
-`thirdparty` 安装第三方库，`project` 构建本项目并在缺少 acados 时先安装 MPC 依赖。默认完整构建包含已有驱动、
-三种 SLAM、地形、规划、控制和应用入口；共享内存使用 POSIX 环，不构建 iceoryx。
-独立模式可用 `scripts/autoBuild.sh project -D PURE_NAV_DRIVER_ONLY=ON` 等命令选择。
-每次脚本运行会清除上次缓存的独立模式，再应用本次显式 `-D` 参数。
-完整依赖、产物和验证边界见 [构建说明](assets/docs/getting-started/BUILD.md)。
+默认演示使用真值位姿和地形，自瞄使用理想虚拟相机。实车 LIO 和相机标定需独立验证。更换世界与机器人见[仿真资源](assets/docs/guides/SIMULATION_ASSETS.md)，MuJoCo 运动学验证及其他后端见[仿真模块](src/simulation/README.md)。
 
-基础依赖为 CMake ≥ 3.22、C++17、Eigen3、yaml-cpp；原生 SLAM 另需 PCL 与 Boost。
-旧版定位、决策和仿真源码已删除；当前工程通过独立模块接入 SLAM、决策信箱和仿真。
-MID360 内置 IMU 与点云的共享内存同步已接入遥控 SLAM；自主运行的地形适配、
-决策和底盘输出仍需接入实时后端；自瞄已提供颜色检测、TensorRT/CUDA、
-ONNX Runtime、OpenVINO 检测、整车/前哨站/大小能量机关预测、四路并行
-调度、弹道拦截与发射许可建议，以及云台解算的工厂、进程闭环和设备后端接口，见 [自瞄说明](src/auto_aim/README.md)。
-UI 进程默认运行局域网 Web，可选同时运行 Pangolin 本地可视化，见 [UI 说明](src/ui/README.md)。
+### 实车
 
-模块说明：[驱动](src/driver/README.md)、[SLAM](src/navigation/nav_common/slam/README.md)、
-[规划](src/navigation/nav_common/planner/README.md)、[控制](src/navigation/nav_common/controller/README.md)、
-[common YAML](src/common/config/README.md)。
-
-Navigation 的算法区与接入层布局见 [导航目录说明](src/navigation/README.md)，
-一次自主运行的实际调用顺序见[导航流程](assets/docs/navigation/NAVIGATION_FLOW.md)。
-地图公共工具放在 nav_common；跨模块坐标变换放在整体 common/geometry。
-
-已接入：[MPC 控制](src/navigation/nav_common/controller/README.md)、
-[Web 选点与三维地图](src/ui/README.md)、[Gazebo 自主仿真](src/simulation/README.md)。
-仿真快速启动：`bash scripts/runSimulation.sh`（需启用 `PURE_NAV_WITH_GAZEBO_SIM=ON` 构建）。
-导航工作台默认在 `127.0.0.1:8080`，自瞄工作台在 `127.0.0.1:8081`。
-`--no-autoaim` 只启动导航工作台，`--gui` 加开 Gazebo GUI。详见[仿真上手](assets/docs/getting-started/SIMULATION_QUICK_START.md)。
-全仓库 API 手册：[Markdown](assets/docs/reference/API_MANUAL.md) / [离线 HTML](assets/docs/reference/API_MANUAL.html)，
-覆盖公共接口、驱动通信、导航、自瞄、仿真、可视化、Web、公共工具及进程管理。
-专题参考：[导航 API](assets/docs/reference/NAVIGATION_API.md)、[自瞄 API](assets/docs/reference/AUTO_AIM_API.md)。
-更新文档：`python3 scripts/generateApiManual.py`，然后 `python3 scripts/buildDocs.py`；两者追加 `--check` 可校验产物。
-
-## 仿真资源
-
-默认仿真使用原 guganav 的 RMUL 2026 世界和 simulation_robot。可直接切换资源：
+先在 [navigation.yaml](config/navigation.yaml) 核对雷达安装位置（底盘 `chassis` 或云台 `gimbal`）、外参和输入，再检查[进程组](config/pure_nav.yaml)。完成构建与设备准备后执行静态检查。
 
 ```bash
-bash scripts/runSimulation.sh --world rmuc_2025 --robot pb2025_sentry_robot --team blue --gui
+bin/pure_nav --check-config
+bin/pure_nav_navigation_process --config config/navigation.yaml --check-config
 ```
 
-原世界、机器人和传感器资源集中存放于 [`assets/simulation`](assets/docs/guides/SIMULATION_ASSETS.md)，
-四种整车、九个世界及原启动逻辑见 [仿真说明](src/simulation/README.md)。
-原导航的点云先验和二维地图加载流程不接入本项目规划栈；二维 PGM 现在可作为 Web 调试参考层显示。
-GUI 模式包含 GPU MID360、IMU、相机与雷达显示面板；底盘/云台由独立原生 C++ 控制，
-材质兼容分析和 Fortress/Harmonic 实际渲染对照见 [仿真说明](src/simulation/README.md)。
+确认设备、共享内存和地图输出路径后，运行 `bin/pure_nav`。默认启动驱动、导航和 Web UI，使用 MID360 + Point-LIO 遥控建图，关闭自瞄、Web 目标和录包。自主运行还需先验地图与设备后端，详见[导航接入](assets/docs/navigation/NAVIGATION_INTEGRATION.md)。
 
+## 按任务查文档
 
-20261130 自瞄计划的开源对照、12 段视频回放和模型/预测效果边界见
-[实施与评测报告](assets/docs/research/AUTOAIM_20261130.md)。
+| 任务 | 使用与原理 | 实现与接口 |
+|---|---|---|
+| 理解定位、感知、规划与控制 | [导航入门](assets/docs/navigation/NAVIGATION_TUTORIAL.md) · [调用流程](assets/docs/navigation/NAVIGATION_FLOW.md) · [调参](assets/docs/guides/TUNING.md) | [导航目录](src/navigation/README.md) · [导航 API](assets/docs/reference/NAVIGATION_API.md) |
+| 理解目标检测、预测与云台控制 | [自瞄总览](assets/docs/autoaim/AUTOAIM_OVERVIEW.md) · [云台接入](assets/docs/guides/GIMBAL_CONTROL.md) | [自瞄模块](src/auto_aim/README.md) · [自瞄 API](assets/docs/reference/AUTO_AIM_API.md) |
+| 修改设备、进程或界面 | [参数体系](assets/docs/guides/CONFIGURATION.md) · [数据链路](assets/docs/architecture/SENSOR_DATA_PIPELINE.md) | [驱动](src/driver/README.md) · [运行时](src/navigation/nav_common/runtime/README.md) · [UI](src/ui/README.md) |
 
-20261203 计划已接入导航地形/ESDF/坐标轴显示、双车真实相机调试及障碍重叠脱困；
-[实施与验证报告](assets/docs/research/IMPLEMENTATION_20261203.md)。
+## 主线更新与验证
 
-20261217 计划完成仿真目录整理、HWSentryNav 动态障碍时间轴接入、问题驱动的导航入门指南和自瞄弹道/发射许可建议，分支、验证与边界见
-[实施与验证报告](assets/docs/research/IMPLEMENTATION_20261217.md)。
+- **导航** · [MINCO 规划](assets/docs/planning-algorithms/MINCO.md)支持两级规划中的局部优化。[动态障碍跟踪](assets/docs/research/HWSENTRYNAV_DYNAMIC_OBSTACLES_20261217.md)按轨迹到达时刻检查预测占用。
+- **自瞄** · [雷达辅助实验](assets/docs/research/AUTOAIM_LIDAR_ASSIST_20261217.md)记录视觉丢失期间的目标保持效果。[弹道模型](assets/docs/autoaim-algorithms/GIMBAL_BALLISTIC.md)提供拦截解和发射许可建议。
+- **调试** · 仿真可用 `--profile` 分析阶段耗时，用 `--record DIR` 自动录包。实车通过 `recording.directory` 启用。参见[线程预算](assets/docs/research/THREAD_BUDGET_20261217.md)及[2026-12-18 合入清单与测试记录](assets/docs/research/INTEGRATION_20261218.md)。
 
-20261218 将 `feat/thread-budget` 合入主线，审计全部本地/远端分支的合入情况，
-并新增按车速和事件自动启停、静止后自动停止的 MCAP 调试录包（Foxglove 可打开）。
-功能清单、仿真测试方案与录包用法见
-[分支合入与自动录包报告](assets/docs/research/INTEGRATION_20261218.md)。
+启用 `--tests` 构建后，执行 `ctest --test-dir build --output-on-failure`。应用、手动工具和诊断测试分别位于 `bin/`、`bin/tools/` 和 `bin/test/`。文档生成和校验见[维护说明](assets/docs/guides/REPOSITORY.md)。

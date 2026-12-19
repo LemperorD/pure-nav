@@ -119,7 +119,7 @@ $$
 
 ## 仓库实现与配置
 
-- [src/navigation/nav_common/perception/rog_map.cpp](../../../src/navigation/nav_common/perception/rog_map.cpp)
+- [src/navigation/perception/ROG-Map/rog_map.cpp](../../../src/navigation/perception/ROG-Map/rog_map.cpp)
 - [src/navigation/nav_common/perception/README.md](../../../src/navigation/nav_common/perception/README.md)
 
 `occupancy_mapping: true` 启用，集中参数见 [rog_map.yaml](../../../config/perception/rog_map.yaml)。

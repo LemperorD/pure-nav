@@ -11,6 +11,7 @@ Gazebo Classic、Ignition Gazebo 和 Gazebo Sim 不是本项目同一个可执�
 | **首次导航演示：Harmonic** | Gazebo Sim 8，`PURE_NAV_WITH_GAZEBO_SIM=ON` | `backend: gazebosim`；`config/simulation.yaml` 默认 RMUL 2026；可运行现有导航、Web、GUI 与渲染雷达链路 |
 | **独立同步后端：Fortress** | Ignition Gazebo 6，`PURE_NAV_WITH_IGNITION_GAZEBO=ON` | `backend: ignition`；`config/simulation/ignition.yaml`；当前验证同步步进、刚体速度与真值反馈 |
 | **已有兼容路线：Classic** | Gazebo Classic 11，`PURE_NAV_WITH_GAZEBO_CLASSIC=ON` | `backend: gazebo_classic`；`config/simulation/classic.yaml`；保留已有后端，不是 `runSimulation.sh` 的默认路线 |
+| **运动学验证：MuJoCo** | `PURE_NAV_WITH_MUJOCO=ON` | [simulation_mujoco.yaml](../../../config/simulation_mujoco.yaml) 使用速度注入和真值扫描，适合导航运动学验证。见[后端说明](../../../src/simulation/README.md#mujoco-运动学导航后端) |
 
 原迁入仿真资源来自使用 Fortress 的工程，当前完整导航演示的适配目标是 Harmonic。资源来源、当前 C++ 后端和你机器上安装的 GUI 版本应分别确认。
 
@@ -46,7 +47,7 @@ bash scripts/autoBuild.sh project \
 bin/pure_nav_sim_navigation --check-config
 ```
 
-脚本使用默认 `build/` 与 `bin/`，并清除独立构建模式。配置检查结果中的 `gazebo=1` 表示已编译对应 SDK；静态配置通过仍不保证实际世界、渲染驱动或端口可用。若 CMake 找不到 `gz-sim8`，应补齐对应开发库，不能通过将 YAML 改成 `ignition` 解决。
+脚本使用默认 `build/` 与 `bin/`，并清除独立构建模式。配置检查结果中的 `backend=gazebosim; available=1` 表示已编译对应 SDK；静态配置通过仍不保证实际世界、渲染驱动或端口可用。若 CMake 找不到 `gz-sim8`，应补齐对应开发库，不能通过将 YAML 改成 `ignition` 解决。
 
 ## 第四步：先跑无 GUI 导航，再开启渲染
 
@@ -88,6 +89,8 @@ bin/pure_nav_sim_navigation --config config/simulation.yaml \
 
 该命令只运行一个有界实验，不会自动创建 Web 页面或给出新目标。固定目标实验可使用 `--goal X Y`，目标必须依据所选场地确认，不能把其他场地的坐标直接复制过来。
 需要试 MINCO 局部优化时追加 `--planner grid_esdf_minco_opt`。
+
+要保存过程或比较耗时，按[录包与性能采样](../guides/RECORDING_AND_PROFILING.md)运行带固定目标的示例。要验证虚拟相机丢失目标后的行为，可对照[纯视觉与雷达辅助实验](../research/AUTOAIM_LIDAR_ASSIST_20261217.md)。
 
 ## 第五步：如需 Fortress，单独构建同步后端
 

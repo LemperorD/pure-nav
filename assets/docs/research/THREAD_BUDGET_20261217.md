@@ -23,6 +23,8 @@ CPU 真值雷达/地形，导航算法在同一个主线程里顺序运行。它
   [汇总](../simulation_render/20261217/thread_budget/summary.json)、
   [运行时探针](../simulation_render/20261217/thread_budget/runtime_probes.json)。
 
+<a id="测量边界"></a>
+
 ### 测量边界
 
 仿真进程只启动一个导航主循环；`pure_nav_sim_navigation` 中的 Gazebo/库线程池会创建约

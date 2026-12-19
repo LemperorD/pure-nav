@@ -6,6 +6,15 @@ Pure Nav 的目标是用纯粹的 C++ 工程实现 RoboMaster 比赛中**哨兵�
 
 这份文档首先帮助你认清整车、传感器和执行机构，再跑通仿真或实车的最小链路，随后从概念、数学模型和算法逐步理解系统。API 放在各任务的参考部分，适合模型和职责已经明确之后查阅。
 
+## 按任务进入文档
+
+| 现在想做什么 | 推荐阅读顺序 |
+|---|---|
+| 运行第一条链路 | [选择仿真或实车](../getting-started/QUICK_START.md) → [构建](../getting-started/BUILD.md) → [录包与性能采样](../guides/RECORDING_AND_PROFILING.md) |
+| 追踪一次导航决策 | [导航入门](../navigation/NAVIGATION_TUTORIAL.md) → [调用流程](../navigation/NAVIGATION_FLOW.md) → [线程拓扑](../architecture/NAVIGATION_THREAD_TOPOLOGY.md) |
+| 理解自瞄输出 | [自瞄总览](../autoaim/AUTOAIM_OVERVIEW.md) → [目标估计](../autoaim/TARGET_ESTIMATION.md) → [云台控制](../autoaim/AIM_CONTROL.md) |
+| 查主线更新和验证范围 | [合入清单与仿真用例](../research/INTEGRATION_20261218.md) → [仓库目录](../guides/REPOSITORY.md) → [API 手册](../reference/API_MANUAL.md) |
+
 ## 1. 哨兵的自主任务怎样分解
 
 哨兵的自主行为可以理解为“决定做什么，再决定怎样走、怎样观察和跟随”。例如，上层任务给出一个巡逻位置，导航需要生成可执行的运动；相机发现目标后，自瞄需要更新目标状态并生成云台参考。比赛状态、任务优先级和交战策略属于上层决策，不能简单等同于某个规划器或检测网络。

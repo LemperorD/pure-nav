@@ -36,17 +36,16 @@ V8 类别/颜色通道位置与上游后处理一致，当前确认的主要偏�
 | 近距前哨 | 6.21 → 1.02 | 11 → 2 |
 | 真实大符 | 10.57 → 1.98 | 21 → 2 |
 
-下面是英雄视频第 150 帧，左侧为旧输入，右侧为修复后的输入。背景框明显
-减少，右侧框落在可见装甲板上。框数下降不是准确率指标；尚未进行人工逐帧标注。
+英雄视频第 150 帧的对照中，修复输入后背景框明显减少，检测框落在可见装甲板上。框数下降不是准确率指标；尚未进行人工逐帧标注。
 
-![同帧输入归一化对照](../evaluation/20261201_detector_comparison.jpg)
+历史对照图 `20261201_detector_comparison.jpg` 未包含在当前仓库中。
 
 真实大符前 300 帧从 0 帧 Tracking 改为 239 帧 Tracking，视频第 150 帧已
 进入运动模型就绪状态。该结果也说明旧报告把“大符不稳定”直接归于几何、
 观测数据的分析不充分：必须先保证检测输入正确。没有标定的三维预测仍不能
 作为物理精度结论。前哨站的整车基线不适用三板，应使用独立 outpost 跟踪器。
 
-数值快照见 [JSON](../evaluation/20261201_normalization_comparison.json)。
+历史数值快照 `20261201_normalization_comparison.json` 未包含在当前仓库中。
 新视频和逐帧 CSV 在 `run/detector_audit/corrected_armor/`、`corrected_rune/`、
 `corrected_outpost/`。已删除 `run/20261130/` 的旧 debug 视频，以及
 `corrected_armor/` 中使用整车模型、未进入 Tracking 的前哨站 debug 视频；

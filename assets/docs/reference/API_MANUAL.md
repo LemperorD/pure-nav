@@ -1326,13 +1326,17 @@ Pangolin，窗口退出或父进程结束负责回收 Web。Web 异常退出会�
 | `bin/pure_nav_auto_aim_process` | `--config FILE --backend LIB.so --check-config` |
 | `bin/pure_nav_ui_process` | `--config FILE --check-config` |
 | `bin/pure_nav_config_check` | `kind candidate.yaml [original.yaml]`，供参数服务校验临时文件；kind 支持模块归属 |
-| `bin/pure_nav_sim_navigation` | config/snapshot/planner/controller/spin-rate/goal/duration/fast/trace/render-sensors/require-arrival/check-config，真值闭环 |
+| `bin/pure_nav_sim_navigation` | 真值闭环，支持 `--config`、`--snapshot`、`--planner`、`--controller`、`--spin-rate`、`--goal`、`--duration`、`--fast`、`--trace`、`--trace-poses`、`--render-sensors`、`--require-arrival`、`--check-config`、`--autoaim-config`、`--autoaim-snapshot` |
 | `bin/tools/pure_nav_slam_cli` | `--algorithm superlio|pointlio|fasterlio --config FILE [scan.txt ...]`；模式/先验/输出由配置读取 |
 | `bin/tools/pure_nav_simulation_cli` | `--config FILE --check-config --steps N --fast`，同步物理入口 |
 | `bin/tools/pure_nav_sim_robot` | vx/vy/yaw-rate/gimbal-yaw/gimbal-pitch/duration/output/fast/render-sensors，物理控制诊断 |
 | `bin/tools/imu_calibration_cli` | `--input CSV|- --config FILE --frame-id NAME --output FILE` |
 | `bin/test/test_driver_ui` | 驱动共享内存取流与诊断，可选图形能力，见驱动 README |
 | `bin/test/test_armor_inference` | `backend model v5|v8 input_scale [image.rgb width height]`，真实网络检查 |
+
+导航仿真用 `--profile` 输出分阶段耗时，用 `--record DIR` 启用自动 MCAP 录包。
+`--record-start-motion`、`--record-stationary-stop`、`--record-event-hold` 均以秒为单位。
+实机导航读取 `recording.directory`，详见[录包与性能采样](../guides/RECORDING_AND_PROFILING.md)。
 
 不将示例 shell 中省略号当作实际命令参数；字符串路径通过单独 argv 传入。
 IMU 标定 CLI 退出 0 成功、1 参数/格式/求解错误、2 输入结束但六面未完成；未完成不写结果。

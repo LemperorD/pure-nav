@@ -9,7 +9,7 @@
 | 文件 | 负责内容 |
 |---|---|
 | `config/pure_nav.yaml` | 实机进程启用、可执行文件、各进程配置 |
-| `config/navigation.yaml` | 建图/导航模式、算法选择、地图与回放数据、后端库 |
+| `config/navigation.yaml` | 建图/导航模式、算法选择、地图与回放数据、后端库、调试快照和[自动录包](RECORDING_AND_PROFILING.md) |
 | `config/driver.yaml` | 启用的驱动模块 |
 | `config/autoaim.yaml` | 自瞄算法、运行模式与设备后端选择 |
 | `config/ui.yaml` | Pangolin 与 Web 同时运行的开关、共用快照和局域网监听地址，见 [UI 说明](../../../src/ui/README.md) |

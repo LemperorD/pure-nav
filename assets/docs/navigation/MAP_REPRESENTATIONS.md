@@ -72,7 +72,7 @@
 | 地图字段与单层地表合同 | [`nav_ds.hpp`](../../../src/core/data/nav_ds.hpp)：`TerrainCell`、`TerrainMap`、`PlanningInput` |
 | 先验只交给 SLAM；感知快照；两个规划入口 | [`navigation_runtime.cpp`](../../../src/navigation/nav_common/runtime/navigation_runtime.cpp)：构造函数、`perceive`、`planningInput`、`planGlobal`、`planLocal` |
 | JPS 真正的地图输入和局部重规划行为 | [`planner/factory.cpp`](../../../src/navigation/nav_common/planner/factory.cpp)：`globalPlan`、`localPlan`、`plan` |
-| ROG 占据与距离切片 | [`rog_map.cpp`](../../../src/navigation/nav_common/perception/rog_map.cpp)、[`rog_map.yaml`](../../../config/perception/rog_map.yaml) |
+| ROG 占据与距离切片 | [`rog_map.cpp`](../../../src/navigation/perception/ROG-Map/rog_map.cpp)、[`rog_map.yaml`](../../../config/perception/rog_map.yaml) |
 | 网页先验及显示图层 | [`ui.yaml`](../../../config/ui.yaml)、[`web/app.js`](../../../src/ui/web/app.js) |
 | 仿真真值来源 | [`sim_navigation.cpp`](../../../src/app/sim_navigation.cpp)、[`gazebo_sim.cpp`](../../../src/simulation/backends/gazebo_sim/gazebo_sim.cpp) |
 
