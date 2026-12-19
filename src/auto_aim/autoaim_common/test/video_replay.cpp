@@ -441,6 +441,17 @@ namespace {
     if (!processed) {
       throw std::runtime_error("video has no readable frames");
     }
+    // 区分类别不匹配与跟踪器未收敛，保留用户显式选择的跟踪器。
+    const bool only_outpost = classes.size() == 1 && classes.count(6);
+    if (options.tracker == "vehicle_ekf" && only_outpost) {
+      std::cerr << "[TRACKER_CLASS_MISMATCH] " << path.filename()
+                << ": only class 6 observed; vehicle_ekf accepts 0..5. "
+                   "Use --tracker outpost for class 6.\n";
+    } else if (options.tracker == "outpost" && !classes.empty()
+               && !classes.count(6)) {
+      std::cerr << "[TRACKER_CLASS_MISMATCH] " << path.filename()
+                << ": outpost requires class 6; none observed.\n";
+    }
     const double elapsed = milliseconds(begin) / 1000;
     summary << std::quoted(path.filename().string()) << ',' << width << ','
             << height << ',' << fps << ',' << processed << ',' << invalid << ','
