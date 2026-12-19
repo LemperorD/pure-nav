@@ -15,10 +15,13 @@ namespace pure::autoaim::predictor {
     double angular_acceleration_std{3};  ///< 角加速度谱幅。
     double gate_distance_m{0.5}, gate_yaw_rad{0.8};  ///< 关联硬门限。
     double max_speed_rps{20};  ///< 允许加速回放，绝对角速度上限。
+    double height_offset_std_m{
+        0.15};  ///< 面 1、2 相对面 0 高差的初始标准差，0 固定等高。
   };
 
   /**
-   * @brief 五维前哨站 EKF [cx,cy,z,theta,omega]，相邻装甲板相隔 2pi/3。
+   * @brief 七维前哨站 EKF [cx,cy,z0,theta,omega,dz1,dz2]，相邻装甲板相隔
+   * 2pi/3。
    * @note 位置/法向须在连续重力对齐参考系；固定中心允许小量随机游走。
    * 实例由调用线程独占，每次 predict 开始新帧，每面最多更新一次。
    */
@@ -38,12 +41,14 @@ namespace pure::autoaim::predictor {
     bool initialized() const noexcept;
     /** @brief 返回指定面在 dt 秒后的 [x,y,z,yaw]，面编号为 0..2。 */
     Eigen::Vector4d armor(int face, double dt = 0) const;
+    /// @brief 指定面的当前量测雅可比，行顺序为 x,y,z,yaw。
+    Eigen::Matrix<double, 4, 7> observationJacobian(int face) const;
     /** @brief 当前某面速度，m/s，包含旋转运动。 */
     Eigen::Vector3d velocity(int face) const;
-    /** @brief 状态只读引用 [cx,cy,z,theta,omega]。 */
-    const Eigen::Matrix<double, 5, 1>& state() const noexcept;
+    /** @brief 状态只读引用 [cx,cy,z0,theta,omega,dz1,dz2]。 */
+    const Eigen::Matrix<double, 7, 1>& state() const noexcept;
     /** @brief 状态协方差，与 state 同序。 */
-    const Eigen::Matrix<double, 5, 5>& covariance() const noexcept;
+    const Eigen::Matrix<double, 7, 7>& covariance() const noexcept;
     /** @brief 本帧实际接受量测的面位图。 */
     unsigned observedMask() const noexcept;
     /** @brief 最近最高置信度已匹配面。 */
@@ -51,9 +56,9 @@ namespace pure::autoaim::predictor {
 
   private:
     OutpostOptions options_;
-    Eigen::Matrix<double, 5, 1> state_{Eigen::Matrix<double, 5, 1>::Zero()};
-    Eigen::Matrix<double, 5, 5> covariance_{
-        Eigen::Matrix<double, 5, 5>::Zero()};
+    Eigen::Matrix<double, 7, 1> state_{Eigen::Matrix<double, 7, 1>::Zero()};
+    Eigen::Matrix<double, 7, 7> covariance_{
+        Eigen::Matrix<double, 7, 7>::Zero()};
     bool initialized_{false};
     int color_{-1}, selected_{0};
     unsigned mask_{0};

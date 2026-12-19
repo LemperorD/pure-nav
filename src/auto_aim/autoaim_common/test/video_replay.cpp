@@ -293,7 +293,9 @@ namespace {
     csv << "frame,time_s,detect_valid,detections,tracking,track_id,detect_ms,"
            "track_ms,cx,cy,cz,omega,rA,rB,dh,geometry_ready,observed_mask,"
            "special_kind,special_cx,special_cy,special_cz,special_omega,"
-           "motion_ready,fit_rms_rad,predicted_x,predicted_y,predicted_z\n";
+           "motion_ready,fit_rms_rad,predicted_x,predicted_y,predicted_z,"
+           "outpost_mask,outpost_selected,z0_m,z1_m,z2_m,"
+           "z0_var_m2,z1_var_m2,z2_var_m2\n";
     const double scale = std::min(1.0, double(options.output_width) / width);
     const cv::Size size((cvRound(width * scale) / 2) * 2,
                         (cvRound(height * scale) / 2) * 2);
@@ -427,6 +429,18 @@ namespace {
             << state.predicted_position.z();
       } else {
         csv << ",,,,,,,,,,";
+      }
+      if (target.outpost) {
+        const auto& model = *target.outpost;
+        csv << ',' << model.observed_face_mask << ',' << model.selected_face;
+        for (const auto& face : model.armors) {
+          csv << ',' << face.pose.position.z();
+        }
+        for (const auto& face : model.armors) {
+          csv << ',' << face.covariance(2, 2);
+        }
+      } else {
+        csv << ",,,,,,,,";
       }
       csv << '\n';
       ++processed;

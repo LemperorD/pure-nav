@@ -395,11 +395,15 @@ namespace pure::autoaim::detail {
     if (options_.kind == Kind::kOutpost) {
       core::OutpostState state;
       const auto& x = outpost_.state();
-      state.center_position = x.head<3>();
+      // 对外中心高度为三面平均值，保留原五维消息及其协方差语义。
+      Eigen::Matrix<double, 5, 7> center =
+          Eigen::Matrix<double, 5, 7>::Identity();
+      center(2, 5) = center(2, 6) = 1.0 / 3.0;
+      state.center_position = (center * x).head<3>();
       state.radius_m = options_.outpost.radius_m;
       state.phase_rad = x[3];
       state.angular_speed_rps = x[4];
-      state.covariance = outpost_.covariance();
+      state.covariance = center * outpost_.covariance() * center.transpose();
       state.observed_face_mask = outpost_.observedMask();
       state.selected_face = outpost_.selectedFace();
       state.horizon_s = std::min(
@@ -411,12 +415,9 @@ namespace pure::autoaim::detail {
         state.armors[face].pose.orientation = Eigen::AngleAxisd(
             p[3], core::Vec3d::UnitZ());
         state.armors[face].velocity = outpost_.velocity(face);
-        Eigen::Matrix<double, 4, 5> h = Eigen::Matrix<double, 4, 5>::Zero();
-        h.topLeftCorner<3, 3>().setIdentity();
-        h(0, 3) = state.radius_m * std::sin(p[3]);
-        h(1, 3) = -state.radius_m * std::cos(p[3]);
-        h(3, 3) = 1;
-        state.armors[face].covariance = h * state.covariance * h.transpose();
+        const auto h = outpost_.observationJacobian(face);
+        state.armors[face].covariance = h * outpost_.covariance()
+                                      * h.transpose();
         state.predicted_positions[face] =
             outpost_.armor(face, state.horizon_s).head<3>();
       }
