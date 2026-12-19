@@ -49,11 +49,12 @@ bin/pure_nav_navigation_process --config config/navigation.yaml --check-config
 | 理解定位、感知、规划与控制 | [导航入门](assets/docs/navigation/NAVIGATION_TUTORIAL.md) · [调用流程](assets/docs/navigation/NAVIGATION_FLOW.md) · [调参](assets/docs/guides/TUNING.md) | [导航目录](src/navigation/README.md) · [导航 API](assets/docs/reference/NAVIGATION_API.md) |
 | 理解目标检测、预测与云台控制 | [自瞄总览](assets/docs/autoaim/AUTOAIM_OVERVIEW.md) · [云台接入](assets/docs/guides/GIMBAL_CONTROL.md) | [自瞄模块](src/auto_aim/README.md) · [自瞄 API](assets/docs/reference/AUTO_AIM_API.md) |
 | 修改设备、进程或界面 | [参数体系](assets/docs/guides/CONFIGURATION.md) · [数据链路](assets/docs/architecture/SENSOR_DATA_PIPELINE.md) | [驱动](src/driver/README.md) · [运行时](src/navigation/nav_common/runtime/README.md) · [UI](src/ui/README.md) |
+| 调试 SLAM、雷达与时间同步 | [SLAM 实车调试经验](assets/docs/guides/SLAM_DEBUGGING.md) | [Livox 驱动](src/driver/livox_driver/README.md) · [录包模块](src/common/recording/README.md) |
 
 ## 主线更新与验证
 
 - **导航** · [MINCO 规划](assets/docs/planning-algorithms/MINCO.md)支持两级规划中的局部优化。[动态障碍跟踪](assets/docs/research/HWSENTRYNAV_DYNAMIC_OBSTACLES_20261217.md)按轨迹到达时刻检查预测占用。
 - **自瞄** · [雷达辅助实验](assets/docs/research/AUTOAIM_LIDAR_ASSIST_20261217.md)记录视觉丢失期间的目标保持效果。[弹道模型](assets/docs/autoaim-algorithms/GIMBAL_BALLISTIC.md)提供拦截解和发射许可建议。
-- **调试** · 仿真可用 `--profile` 分析阶段耗时，用 `--record DIR` 自动录包。实车通过 `recording.directory` 启用。参见[线程预算](assets/docs/research/THREAD_BUDGET_20261217.md)及[2026-12-18 合入清单与测试记录](assets/docs/research/INTEGRATION_20261218.md)。
+- **调试** · 仿真可用 `--profile` 分析阶段耗时，用 `--record DIR` 自动录包。实车通过 `recording.directory` 启用。调 SLAM 前先读[SLAM 实车调试经验](assets/docs/guides/SLAM_DEBUGGING.md)。参见[线程预算](assets/docs/research/THREAD_BUDGET_20261217.md)及[2026-12-18 合入清单与测试记录](assets/docs/research/INTEGRATION_20261218.md)。
 
 启用 `--tests` 构建后，执行 `ctest --test-dir build --output-on-failure`。应用、手动工具和诊断测试分别位于 `bin/`、`bin/tools/` 和 `bin/test/`。文档生成和校验见[维护说明](assets/docs/guides/REPOSITORY.md)。

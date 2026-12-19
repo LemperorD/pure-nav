@@ -1,0 +1,240 @@
+# SLAM 实车调试经验
+
+> 记录人：LemperorD  
+> 记录时间：2026-12-20 04:39（Asia/Shanghai）  
+> 背景：调试一个无人机巡检 SLAM 项目时的心得  
+> 本文位置：pure-nav `assets/docs/guides/SLAM_DEBUGGING.md`（同一经验也整理在 guganav）
+
+**给 AI 代理：** 修改或排查 SLAM、雷达驱动、时间同步、录包、调参相关代码/配置前，先完整阅读本文；分析问题时要给出实测依据（MCAP、日志、配置、命令输出），不要只根据默认参数下结论。排查或修复完成后，还要把新的 bug 结论与调试心得补充到本文（见第 7 节）。根目录 [`AGENTS.md`](../../../AGENTS.md)、[`CLAUDE.md`](../../../CLAUDE.md) 和 [`AGENT.md`](../../../AGENT.md) 也指向本文。
+
+这份文档记录的是我在调试一个无人机巡检 SLAM 项目时得到的经验和习惯。项目对象是无人机巡检，不是地面哨兵；但雷达频率取舍、实验数据留存、传感器与上位机 PTP 时间同步、网页调试和现场 WiFi/NTP 风险这些问题是共通的。本文按 pure-nav 的输入、录包和 Web 调试入口做了对应，供后续做导航/SLAM 的同学参考。重点不是某个参数的具体数值，而是**怎么测、怎么留证据、怎么避免时间基准被破坏**。
+
+## 0. 结论速览
+
+1. **雷达的“实际转动/出帧频率”和“驱动/应用侧组帧频率”是两个量。** 组帧长度和抽稀比例应当实测选取；对 Point-LIO 来说，单帧点云过大容易处理不过来，过小又会让状态更新与感知点云不足。
+2. **实验数据一定要留下来。** 录包、配置、日志、代码版本和实验条件缺一不可。AI 时代离线回放和批量调参的成本很低，真正稀缺的是可复现的数据。
+3. **雷达和上位机要做时间同步，优先用 PTP。** 如果时间基准不一致，采集过程中会出现雷达时间戳调变；PTP 让传感器使用内部时间戳，不再依赖数据到达上位机的时间，对网口相机同样适用。
+4. **网页端调试很好用，但上赛场前要关掉 WiFi/NTP 自动校时。** 主机时间一旦在运行中被 NTP 校正，PTP 会把传感器时间一起带跳，SLAM 会出大问题。
+
+## 1. 雷达频率：先把两个频率分开，再实测组帧长度和密度
+
+### 1.1 两个频率不是一回事
+
+有些雷达自身的转动频率或出帧频率是固定的，应用侧还可以决定多久组一帧、每帧取多少点。前者是传感器真实出数据/转动的速度，后者决定 SLAM 每次拿到多长时间、多少点的数据。两者不能互相替代，也不能直接拿应用侧参数当传感器实际频率。
+
+在 pure-nav 中，相关的入口是：
+
+| 位置 | 参数/行为 | 当前值 | 含义 |
+| --- | --- | --- | --- |
+| `config/navigation.yaml` | `input.scan_duration_ms` | `100` ms | `LivoxInput` 按这个时间窗把共享内存里的原始点云包组成一帧 |
+| 同上 | `input.point_stride` | `3` | 每 3 个原始点保留 1 个，保留原始采样时间 |
+| `src/driver/livox_driver/src/livox_types.cpp` | `FrameAssembler` | 100 ms 兜底 | 驱动回调/重建帧时，按 `frame_cnt` 或 100ms 设备时间窗分帧 |
+| `config/navigation.yaml` | `algorithms.slam` | `pointlio` | 选择 SLAM 算法；Point-LIO 参数在 `config/slam/pointlio.yaml` |
+
+注意这两条组帧路径不要混淆：导航里的 `LivoxInput` 直接消费共享内存里的原始包，按 `input.scan_duration_ms` 组帧；驱动内部的 `FrameAssembler` 供驱动回调/重建帧使用，按 `frame_cnt` 或 100ms 设备时间窗兜底。只改 SLAM 的帧长时改前者；如果也要让驱动回调统一换帧长，后者才需要一起改。
+
+`input.scan_duration_ms` 和 `input.point_stride` 决定的是“交给 SLAM 的一帧有多长、多密”，不是雷达自身的出帧/转动频率。当前 pure-nav 没有单独的 `publish_freq` 和 `lidar_time_inte` 参数，不要照搬其他 ROS 仓库的名字；在本仓库里对应的是上述输入组帧参数和 `config/slam/pointlio.yaml` 内部的滤波参数。
+
+Point-LIO 是逐点更新状态的：每个被保留的点都会进入滤波更新。单帧点云越大（时间窗变长或抽稀变小），单次处理时间越长，容易产生队列积压；单帧点云越小，每帧有效点变少，状态更新和下游感知拿到的点云也会减少。因此不能在不知道传感器实际能力和处理器耗时的情况下拍一个值。
+
+### 1.2 怎么实测选组帧参数
+
+1. **固定条件。** 同一场景/路线、同一传感器安装、同一 `point_stride` 和 Point-LIO 参数、同一启动方式；尽量关闭额外渲染和录包以外的负载。每种组合至少跑 2~3 次。
+2. **先测两个频率。** 传感器实际转动/出帧频率用厂商工具或驱动状态确认；应用侧实际交付帧率看 `LivoxInput` 周期日志中的 `scans` 变化，或从录包中的扫描时间戳统计。当前实现会每 5 秒打印类似：
+
+   ```text
+   [INFO] Livox input packets=... imu=... scans=... rejected_scans=... packet_gaps=... buffered_imu=... waiting_scans=...
+   ```
+
+   `scans` 的变化率是交付给 SLAM 的扫描频率，`rejected_scans`、`packet_gaps` 和 `waiting_scans` 用来判断是否有丢包、缺口或积压。不要拿线程到达时间当作传感器采样时间。
+3. **扫 `scan_duration_ms` 和 `point_stride`。** 每次只改一个或一组明确相关的参数，其他不动。记录：单帧点数、单帧头尾时间跨度、Point-LIO 每帧处理耗时（或日志中的耗时）、交付帧率/积压、CPU/内存、里程计漂移和跳变。
+4. **看下游感知。** Point-LIO 给导航用的点云和地形输入都在同一条链路上，调参时不能只看 LIO 自己的耗时；如果帧太小导致感知点云不够，导航侧一样会变差。
+5. **根据数据定参数。** 目标是处理能力跟得上、延迟稳定、不积压，同时单帧点数足以支撑下游；不要照抄一个“看起来常用”的值，也不要只看单帧点数不看帧长。
+
+建议把结果记成下面这样，并和数据一起保存：
+
+| 传感器实际频率 (Hz) | `scan_duration_ms` | `point_stride` | 单帧点数 | Point-LIO 单帧耗时 (ms) | 交付帧率/积压 | 漂移、抖动、下游表现 | 结论 |
+| --- | ---: | ---: | ---: | ---: | --- | --- | --- |
+| 实测填写 | 实测填写 | 实测填写 | 实测填写 | 实测填写 | 实测填写 | 实测填写 | 保留/放弃 |
+
+## 2. 实验数据：录下来，才有资格离线调参
+
+### 2.1 为什么必须留数据
+
+调参时最容易发生的事是：当时看轨迹感觉对了，过两天想复现，参数、配置、代码版本和场景已经对不上；或者一次现场只改一个参数，没法做多组对照。**记录本文时，pure-nav 当前上位机的 `run/` 下没有看到成体系的 SLAM MCAP 实验数据**，这是目前最需要补的一环。
+
+AI 时代，把数据留下来比过去更有价值：可以离线批量回放、自动提取指标、扫描参数组合、让 AI 帮助分析日志。但这些的前提都是**有数据**。只留下一个“感觉不错”的结论，下次只能重新猜。
+
+### 2.2 一次实验至少保存什么
+
+pure-nav 已有 MCAP 自动录包和分阶段性能采样，见 [`RECORDING_AND_PROFILING.md`](RECORDING_AND_PROFILING.md) 和 [`录包模块`](../../../src/common/recording/README.md)。复盘时优先使用这套格式，不要另起一套：
+
+1. **MCAP 录包**：实车在 `config/navigation.yaml` 的 `recording` 段启用 `directory`；仿真用 `--record DIR`。录包器按运动/事件自动启停，主题包括 `/pn/state`、`/pn/command`、`/pn/event`、`/pn/goal`、路线/轨迹、地形、动态障碍、扫描、地图、IMU 和录包事件等，完整列表见录包模块说明。
+2. **当次配置**：`config/navigation.yaml`、`config/pure_nav.yaml`、`config/slam/pointlio.yaml`、`config/driver/livox.yaml`、`config/driver/livox_mid360.json`，以及实际启动参数。
+3. **时间和运行日志**：节点 stdout/stderr、`[INFO] Livox input ...` 周期日志、CPU/内存、PTP/时间同步状态、是否连接 WiFi、是否开启自动校时。`PURE_NAV_LOG_DIR=run/logs` 可保留各进程日志（见[Point-LIO 实机测试](../getting-started/POINTLIO_LIVE_TEST.md)）。
+4. **代码版本**：`git rev-parse HEAD`、`git status`、未提交的 `git diff`。没有代码版本，回放结果无法归因。
+
+注意现有 MCAP 里的 `/pn/scan` 是 5 Hz、最多 20000 点的调试扫描，不是全量原始雷达包。做导航/控制参数回放时通常够用；如果要复现 Point-LIO 的完整输入，需要另行保存全量点云/IMU 或使用仓库支持的离线扫描文件，不能默认现有 MCAP 足够。
+
+### 2.3 建议的目录和录制方式
+
+`run/` 已被 `.gitignore` 忽略，适合放录包和日志，但不会进 Git，记得拷走备份。建议一次实验一个目录：
+
+```text
+run/recordings/
+└── 20261220_051234_slam_room207/
+    ├── *.mcap        # MCAP 录包
+    ├── config/       # 当次 yaml / json / 启动参数
+    ├── logs/         # 节点日志、周期统计、系统指标
+    └── README.md     # 场景、操作、现象、结论、复现方法
+```
+
+配置和代码状态的保存示例（录包本身由自动录包器写入对应目录）：
+
+```bash
+cd ~/Project/pure-nav
+RUN=run/recordings/$(date +%Y%m%d_%H%M%S)_slam
+mkdir -p "$RUN/config" "$RUN/logs"
+
+cp config/navigation.yaml config/pure_nav.yaml "$RUN/config/"
+cp config/driver/livox.yaml config/driver/livox_mid360.json "$RUN/config/"
+cp config/slam/pointlio.yaml "$RUN/config/"
+git rev-parse HEAD > "$RUN/git_head.txt"
+git status --short > "$RUN/git_status.txt"
+git diff > "$RUN/git_dirty.patch"
+```
+
+录制结束后用 Foxglove 打开 MCAP，确认主题、时长和消息计数正常，并检查 `recording_dropped` 是否为 0（仿真 JSON 或日志）。每个实验目录的 `README.md` 至少写清楚：
+
+- 日期、操作人、场景/地图、是否视觉/导航满载；
+- 雷达型号/固件、实际转动/出帧频率、`scan_duration_ms`、`point_stride`、SLAM 算法和参数；
+- 主机时间、PTP 是否锁定、`time_type`、WiFi/NTP 状态；
+- 代码 commit、是否有未提交改动、实际启动命令；
+- 本次运动方式、异常现象、MCAP 时长/大小、是否可复现；
+- 本次结论，以及下次应该继续从哪里开始。
+
+### 2.4 离线回放和调参
+
+把 MCAP 和配置拷到自己的电脑上离线分析，不要在装传感器的上位机上做全量扫描和批量回放，避免和采集抢 I/O 和 CPU。回放前先确认代码版本和配置与录制时一致；每次只改一个变量，用同一段数据比较同一组指标。AI 可以帮忙批量解析日志、整理录包指标、枚举参数，但评估必须以真实回放为准，不能把“现场感觉”当成结论。
+
+离线仿真回放和录包触发规则见 [`RECORDING_AND_PROFILING.md`](RECORDING_AND_PROFILING.md)；如果要用 `config/navigation.yaml` 的 `scans` 离线扫描输入重跑 LIO，先确认扫描文件格式和所需的 IMU 数据，具体入口见[参数目录](CONFIGURATION.md)。
+
+## 3. 雷达/上位机时间同步：PTP
+
+### 3.1 为什么必须同步
+
+雷达和上位机时间不同步时，采集过程中会出现雷达时间戳调变：帧间隔忽大忽小、时间回退或大跳，点时间戳和 IMU 对不上。Point-LIO 依赖雷达与 IMU 的时间配准以及帧内运动补偿，时间基准一乱，后面再怎么调滤波参数都无法保证结果。出现这类现象时，应先查时间源，而不是先怀疑 LIO 算法。
+
+pure-nav 目前的 Livox 输入已经做了两件重要的事，见 `src/navigation/nav_common/runtime/livox_input.cpp`：
+
+- 两路设备时间共用一个映射到主机单调时钟的固定偏移，保留设备时间差，不按各自到达时间打戳；
+- 检测设备/`time_type` 变化和点云、IMU 时钟回退，异常时明确报错并要求重启，而不是继续使用不连续的惯性历史。
+
+这些机制避免了“用到达时间凑时间戳”的问题，但**不等于传感器与上位机的绝对时钟同步**。如果还要接网口相机、多个传感器，或者需要绝对时间对齐，仍然要用 PTP 把设备统一到同一时基。
+
+### 3.2 推荐做法
+
+- 雷达和上位机做 PTP 同步。雷达在传感器内部打时间戳，PTP 把传感器时钟校准到上位机时间；这样驱动和算法不需要用“数据到达上位机的时间”去近似采样时刻，网络和接收延迟也不影响时间戳。
+- 对网口相机同样适用：用相机内部时间戳配合 PTP，比按上位机收到图像的时间估计曝光时刻更可靠。视觉和激光雷达一起使用时，统一到同一时间基准尤其重要。
+- 验收时检查雷达原始包或驱动状态里的 `time_type`：按 Livox SDK 的定义，`0` 为无同步，`1` 为 gPTP/PTP，`2` 为 GPS。实际使用 PTP 时，期望看到稳定的 `time_type=1`；如果日志出现 `Livox device/time_type changed; restart SLAM`，先查时间源。
+
+另外，PTP 只解决“传感器和上位机是否使用同一个时钟”。pure-nav 的 `config/slam/pointlio.yaml` 里没有独立的 `time_diff_lidar_to_imu` 参数；如果需要标定雷达与 IMU 的固定时间差，仍要按当前传感器和驱动的实际约定处理，不要把 PTP 当成外参/安装标定的替代品。
+
+### 3.3 上线前检查
+
+1. **主机时间先设对。** 开机先看 `date`/`timedatectl`；如果主机自己的系统时间就是错的，雷达 PTP 同步后也会跟着错。
+2. **配置 PTP。** Linux 上位机侧通常使用 `linuxptp` 的 `ptp4l` + `phc2sys`（或对应的系统服务）；按当前雷达/相机的 PTP 角色配置主机为 master 或 slave，并确认网卡支持硬件时间戳。**记录本文时，pure-nav 这台上位机上还没有安装 `ptp4l`/`phc2sys`**，说明 PTP 不能只停留在口头约定，需要先安装、配置并验证。
+3. **只保留一个时间权威。** PTP 运行期间，关闭 WiFi 和 NTP/chrony 等自动校时（见第 4 节），避免主机时钟被另一路时间源改动。
+4. **PTP 先锁定，再开始采集/SLAM。** 确认锁定后记录主机时间、PTP 状态和雷达 `time_type`；启动 `bin/pure_nav` 前先看 `--check-config` 和驱动/导航日志。
+5. **回放时检查时间连续性。** 相邻帧时间间隔是否稳定，有没有回退或大跳。日志里出现 `Livox point clock regressed/duplicated`、`IMU clock regressed/duplicated` 或 `device/time_type changed` 时，先查时间源，不要先改 LIO 参数。
+
+为什么 WiFi/NTP 会影响已经做了时间映射的 pure-nav？因为 pure-nav 的固定偏移映射依赖设备时间本身连续。如果雷达通过 PTP 跟随主机墙钟，而主机墙钟又在运行中被 NTP 校正，雷达内部时间戳会跟着跳，固定偏移映射就会看到时间跳变，轻则数据出现缺口，重则触发时钟回退/切换错误，SLAM 结果直接不可用。
+
+## 4. 网页端调试与赛场 WiFi/NTP 风险
+
+### 4.1 网页端调试
+
+pure-nav 的导航与自瞄都有浏览器调试工作台，启动 `bin/pure_nav` 后访问 `http://<主机IP>:8080`（导航）和 `http://<主机IP>:8081`（自瞄），参数页面在对应端口的 `/parameters`；监听地址和端口在 `config/ui.yaml`。完整说明见 [`src/ui/README.md`](../../../src/ui/README.md)。
+
+调试阶段很推荐使用：看实时快照、目标、轨迹、地形和参数，比在终端里反复改配置和重启快很多。使用前注意：
+
+- 默认 `config/ui.yaml` 面向可信局域网，无登录；不要把端口暴露到不可信网络。
+- Web 是调试快照和参数界面，不等于全量原始传感器流；需要高频原始数据时用 MCAP/离线分析。
+- 修改共享配置后注意默认 `web_goals` 和 `motion` 的组合，避免在遥控建图时误发目标。
+
+### 4.2 为什么上赛场要禁 WiFi
+
+上位机连上可访问 NTP 的网络（例如 WiFi）后，系统里的 NTP 客户端会联网校准主机时间。如果雷达正在通过 PTP 跟主机对时：
+
+1. 雷达已经同步到主机当时的时间（可能是一个不正确的本地时间）；
+2. WiFi 连上后，NTP 把主机时间校正到另一个时间；
+3. PTP 再把雷达内部时间戳跟着拉到新的主机时间；
+4. 采集中雷达时间戳出现很大跳变，SLAM 内部的时间顺序和帧间隔被破坏，定位容易直接发散，或者触发 pure-nav 的时钟回退/切换错误。
+
+所以比赛和正式采集时不要依赖“连着 WiFi 自动校时”。正确顺序是：**先确认主机时间正确 → 关闭 WiFi 和自动 NTP → 再让雷达 PTP 同步 → 开始采集**。
+
+记录本文时，在这台上位机上检查到：WiFi 已连接，`systemd-timesyncd` 处于 `enabled` 且 `active`，`timedatectl` 显示 NTP 已启用、系统时间已同步。这正是会触发自动校时的配置，不能一边保持它，一边把主机时间当作 PTP 的稳定基准。
+
+### 4.3 现场操作注意
+
+- 关闭 WiFi 前确认自己不是通过 WiFi SSH 登录；优先用有线网口或本地终端，避免把自己断开。用网页端调试时也要准备有线/本地显示等替代链路。
+- 常见检查/操作（按实际系统选择）：
+
+  ```bash
+  timedatectl
+  systemctl is-active systemd-timesyncd chrony ntp
+  nmcli radio wifi off          # 或 sudo rfkill block wifi
+  sudo timedatectl set-ntp false  # 先确认主机时间正确；按实际 NTP 服务确认已停
+  ```
+
+  对 `ntp`/`chrony` 服务，必要时用 `systemctl disable --now <service>`。操作后再次用 `timedatectl` 和 `systemctl is-active` 确认。
+- 关闭的不是“连网工具”本身，而是**会自动改主机时钟的服务**。如果确实需要裁判系统等绝对时间，请在场外先统一好时间基准并记录，采集过程中不要让主机时钟自动校正。
+- 如果之后重新启用 WiFi，要重新走一遍时间检查流程，不要以为上次关过就一直有效。
+
+## 5. 一次 SLAM 实验的最小检查清单
+
+- [ ] 主机时间已核对；WiFi 已断；NTP/chrony/timesyncd 不会在运行中触发
+- [ ] PTP 已配置并锁定（或明确记录本次不使用 PTP）；雷达 `time_type` 稳定，传感器时间戳连续
+- [ ] `input.scan_duration_ms` 与 `input.point_stride` 已记录，本次参数有之前的实测依据
+- [ ] MCAP 录制已开启，配置、代码版本、日志同步保存
+- [ ] 记录起止时间、场景和现象；结束后用 Foxglove/日志校验，并把 MCAP 和配置拷贝到本地
+
+## 6. 记录本文时 pure-nav 上位机的现状（2026-12-20）
+
+- 当前上位机为 Ubuntu 22.04；pure-nav 当前工作分支为 `codex/vision-replay`（有与本记录无关的本地改动）。
+- `run/` 下没有找到成体系的 SLAM `.mcap` 实验数据。
+- 主机 WiFi 已连接；`systemd-timesyncd` 为 `enabled` 且 `active`，`timedatectl` 显示 NTP 已启用、系统时间已同步。
+- 未安装 `ptp4l`/`phc2sys`（未安装 `linuxptp`），PTP 尚未配置。
+
+以上几项正好对应后面的待办：先把 PTP 和时间基准固定下来，把 WiFi/NTP 禁止自动校时的配置固化，再开始攒可回放的实验数据。建议在完成这些之前，不要依赖长时间 SLAM 采集结果下结论。
+
+## 7. 持续维护：把新的 bug 和心得补进来
+
+这份文档是活文档，不是一次性的总结。后续同学调 SLAM、雷达、时间同步、录包或导航参数时，遇到 bug、找到根因、形成新的调参结论，都要把可复用的部分补到这里；不要只留在聊天记录、提交信息或脑子里。
+
+**给 AI 代理：** 在完成 SLAM/雷达/时间同步相关的排查或修复后，应主动把新的现象、排查路径、根因、修复方式和验证数据追加到本文；如果结论尚未验证，明确标注“待验证”，不要写成定论。追加前先搜索本文是否已有同类条目，有则补充或合并，避免重复。
+
+每条新增记录至少包含：
+
+- 日期和触发条件（场景、传感器、代码分支/commit）；
+- 现象（时间戳跳变、漂移、积压、丢帧等）和可复现方式；
+- 排查路径（是怎么一步步缩小范围的，而不是只写最后结论）；
+- 根因、修复或参数变化；
+- 验证数据和证据位置（MCAP、日志、指标、命令输出）；
+- 还没解决的问题。
+
+如果产生了新的实验数据，按第 2 节保存到 `run/recordings/`，在条目里留索引，不要把大包提交到 Git。修改本文后运行 `python3 scripts/buildDocs.py` 重新生成文档门户，再用 `python3 scripts/buildDocs.py --check` 检查是否过期。
+
+### 新增条目模板
+
+```markdown
+### YYYY-MM-DD 标题
+
+- 场景 / 版本：
+- 现象：
+- 排查路径：
+- 根因：
+- 修复或参数：
+- 验证证据：
+- 遗留问题：
+```
