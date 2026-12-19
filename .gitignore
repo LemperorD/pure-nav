@@ -3,6 +3,12 @@
 .cache/
 
 .env/
+!/.env/
+/.env/*
+!/.env/.gitkeep
+
+# 本地临时编辑与移交目录
+.tmp/
 
 bin/*
 !bin/.gitkeep
