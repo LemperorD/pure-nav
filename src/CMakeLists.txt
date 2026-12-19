@@ -11,7 +11,10 @@ endif()
 
 add_subdirectory(navigation)
 add_subdirectory(auto_aim)
-add_subdirectory(simulation)
+option(PURE_NAV_BUILD_SIMULATION "在完整构建中包含仿真模块和仿真程序" ON)
+if(PURE_NAV_BUILD_SIMULATION)
+    add_subdirectory(simulation)
+endif()
 add_subdirectory(app)
 
 # 自主模式的决策回调由设备后端提供。
