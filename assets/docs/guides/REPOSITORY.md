@@ -26,7 +26,7 @@
 | `assets/docs/site` | 文档门户样式与交互源码 | 修改后重新生成 |
 | `scripts/` | 构建、仿真、文档、模型下载和实验；入口见 [scripts/README.md](../../../scripts/README.md) | 常用入口保留在顶层，如 `autoBuild.sh`、`runSimulation.sh` 和三个文档入口 |
 | `scripts/simulation/` | 场景生成、资源校验、资源路径和模型转换 | 单独设置资源路径用 `source scripts/simulation/guganavResources.sh` |
-| `scripts/experiments/` | NeuPAN 回放、基准测试和历史实验材料 | 按实验查看依赖和结果 |
+| `scripts/experiments/` | NeuPAN 回放、规划/控制组合实验、MCAP 俯视回放和历史实验材料 | 按实验查看依赖和结果；20261224 结果见 `assets/docs/simulation_render/20261224/` |
 | `build` / `bin` | 构建中间文件与可执行产物 | 不手动当源码维护 |
 | `run` / `maps` | 运行快照与实测地图 | 清理前确认是否需要保留 |
 

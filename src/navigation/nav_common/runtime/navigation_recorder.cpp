@@ -383,10 +383,10 @@ namespace pure::app {
     void appendPose(std::ostream& out, const core::Pose3D& pose) {
       const auto& p = pose.position;
       const auto& q = pose.orientation;
-      out << "{\"x\":" << number(p.x()) << ",\"y\":" << number(p.y())
+      out << "\"x\":" << number(p.x()) << ",\"y\":" << number(p.y())
           << ",\"z\":" << number(p.z()) << ",\"qx\":" << number(q.x())
           << ",\"qy\":" << number(q.y()) << ",\"qz\":" << number(q.z())
-          << ",\"qw\":" << number(q.w()) << '}';
+          << ",\"qw\":" << number(q.w());
     }
 
     std::int64_t headerStamp(const core::DataHeader& header) {

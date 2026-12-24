@@ -20,6 +20,7 @@
 
 - `config/navigation.yaml → prior_map`：读取为 `PointCloudMap`，调用 `slam_->setPriorMap(map_)`。`NavigationRuntime` 没有把它自动投影为 `TerrainMap.surface`，也没有用它初始化 ROG 的全场占据。
 - `config/ui.yaml → web.prior_map`：可选的二维显示底图。YAML 保存分辨率、原点及图像引用，PGM 保存像素；这是同一套地图的两个文件。网页提示也明确写着“仅作参考，规划使用实时地形”。
+- 仿真 `assets/simulation/maps/*.yaml` 的 `origin` 已换算到 `Map=World`；原 guganav 中以出生时 odom 为起点的地图已加上红方出生平移，避免底图与里程计/地形错位。
 - `output_map`：建图保存的输出点云，**不是第三份输入先验**，也不保存完整地形语义、占据快照或 ESDF。
 
 默认配置是 `mode: mapping`、`motion: remote`、`prior_map: ""`，因此默认遥控建图不要求加载先验。上表的“1 份必填”针对自主运行；不能理解为所有模式启动都自动加载一张地图。

@@ -21,7 +21,7 @@
 | `models/` | 场地、机器人、传感器、裁判模块的网格、贴图及模型定义 | 保持模型内部相对路径和原始字节 |
 | `worlds/` | 原始场景及本项目适配场景 | `*_world.sdf` 为生成器输入，`rmul_2026.sdf` 为默认适配场景；另含 `ignition.sdf`、`default.world` |
 | `robots/` | 四种整车的 xmacro 源文件和展开 SDF | `*.sdf.xmacro` 为输入，`*.sdf` 由场景准备脚本展开 |
-| `maps/` | PGM + YAML 二维地图 | `image` 路径相对 YAML 文件 |
+| `maps/` | PGM + YAML 二维地图 | `image` 路径相对 YAML 文件；`origin` 使用仿真 Map=World 坐标 |
 | `pointclouds/` | 五份点云的无损 gzip 归档及本地解压文件 | 归档纳入版本管理，解压后的 PCD 忽略 |
 | `gui/` | 当前 GUI 配置和原 Fortress 配置 | 启动加载 `gui.config`；`fortress.config` 保留作参考 |
 | `reference/` | 出生位姿及机器人描述参数 | 场景生成器读取 `spawn_poses.yaml` |
@@ -31,6 +31,12 @@
 `manifest.json` 保留原资源来源、大小和 SHA-256；路径相对 `assets/simulation/`。
 资源的模型坐标、地图分辨率、贴图路径、点云精度均不因目录整理而改变。
 原许可证目录已移除，不再纳入资源清单。
+
+二维先验底图的 `origin` 必须与仿真 `Map=World` 一致。仓库中除
+`rmuc_2026.yaml` 外，原 guganav 地图以红方出生时刻的 odom 为原点，迁移时已把
+红方出生平移加到 YAML `origin`；`rmuc_2026.yaml` 原本就是 World 坐标。若替换或
+新增地图，不能直接复制原 odom 元数据，否则会出现底图与车辆、地形或规划轨迹
+错位。
 
 `model://` 原模型从 `models/` 解析，`model://pure_nav_visuals/` 从 `cache/` 解析。
 运行 `source scripts/simulation/guganavResources.sh` 可设置资源搜索路径，已有环境路径会保留。

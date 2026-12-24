@@ -9,8 +9,26 @@ import xml.etree.ElementTree as ET
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
+MAPS = ROOT / 'assets/simulation/maps'
 sys.path.insert(0, str(ROOT / 'scripts/simulation'))
 import prepareGuganavSimulation as prepare
+
+
+def pgm_size(path):
+    with path.open('rb') as source:
+        magic = source.readline().strip()
+        if magic not in (b'P2', b'P5'):
+            raise ValueError(f'unsupported PGM magic: {path}')
+        tokens = []
+        while len(tokens) < 2:
+            line = source.readline()
+            if not line:
+                raise ValueError(f'truncated PGM header: {path}')
+            if line.lstrip().startswith(b'#'):
+                continue
+            tokens.extend(line.split())
+        return int(tokens[0]), int(tokens[1])
+
 
 with tempfile.TemporaryDirectory(prefix='pure-nav-guganav-') as directory:
     directory = Path(directory)
@@ -52,6 +70,25 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-guganav-') as directory:
         assert all(-100 < v < 100 for v in report['position']), report
         data = json.loads(snapshot.read_text())
         assert data['map']['points'], (world, robot, 'no physical scan returns')
+        # 先验二维底图必须与仿真 Map=World 地形落在同一画布范围内。原 guganav
+        # 地图来自出生时 odom 原点，纯展示也会出现底图与车辆/地形错位。
+        map_path = MAPS / f'{world}.yaml'
+        if map_path.is_file():
+            meta = yaml.safe_load(map_path.read_text())
+            width, height = pgm_size(MAPS / meta['image'])
+            resolution = float(meta['resolution'])
+            origin_x, origin_y, _ = meta['origin']
+            points = data['surface']['points']
+            surface_x0 = min(point[0] for point in points)
+            surface_x1 = max(point[0] for point in points)
+            surface_y0 = min(point[1] for point in points)
+            surface_y1 = max(point[1] for point in points)
+            overlap_x = (min(origin_x + width * resolution, surface_x1)
+                         - max(origin_x, surface_x0))
+            overlap_y = (min(origin_y + height * resolution, surface_y1)
+                         - max(origin_y, surface_y0))
+            assert overlap_x > .85 * (surface_x1 - surface_x0), (world, 'map x misaligned')
+            assert overlap_y > .85 * (surface_y1 - surface_y0), (world, 'map y misaligned')
         # 根坐标来自导航初始化，不能由物理桥接层伪造。运动/蓝方 yaw 后
         # 足底与状态仍在同一参考系，点云、地形也必须明确保持 Map。
         frames = {frame['name']: frame for frame in data['frames']}

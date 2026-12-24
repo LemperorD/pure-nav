@@ -252,6 +252,8 @@ ctest --test-dir build --output-on-failure
 `config/ui.yaml` 的 `web.prior_map` 填写二维地图 YAML（相对 UI 配置文件）。
 自定义 HTTP 启动也可传入 `--prior-map /path/to/map.yaml`。未配置时明确显示不可用。
 先验栅格仅供参考；当前 JPS 全局规划实际读取 `TerrainMap.surface`，不直接读取 PGM。
+仿真地图 YAML 的 `origin` 已换算到 `Map=World`，因此底图、地形和 `odom` 车辆
+位姿在同一画布；替换地图时需同步更新 `origin`。
 
 坐标系开关包括 map、odom、base_footprint、chassis、gimbal、gimbal_yaw、gimbal_pitch、lidar、imu、camera。
 仿真从实际 ECM link 世界位姿发布传感器和机构坐标；导航落地后以已知出生位姿

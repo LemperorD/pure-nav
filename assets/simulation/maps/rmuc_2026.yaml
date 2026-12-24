@@ -1,3 +1,4 @@
+# 该地图原本就以仿真 Map=World 原点保存，无需出生平移。
 image: rmuc_2026.pgm
 mode: trinary
 resolution: 0.01

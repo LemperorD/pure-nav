@@ -905,8 +905,8 @@
     {
       "path": "maps/rmuc_2024.yaml",
       "source": "src/guga_bringup/map/simulation/rmuc_2024.yaml",
-      "sha256": "d7350a8ef68e5968f60821b266dd005e4f5583a5444c31c31e26ae013139c097",
-      "size": 128
+      "sha256": "f40b5f5a15dbaf69aaadd96a2e8d47859a787893a820d017e16d2563b5ad4c21",
+      "size": 230
     },
     {
       "path": "maps/rmuc_2025.pgm",
@@ -917,8 +917,8 @@
     {
       "path": "maps/rmuc_2025.yaml",
       "source": "src/guga_bringup/map/simulation/rmuc_2025.yaml",
-      "sha256": "f2dcccc21ed21f21efad18f76240e1adb058d31e86380add37ebc786e21d5e05",
-      "size": 128
+      "sha256": "3b571b7c40cc9b8b4727d80d68e10503e234844ee27124b1603083399603c444",
+      "size": 230
     },
     {
       "path": "maps/rmuc_2026.pgm",
@@ -929,8 +929,8 @@
     {
       "path": "maps/rmuc_2026.yaml",
       "source": "src/guga_bringup/map/simulation/rmuc_2026.yaml",
-      "sha256": "bff5e5600a640a0945a30b4f0e4bf23c6ce870322366ee6cab4eec59f895becc",
-      "size": 127
+      "sha256": "34cb75c71be35909d2cd116342a4ed3b294d7cb5ed9ffbbafbf6cc87060625d3",
+      "size": 205
     },
     {
       "path": "maps/rmul_2024.pgm",
@@ -941,8 +941,8 @@
     {
       "path": "maps/rmul_2024.yaml",
       "source": "src/guga_bringup/map/simulation/rmul_2024.yaml",
-      "sha256": "6d8feb557e82277d7ed82ee0cc67910997821f856146ad7b92ead9ac5b2d706e",
-      "size": 128
+      "sha256": "4d5cc64a4a9bddac4ac0f2b6c2e3048df54aa581f5ca1b648fca350d7cb808f4",
+      "size": 231
     },
     {
       "path": "maps/rmul_2025.pgm",
@@ -953,8 +953,8 @@
     {
       "path": "maps/rmul_2025.yaml",
       "source": "src/guga_bringup/map/simulation/rmul_2025.yaml",
-      "sha256": "7dfe5e7ed8199793786e3307cd49a0a41f44a25c2d089afa1ba690a57bf2d6c5",
-      "size": 130
+      "sha256": "1146c54bca34bc1b80417c1e9baf98094cc6aca845de8f281781e15ee3b5e76a",
+      "size": 232
     },
     {
       "path": "maps/rmul_2026.pgm",
@@ -965,8 +965,8 @@
     {
       "path": "maps/rmul_2026.yaml",
       "source": "src/guga_bringup/map/simulation/rmul_2026.yaml",
-      "sha256": "6718453bee50daa95adb96990faaacce6a4094987b91dbeb1ca29378a6e8d090",
-      "size": 126
+      "sha256": "9755dd651608463d267302a3d3e9afcf58954c5c30a9729cf4fdc0f1861c13e2",
+      "size": 231
     },
     {
       "path": "maps/rmul_2027.pgm",
@@ -977,8 +977,8 @@
     {
       "path": "maps/rmul_2027.yaml",
       "source": "src/guga_bringup/map/simulation/rmul_2027.yaml",
-      "sha256": "d7db9afefa7a22066f57f394982f1715dd13728f1e3ea56e0292c0a77b3f86dd",
-      "size": 125
+      "sha256": "d6650a435e95e0de7e64e63e5a3b4b1389aba541b4f05594d25cad8b5f14c25e",
+      "size": 230
     },
     {
       "path": "maps/room_207.pgm",
@@ -989,8 +989,8 @@
     {
       "path": "maps/room_207.yaml",
       "source": "src/guga_bringup/map/simulation/room_207.yaml",
-      "sha256": "a13434f17c6f70d113863d77526895a3e43360871d1f07f7ae4b0b8ca253ad6f",
-      "size": 124
+      "sha256": "963f56c42d8e813c7aef5762731c42de37408d5bcb98420df98cf6b26036d9a6",
+      "size": 229
     },
     {
       "path": "pointclouds/rmuc_2025.pcd",

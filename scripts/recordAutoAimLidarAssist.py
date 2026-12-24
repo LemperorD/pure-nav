@@ -3,6 +3,7 @@
 
 import argparse
 import base64
+from datetime import date
 import io
 import json
 import math
@@ -393,7 +394,7 @@ def record(output, results_path, work_dir):
     base_stats = summarize(base_frames, dropout_start, dropout_duration)
     lidar_stats = summarize(lidar_frames, dropout_start, dropout_duration)
     results = {
-        "date": "2026-12-17",
+        "date": date.today().isoformat(),
         "scenario": {
             "duration_s": duration,
             "dropout_start_s": dropout_start,

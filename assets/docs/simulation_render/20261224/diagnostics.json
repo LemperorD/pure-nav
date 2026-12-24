@@ -1,0 +1,546 @@
+[
+  {
+    "name": "combine__ego_mpc_speed_0.8",
+    "local_rejected": 27,
+    "hold_rejected": 3,
+    "max_obstacles": 6,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "combine__ego_mpc_speed_1.0",
+    "local_rejected": 27,
+    "hold_rejected": 3,
+    "max_obstacles": 6,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "combine__ego_pid_kp_1.5_look_0.5",
+    "local_rejected": 40,
+    "hold_rejected": 0,
+    "max_obstacles": 5,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "combine__ego_pid_kp_2.0",
+    "local_rejected": 57,
+    "hold_rejected": 2,
+    "max_obstacles": 3,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "combine__ego_pid_kp_3.0",
+    "local_rejected": 52,
+    "hold_rejected": 3,
+    "max_obstacles": 4,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "combine__minco_opt_accel_3_obstacle_200",
+    "local_rejected": 88,
+    "hold_rejected": 5,
+    "max_obstacles": 6,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "combine__mppi_temp_0.15_iter_4",
+    "local_rejected": 65,
+    "hold_rejected": 0,
+    "max_obstacles": 3,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "combine__mppi_temp_0.15_samples_513",
+    "local_rejected": 81,
+    "hold_rejected": 0,
+    "max_obstacles": 3,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "combine__mppi_temp_0.15_samples_513_iter_4",
+    "local_rejected": 47,
+    "hold_rejected": 0,
+    "max_obstacles": 2,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "combine__mppi_temperature_0.1",
+    "local_rejected": 75,
+    "hold_rejected": 0,
+    "max_obstacles": 3,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "extra__ego_mpc_speed_0.8",
+    "local_rejected": 86,
+    "hold_rejected": 1,
+    "max_obstacles": 5,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "extra__mppi_samples_1025_medium",
+    "local_rejected": 104,
+    "hold_rejected": 0,
+    "max_obstacles": 2,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "extra__mppi_samples_1025_short",
+    "local_rejected": 86,
+    "hold_rejected": 0,
+    "max_obstacles": 4,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "final__ego_mpc_speed_0.8",
+    "local_rejected": 86,
+    "hold_rejected": 1,
+    "max_obstacles": 5,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "final__minco_opt_base",
+    "local_rejected": 130,
+    "hold_rejected": 0,
+    "max_obstacles": 4,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "final__mppi_samples_513",
+    "local_rejected": 114,
+    "hold_rejected": 0,
+    "max_obstacles": 4,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "matrix__astar__mpc",
+    "local_rejected": 0,
+    "hold_rejected": 0,
+    "max_obstacles": 0,
+    "min_prediction_s": "",
+    "recovery_transitions": 4
+  },
+  {
+    "name": "matrix__astar__omni_pid",
+    "local_rejected": 0,
+    "hold_rejected": 0,
+    "max_obstacles": 0,
+    "min_prediction_s": "",
+    "recovery_transitions": 2
+  },
+  {
+    "name": "matrix__astar_bspline__mpc",
+    "local_rejected": 0,
+    "hold_rejected": 0,
+    "max_obstacles": 0,
+    "min_prediction_s": "",
+    "recovery_transitions": 4
+  },
+  {
+    "name": "matrix__astar_bspline__omni_pid",
+    "local_rejected": 0,
+    "hold_rejected": 0,
+    "max_obstacles": 0,
+    "min_prediction_s": "",
+    "recovery_transitions": 2
+  },
+  {
+    "name": "matrix__grid_esdf_ego__mpc",
+    "local_rejected": 48,
+    "hold_rejected": 2,
+    "max_obstacles": 3,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "matrix__grid_esdf_ego__omni_pid",
+    "local_rejected": 93,
+    "hold_rejected": 1,
+    "max_obstacles": 3,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "matrix__grid_esdf_minco__mpc",
+    "local_rejected": 87,
+    "hold_rejected": 1,
+    "max_obstacles": 4,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "matrix__grid_esdf_minco__omni_pid",
+    "local_rejected": 105,
+    "hold_rejected": 0,
+    "max_obstacles": 5,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "matrix__grid_esdf_minco_opt__mpc",
+    "local_rejected": 128,
+    "hold_rejected": 2,
+    "max_obstacles": 5,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "matrix__grid_esdf_minco_opt__omni_pid",
+    "local_rejected": 103,
+    "hold_rejected": 1,
+    "max_obstacles": 3,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "matrix__grid_esdf_mppi__mpc",
+    "local_rejected": 160,
+    "hold_rejected": 1,
+    "max_obstacles": 5,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "matrix__grid_esdf_mppi__omni_pid",
+    "local_rejected": 119,
+    "hold_rejected": 1,
+    "max_obstacles": 4,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "matrix__jps__mpc",
+    "local_rejected": 0,
+    "hold_rejected": 0,
+    "max_obstacles": 0,
+    "min_prediction_s": "",
+    "recovery_transitions": 4
+  },
+  {
+    "name": "matrix__jps__omni_pid",
+    "local_rejected": 0,
+    "hold_rejected": 0,
+    "max_obstacles": 0,
+    "min_prediction_s": "",
+    "recovery_transitions": 2
+  },
+  {
+    "name": "matrix__jps_bspline__mpc",
+    "local_rejected": 0,
+    "hold_rejected": 0,
+    "max_obstacles": 0,
+    "min_prediction_s": "",
+    "recovery_transitions": 4
+  },
+  {
+    "name": "matrix__jps_bspline__omni_pid",
+    "local_rejected": 0,
+    "hold_rejected": 0,
+    "max_obstacles": 0,
+    "min_prediction_s": "",
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__ego_mpc_base",
+    "local_rejected": 48,
+    "hold_rejected": 2,
+    "max_obstacles": 3,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__ego_mpc_lookahead_0.2",
+    "local_rejected": 48,
+    "hold_rejected": 2,
+    "max_obstacles": 3,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__ego_mpc_lookahead_0.5",
+    "local_rejected": 48,
+    "hold_rejected": 2,
+    "max_obstacles": 3,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__ego_mpc_smooth_200",
+    "local_rejected": 85,
+    "hold_rejected": 2,
+    "max_obstacles": 4,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__ego_mpc_speed_0.3",
+    "local_rejected": 136,
+    "hold_rejected": 0,
+    "max_obstacles": 4,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__ego_mpc_speed_0.7",
+    "local_rejected": 28,
+    "hold_rejected": 3,
+    "max_obstacles": 4,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__ego_pid_base",
+    "local_rejected": 93,
+    "hold_rejected": 1,
+    "max_obstacles": 3,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__ego_pid_kp_0.5",
+    "local_rejected": 158,
+    "hold_rejected": 0,
+    "max_obstacles": 5,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__ego_pid_kp_1.5",
+    "local_rejected": 69,
+    "hold_rejected": 0,
+    "max_obstacles": 3,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__ego_pid_lookahead_0.5",
+    "local_rejected": 88,
+    "hold_rejected": 0,
+    "max_obstacles": 4,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__minco_opt_accel_1.0",
+    "local_rejected": 73,
+    "hold_rejected": 3,
+    "max_obstacles": 6,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__minco_opt_accel_3.0",
+    "local_rejected": 70,
+    "hold_rejected": 4,
+    "max_obstacles": 7,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__minco_opt_base",
+    "local_rejected": 128,
+    "hold_rejected": 2,
+    "max_obstacles": 5,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__minco_opt_iter_200_100",
+    "local_rejected": 128,
+    "hold_rejected": 2,
+    "max_obstacles": 5,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__minco_opt_obstacle_200",
+    "local_rejected": 75,
+    "hold_rejected": 3,
+    "max_obstacles": 3,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__minco_opt_obstacle_50",
+    "local_rejected": 102,
+    "hold_rejected": 1,
+    "max_obstacles": 5,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__mppi_base",
+    "local_rejected": 160,
+    "hold_rejected": 1,
+    "max_obstacles": 5,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__mppi_iterations_4",
+    "local_rejected": 98,
+    "hold_rejected": 0,
+    "max_obstacles": 5,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__mppi_noise_0.2",
+    "local_rejected": 100,
+    "hold_rejected": 1,
+    "max_obstacles": 4,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__mppi_samples_513",
+    "local_rejected": 85,
+    "hold_rejected": 0,
+    "max_obstacles": 2,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "tune__mppi_temperature_0.15",
+    "local_rejected": 74,
+    "hold_rejected": 0,
+    "max_obstacles": 4,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "validate__astar_mpc",
+    "local_rejected": 0,
+    "hold_rejected": 0,
+    "max_obstacles": 0,
+    "min_prediction_s": "",
+    "recovery_transitions": 2
+  },
+  {
+    "name": "validate__ego_mpc_base",
+    "local_rejected": 96,
+    "hold_rejected": 1,
+    "max_obstacles": 5,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "validate__ego_mpc_tuned",
+    "local_rejected": 91,
+    "hold_rejected": 1,
+    "max_obstacles": 5,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "validate__ego_pid_base",
+    "local_rejected": 172,
+    "hold_rejected": 0,
+    "max_obstacles": 7,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "validate__ego_pid_tuned",
+    "local_rejected": 92,
+    "hold_rejected": 2,
+    "max_obstacles": 6,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "validate__jps_mpc",
+    "local_rejected": 0,
+    "hold_rejected": 0,
+    "max_obstacles": 0,
+    "min_prediction_s": "",
+    "recovery_transitions": 2
+  },
+  {
+    "name": "validate__minco_opt_base",
+    "local_rejected": 130,
+    "hold_rejected": 0,
+    "max_obstacles": 4,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "validate__minco_opt_tuned",
+    "local_rejected": 217,
+    "hold_rejected": 1,
+    "max_obstacles": 4,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "validate__mppi_base",
+    "local_rejected": 184,
+    "hold_rejected": 0,
+    "max_obstacles": 3,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "validate__mppi_tuned",
+    "local_rejected": 164,
+    "hold_rejected": 0,
+    "max_obstacles": 5,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "validate_tune__minco_opt_accel_1.0",
+    "local_rejected": 215,
+    "hold_rejected": 1,
+    "max_obstacles": 4,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "validate_tune__minco_opt_accel_1.0_obstacle_200",
+    "local_rejected": 194,
+    "hold_rejected": 1,
+    "max_obstacles": 5,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "validate_tune__minco_opt_obstacle_200",
+    "local_rejected": 162,
+    "hold_rejected": 1,
+    "max_obstacles": 7,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "validate_tune__mppi_samples_513",
+    "local_rejected": 114,
+    "hold_rejected": 0,
+    "max_obstacles": 4,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  },
+  {
+    "name": "validate_tune__mppi_temperature_0.15",
+    "local_rejected": 197,
+    "hold_rejected": 1,
+    "max_obstacles": 6,
+    "min_prediction_s": 0.0,
+    "recovery_transitions": 2
+  }
+]

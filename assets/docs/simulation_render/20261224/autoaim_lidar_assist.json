@@ -1,0 +1,162 @@
+{
+  "date": "2026-12-24",
+  "scenario": {
+    "duration_s": 8.0,
+    "dropout_start_s": 4.0,
+    "dropout_duration_s": 1.0,
+    "target_offset_m": [
+      3.0,
+      0.3,
+      0.2
+    ],
+    "lateral_amplitude_m": 0.6,
+    "vertical_amplitude_m": 0.05,
+    "period_s": 8.0,
+    "lidar_noise_m": 0.02,
+    "lidar_delay_s": 0.08,
+    "visual_config": "config/simulation/autoaim_visual.yaml",
+    "lidar_config": "config/simulation/autoaim_lidar.yaml"
+  },
+  "base_summary": {
+    "steps": 8000,
+    "path_length_m": 0.000652838,
+    "valid_commands": 0,
+    "displacement_m": 0.000306833,
+    "goal_distance_m": 5.94072,
+    "arrived": false,
+    "position": [
+      -4.8,
+      3.50031,
+      0.575802
+    ],
+    "autoaim_valid_solutions": 364,
+    "autoaim_angular_error_rad": 0.0216389
+  },
+  "lidar_summary": {
+    "steps": 8000,
+    "path_length_m": 0.000541684,
+    "valid_commands": 0,
+    "displacement_m": 0.000234305,
+    "goal_distance_m": 5.94067,
+    "arrived": false,
+    "position": [
+      -4.8,
+      3.50023,
+      0.575802
+    ],
+    "autoaim_valid_solutions": 400,
+    "autoaim_angular_error_rad": 0.021669
+  },
+  "visual_only": {
+    "overall": {
+      "frames": 134,
+      "valid_frames": 122,
+      "detected_frames": 117,
+      "lidar_assisted_frames": 0,
+      "lidar_obstacle_frames": 0,
+      "mean_error_rad": 0.021579784330999257,
+      "max_error_rad": 0.1196721239,
+      "tracking": {
+        "lost": 12,
+        "acquiring": 0,
+        "tracking": 117,
+        "predicting": 5
+      }
+    },
+    "dropout": {
+      "frames": 17,
+      "valid_frames": 5,
+      "detected_frames": 0,
+      "lidar_assisted_frames": 0,
+      "lidar_obstacle_frames": 0,
+      "mean_error_rad": 0.05645683855,
+      "max_error_rad": 0.1146012913,
+      "tracking": {
+        "lost": 12,
+        "acquiring": 0,
+        "tracking": 0,
+        "predicting": 5
+      }
+    },
+    "after_dropout": {
+      "frames": 50,
+      "valid_frames": 50,
+      "detected_frames": 50,
+      "lidar_assisted_frames": 0,
+      "lidar_obstacle_frames": 0,
+      "mean_error_rad": 0.015738988059598006,
+      "max_error_rad": 0.0925177675,
+      "tracking": {
+        "lost": 0,
+        "acquiring": 0,
+        "tracking": 50,
+        "predicting": 0
+      }
+    }
+  },
+  "lidar_assisted": {
+    "overall": {
+      "frames": 134,
+      "valid_frames": 134,
+      "detected_frames": 117,
+      "lidar_assisted_frames": 17,
+      "lidar_obstacle_frames": 127,
+      "mean_error_rad": 0.01609148230491492,
+      "max_error_rad": 0.1196721239,
+      "tracking": {
+        "lost": 0,
+        "acquiring": 0,
+        "tracking": 117,
+        "predicting": 17
+      }
+    },
+    "dropout": {
+      "frames": 17,
+      "valid_frames": 17,
+      "detected_frames": 0,
+      "lidar_assisted_frames": 17,
+      "lidar_obstacle_frames": 17,
+      "mean_error_rad": 0.02436972747117647,
+      "max_error_rad": 0.02765991883,
+      "tracking": {
+        "lost": 0,
+        "acquiring": 0,
+        "tracking": 0,
+        "predicting": 17
+      }
+    },
+    "after_dropout": {
+      "frames": 50,
+      "valid_frames": 50,
+      "detected_frames": 50,
+      "lidar_assisted_frames": 0,
+      "lidar_obstacle_frames": 49,
+      "mean_error_rad": 0.011842713195752001,
+      "max_error_rad": 0.02166897553,
+      "tracking": {
+        "lost": 0,
+        "acquiring": 0,
+        "tracking": 50,
+        "predicting": 0
+      }
+    }
+  },
+  "comparison": {
+    "dropout_valid_frames": {
+      "visual_only": 5,
+      "lidar_assisted": 17
+    },
+    "dropout_mean_error_rad": {
+      "visual_only": 0.05645683855,
+      "lidar_assisted": 0.02436972747117647
+    },
+    "dropout_max_error_rad": {
+      "visual_only": 0.1146012913,
+      "lidar_assisted": 0.02765991883
+    },
+    "overall_mean_error_rad": {
+      "visual_only": 0.021579784330999257,
+      "lidar_assisted": 0.01609148230491492
+    }
+  }
+}

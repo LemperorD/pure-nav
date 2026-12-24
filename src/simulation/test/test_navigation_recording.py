@@ -105,6 +105,14 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-recording-sim-') as directory:
     for topic in ('/pn/state', '/pn/command', '/pn/pose', '/pn/scan',
                   '/pn/terrain', '/pn/global_route', '/pn/local_trajectory'):
         assert counts.get(topic, 0) > 0, (topic, counts)
+    for topic, _, payload in messages:
+        try:
+            decoded = json.loads(payload)
+        except ValueError as error:
+            raise AssertionError(f'invalid JSON on {topic}') from error
+        if topic in ('/pn/global_route', '/pn/local_trajectory'):
+            for waypoint in decoded['waypoints']:
+                assert {'x', 'y', 'z', 'qx', 'vx', 't'} <= waypoint.keys(), (topic, waypoint)
     schema_names = {name for name, _ in schemas.values()}
     assert {'foxglove.PointCloud', 'foxglove.FrameTransform',
             'pure_nav.NavigationState'} <= schema_names, schema_names

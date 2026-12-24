@@ -14,7 +14,7 @@ scripts/
   generateApiManual.py     API 手册
   testDocs.py              文档校验
   simulation/              场景生成、资源校验、模型转换
-  experiments/             NeuPAN 基准与回放
+  experiments/             NeuPAN 基准、组合实验与 MCAP 回放
 ```
 
 ## 常用入口
@@ -47,6 +47,8 @@ scripts/
 | `experiments/neupan_replay/benchmark.py` | 顺序运行同一组 Gazebo 导航任务并输出 JSONL | `config/simulation.yaml` |
 | `experiments/neupan_replay/install.sh` | 安装隔离的 NeuPAN CPU 环境 | 不读取运行参数 |
 | `experiments/neupan_replay/replay.py` | 离线回放导航调试快照的 NeuPAN 预测 | 命令行快照文件 |
+| `experiments/simulation_study.py` | 跑规划器/控制器矩阵、调参和路线验证，输出 CSV/JSON 与 MCAP | `config/simulation.yaml`；临时覆盖规划器/控制器 `config.yaml` 后恢复 |
+| `experiments/render_navigation.py` | 从 MCAP 录制生成俯视回放 MP4 和预览帧 | MCAP、运行报告，可选二维先验地图 |
 
 `scripts/experiments/review_20261219/` 是本地复核材料，不属于运行入口。
 
