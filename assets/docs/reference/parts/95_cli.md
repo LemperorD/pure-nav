@@ -40,7 +40,8 @@ IMU 标定 CLI 退出 0 成功、1 参数/格式/求解错误、2 输入结束�
 
 <!-- CONFIG_CATALOG -->
 
-完整字段规则见各模块章节和 [参数体系](../guides/CONFIGURATION.md)。
+完整字段规则见各模块章节和 [参数体系](../guides/CONFIGURATION.md)，入口速查见
+[参数目录索引](../../../config/README.md)。
 默认共享内存、端口和模型等只是配置默认值，不能据文档跳过读取运行配置。
 
 ### 11.3 构建与脚本
@@ -73,13 +74,13 @@ SLAM 需 PCL/Boost 等。具体可复现构建规则见 [BUILD](../getting-start
 
 | 脚本（相对于 `scripts/`） | 接入入口 |
 |---|---|
-| `runSimulation.sh` / `simulation/runGazeboSim.sh` | 世界/模型/队伍选择和仿真应用启动；`--help` 查资源选项 |
+| `runSimulation.sh` | 世界/模型/队伍选择和仿真应用启动；`--help` 查资源选项 |
 | `simulation/prepareGuganavSimulation.py` | 生成本工程使用的派生 SDF / 仿真资源，不启动原 ROS 导航 |
 | `simulation/prepareGuganavVisuals.py` | 为异常 STL 法向量生成视觉缓存，保持碰撞原资源 |
 | `simulation/guganavAssets.py` / `simulation/guganavResources.sh` | 校验/准备仿真资源；目录与清单见 assets/simulation |
 | `fetchArmorModel.py --format all|onnx|openvino --output-dir DIR` | 固定版本模型 SHA256 下载；不会创建 TensorRT engine |
-| `acceptance.sh` | 构建 standalone 并运行 CTest，报告输出到 `build/standalone/acceptance/` |
-| `docs/generateNavigationApi.py` / `docs/generateAutoAimApi.py` / `generateApiManual.py` | 专题和统一 API 文档再生成 |
+| `buildDocs.py` / `generateApiManual.py` / `testDocs.py` | 门户生成与校验、API 手册再生成 |
 
-gitPush 等仓库操作脚本属于开发工具，不是机器人运行时 API；第三方原仓库的全部
+运行时和文档入口以 [scripts/README.md](../../../scripts/README.md) 为准。研究录像和
+实验脚本属于开发工具，不是机器人运行时 API；第三方原仓库的全部
 C++/ROS 接口、生成网格和论文资料不列为本工程承诺的对外接口。

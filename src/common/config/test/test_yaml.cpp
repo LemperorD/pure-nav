@@ -22,6 +22,27 @@ int main() {
     rejects([&] { cfg::value<int>(root, "absent"); });
     if (cfg::resolve(file, "nested/tuning.yaml") != dir / "nested/tuning.yaml"
         || cfg::moduleFile(dir) != file) throw std::runtime_error("path resolution failed");
+
+    std::ofstream(dir / "base.yaml")
+        << "version: 1\nmodule:\n  rate: 10\n  label: base\n";
+    std::ofstream(dir / "child.yaml")
+        << "extends: base.yaml\nmodule:\n  rate: 20\n";
+    root = cfg::load(dir / "child.yaml");
+    cfg::keys(root, {"module", "version"}, "test");
+    if (cfg::number(root["module"], "rate") != 20
+        || root["module"]["label"].as<std::string>() != "base"
+        || root["extends"]) {
+      throw std::runtime_error("extends merge failed");
+    }
+    std::ofstream(dir / "missing-base.yaml") << "extends: absent.yaml\n";
+    rejects([&] { cfg::load(dir / "missing-base.yaml"); });
+    std::filesystem::create_directories(dir / "nested");
+    std::ofstream(dir / "nested/cross.yaml") << "extends: ../base.yaml\n";
+    rejects([&] { cfg::load(dir / "nested/cross.yaml"); });
+    std::ofstream(dir / "cycle-a.yaml") << "extends: cycle-b.yaml\n";
+    std::ofstream(dir / "cycle-b.yaml") << "extends: cycle-a.yaml\n";
+    rejects([&] { cfg::load(dir / "cycle-a.yaml"); });
+
     std::ofstream(file) << "module:\n  rate: 10\n  rate: 20\n";
     rejects([&] { cfg::load(file); });
     std::ofstream(file) << "value: .nan\ncount: -1\nversion: 2\n";

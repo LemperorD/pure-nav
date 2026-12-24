@@ -69,7 +69,7 @@ recording:
 `recording_packets`、`recording_dropped`：
 
 ```bash
-bin/pure_nav_sim_navigation --config config/simulation/gazebosim.yaml \
+bin/pure_nav_sim_navigation --config config/simulation.yaml \
   --goal -3.8 3.5 --duration 13 --fast --require-arrival \
   --snapshot /tmp/nav.json \
   --record /tmp/pure-nav-recording \

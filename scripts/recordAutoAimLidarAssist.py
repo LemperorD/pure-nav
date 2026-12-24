@@ -22,6 +22,25 @@ LIDAR_CONFIG = ROOT / "config/simulation/autoaim_lidar.yaml"
 FPS = 20
 WIDTH, HEIGHT = 1280, 720
 
+
+def merge_config(base, overlay):
+    for key, value in overlay.items():
+        if isinstance(value, dict) and isinstance(base.get(key), dict):
+            merge_config(base[key], value)
+        else:
+            base[key] = value
+    return base
+
+
+def load_config(path):
+    """Read the same same-directory extends chain as the C++ config loader."""
+    data = yaml.safe_load(path.read_text()) or {}
+    parent = data.pop("extends", None)
+    if parent is None:
+        return data
+    return merge_config(load_config(path.parent / parent), data)
+
+
 COLORS = {
     "background": "#101e2b",
     "panel": "#132838",
@@ -359,8 +378,8 @@ def contact_sheet(base_frames, fused_frames, summary, dropout_start,
 
 def record(output, results_path, work_dir):
     duration = 8.0
-    base_config = yaml.safe_load(VISUAL_CONFIG.read_text())
-    fused_config = yaml.safe_load(LIDAR_CONFIG.read_text())
+    base_config = load_config(VISUAL_CONFIG)
+    fused_config = load_config(LIDAR_CONFIG)
     if (base_config.get("dropout_start_s") != fused_config.get("dropout_start_s")
             or base_config.get("dropout_duration_s")
             != fused_config.get("dropout_duration_s")):

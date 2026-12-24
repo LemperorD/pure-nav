@@ -19,7 +19,7 @@ from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS_Compound
 
 
-ASSETS = Path(__file__).resolve().parents[1] / 'assets'
+ASSETS = Path(__file__).resolve().parents[2] / 'assets'
 WORLD = ASSETS / 'simulation/mujoco/rmul_2026.xml'
 COLORS = {
     'wheels': '0.09 0.12 0.16 1',

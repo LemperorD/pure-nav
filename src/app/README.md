@@ -2,6 +2,9 @@
 
 日常运行 `bin/pure_nav`，默认读取 `config/pure_nav.yaml`。
 本目录顶层只保留进程入口；共享辅助代码与导航运行状态按职责归属。
+进程、脚本与参数文件的对应关系见
+[config/README.md](../../config/README.md) 和
+[scripts/README.md](../../scripts/README.md)。
 
 ```text
 app/

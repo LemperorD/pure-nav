@@ -42,9 +42,7 @@ pure-nav/
 ├── config/                     # 运行时参数配置（空，推断用于 yaml/json）
 ├── autostart/                  # 开机自启脚本（空，推断 systemd/rc.local）
 ├── assets/img/                 # 静态资源（空）
-├── scripts/
-│   ├── autoBuild.sh            # 一键构建脚本：第三方库 + 本项目（见 5.2）
-│   └── gitPush.sh              # 提交推送脚本（当前内容有误，见 7.3）
+├── scripts/                    # 构建、仿真、文档和实验入口（见 scripts/README.md）
 │
 └── src/
     ├── CMakeLists.txt          # 聚合层：按依赖顺序 add_subdirectory
@@ -516,7 +514,6 @@ sudo apt install g++        # 需要 sudo；装好后脚本会自动优先使用
 | 文件 | 问题 | 建议 |
 |---|---|---|
 | `scripts/autoBuild.sh` | ✅ 已重写：支持 `all/thirdparty/project/clean/distclean/status/help` 命令，自动处理第三方库、编译器兜底、陈旧 CMakeCache | 直接 `scripts/autoBuild.sh [命令]`，`-h` 查看帮助 |
-| `scripts/gitPush.sh` | 内容与旧的 `autoBuild.sh` 完全相同，实为复制粘贴残留，未做任何 git 操作 | 改为 `git add -A && git commit && git push`（或按需简化） |
 
 ### 7.4 其他
 

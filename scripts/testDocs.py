@@ -75,8 +75,8 @@ class DocumentationTests(unittest.TestCase):
     def test_packaged_site(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / 'site'
-            subprocess.run([sys.executable, str(Path(__file__).with_name('prepareDocsSite.py')),
-                            '--repository', 'example/project', '--ref', 'test-revision',
+            subprocess.run([sys.executable, str(Path(__file__).with_name('buildDocs.py')),
+                            '--site', '--repository', 'example/project', '--ref', 'test-revision',
                             '--output', str(output)], check=True, capture_output=True)
             self.assertTrue((output / '.nojekyll').exists())
             self.assertTrue((output / 'research/papers/point-lio.pdf').exists())

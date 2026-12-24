@@ -61,12 +61,12 @@ if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav
         add_test(NAME sim_navigation_config COMMAND pure_nav_sim_navigation --check-config)
         if(PURE_NAV_HAS_GAZEBO_SIM)
             add_test(NAME gazebosim_navigation_arrival COMMAND pure_nav_sim_navigation
-                --config "${PROJECT_SOURCE_DIR}/config/simulation/gazebosim.yaml"
+                --config "${PROJECT_SOURCE_DIR}/config/simulation.yaml"
                 --goal -3.8 3.5 --duration 10 --fast --require-arrival
                 --snapshot "${CMAKE_CURRENT_BINARY_DIR}/test_gazebosim_navigation.json")
             set_tests_properties(gazebosim_navigation_arrival PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
             add_test(NAME gazebosim_navigation_minco_opt COMMAND pure_nav_sim_navigation
-                --config "${PROJECT_SOURCE_DIR}/config/simulation/gazebosim.yaml"
+                --config "${PROJECT_SOURCE_DIR}/config/simulation.yaml"
                 --planner grid_esdf_minco_opt --goal -3.8 3.5 --duration 12 --fast
                 --require-arrival
                 --snapshot "${CMAKE_CURRENT_BINARY_DIR}/test_gazebosim_navigation_minco_opt.json")
@@ -79,11 +79,11 @@ if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav
             add_test(NAME gazebosim_navigation_recording COMMAND ${Python3_EXECUTABLE}
                 "${PROJECT_SOURCE_DIR}/src/simulation/test/test_navigation_recording.py"
                 $<TARGET_FILE:pure_nav_sim_navigation>
-                "${PROJECT_SOURCE_DIR}/config/simulation/gazebosim.yaml")
+                "${PROJECT_SOURCE_DIR}/config/simulation.yaml")
             set_tests_properties(gazebosim_navigation_recording PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE
                 ENVIRONMENT "GZ_PARTITION=pure_nav_navigation_recording_test")
             add_test(NAME gazebosim_navigation_config COMMAND pure_nav_sim_navigation
-                --config "${PROJECT_SOURCE_DIR}/config/simulation/gazebosim.yaml" --check-config)
+                --config "${PROJECT_SOURCE_DIR}/config/simulation.yaml" --check-config)
             add_test(NAME gazebosim_web_navigation COMMAND ${Python3_EXECUTABLE}
                 "${PROJECT_SOURCE_DIR}/src/simulation/test/test_navigation.py"
                 $<TARGET_FILE:pure_nav_sim_navigation> "${PROJECT_SOURCE_DIR}/config/simulation.yaml")
@@ -116,9 +116,9 @@ if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav
         endif()
         if(PURE_NAV_HAS_MUJOCO)
             add_test(NAME mujoco_navigation_config COMMAND pure_nav_sim_navigation
-                --config "${PROJECT_SOURCE_DIR}/config/simulation_mujoco.yaml" --check-config)
+                --config "${PROJECT_SOURCE_DIR}/config/simulation/mujoco.yaml" --check-config)
             add_test(NAME mujoco_navigation_arrival COMMAND pure_nav_sim_navigation
-                --config "${PROJECT_SOURCE_DIR}/config/simulation_mujoco.yaml"
+                --config "${PROJECT_SOURCE_DIR}/config/simulation/mujoco.yaml"
                 --goal -3.8 3.5 --duration 10 --fast --require-arrival
                 --snapshot "${CMAKE_CURRENT_BINARY_DIR}/test_mujoco_navigation.json")
             set_tests_properties(mujoco_navigation_arrival PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)

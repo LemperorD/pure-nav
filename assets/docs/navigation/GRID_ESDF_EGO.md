@@ -111,7 +111,7 @@ cmake --build build --target test_grid_ego test_dynamic_tracker \
   test_motion_factories test_rog_map pure_nav_sim_navigation -j4
 ctest --test-dir build --output-on-failure \
   -R '^(grid_esdf_ego|dynamic_tracker|motion_factories|rog_map)$'
-bin/pure_nav_sim_navigation --config config/simulation_gazebosim.yaml \
+bin/pure_nav_sim_navigation --config config/simulation.yaml \
   --goal -3.8 3.5 --duration 10 --fast --require-arrival \
   --snapshot /tmp/grid-ego-simulation.json
 ```

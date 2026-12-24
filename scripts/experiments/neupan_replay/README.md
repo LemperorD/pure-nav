@@ -19,9 +19,6 @@ C++ 后端已注册为 `grid_esdf_neupan`。[Gazebo 结果、运行命令和适�
 bash scripts/experiments/neupan_replay/install.sh
 source .cache/neupan/venv/bin/activate
 cd scripts/experiments/neupan_replay
-python test_replay.py
-python smoke.py
-python rotation.py
 python replay.py example.json
 ```
 
@@ -37,8 +34,6 @@ python replay.py example.json
 不对末端补零。速度积分和位置序列可能因模型线性化等因素存在差异。停止或到达时返回空序列。
 每次回放从头求解，最近线段投影在自交路径上可能选错分支。快照中的占据点
 可能已降采样，回放没有验证时间同步、三维足迹、坡度、动态障碍或闭环跟踪。
-`smoke.py` 只检查移动障碍是否改变预测，不能证明全程无碰撞。
-
 ## 验证记录
 
 CPU 版 PyTorch 2.5.1、NumPy 1.26.4、CVXPY 1.7.5 和 cvxpylayers 0.1.9
@@ -47,8 +42,8 @@ CPU 版 PyTorch 2.5.1、NumPy 1.26.4、CVXPY 1.7.5 和 cvxpylayers 0.1.9
 
 ## 旋转与尺寸对照实验
 
-运行 `python rotation.py` 复现[实验数据](rotation_results.json)。三项试验独立进行，
-均使用原始权重，没有重训。小矩形尺寸取自
+一次性运行脚本和单元测试已归档在 `main` 分支历史，原始[实验数据](rotation_results.json)
+保留。三项试验独立进行，均使用原始权重，没有重训。小矩形尺寸取自
 [仿真参数](../../../src/app/sim_navigation.cpp)，未加安全裕量。
 
 1. **尺寸变化**。从矩形边界沿 360 个方位各取 50 个外部点，径向增量为

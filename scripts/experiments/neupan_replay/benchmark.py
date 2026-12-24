@@ -32,7 +32,7 @@ def run(planner, goal, duration, tmp):
     args = [
         "bin/pure_nav_sim_navigation",
         "--config",
-        "config/simulation/gazebosim.yaml",
+        "config/simulation.yaml",
         "--controller",
         "mpc",
         "--planner",

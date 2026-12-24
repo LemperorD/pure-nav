@@ -1759,7 +1759,7 @@ sim-&gt;stop();
 <h3 id="65">6.5 启动、资源与诊断</h3>
 <p><code>PURE_NAV_WITH_GAZEBO_SIM=ON</code> 需要 Sim 8；Classic 11 使用
 <code>PURE_NAV_WITH_GAZEBO_CLASSIC=ON</code>。默认配置使用原 RMUL 2026 世界。
-<code>scripts/runSimulation.sh</code> 转交 <code>scripts/simulation/runGazeboSim.sh</code>，支持 world/robot/team/gui 等资源选择。
+<code>scripts/runSimulation.sh</code> 直接组织仿真、Web 和可选 GUI，支持 world/robot/team/gui 等资源选择。
 <code>--gui</code> 同时启用渲染传感器，需要 Ogre2 和可用图形环境。</p>
 <pre><code class="language-bash">bash scripts/runSimulation.sh --world rmuc_2025 --robot pb2025_sentry_robot --team blue --gui
 bin/tools/pure_nav_simulation_cli --config config/simulation.yaml --steps 100 --fast
@@ -2985,7 +2985,8 @@ IMU 标定 CLI 退出 0 成功、1 参数/格式/求解错误、2 输入结束�
 </tr>
 </tbody>
 </table>
-<p>完整字段规则见各模块章节和 <a href="../guides/CONFIGURATION.md">参数体系</a>。
+<p>完整字段规则见各模块章节和 <a href="../guides/CONFIGURATION.md">参数体系</a>，入口速查见
+<a href="../../../config/README.md">参数目录索引</a>。
 默认共享内存、端口和模型等只是配置默认值，不能据文档跳过读取运行配置。</p>
 <h3 id="113">11.3 构建与脚本</h3>
 <pre><code class="language-bash">bash scripts/autoBuild.sh project
@@ -3053,7 +3054,7 @@ SLAM 需 PCL/Boost 等。具体可复现构建规则见 <a href="../getting-star
 </thead>
 <tbody>
 <tr>
-<td><code>runSimulation.sh</code> / <code>simulation/runGazeboSim.sh</code></td>
+<td><code>runSimulation.sh</code></td>
 <td>世界/模型/队伍选择和仿真应用启动；<code>--help</code> 查资源选项</td>
 </tr>
 <tr>
@@ -3073,16 +3074,13 @@ SLAM 需 PCL/Boost 等。具体可复现构建规则见 <a href="../getting-star
 <td>固定版本模型 SHA256 下载；不会创建 TensorRT engine</td>
 </tr>
 <tr>
-<td><code>acceptance.sh</code></td>
-<td>构建 standalone 并运行 CTest，报告输出到 <code>build/standalone/acceptance/</code></td>
-</tr>
-<tr>
-<td><code>docs/generateNavigationApi.py</code> / <code>docs/generateAutoAimApi.py</code> / <code>generateApiManual.py</code></td>
-<td>专题和统一 API 文档再生成</td>
+<td><code>buildDocs.py</code> / <code>generateApiManual.py</code> / <code>testDocs.py</code></td>
+<td>门户生成与校验、API 手册再生成</td>
 </tr>
 </tbody>
 </table>
-<p>gitPush 等仓库操作脚本属于开发工具，不是机器人运行时 API；第三方原仓库的全部
+<p>运行时和文档入口以 <a href="../../../scripts/README.md">scripts/README.md</a> 为准。研究录像和
+实验脚本属于开发工具，不是机器人运行时 API；第三方原仓库的全部
 C++/ROS 接口、生成网格和论文资料不列为本工程承诺的对外接口。</p>
 <h2 id="12">12. 验证范围与文档维护</h2>
 <h3 id="121">12.1 文档来源和再生成</h3>
@@ -8035,15 +8033,67 @@ inline void uniqueKeys(const YAML::Node&amp; node, const std::string&amp; contex
     for (std::size_t i = 0; i &lt; node.size(); ++i) uniqueKeys(node[i], context + &quot;[&quot; + std::to_string(i) + &quot;]&quot;);
   }
 }
-inline YAML::Node load(const std::filesystem::path&amp; path) {
+
+namespace detail {
+inline YAML::Node merge(YAML::Node base, const YAML::Node&amp; overlay) {
+  if (!base.IsMap() || !overlay.IsMap()) return overlay;
+  const YAML::Node&amp; const_base = base;
+  for (const auto&amp; item : overlay) {
+    const auto key = item.first.as&lt;std::string&gt;();
+    const YAML::Node existing = const_base[key];
+    if (existing.IsMap() &amp;&amp; item.second.IsMap()) {
+      base[key] = merge(existing, item.second);
+    } else {
+      base[key] = item.second;
+    }
+  }
+  return base;
+}
+
+inline YAML::Node loadFile(const std::filesystem::path&amp; path,
+                           std::set&lt;std::filesystem::path&gt;&amp; active) {
+  const auto absolute = std::filesystem::absolute(path).lexically_normal();
+  if (!active.insert(absolute).second) {
+    throw std::invalid_argument(&quot;config extends cycle: &quot; + path.string());
+  }
   try {
-    auto root = YAML::LoadFile(path.string());
+    YAML::Node root;
+    try {
+      root = YAML::LoadFile(absolute.string());
+    } catch (const YAML::Exception&amp; e) {
+      throw std::invalid_argument(path.string() + &quot;: &quot; + e.what());
+    }
     if (!root.IsMap()) throw std::invalid_argument(&quot;root must be a mapping&quot;);
     uniqueKeys(root, path.string());
+    if (root[&quot;extends&quot;]) {
+      if (!root[&quot;extends&quot;].IsScalar()) {
+        throw std::invalid_argument(path.string() + &quot;: extends must name a file&quot;);
+      }
+      const auto name = root[&quot;extends&quot;].as&lt;std::string&gt;();
+      if (name.empty()) {
+        throw std::invalid_argument(path.string() + &quot;: extends must name a file&quot;);
+      }
+      const auto base = (absolute.parent_path() / name).lexically_normal();
+      if (base.parent_path() != absolute.parent_path()) {
+        throw std::invalid_argument(
+            path.string() + &quot;: extends must reference a file in the same directory&quot;);
+      }
+      root.remove(&quot;extends&quot;);
+      root = merge(loadFile(base, active), root);
+      uniqueKeys(root, path.string());
+    }
+    active.erase(absolute);
     return root;
-  } catch (const YAML::Exception&amp; e) {
-    throw std::invalid_argument(path.string() + &quot;: &quot; + e.what());
+  } catch (...) {
+    active.erase(absolute);
+    throw;
   }
+}
+}  // namespace detail
+
+inline YAML::Node load(const std::filesystem::path&amp; path) {
+  std::set&lt;std::filesystem::path&gt; active;
+  return detail::loadFile(path, active);
 }
 inline void keys(const YAML::Node&amp; node, std::initializer_list&lt;const char*&gt; allowed,
                  const std::string&amp; context) {

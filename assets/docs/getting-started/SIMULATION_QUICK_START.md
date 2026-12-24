@@ -11,7 +11,7 @@ Gazebo Classic、Ignition Gazebo 和 Gazebo Sim 不是本项目同一个可执�
 | **首次导航演示：Harmonic** | Gazebo Sim 8，`PURE_NAV_WITH_GAZEBO_SIM=ON` | `backend: gazebosim`；`config/simulation.yaml` 默认 RMUL 2026；可运行现有导航、Web、GUI 与渲染雷达链路 |
 | **独立同步后端：Fortress** | Ignition Gazebo 6，`PURE_NAV_WITH_IGNITION_GAZEBO=ON` | `backend: ignition`；`config/simulation/ignition.yaml`；当前验证同步步进、刚体速度与真值反馈 |
 | **已有兼容路线：Classic** | Gazebo Classic 11，`PURE_NAV_WITH_GAZEBO_CLASSIC=ON` | `backend: gazebo_classic`；`config/simulation/classic.yaml`；保留已有后端，不是 `runSimulation.sh` 的默认路线 |
-| **运动学验证：MuJoCo** | `PURE_NAV_WITH_MUJOCO=ON` | [simulation_mujoco.yaml](../../../config/simulation_mujoco.yaml) 使用速度注入和真值扫描，适合导航运动学验证。见[后端说明](../../../src/simulation/README.md#mujoco-运动学导航后端) |
+| **运动学验证：MuJoCo** | `PURE_NAV_WITH_MUJOCO=ON` | [simulation/mujoco.yaml](../../../config/simulation/mujoco.yaml) 使用速度注入和真值扫描，适合导航运动学验证。见[后端说明](../../../src/simulation/README.md#mujoco-运动学导航后端) |
 
 原迁入仿真资源来自使用 Fortress 的工程，当前完整导航演示的适配目标是 Harmonic。资源来源、当前 C++ 后端和你机器上安装的 GUI 版本应分别确认。
 

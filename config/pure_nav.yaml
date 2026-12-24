@@ -1,4 +1,5 @@
 # 实机进程组。Gazebo 导航仿真从 scripts/runSimulation.sh 启动。
+# 进程与参数文件对应关系见 config/README.md。
 
 processes:
   - name: driver

@@ -164,7 +164,7 @@ python3 scripts/buildDocs.py --check
 仿真最小检查：
 
 ```bash
-bin/pure_nav_sim_navigation --config config/simulation/gazebosim.yaml \
+bin/pure_nav_sim_navigation --config config/simulation.yaml \
   --planner grid_esdf_minco_opt --controller mpc \
   --goal -3.8 3.5 --duration 12 --fast --require-arrival
 ```

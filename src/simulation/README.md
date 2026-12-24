@@ -245,7 +245,8 @@ Web 访问 [本机调试页面](http://127.0.0.1:8080)，选点按钮自动切�
 `PURE_NAV_SIM_HOST/PORT` 控制导航监听，`PURE_NAV_SIM_AUTOAIM_PORT` 控制自瞄端口（默认 8081）；不要同时启动写入 `run/navigation.json` 的多个实例。
 当前脚本在任一子进程退出后统一清理，因此关闭 GUI 也会结束这次仿真。
 
-默认 `config/simulation.yaml`，兼容配置 `config/simulation/gazebosim.yaml` 使用相同世界。
+默认 `config/simulation.yaml`；Classic、Ignition 和 MuJoCo 后端分别使用
+`config/simulation/classic.yaml`、`ignition.yaml` 和 `mujoco.yaml`。
 `--config` 不能与场景选择参数同时指定。`prepareGuganavSimulation.py` 生成选定场景，
 只需 Python 3 + PyYAML；重新展开整车另需原工程使用的 xmacro 包。
 
@@ -325,6 +326,8 @@ Gazebo 云台物理关节 → 下一帧相机姿态**。检测、跟踪、预测
 在 8081 参数页选择“自瞄虚拟相机仿真”，编辑原文件
 `config/simulation/autoaim.yaml`，重启仿真后生效。可调初始相对位置、运动幅度/
 周期、实际尺寸，以及 `dropout_start_s`/`dropout_duration_s` 连续黑帧区间。
+`autoaim_visual.yaml` 和 `autoaim_lidar.yaml` 通过 `extends` 只在基础场景上
+声明视觉遮挡和雷达辅助差异。
 目标尺寸应与恒速跟踪器的 `target_size_m` 匹配；颜色检测应保留蓝色目标。
 
 `lidar_assist: true` 仅适用于虚拟相机路径；仿真每帧围绕目标真值生成 9 个世界系点簇，交给真实
@@ -361,7 +364,7 @@ ctest --test-dir build --output-on-failure \
 仿真入口支持 `--record DIR` 打开自动录包，输出可由 Foxglove 打开的标准 MCAP：
 
 ```bash
-bin/pure_nav_sim_navigation --config config/simulation/gazebosim.yaml \
+bin/pure_nav_sim_navigation --config config/simulation.yaml \
   --goal -3.8 3.5 --duration 13 --fast --require-arrival \
   --snapshot /tmp/nav.json --record /tmp/pure-nav-recording \
   --record-start-motion 0.2 --record-stationary-stop 3 \
@@ -487,7 +490,7 @@ cmake --build build --target test_mujoco pure_nav_simulation_cli pure_nav_sim_na
 # 后端契约（步进/速度/雷达/地形）
 ctest --test-dir build -R '^mujoco_contracts$' --output-on-failure
 # 导航闭环：红方出生点 (-4.8 3.5) 前进到 (-3.8 3.5)
-bin/pure_nav_sim_navigation --config config/simulation_mujoco.yaml \
+bin/pure_nav_sim_navigation --config config/simulation/mujoco.yaml \
   --goal -3.8 3.5 --duration 10 --fast --require-arrival
 # 重新生成 MJCF（不同场地/出生点）
 python3 scripts/simulation/sdf2mjcf.py \
@@ -497,7 +500,7 @@ python3 scripts/simulation/sdf2mjcf.py \
   --output assets/simulation/mujoco/rmul_2026.xml
 ```
 
-`config/simulation_mujoco.yaml` 默认场地 RMUL 2026、受控 body `chassis`、步长 0.001 s、
+`config/simulation/mujoco.yaml` 默认场地 RMUL 2026、受控 body `chassis`、步长 0.001 s、
 `base_height_m` 0.076，与 Gazebo Sim 默认场地一致。`render_sensors: true` 会明确报错，
 `mujocoAvailable()` 与 `makeFactory()` 的 `backend: mujoco` 分支走同一 `PURE_NAV_HAS_MUJOCO`
 开关。MuJoCo 不与 Fortress 的 SDF 依赖冲突，可与其它后端同构；缺少 SDK 时保留桩实现，

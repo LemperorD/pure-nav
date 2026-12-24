@@ -14,6 +14,9 @@
 | 接入 MID360 和内置 IMU | [实车快速上手](assets/docs/getting-started/HARDWARE_QUICK_START.md) → [Point-LIO 测试](assets/docs/getting-started/POINTLIO_LIVE_TEST.md) | 核对安装外参、时间同步和遥控建图 |
 | 分析一次运行 | [MCAP 录包与性能采样](assets/docs/guides/RECORDING_AND_PROFILING.md) | 对照事件、轨迹、指令与分阶段耗时 |
 
+启动入口、脚本和参数文件的对应关系见
+[脚本入口索引](scripts/README.md) 和 [参数目录索引](config/README.md)。
+
 ### 仿真
 
 从仓库根目录执行。先按[构建说明](assets/docs/getting-started/BUILD.md)安装公共依赖、第三方库和 Gazebo Harmonic 开发库。

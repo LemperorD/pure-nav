@@ -8,7 +8,7 @@
 
 ```bash
 out="$(mktemp -d)" && echo "$out" && \
-bin/pure_nav_sim_navigation --config config/simulation/gazebosim.yaml \
+bin/pure_nav_sim_navigation --config config/simulation.yaml \
   --goal -3.8 3.5 --duration 13 --fast --require-arrival \
   --snapshot "$out/nav.json" --record "$out/bags" \
   --record-start-motion 0.2 --record-stationary-stop 3 \

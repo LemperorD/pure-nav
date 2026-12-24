@@ -6,14 +6,15 @@
 | 配置文件 | 用途 |
 | --- | --- |
 | `../simulation.yaml` | 默认 Gazebo Sim 场景，供启动脚本和主进程使用 |
-| `autoaim.yaml` | 理想虚拟相机自瞄闭环的目标运动与遮断参数 |
-| `gazebosim.yaml` | Gazebo Sim 后端兼容与测试配置 |
+| `autoaim.yaml` | 理想虚拟相机自瞄闭环的基础目标运动与遮断参数 |
+| `autoaim_visual.yaml` | 通过 `extends` 在基础场景上加入 1 s 视觉遮挡 |
+| `autoaim_lidar.yaml` | 通过 `extends` 在视觉基准上启用模拟雷达动态航迹 |
 | `classic.yaml` | Gazebo Classic 后端最小测试配置 |
 | `ignition.yaml` | Ignition Gazebo 后端配置 |
+| `mujoco.yaml` | MuJoCo 运动学导航配置 |
 
 配置中的 `world` 相对配置文件所在目录解析：顶层入口使用 `../assets/simulation/worlds/`，
-子目录配置使用 `../../assets/simulation/worlds/`。原 `simulation_*.yaml` 已迁移，
-手动启动命令应使用上述新路径。
+子目录配置使用 `../../assets/simulation/worlds/`。手动启动命令应使用上述路径。
 
 | 目录 | 内容 | 维护方式 |
 | --- | --- | --- |
@@ -80,7 +81,7 @@ PCD 字段布局并不统一，读取程序应解析头部，不能假定 XYZ �
 
 ## STEP 底盘在 MuJoCo 中绕障
 
-直接看[导航录像](../simulation_render/step-navigation.mp4)。[场景 MJCF](../../simulation/mujoco/step_chassis/scene.xml)、同目录的四个 STL 和 [导航配置](../../simulation/mujoco/step_chassis/navigation.yaml) 已随仓库提供。不需要原始 CAD 就能运行；请保留相对目录，场景还引用了 RMUL 2026 场地网格。原来的 `config/simulation_mujoco.yaml` 仍可单独使用。
+直接看[导航录像](../simulation_render/step-navigation.mp4)。[场景 MJCF](../../simulation/mujoco/step_chassis/scene.xml)、同目录的四个 STL 和 [导航配置](../../simulation/mujoco/step_chassis/navigation.yaml) 已随仓库提供。不需要原始 CAD 就能运行；请保留相对目录，场景还引用了 RMUL 2026 场地网格。`config/simulation/mujoco.yaml` 仍可单独使用。
 
 在已装项目依赖和 MuJoCo C++ SDK 的机器上，从仓库根目录执行。验证环境的 C++ SDK 是 4.1.1，需要支持带法向量输出的 `mj_ray`；仅安装 Python 渲染包不能替代 CMake 所需的 SDK。
 
@@ -97,17 +98,16 @@ bin/pure_nav_sim_navigation --config assets/simulation/mujoco/step_chassis/navig
 
 **验证边界**：使用仿真真值位姿、地形射线、雷达点云、占据地图、全局和局部规划、底盘速度闭环。完整点云用于建图，动态跟踪只使用 MuJoCo 判定未固定到世界的物体回波，避免把静止墙面当成移动障碍。这是带真值辅助的静态场景，不是实车 SLAM 或动态避障精度验证。模型只有一个自由刚体，速度直接注入，零重力，车轮不独立转动，不计算接触；质量和惯量沿用旧场景占位值，雷达位置也是虚拟挂载。不能用这次结果评估打滑、过坎或训练轮腿策略。
 
-### 重新转换与录像
+### 重新转换
 
-可在独立 Python 3.10 环境运行。以下是验证过的版本；录制还需系统 FFmpeg（libx264）、OSMesa、fontconfig 和 Noto Sans CJK 字体。
+可在独立 Python 3.10 环境运行。以下是验证过的版本。
 
 ```bash
-python -m pip install cadquery-ocp==7.7.2 mujoco==3.3.7 numpy Pillow
-python scripts/recordStepNavigation.py --output run/step-navigation.mp4
-python scripts/step2mjcf.py --step assets/简化模型.STEP --output run/new-chassis
+python -m pip install cadquery-ocp==7.7.2
+python scripts/simulation/step2mjcf.py --step assets/简化模型.STEP --output run/new-chassis
 ```
 
-前一条脚本重新运行 C++ 导航，按 `--trace-poses` 输出的 25 Hz 世界位姿回放，画面保留到首次到达后 2 s；轨迹和里程来自实际位姿，地图来自地形快照。后一条脚本需要本地 STEP；省略 `--output` 会重写仓库中的 `step_chassis` 场景。先在独立目录生成并复核，再用对应 `navigation.yaml` 运行。
+脚本需要本地 STEP；省略 `--output` 会重写仓库中的 `step_chassis` 场景。先在独立目录生成并复核，再用对应 `navigation.yaml` 运行。
 
 转换器针对当前以 Y 向上、车身中心为水平原点的装配，读取实体的装配变换，将 CAD 毫米坐标映射为 `(X, -Z, Y) / 1000` 米。当前 17 个实体按外观分成四组；颜色分组规则不识别运动副。底盘原点离地 96.82 mm，出生点地面高 0.5 m，规划包络向上取整为 **593 × 593 × 469 mm**，额外安全余量 0.1 m。更换模型须核对方向、原点、轮底高度、雷达外参、包络和起点净空。`--deflection-mm` 只控制曲面离散误差，不能去掉整车上的紧固件，也不会自动还原关节或材料。
 

@@ -1,3 +1,5 @@
+# 默认 Gazebo Sim 仿真场景；其他后端和自瞄场景见 config/simulation/。
+# 启动入口：bash scripts/runSimulation.sh；参数索引：config/README.md。
 version: 1
 backend: gazebosim
 world: ../assets/simulation/worlds/rmul_2026.sdf

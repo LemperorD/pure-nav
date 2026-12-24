@@ -822,7 +822,7 @@ CPU 模式通过静态碰撞网格 BVH 生成瞬时扫描，360 方位×16 俯�
 
 `PURE_NAV_WITH_GAZEBO_SIM=ON` 需要 Sim 8；Classic 11 使用
 `PURE_NAV_WITH_GAZEBO_CLASSIC=ON`。默认配置使用原 RMUL 2026 世界。
-`scripts/runSimulation.sh` 转交 `scripts/simulation/runGazeboSim.sh`，支持 world/robot/team/gui 等资源选择。
+`scripts/runSimulation.sh` 直接组织仿真、Web 和可选 GUI，支持 world/robot/team/gui 等资源选择。
 `--gui` 同时启用渲染传感器，需要 Ogre2 和可用图形环境。
 
 ```bash
@@ -1398,7 +1398,8 @@ IMU 标定 CLI 退出 0 成功、1 参数/格式/求解错误、2 输入结束�
 | `simulation_autoaim` | 自瞄虚拟相机仿真 | [config/simulation/autoaim.yaml](../../../config/simulation/autoaim.yaml) | `simulation_autoaim` |
 | `simulation` | guganav 场景仿真 | [config/simulation.yaml](../../../config/simulation.yaml) | `simulation` |
 
-完整字段规则见各模块章节和 [参数体系](../guides/CONFIGURATION.md)。
+完整字段规则见各模块章节和 [参数体系](../guides/CONFIGURATION.md)，入口速查见
+[参数目录索引](../../../config/README.md)。
 默认共享内存、端口和模型等只是配置默认值，不能据文档跳过读取运行配置。
 
 ### 11.3 构建与脚本
@@ -1431,15 +1432,15 @@ SLAM 需 PCL/Boost 等。具体可复现构建规则见 [BUILD](../getting-start
 
 | 脚本（相对于 `scripts/`） | 接入入口 |
 |---|---|
-| `runSimulation.sh` / `simulation/runGazeboSim.sh` | 世界/模型/队伍选择和仿真应用启动；`--help` 查资源选项 |
+| `runSimulation.sh` | 世界/模型/队伍选择和仿真应用启动；`--help` 查资源选项 |
 | `simulation/prepareGuganavSimulation.py` | 生成本工程使用的派生 SDF / 仿真资源，不启动原 ROS 导航 |
 | `simulation/prepareGuganavVisuals.py` | 为异常 STL 法向量生成视觉缓存，保持碰撞原资源 |
 | `simulation/guganavAssets.py` / `simulation/guganavResources.sh` | 校验/准备仿真资源；目录与清单见 assets/simulation |
 | `fetchArmorModel.py --format all|onnx|openvino --output-dir DIR` | 固定版本模型 SHA256 下载；不会创建 TensorRT engine |
-| `acceptance.sh` | 构建 standalone 并运行 CTest，报告输出到 `build/standalone/acceptance/` |
-| `docs/generateNavigationApi.py` / `docs/generateAutoAimApi.py` / `generateApiManual.py` | 专题和统一 API 文档再生成 |
+| `buildDocs.py` / `generateApiManual.py` / `testDocs.py` | 门户生成与校验、API 手册再生成 |
 
-gitPush 等仓库操作脚本属于开发工具，不是机器人运行时 API；第三方原仓库的全部
+运行时和文档入口以 [scripts/README.md](../../../scripts/README.md) 为准。研究录像和
+实验脚本属于开发工具，不是机器人运行时 API；第三方原仓库的全部
 C++/ROS 接口、生成网格和论文资料不列为本工程承诺的对外接口。
 
 ## 12. 验证范围与文档维护
@@ -6605,15 +6606,67 @@ inline void uniqueKeys(const YAML::Node& node, const std::string& context) {
     for (std::size_t i = 0; i < node.size(); ++i) uniqueKeys(node[i], context + "[" + std::to_string(i) + "]");
   }
 }
-inline YAML::Node load(const std::filesystem::path& path) {
+
+namespace detail {
+inline YAML::Node merge(YAML::Node base, const YAML::Node& overlay) {
+  if (!base.IsMap() || !overlay.IsMap()) return overlay;
+  const YAML::Node& const_base = base;
+  for (const auto& item : overlay) {
+    const auto key = item.first.as<std::string>();
+    const YAML::Node existing = const_base[key];
+    if (existing.IsMap() && item.second.IsMap()) {
+      base[key] = merge(existing, item.second);
+    } else {
+      base[key] = item.second;
+    }
+  }
+  return base;
+}
+
+inline YAML::Node loadFile(const std::filesystem::path& path,
+                           std::set<std::filesystem::path>& active) {
+  const auto absolute = std::filesystem::absolute(path).lexically_normal();
+  if (!active.insert(absolute).second) {
+    throw std::invalid_argument("config extends cycle: " + path.string());
+  }
   try {
-    auto root = YAML::LoadFile(path.string());
+    YAML::Node root;
+    try {
+      root = YAML::LoadFile(absolute.string());
+    } catch (const YAML::Exception& e) {
+      throw std::invalid_argument(path.string() + ": " + e.what());
+    }
     if (!root.IsMap()) throw std::invalid_argument("root must be a mapping");
     uniqueKeys(root, path.string());
+    if (root["extends"]) {
+      if (!root["extends"].IsScalar()) {
+        throw std::invalid_argument(path.string() + ": extends must name a file");
+      }
+      const auto name = root["extends"].as<std::string>();
+      if (name.empty()) {
+        throw std::invalid_argument(path.string() + ": extends must name a file");
+      }
+      const auto base = (absolute.parent_path() / name).lexically_normal();
+      if (base.parent_path() != absolute.parent_path()) {
+        throw std::invalid_argument(
+            path.string() + ": extends must reference a file in the same directory");
+      }
+      root.remove("extends");
+      root = merge(loadFile(base, active), root);
+      uniqueKeys(root, path.string());
+    }
+    active.erase(absolute);
     return root;
-  } catch (const YAML::Exception& e) {
-    throw std::invalid_argument(path.string() + ": " + e.what());
+  } catch (...) {
+    active.erase(absolute);
+    throw;
   }
+}
+}  // namespace detail
+
+inline YAML::Node load(const std::filesystem::path& path) {
+  std::set<std::filesystem::path> active;
+  return detail::loadFile(path, active);
 }
 inline void keys(const YAML::Node& node, std::initializer_list<const char*> allowed,
                  const std::string& context) {

@@ -74,7 +74,7 @@ ctest --test-dir build --output-on-failure
 
 ```bash
 ctest --test-dir build -R '^grid_esdf_(ego|minco|minco_opt)$' --output-on-failure
-bin/pure_nav_sim_navigation --config config/simulation/gazebosim.yaml \
+bin/pure_nav_sim_navigation --config config/simulation.yaml \
   --planner grid_esdf_minco_opt --goal -3.8 3.5 --duration 12 --fast \
   --require-arrival --snapshot /tmp/pure-nav-minco.json
 ```
@@ -120,7 +120,7 @@ ctest --test-dir build -R \
 
 ```bash
 python3 scripts/buildDocs.py --check
-python3 scripts/docs/testDocs.py
+python3 scripts/testDocs.py
 ```
 
 修改或新增 `assets/docs` 下 Markdown 后应先运行 `python3 scripts/buildDocs.py`，
@@ -162,7 +162,7 @@ MID360。
 ### 3.8 性能采样与线程预算
 
 ```bash
-bin/pure_nav_sim_navigation --config config/simulation/gazebosim.yaml \
+bin/pure_nav_sim_navigation --config config/simulation.yaml \
   --goal -3.8 3.5 --duration 15 --fast --profile --require-arrival \
   --snapshot /tmp/pure-nav-profile.json
 ```
@@ -193,7 +193,7 @@ ctest --test-dir build -R \
 
 ```bash
 rm -rf /tmp/pure-nav-recording
-bin/pure_nav_sim_navigation --config config/simulation/gazebosim.yaml \
+bin/pure_nav_sim_navigation --config config/simulation.yaml \
   --goal -3.8 3.5 --duration 13 --fast --require-arrival \
   --snapshot /tmp/nav.json --record /tmp/pure-nav-recording \
   --record-start-motion 0.2 --record-stationary-stop 3 \
@@ -294,7 +294,7 @@ recording:
 - `ctest --test-dir build --output-on-failure`：83/83 通过，总耗时 187.99 秒；
 - 独立运行 `src/navigation/nav_common/runtime` 配置与构建，`common_recording`
   通过；`python3 scripts/generateApiManual.py`、`python3 scripts/buildDocs.py`、
-  `python3 scripts/docs/testDocs.py` 通过；
+  `python3 scripts/testDocs.py` 通过；
 - 录包端到端：仿真命令生成可被 `mcap` Python reader 顺序读取的文件，包含
   `foxglove.PointCloud`、`foxglove.FrameTransform` 和全部自定义主题，DataEnd
   CRC 与 Python CRC32 一致；`common_recording` 覆盖静止不启动、平移/原地旋转

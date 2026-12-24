@@ -39,7 +39,7 @@ CPU 环境和[固定版本的官方代码与权重](https://github.com/hanruihua
 bash scripts/autoBuild.sh project --neupan --tests -D PURE_NAV_WITH_GAZEBO_SIM=ON
 ctest --test-dir build -R grid_esdf --output-on-failure
 source scripts/simulation/guganavResources.sh
-bin/pure_nav_sim_navigation --config config/simulation/gazebosim.yaml \
+bin/pure_nav_sim_navigation --config config/simulation.yaml \
   --planner grid_esdf_neupan --controller mpc --goal -3.8 3.5 \
   --duration 16 --fast --require-arrival --spin-rate 0.8 --trace \
   --snapshot /tmp/neupan-sim.json
@@ -53,7 +53,7 @@ python3 scripts/experiments/neupan_replay/benchmark.py > /tmp/planner-results.js
 
 [对比脚本](../../../scripts/experiments/neupan_replay/benchmark.py) 默认使用普通模式，支持只跑一个任务，
 例如 `--task lateral`。每次仿真使用独立进程，按顺序运行。测试采用现有
-[Gazebo Sim 配置](../../../config/simulation/gazebosim.yaml) 和 RMUL 2026 世界，
+[Gazebo Sim 配置](../../../config/simulation.yaml) 和 RMUL 2026 世界，
 由物理场景提供定位与地形真值。CPU 为 Intel Core Ultra 7 255HX，Release 构建。
 
 ## 适配方式与限制

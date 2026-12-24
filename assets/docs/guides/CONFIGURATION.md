@@ -4,13 +4,16 @@
 各自接入模块中（Point-LIO 统一放在 `config/slam/pointlio.yaml`）。导航接入统一放在 `src/navigation/nav_common`，原算法目录保留仓库结构。
 进程只选择算法/模块，不传递调参文件的位置。
 
+启动方式、进程和参数文件的快速对应关系见
+[参数目录索引](../../../config/README.md)。
+
 ## 进程配置
 
 | 文件 | 负责内容 |
 |---|---|
 | `config/pure_nav.yaml` | 实机进程启用、可执行文件、各进程配置 |
 | `config/navigation.yaml` | 建图/导航模式、算法选择、地图与回放数据、后端库、调试快照和[自动录包](RECORDING_AND_PROFILING.md) |
-| `config/driver.yaml` | 启用的驱动模块 |
+| `config/driver.yaml` | 驱动进程启用的模块；默认 `[hik]`，MID360 由 `navigation.yaml` 的 `input` 接入 |
 | `config/autoaim.yaml` | 自瞄算法、运行模式与设备后端选择 |
 | `config/ui.yaml` | Pangolin 与 Web 同时运行的开关、共用快照和局域网监听地址，见 [UI 说明](../../../src/ui/README.md) |
 
@@ -109,6 +112,9 @@ auto serial = pure::driver::loadSerialConfig();
 `load` 读取与检查重复键，`keys` 校验允许字段，`value/number/count` 负责类型与范围，
 `resolve` 解析数据相对路径，`moduleFile` 校验模块内部参数文件。
 算法语义和默认数值仍归模块维护，通用工具不包含业务算法的名称或参数。
+配置文件根节点支持 `extends: base.yaml` 引用同目录基文件：映射递归合并，子文件
+覆盖基文件，`extends` 本身不会进入业务参数；缺失基文件、跨目录引用和循环继承
+都会报错。仿真自瞄的视觉遮挡和雷达辅助配置使用该机制只声明差异。
 
 ## 启动与仿真选择
 
@@ -118,6 +124,8 @@ auto serial = pure::driver::loadSerialConfig();
 Gazebo 导航仿真由 `bash scripts/runSimulation.sh` 启动。自定义总入口配置仍可使用
 `use_sim` 选择进程。设为 `true` 会跳过 `driver`，并要求已启用的 `simulation` 条目，
 该进程和实机导航之间的数据适配由自定义后端提供。
+默认场景是 `config/simulation.yaml`，其他后端为
+`config/simulation/classic.yaml`、`ignition.yaml` 和 `mujoco.yaml`。
 当前自瞄进程已有实现，但默认未启用，实时运行还需要相机与云台设备后端；
 UI 的 Web 与三维界面按自身配置启用。首次运行分别参见
 [仿真上手](../getting-started/SIMULATION_QUICK_START.md)和[实车上手](../getting-started/HARDWARE_QUICK_START.md)。

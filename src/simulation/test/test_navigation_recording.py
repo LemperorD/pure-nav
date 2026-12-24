@@ -71,7 +71,7 @@ def run(binary, config, directory, *args):
 
 root = Path(__file__).resolve().parents[3]
 binary = Path(sys.argv[1])
-config = Path(sys.argv[2]) if len(sys.argv) > 2 else root / 'config/simulation/gazebosim.yaml'
+config = Path(sys.argv[2]) if len(sys.argv) > 2 else root / 'config/simulation.yaml'
 with tempfile.TemporaryDirectory(prefix='pure-nav-recording-sim-') as directory:
     stationary = Path(directory) / 'stationary'
     report = run(binary, config, directory, '--duration', '2',
