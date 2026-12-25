@@ -6312,7 +6312,7 @@ namespace pure::driver {
   struct SerialConfig {
     std::string device{"/dev/ttyUSB0"};  ///< 串口设备。
     unsigned baud{
-        115200};  ///< 支持 9600、19200、38400、57600、115200、230400。
+        115200};  ///< 支持 9600、19200、38400、57600、115200、230400、460800、921600。
     std::string shmName{"/pure_nav_serial"};  ///< 接收环名称；发送环追加 _tx。
     std::size_t capacity{256};                ///< 每个环的消息槽数。
   };

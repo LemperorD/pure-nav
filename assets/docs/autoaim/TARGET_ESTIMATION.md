@@ -1,89 +1,137 @@
 # 目标状态估计：关联、滤波与运动模型
 
+> **一句话看懂这一层在干什么：** PnP 每一帧给我们的只是带抖动的“瞬时快照”，既不知道目标跑得多快，也没法应付小陀螺换面或短暂遮挡。状态估计就像给自瞄装上一颗会推演物理规律的大脑：把连续多帧观测串起来，滤掉像素抖动、认清敌方是直线跑还是在小陀螺转圈，并预测出未来 0.1~0.5 秒目标会出现在哪里。
+
 ## 本模块的输入、输出与数学边界
 
-输入真实三维量测及同步观察者状态，输出 `TargetState` 与可选 vehicle/outpost/rune 模型。
-恒速模型 x=[pᵀ,vᵀ]ᵀ∈R⁶；整车模型 11 维；前哨模型 5 维；符模型为三维圆周加连续相位拟合。
-不同模型的状态不能用相同数组布局互换。
+输入世界系三维量测与同步观察者状态，输出 `TargetState`（图像时刻估计）与按需采样的 `TargetPrediction`（未来序列）。仓库按目标物理特性提供四类模型：**恒速模型（6 维）**、**整车 EKF（11 维）**、**前哨站 EKF（5 维）**、**大小符圆周相位模型**——不同模型的状态向量维度和含义不同，绝不可混用。
 
-<div class="equation">x⁻=f(x,Δt)，P⁻=F P Fᵀ+Q<br>r=z−h(x⁻)，S=H P⁻ Hᵀ+R，K=P⁻ HᵀS⁻¹<br>x⁺=x⁻+Kr，P⁺=(I−KH)P⁻(I−KH)ᵀ+KRKᵀ<br>d²=rᵀS⁻¹r；角度创新先 wrap</div>
+标准扩展卡尔曼滤波（EKF）的预测与修正递推为：
 
-这些是滤波关系；各产品是否返回协方差及所用更新形式应以具体实现为准。
-`TargetPredictionRequest` 请求 t_k=start_ns+k·step_ns，共 count 个样本；预测器使用自己的
-非线性模型产生同一 track_id、同一面或扇叶的 `TargetPrediction`。
-有效期来自最后一次真实有效观测；未来预测点、空帧或调用次数不能刷新它。
-预测尾部超过期限时截断，控制器不得用线性外推伪造缺少的样本。
-详见[目标估计](../autoaim/TARGET_ESTIMATION.md)及各模型页。
+$$
+\begin{aligned}
+\mathbf x^- &= f(\mathbf x,\Delta t), & \mathbf P^- &= \mathbf F\mathbf P\mathbf F^\mathsf T + \mathbf Q,\\
+\mathbf r &= \mathbf z - h(\mathbf x^-), & \mathbf S &= \mathbf H\mathbf P^-\mathbf H^\mathsf T + \mathbf R,\\
+\mathbf K &= \mathbf P^-\mathbf H^\mathsf T\mathbf S^{-1}, & d^2 &= \mathbf r^\mathsf T\mathbf S^{-1}\mathbf r,\\
+\mathbf x^+ &= \mathbf x^- + \mathbf K\mathbf r, & \mathbf P^+ &= (\mathbf I-\mathbf K\mathbf H)\mathbf P^-(\mathbf I-\mathbf K\mathbf H)^\mathsf T + \mathbf K\mathbf R\mathbf K^\mathsf T.
+\end{aligned}
+$$
 
-统一符号、模块上下游与失效条件见[模块输入输出总表](../architecture/MODULE_CONTRACTS.md)。
+其中角度创新（残差 \(\mathbf r\) 的角度分量）必须先 wrap 到 \([-\pi,\pi)\)。`TargetPredictionRequest` 请求时刻 \(t_k = t_{\mathrm{start}} + k\cdot\Delta t_{\mathrm{step}}\) 的共 `count` 个样本；预测有效期永远锚定在**最后一次真实有效观测**，超过期限则截断，控制器不得用线性外推伪造缺失样本。完整接口约束见[模块输入输出总表](../architecture/MODULE_CONTRACTS.md)。
 
-跟踪不是给每帧检测加一条平滑曲线。它需要识别同一目标、融合多次有噪声量测，并估计短期不可见时的运动与不确定度。
+## 1. 从最简单的“恒速模型”看懂卡尔曼滤波
 
-## 1. 从恒速模型学会卡尔曼滤波
+先看一维直线运动：状态 \(\mathbf x=[p,v]^\mathsf T\)，只观测位置 \(\mathbf H=[1,0]\)，经过 \(\Delta t\) 后的状态转移矩阵为 \(\mathbf F=\begin{bmatrix}1&\Delta t\\0&1\end{bmatrix}\)：
 
-一维状态 x=[p,v]ᵀ，位置量测 z=Hx+v_obs，H=[1,0]。每个轴可以构成同类状态块。令 F=[[1,Δt],[0,1]]：
+$$
+\begin{aligned}
+\text{预测：}\quad &\mathbf x^- = \mathbf F\mathbf x,\qquad \mathbf P^- = \mathbf F\mathbf P\mathbf F^\mathsf T + \mathbf Q,\\
+\text{创新：}\quad &\mathbf r = \mathbf z - \mathbf H\mathbf x^-,\qquad \mathbf S = \mathbf H\mathbf P^-\mathbf H^\mathsf T + \mathbf R,\\
+\text{修正：}\quad &\mathbf K = \mathbf P^-\mathbf H^\mathsf T\mathbf S^{-1},\qquad \mathbf x^+ = \mathbf x^- + \mathbf K\mathbf r.
+\end{aligned}
+$$
 
-<div class="equation">预测：x⁻ = F x，P⁻ = F P Fᵀ + Q<br>创新：r = z − Hx⁻，S = H P⁻ Hᵀ + R<br>增益：K = P⁻ Hᵀ S⁻¹<br>修正：x⁺ = x⁻ + Kr</div>
+> **用大白话理解卡尔曼滤波在做什么：** 每一帧它都在做一次“折中投票”——先按上一帧的速度猜目标现在应该在哪（\(\mathbf x^-\)），再看看相机实际拍到在哪（\(\mathbf z\)），算出意外偏差（创新 \(\mathbf r\)）。如果过程噪声 \(\mathbf Q\) 大（目标爱急变速）而相机很准（\(\mathbf R\) 小），增益 \(\mathbf K\) 就大，结果更听新观测的；反之如果相机抖动大，就更相信惯性预测，把抖动滤平滑。
 
-P 是状态误差协方差，Q 描述预测模型误差，R 描述观测噪声。实际计算应解线性方程而非显式求逆，并采用数值稳定的协方差更新。目标加速度越强，恒速外推越快失准。
+连续白噪声加速度模型（加速度谱密度为 \(q\)）对应的一维离散过程噪声为：
 
-连续白噪声加速度的一维离散协方差示例为 Q=q[[Δt³/3,Δt²/2],[Δt²/2,Δt]]。它与“每个周期独立抽一个恒定加速度”的离散噪声模型不同，不能混用单位与 Δt 次幂。
+$$
+\mathbf Q = q\begin{bmatrix}\frac{\Delta t^3}{3} & \frac{\Delta t^2}{2}\\\frac{\Delta t^2}{2} & \Delta t\end{bmatrix}.
+$$
 
-## 2. 旋转目标为什么要建整车模型
+这与“每个周期抽一个恒定加速度”的离散噪声模型在 \(\Delta t\) 次幂和物理单位上都不同，调参时切勿混用。
 
-跟着一块板运动，不等于跟着车心平移。板换面后，直接恒速平滑板位置可能把几何跳变解释成巨大速度。整车模型用中心运动和绕中心旋转解释多块板。
+## 2. 旋转目标为什么要建 11 维整车模型？
 
-本仓库 11 维状态顺序为：
+> **核心痛点：** 敌方一开小陀螺，四块装甲板就像旋转门一样交替转过来。如果你只拿恒速模型去追“眼前这块装甲板”，当左边那块板转出视野、右边新板刚露头时，观测位置会瞬间跳变几十厘米——恒速滤波器会以为敌人瞬间瞬移，直接算出一个极其离谱的速度，枪口跟着狂甩！
 
-<div class="equation">x = [cx,vx,cy,vy,zA,vz,θ,ω,rA,rB,Δh]ᵀ<br>θᵢ = θ + iπ/2，rᵢ = rA（偶面）或 rB（奇面）<br>hᵢ(x) = [cx−rᵢ cosθᵢ, cy−rᵢ sinθᵢ, zA+(i mod 2)Δh, θᵢ]ᵀ</div>
+**整车模型的破局思路：** 不再把四块装甲板当成四个孤立目标，而是把它们统一建模成**“一个在平移的车心 + 绕车心匀速旋转的十字骨架”**。本仓库 11 维状态顺序定义为：
 
-角度 θᵢ 是装甲板指向车心的内向法向，因此位置公式使用减号。观测 z=[px,py,pz,yaw] 来自 PnP 与坐标变换。中心按恒速、相位按恒角速度传播，半径和高度差使用小随机游走。目标假设直立、四面水平法向相隔 π/2。
+$$
+\mathbf x = [c_x,\ v_x,\ c_y,\ v_y,\ z_A,\ v_z,\ \theta,\ \omega,\ r_A,\ r_B,\ \Delta h]^\mathsf T.
+$$
 
-板速度不只等于中心速度：vx,plate=vx+rᵢωsinθᵢ，vy,plate=vy−rᵢωcosθᵢ。预测未来板位置应传播相位再重建几何，而不是只按当前板速度直线外推。
+- \((c_x, c_y, z_A)\) 和 \((v_x, v_y, v_z)\)：车心水平位置、A 组板高度以及三轴平移速度；
+- \((\theta, \omega)\)：0 号板指向车心的内向法向相位角及车体自转角速度；
+- \((r_A, r_B, \Delta h)\)：对向两组装甲板各自到车心的半径（很多步兵前后板与左右板半径不同、高度也有高差 \(\Delta h\)）。
 
-## 3. EKF 怎样处理非线性观测
+编号为 \(i\in\{0,1,2,3\}\) 的装甲板，其相位 \(\theta_i = \theta + i\frac{\pi}{2}\)，半径在偶面取 \(r_A\)、奇面取 \(r_B\)，于是它对应的观测方程为：
 
-EKF 在当前预测状态对 f、h 线性化。用 F=∂f/∂x、H=∂h/∂x 替换线性模型中的矩阵，创新为 z−h(x⁻)。角度创新需要 wrap 到一致区间。
+$$
+h_i(\mathbf x) = \begin{bmatrix}c_x - r_i\cos\theta_i\\ c_y - r_i\sin\theta_i\\ z_A + (i\bmod 2)\Delta h\\ \theta_i\end{bmatrix}.
+$$
 
-例如 ∂px/∂θ=r sinθ，∂py/∂θ=−r cosθ；这说明相位误差如何耦合到板位置。半径、相位和车心之间的交叉协方差应保留。一直看到静止单板时，车心与半径难以独立识别，不能凭跟踪帧数就宣称几何全部就绪。
+因为 \(\theta_i\) 是从装甲板指向车心的内向法向，所以车心往回退一个半径（用减号）正好落在装甲板中心。换面时，只是观测方程从 \(h_i\) 切成了 \(h_{i+1}\)，车心、转速和半径依然平滑连续！
 
-当前产品分别维护 A/B 真实量测次数与几何标准差门限；四面输出包含模型生成的遮挡面，不代表四面都被相机看见。
+而且**单块装甲板的瞬时线速度并不等于车心速度**，还叠加了旋转切向速度：
 
-## 4. 关联与异常值
+$$
+v_{x,\mathrm{plate}} = v_x + r_i\omega\sin\theta_i,\qquad
+v_{y,\mathrm{plate}} = v_y - r_i\omega\cos\theta_i.
+$$
 
-多块板和多个目标同时出现时，先用类别、颜色与物理范围筛选，再考虑位置和朝向门限。马氏距离 d²=rᵀS⁻¹r 衡量相对不确定度归一化的创新；门限越松越可能错关联，越紧越容易丢失。
+所以预测未来某块板在哪时，必须**按旋转模型推进车心和相位 \(\theta(t+\tau)=\theta+\omega\tau\) 再重建几何**，绝不能拿当前瞬时板速度画直线外推（直线外推会把绕圆周转的板甩飞到切线外面去）。
 
-目标身份、固定面编号和当前被选面是不同概念。一次预测序列应固定同一面；不能在中间切面制造不连续参考。无量测可以短时预测，但不能反复把自己的预测当量测更新。
+## 3. EKF 怎么把非线性观测拉直，以及“单板不可观”陷阱
 
-## 5. 前哨与能量机关的专用模型
+整车观测方程里带有 \(\cos\theta_i\) 和 \(\sin\theta_i\)，是非线性的。EKF 在当前预测点处求一阶偏导（雅可比矩阵 \(\mathbf H=\partial h/\partial\mathbf x\)）：
 
-| 对象 | 状态/几何假设 | 模型特点 |
+$$
+\frac{\partial p_x}{\partial\theta} = r_i\sin\theta_i,\qquad
+\frac{\partial p_y}{\partial\theta} = -r_i\cos\theta_i,\qquad
+\frac{\partial p_x}{\partial r_i} = -\cos\theta_i,\qquad
+\frac{\partial p_y}{\partial r_i} = -\sin\theta_i.
+$$
+
+这几项偏导把“相位误差、半径误差”和“装甲板位置误差”耦合起来，让单帧板位姿观测能够按交叉协方差同时修正车心、相位和半径。
+
+> **为什么一直看静止单板时不能宣称“整车几何已收敛”？**
+> 只要敌人静止不动、你只看到正面一块板，那么“车心往后退 5 cm + 半径加大 5 cm”产生的这块板的位置完全一模一样！算法分不清谁对谁错。因此本仓库会分别统计 A/B 两组面的**真实观测次数**以及半径/高差的标准差，只有满足几何就绪门限才算真正摸清整车尺寸；模型推理出来的背面遮挡板绝不计入真实观测次数。
+
+## 4. 数据关联与异常值剔除
+
+画面里同时出现多块装甲板时，怎么判断新检测属于哪辆车、哪一面？系统按三道闸门筛选：
+
+1. **硬属性筛查**：颜色、类别与物理距离范围先筛一遍；
+2. **几何硬门限**：位置距离与相位差（整车相位门限必须小于 \(\pi/2\)，防止和相邻 90° 的面串门）；
+3. **马氏距离门限 \(d^2 = \mathbf r^\mathsf T\mathbf S^{-1}\mathbf r\)**：按当前不确定度归一化后的“意外程度”——不确定度大时容许稍大偏差，已经锁稳时对跳变高度警惕。
+
+另外，一次预测序列必须锁定同一个面编号，不能在预测时域中途突然切面造成云台参考角度跳变；短暂丢失目标时只做预测，绝不能把自己的预测结果回灌成新观测去“骗”滤波器。
+
+## 5. 前哨站与能量机关的专用运动模型
+
+不同赛场目标的物理结构差异极大，用对应几何先验能把追踪稳度提一个量级：
+
+| 目标类型 | 物理假设 | 模型核心公式与特点 |
 |---|---|---|
-| 三板前哨 | 固定中心、已知半径、相位与角速度 | 三面相隔 2π/3；固定半径误差不自动进入状态协方差 |
-| 小符 | 固定三维圆平面、近似恒定相位速度 | θ(t)=a+bt，需要处理换叶与相位解缠 |
-| 大符 | 固定圆平面、随时间变化的角速度 | 拟合连续相位与频率，依赖足够观测跨度 |
+| **前哨站** | 车心固定、半径已知、3 块板相隔 \(120^\circ\)（\(2\pi/3\)） | 5 维 EKF；已知半径大幅提升稳健性，但半径标定误差不会自动进入协方差 |
+| **小符** | 固定三维圆平面、近似恒速旋转 | 线性相位 \(\theta(t)=a+bt\)；处理击打换叶与跨 \(2\pi\) 解缠 |
+| **大符** | 固定三维圆平面、转速按正弦周期变化 | 积分正弦相位 \(\theta(t)=c+bt+C\cos(\omega t)+D\sin(\omega t)\) |
 
-当前大符相位模型为 θ(t)=c+bt+C cos(ωt)+D sin(ωt)，其角速度为 b−Cω sin(ωt)+Dω cos(ωt)。这里 ω 是调制频率，不能当作恒定目标角速度。候选频率搜索配合稳健最小二乘，不把赛季速度参数当作永远不变的常量。
+大符相位对时间求导即得瞬时角速度：
 
-圆上目标位置可写为 p(t)=c₀+r[e₁cosθ(t)+e₂sinθ(t)]，e₁/e₂ 是圆平面正交基。真实符视频拟合就绪与实车表现仍需验证；模型表达能力不等于已验收精度。
+$$
+\dot\theta(t) = b - C\omega\sin(\omega t) + D\omega\cos(\omega t).
+$$
 
-## 6. 预测接口与期限
+注意这里的 \(\omega\) 是**转速波动的调制频率**，不是能量机关的恒定旋转角速度。代码通过候选频率网格搜索配合稳健最小二乘（IRLS）在线拟合，不把某赛季的经验常数写死。圆平面上任意时刻目标点由正交基 \(\mathbf e_1,\mathbf e_2\) 重建：
 
-`TargetState` 是图像时刻估计，`TargetPrediction` 是按控制器请求网格生成的只读序列，保留原观测时间与期限。PID 取控制时刻首点；MPC 还需后续完整时域。预测不得推进滤波历史、改变真实关联或刷新观测年龄。
+$$
+\mathbf p(t) = \mathbf c_0 + r\bigl(\mathbf e_1\cos\theta(t) + \mathbf e_2\sin\theta(t)\bigr).
+$$
 
-视觉丢失期间，恒速产品可选用同参考系雷达动态航迹的速度伪量测延长短时保持，
-但会置 `lidar_assisted=true`，不更新最后视觉观测时刻，也不把雷达簇中心当作
-装甲板量测。该辅助只用于跟踪连续性，不作为发射许可；具体条件见
-[恒速卡尔曼](../autoaim-algorithms/CONSTANT_VELOCITY.md)第 6 节。
+## 6. 预测接口与可选雷达辅助保持
 
-下一章：[云台控制与拦截模型](AIM_CONTROL.md)。验证参考[建模验证](../learning/VALIDATION.md)。
+`TargetState` 是图像曝光时刻的状态估计，`TargetPrediction` 是按控制器请求网格生成的只读未来序列：PID 读取当前控制时刻首点，MPC 和弹道拦截读取覆盖整个预测/飞行时域的序列。预测绝不推进内部滤波历史，也不刷新观测有效期。
+
+视觉短时丢失时，`constant_velocity` 产品支持选用同参考系的雷达动态航迹做速度伪量测辅助保持，但会明确置 `lidar_assisted=true`，**不更新最后视觉观测时刻，不把雷达聚类中心当装甲板位置，也绝不用于授权发射**（详见[恒速卡尔曼](../autoaim-algorithms/CONSTANT_VELOCITY.md)）。
+
+下一章：[云台控制：视线、执行器与拦截边界](AIM_CONTROL.md)。
 
 ## 逐个算法深入阅读
 
-- [恒速卡尔曼：位置、速度与短期预测](../autoaim-algorithms/CONSTANT_VELOCITY.md)：已接入 constant_velocity 原型。
-- [整车 EKF：双半径四装甲板模型](../autoaim-algorithms/VEHICLE_EKF.md)：已接入 vehicle_ekf 产品。
-- [前哨站 EKF：固定中心三板旋转](../autoaim-algorithms/OUTPOST_EKF.md)：已接入 outpost 产品。
-- [小符预测：三维圆平面与线性相位](../autoaim-algorithms/RUNE_SMALL.md)：已接入 rune_small 产品。
-- [大符预测：积分正弦相位与频率搜索](../autoaim-algorithms/RUNE_LARGE.md)：已接入 rune_large 产品，真实回放仍需验收。
-
-每篇独立说明数学模型、计算步骤、参数、验证与论文引用关系。也可从[完整算法目录](../learning/ALGORITHMS.md)选择。
+- [恒速卡尔曼：位置、速度与短期预测](../autoaim-algorithms/CONSTANT_VELOCITY.md)：原型 `constant_velocity`（含雷达辅助说明）。
+- [整车 EKF：双半径四装甲板模型](../autoaim-algorithms/VEHICLE_EKF.md)：产品 `vehicle_ekf`。
+- [前哨站 EKF：固定中心三板旋转](../autoaim-algorithms/OUTPOST_EKF.md)：产品 `outpost`。
+- [小符预测：三维圆平面与线性相位](../autoaim-algorithms/RUNE_SMALL.md)：产品 `rune_small`。
+- [大符预测：积分正弦相位与频率搜索](../autoaim-algorithms/RUNE_LARGE.md)：产品 `rune_large`。

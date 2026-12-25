@@ -1,5 +1,7 @@
 # RRT*：用重连逐步改善采样路径
 
+> **一句话看懂：** 普通 RRT 只管“尽快连通”，长出来的树常常弯弯绕绕；**RRT*** 在每次长出新节点后，都会顺手检查周围一圈老邻居——先给新节点挑个累计路程最短的父节点，再看邻居改走新节点会不会更近（**重连 Rewire**），样本越多越逼近全局最优。
+
 ## 先读来源：论文与实现关系
 
 - [S. Karaman & E. Frazzoli, Incremental Sampling-based Algorithms for Optimal Motion Planning](https://arxiv.org/abs/1005.0416)：RRT* 的原始理论工作。

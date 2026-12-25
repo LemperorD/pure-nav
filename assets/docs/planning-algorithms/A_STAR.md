@@ -1,45 +1,57 @@
 # A*：用启发式引导图搜索
 
+> **一句话看懂：** 如果说 Dijkstra 像水波一样往四面八方瞎漫延，那 **A*** 就是给水波装了一块**指向终点的指南针**（启发函数 \(h\)）——每步优先展开“已经走过的路 \(g\) + 估计离终点还剩的路 \(h\)”之和最小的格子。只要指南针不高估真实距离，它就能少走大量冤枉路，同时依然保证找到最短路。
+
 ## 先读来源：论文与实现关系
 
 - [P. E. Hart, N. J. Nilsson & B. Raphael, A Formal Basis for the Heuristic Determination of Minimum Cost Paths (1968)](https://ai.stanford.edu/~nilsson/OnlinePubs-Nils/PublishedPapers/astar.pdf)：作者机构托管的原始论文。
 
 论文链接是在线资源，离线正文仍可阅读；标注“本地 PDF”的链接可直接打开仓库已有文件。理论背景不等于本仓库复现了对应论文的完整系统或结论。
 
-> **实现状态：原理对比，未提供独立产品。** 先读[规划算法总览](../navigation/PLANNING.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
+> **实现状态：已接入 `astar` 和 `astar_bspline` 产品。** 先读[规划算法总览](../navigation/PLANNING.md)，再跟随本页推导。数学符号约定见[建模基础](../learning/MODELING.md)。
 
 ## 参数概要：先确定哪些量能调
 
-参数名按随附代码/配置核对。表中的数学符号只用于推导；上游原字段、本仓库适配键和未接入项分开说明，不为追求统一而改名。
+参数名按随附代码/配置核对。表中的数学符号只用于推导；本仓库配置键与经典算法设计量分开说明，不为追求统一而改名。
 
-
-本仓库尚无对应产品和经核验的作者代码参数映射，以下仅为数学设计量；不把教学符号伪装成上游 YAML 名称。
+当前配置：[`src/navigation/nav_common/planner/backends/astar/config.yaml`](../../../src/navigation/nav_common/planner/backends/astar/config.yaml)（带样条平滑版见 [`astar_bspline/config.yaml`](../../../src/navigation/nav_common/planner/backends/astar_bspline/config.yaml)）。
 
 | 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
 | --- | --- | --- |
-| `h(v)` | `可采纳下界` | 需与 c 同单位；一致性影响关闭集与重开策略。 |
-| `c(u,v)` | `≥0` | 实际边代价。 |
-| `w` | `原版取 1` | 若 f=g+w·h 且 w>1，则是加权变体，不能照搬原最优性承诺。 |
+| `frequency_hz` | `10` | 规划期望频率 Hz；实际触发由调度线程决定。 |
+| `validity_s` | `0.5` | 输出路径/轨迹的有效时长 s。 |
+| `max_cell_age_s` | `1.0` | 地表单格允许的最大观测年龄 s。 |
+| `cruise_speed_mps` | `0.5` | 生成参考时间轴所用的巡航速度 m/s。 |
+| `smoothing_samples` | `100` | `astar_bspline` 后端样条重采样点数（纯 `astar` 不做平滑）。 |
+| `h(v)`（数学量） | 可采纳下界 | 到终点的剩余代价估计，需与边代价 \(c(u,v)\ge 0\) 同单位。 |
+| `w`（数学量） | 原版取 `1` | 若采用 \(f=g+w\cdot h\) 且 \(w>1\)，属于加权变体，不再保证严格最短。 |
 
 ### 概括性的调参顺序
 
-先固定网格、足迹和代价单位，以 Dijkstra 为最短路基线；再验证 A* 启发式下界，比较展开节点而非只比较一条路径外观。
+先固定网格分辨率、车体足迹和地形代价单位，再按底盘能力设置 `cruise_speed_mps` 与 `max_cell_age_s`；评估搜索效率时比较展开节点数与路径代价，不要只看外观。
 
 ## 输入输出的数学合同
 
 | 边界 | 数据与语义 |
 | --- | --- |
-| 输入 | 有限图 G=(V,E)、c:E→R≥0、起终点；A* 另外接收启发式 h:V→R≥0。 |
-| 输出 | 最短路径、代价或搜索失败；当前无独立工厂，因此没有可直接填写的 YAML 参数。 |
+| 输入 | `PlanningInput`：由 `TerrainMap.surface` 经 `TerrainGuard` 生成的二维非负代价图 \(G=(V,E)\)、起终点、车体能力与启发式 \(h\)。 |
+| 输出 | 带任务身份、地形版本和有效期的 `Trajectory`（`astar_bspline` 额外做 B 样条平滑并在复核失败时回退至安全折线）。 |
 
-<div class="equation">松弛：g(v)←min(g(v),g(u)+c(u,v))；Dijkstra 优先键 g，A* 优先键 g+h。</div>
-<div class="equation">h(v)≤h*(v) 是可采纳性；一致性为 h(u)≤c(u,v)+h(v)。</div>
+$$
+g(v) \leftarrow \min\bigl(g(v),\ g(u)+c(u,v)\bigr),\qquad
+f(v)=g(v)+h(v),
+$$
+
+$$
+h(v)\le h^*(v)\ \text{（可采纳性）},\qquad
+h(u)\le c(u,v)+h(v)\ \text{（一致性）}.
+$$
 
 坐标变换、时间与失效语义详见[模块输入输出与数学模型](../architecture/MODULE_CONTRACTS.md)。下文在这些输入输出前提下解释算法，不能把无效数据当作零误差。
 
 ### 参数怎样进入计算
 
-本页 h、c、分辨率与预算是数学/设计量，没有已核实的上游代码配置键。加权 f=g+w·h 中 w>1 会改变最优性条件，不能将更快搜索直接称为原版 A* 同等保证。
+`max_cell_age_s` 参与 `TerrainGuard` 过滤陈旧格子，`cruise_speed_mps` 决定沿搜索折线分配相对时间的步长；在图搜索内部，边代价 \(c\) 与启发函数 \(h\) 决定优先队列排序 \(f=g+h\)。若对启发项乘以 \(w>1\)，搜索会更快扑向目标，但不再保留原版 A* 的严格最优保证。
 
 A* 在已走代价之外估计离目标还有多远。启发式减少搜索，但不能任意放大，否则“更快找到”与“找到最优”之间的关系会变化。
 
@@ -93,8 +105,9 @@ A* 不要求三维地图，要求的是可靠的节点、边与代价查询。�
 
 ## 仓库实现与配置
 
-当前没有可选择的产品；本页用于理解算法取舍与后续设计。
+- [src/navigation/nav_common/planner/factory.cpp](../../../src/navigation/nav_common/planner/factory.cpp)
+- [src/navigation/nav_common/planner/README.md](../../../src/navigation/nav_common/planner/README.md)
 
-当前无 `astar` 产品；相关概念帮助理解当前 JPS 搜索与代价设计。
+在 `config/navigation.yaml` 中选择 `algorithms.planner: astar` 或 `astar_bspline`，参数分别见 [`astar/config.yaml`](../../../src/navigation/nav_common/planner/backends/astar/config.yaml) 与 [`astar_bspline/config.yaml`](../../../src/navigation/nav_common/planner/backends/astar_bspline/config.yaml)。
 
 返回[算法目录](../learning/ALGORITHMS.md)。

@@ -18,10 +18,10 @@ SOURCE_GROUPS = ['learning', 'getting-started', 'navigation', 'slam-algorithms',
                  'autoaim', 'autoaim-algorithms', 'guides', 'architecture', 'research', 'reference']
 CHAPTERS = [('overview', '1. 项目总览', 'introduction'),
             ('getting-started', '2. 快速上手', 'quick_start'),
-            ('navigation', '3. 导航', 'navigation_overview'),
+            ('navigation', '3. 导航', 'navigation_tutorial'),
             ('autoaim', '4. 自瞄', 'autoaim_overview'),
-            ('foundations', '建模与验证', 'modeling'),
-            ('development', '工程与开发参考', 'repository')]
+            ('foundations', '5. 建模与验证', 'modeling'),
+            ('development', '6. 工程与开发参考', 'repository')]
 # id, label, parent chapter; module groups are nested under their task.
 GROUPS = [('overview', '项目总览', 'overview'),
           ('getting-started', '仿真与实车', 'getting-started'),
@@ -65,25 +65,28 @@ PAGE_GROUPS = {'INTRODUCTION': 'overview',
 
 
 ORDER = ['INTRODUCTION', 'MODELING', 'ALGORITHMS', 'VALIDATION',
-         'NAVIGATION_OVERVIEW', 'NAVIGATION_TUTORIAL', 'NAVIGATION_FLOW', 'LOCALIZATION',
-         'PERCEPTION', 'MAP_REPRESENTATIONS', 'PLANNING', 'MOTION_CONTROL',
+         'NAVIGATION_TUTORIAL', 'NAVIGATION_OVERVIEW', 'NAVIGATION_FLOW', 'LOCALIZATION',
+         'PERCEPTION', 'MAP_REPRESENTATIONS', 'PLANNING', 'GRID_ESDF_EGO', 'NEUPAN', 'MOTION_CONTROL',
          'AUTOAIM_OVERVIEW', 'VISION_GEOMETRY', 'TARGET_ESTIMATION', 'AIM_CONTROL',
          'QUICK_START', 'SIMULATION_QUICK_START', 'HARDWARE_QUICK_START', 'BUILD', 'POINTLIO_LIVE_TEST',
          'RECORDING_AND_PROFILING', 'INTEGRATION_20261218', 'IMPLEMENTATION_20261217',
          'IMPLEMENTATION_20261203', 'SIMULATION_STUDY_20261224',
-         'STOP_GO_AND_AUTOAIM_FIX_20261224', 'TUNING', 'CONFIGURATION',
-         'REPOSITORY', 'CODING_STANDARD', 'API_MANUAL', 'NAVIGATION_API', 'AUTO_AIM_API',
+         'STOP_GO_AND_AUTOAIM_FIX_20261224', 'TUNING', 'CONFIGURATION', 'SLAM_DEBUGGING',
+         'REPOSITORY', 'CODING_STANDARD', 'ARCHITECTURE', 'MODULE_CONTRACTS',
+         'SENSOR_DATA_PIPELINE', 'DATA_COMMUNICATION_DESIGN',
+         'API_MANUAL', 'NAVIGATION_API', 'AUTO_AIM_API',
          'POINT_LIO', 'FASTER_LIO', 'SUPER_LIO', 'PERSISTENT_VOXEL', 'HEIGHT_MAP', 'ROG_MAP',
-         'M_DETECTOR', 'ESDF', 'DIJKSTRA', 'A_STAR', 'JPS', 'BSPLINE', 'MINCO', 'HYBRID_A_STAR',
-         'RRT', 'RRT_STAR', 'OMNI_PID', 'BASE_MPC', 'COLOR_DETECTOR', 'ARMOR_NETWORK',
-         'PNP_IPPE', 'CONSTANT_VELOCITY', 'VEHICLE_EKF', 'OUTPOST_EKF', 'RUNE_SMALL',
-         'RUNE_LARGE', 'GEOMETRIC_GIMBAL', 'GIMBAL_PID', 'GIMBAL_MPC',
+         'M_DETECTOR', 'ESDF', 'DIJKSTRA', 'A_STAR', 'JPS', 'BSPLINE', 'MINCO', 'MPPI',
+         'HYBRID_A_STAR', 'RRT', 'RRT_STAR', 'OMNI_PID', 'BASE_MPC', 'COLOR_DETECTOR',
+         'ARMOR_NETWORK', 'PNP_IPPE', 'CONSTANT_VELOCITY', 'VEHICLE_EKF', 'OUTPOST_EKF',
+         'RUNE_SMALL', 'RUNE_LARGE', 'GEOMETRIC_GIMBAL', 'GIMBAL_PID', 'GIMBAL_MPC',
          'GIMBAL_BALLISTIC']
 
 
 # Protect code first: shell dollar signs and examples must remain literal.
 TOKENS = re.compile(r'(?P<code>^```[^\n]*\n.*?^```[^\n]*$|`[^`\n]+`)|'
-                    r'(?P<display>^\$\$[ \t]*\n(?P<block>.*?)^\$\$[ \t]*$)|'
+                    r'(?P<display>(?:^\$\$[ \t]*\n(?P<block>.*?)^\$\$[ \t]*$)|'
+                    r'(?:^\\\[[ \t]*\n(?P<bracket>.*?)^\\\][ \t]*$))|'
                     r'(?P<inline>\\\((?P<expr>[^\n]*?)\\\))', re.M | re.S)
 
 
@@ -94,7 +97,11 @@ def prepare_math(source):
         if match.group('code'):
             return match.group()
         display = match.group('display') is not None
-        tex = (match.group('block') if display else match.group('expr')).strip()
+        if display:
+            tex = (match.group('block') if match.group('block') is not None
+                   else match.group('bracket')).strip()
+        else:
+            tex = match.group('expr').strip()
         token = f'PURENAVMATHTOKEN{len(formulas)}END'
         formulas.append((token, tex, display))
         return '\n\n' + token + '\n\n' if display else token

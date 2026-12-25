@@ -1,5 +1,7 @@
 # Super-LIO：误差状态滤波与紧凑地图
 
+> **一句话看懂：** Super-LIO 同样用误差状态卡尔曼滤波（ESKF）融合雷达与 IMU，但把地图存进更紧凑的**八子体素结构（OctVox）**并用预先算好的查表近邻替代通用树搜索，主打低内存占用与稳定的高帧率配准。
+
 ## 先读来源：论文与实现关系
 
 - [L. Wang et al., Super-LIO: A Robust and Efficient LiDAR-Inertial Odometry System with a Compact Mapping Strategy](https://arxiv.org/abs/2509.05723)：作者预印本；期刊信息见页面。

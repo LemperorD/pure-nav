@@ -1,5 +1,7 @@
 # RRT：在连续空间随机扩展可行树
 
+> **一句话看懂：** 栅格搜索在维度一高（位置+朝向+多关节）就会遭遇维数灾难；RRT 不画网格，而是在连续空间里**随机撒点，从当前搜索树最近的节点朝撒点迈一小步**，只要不撞墙就长出新枝，很快就能在复杂高维空间里探出一条可行路。
+
 ## 先读来源：论文与实现关系
 
 - [S. M. LaValle, Rapidly-Exploring Random Trees: A New Tool for Path Planning (1998)](https://msl.cs.illinois.edu/~lavalle/papers/Lav98c.pdf)：作者机构托管技术报告。

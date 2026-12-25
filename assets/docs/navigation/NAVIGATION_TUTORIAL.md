@@ -66,15 +66,15 @@
 
 导航的数学建模从三件事开始：**状态、观测、控制**。状态 \(x\) 是影响未来、通常不能全部直接测到的量；观测 \(z\) 是传感器实际提供的量；控制 \(u\) 是发给执行器的量：
 
-\[
+$$
 x_{k+1}=f(x_k,u_k,\Delta t)+w_k,\qquad z_k=h(x_k,\theta)+v_k.
-\]
+$$
 
 \(w_k\) 是过程噪声，描述模型误差；\(v_k\) 是观测噪声；\(\theta\) 是标定或辨识得到的外参、车体尺寸、传感器噪声等常量。建模时至少要写清楚：状态有哪些分量、单位是什么、在哪个坐标系、在哪个时刻有效。
 
 坐标变换用齐次形式表示为：
 
-\[
+$$
 \mathbf T_{AB}=
 \begin{bmatrix}
 \mathbf R_{AB} & \mathbf t_{AB}\\
@@ -82,7 +82,7 @@ x_{k+1}=f(x_k,u_k,\Delta t)+w_k,\qquad z_k=h(x_k,\theta)+v_k.
 \end{bmatrix},\qquad
 \mathbf p^A=\mathbf R_{AB}\mathbf p^B+\mathbf t_{AB},\qquad
 \mathbf T_{AC}=\mathbf T_{AB}\mathbf T_{BC}.
-\]
+$$
 
 \(\mathbf T_{AB}\) 把 B 系中的点变换到 A 系。导航中常用的链是地图 \(M\)、里程计 \(O\)、底盘 \(B\)、雷达 \(L\)、云台 \(G\) 和相机 \(C\)。地图与里程计之间的变换在某些模式下固定，某些模式下由重定位更新，不能只看字段名就当作单位矩阵。
 
@@ -124,9 +124,9 @@ x_{k+1}=f(x_k,u_k,\Delta t)+w_k,\qquad z_k=h(x_k,\theta)+v_k.
 
 另一个关键点是坐标链。典型链路是：
 
-\[
+$$
 \mathbf T_{MB}(t)=\mathbf T_{MO}(t)\mathbf T_{OB}(t),
-\]
+$$
 
 其中 \(M\) 为地图，\(O\) 为里程计，\(B\) 为底盘。若当前实现把 \(M\) 与 \(O\) 设为同一原点，仍然要保留“地图与里程计”的语义；一旦换定位后端或加入重定位，二者不能默认相等。雷达安装外参 \(\mathbf T_{BL}\) 和跟踪的 IMU 系 \(\mathbf T_{BI}\) 也都必须显式写在配置里。
 
@@ -134,41 +134,44 @@ x_{k+1}=f(x_k,u_k,\Delta t)+w_k,\qquad z_k=h(x_k,\theta)+v_k.
 
 LIO 的状态可以按具体后端取不同形式。一个教学用状态为
 
-\[
+$$
 x=[\mathbf p^T,\mathbf v^T,\mathbf b_a^T,\mathbf b_g^T]^T,
-\]
+$$
 
 其中位置和速度在同一个参考系，零偏在 IMU 系。离散预测可写成：
 
-\[
+$$
 \begin{aligned}
-\mathbf v_{k+1}&=\mathbf v_k+\Delta t\,(\mathbf R_k(\mathbf a_k-\mathbf b_{a,k})+\mathbf g),\\
-\mathbf p_{k+1}&=\mathbf p_k+\Delta t\,\mathbf v_k+\tfrac12\Delta t^2\mathbf a_k,\\
+\mathbf a_k^W&=\mathbf R_k(\mathbf a_k-\mathbf b_{a,k})+\mathbf g,\\
+\mathbf v_{k+1}&=\mathbf v_k+\Delta t\,\mathbf a_k^W,\\
+\mathbf p_{k+1}&=\mathbf p_k+\Delta t\,\mathbf v_k+\tfrac12\Delta t^2\mathbf a_k^W,\\
 \mathbf b_{a,k+1}&=\mathbf b_{a,k}+\mathbf w_{a,k},\qquad
 \mathbf b_{g,k+1}=\mathbf b_{g,k}+\mathbf w_{g,k}.
 \end{aligned}
-\]
+$$
+
+> **白话解读上面这组方程：** 加速度计测到的 \(\mathbf a_k\) 是“比力”（含重力反作用力，静止时竖直向上约 \(+9.8\text{ m/s}^2\)），必须先减掉零偏 \(\mathbf b_{a,k}\)、转到世界系 \(\mathbf R_k\)、再加上向下的重力 \(\mathbf g\)，才能得到真正的世界系净加速度 \(\mathbf a_k^W\)，再依次积分出速度和位置。
 
 线性化后得到预测、增益和协方差更新：
 
-\[
+$$
 \begin{aligned}
 x^-&=F x+u,\qquad P^-=FPF^T+Q,\\
 r&=z-Hx^-,\qquad S=HP^-H^T+R,\\
 K&=P^-H^TS^{-1},\\
 x^+&=x^-+Kr,\qquad P^+=(I-KH)P^-(I-KH)^T+KRK^T.
 \end{aligned}
-\]
+$$
 
-这里的 \(F,H\) 是运动模型和观测模型的雅可比，\(Q,R\) 是过程与量测噪声协方差。具体实现可能使用 IKFoM、迭代更新或不同的状态布局，但预测—创新—修正的基本结构不变。
+这里的 \(F,H\) 是运动模型和观测模型的雅可比，\(Q,R\) 是过程与量测噪声协方差。直觉上，卡尔曼增益 \(K\) 就是一个**动态信任权重**：预测误差 \(P^-\) 越大或传感器噪声 \(R\) 越小，\(K\) 就越大，修正时越听新观测的；反之就更听惯性预测的。最后一条协方差更新是数值更稳定的 Joseph 形式（保证 \(P^+\) 始终对称正定）。具体实现可能使用 IKFoM、迭代更新或不同的状态布局，但预测—创新—修正的基本结构不变。
 
 点云量测尤其要注意时间。设扫描中第 \(i\) 个点在时刻 \(t_i\) 测得局部坐标 \(\mathbf p_i^L\)，那么它在地图系的位置是：
 
-\[
+$$
 \mathbf p_i^M=\mathbf T_{ML}(t_i)\mathbf p_i^L,
 \qquad
 \mathbf T_{ML}(t)=\mathbf T_{MB}(t)\mathbf T_{BL}.
-\]
+$$
 
 如果误用处理完成时刻的 \(\mathbf T_{ML}\) 代替 \(t_i\) 时刻的位姿，运动中的扫描会发生畸变；而如果直接把点云的 `world_pose` 当作完整变换，就会漏掉模型/link 的语义变换。仿真部分的坐标配准问题正是一个活例子：点云必须使用物理雷达挂载的真实世界位姿。
 
@@ -224,62 +227,64 @@ x^+&=x^-+Kr,\qquad P^+=(I-KH)P^-(I-KH)^T+KRK^T.
 
 **对数几率占据。** 对一个体素，设占据概率为 \(p\)。把每次命中/未命中看成独立的 log-odds 增量：
 
-\[
+$$
 \ell_k=\ell_{k-1}+\log\frac{p_{\mathrm{hit}}}{1-p_{\mathrm{hit}}}
 -\log\frac{p_{\mathrm{miss}}}{1-p_{\mathrm{miss}}},
 \qquad
 p_k=\frac{1}{1+e^{-\ell_k}}.
-\]
+$$
+
+> **为什么用对数几率（log-odds）而不是直接乘概率？** 在贝叶斯更新里直接乘概率容易出现极小数下溢，而取对数 \(\ell=\log\frac{p}{1-p}\) 后，**乘法变成了最简单的加减法**：打中一次就加一个固定正分，射线穿过去一次就扣一个固定分，最后需要概率时再套一下 Sigmoid 转回来即可。
 
 射线更新要把“射线经过的空闲体素”和“终点命中的占据体素”分开处理；遮挡、传感器自身运动和重复观测会影响更新顺序。
 
 **距离场。** 对占据集合 \(O\)，带符号欧氏距离定义为
 
-\[
+$$
 D(\mathbf x)=
 \begin{cases}
 \min_{\mathbf q\in O}\|\mathbf x-\mathbf q\|,&\mathbf x\notin O,\\
 -\min_{\mathbf q\notin O}\|\mathbf x-\mathbf q\|,&\mathbf x\in O.
 \end{cases}
-\]
+$$
 
 距离场把离散障碍边界变成连续的代价和梯度。用于优化时，障碍代价常写成
 
-\[
+$$
 J_{\mathrm{obs}}=\sum_k \max(0,d_{\mathrm{safe}}-D(\mathbf x_k))^2,
-\]
+$$
 
 这样距离越近代价越大；但“加了一个软代价”不等于“绝不碰撞”，安全仍需要最后的足迹复核。
 
 **地表。** 对一个格子邻域内的地面点集 \(\{\mathbf p_i\}\)，局部平面拟合为
 
-\[
+$$
 (\hat{\mathbf n},\hat d)=\arg\min_{\|\mathbf n\|=1,d}
 \sum_i(\mathbf n^T\mathbf p_i+d)^2,
 \qquad
 \hat{\mathbf n}\cdot\mathbf e_z>0,
-\]
+$$
 
 坡角可由 \(\alpha=\arccos(\hat{\mathbf n}\cdot\mathbf e_z)\) 得到。支撑、法向、粗糙度、台阶、落差和净空分别提供不同的物理约束。通行性不是单个数值，而是多个条件的合取，例如：
 
-\[
+$$
 \chi(\mathbf x;\boldsymbol\rho)
 =\text{支撑}\land\text{坡度}\land\text{台阶}\land\text{净空}\land\text{新鲜},
-\]
+$$
 
 其中 \(\boldsymbol\rho\) 是车体尺寸、坡度/台阶能力和安全余量。未知、越界、过期、会话错配都不能默认为真。
 
 **动态目标。** 对第 \(i\) 个已确认目标，若观测位置为 \(\mathbf p_i(t_0)\)、速度为 \(\mathbf v_i\)，一种简单预测是常速度：
 
-\[
+$$
 \mathbf p_i(t)=\mathbf p_i(t_0)+\mathbf v_i(t-t_0).
-\]
+$$
 
 时间轴构造还可使用指数衰减速度模型：
 
-\[
+$$
 \mathbf p_i(t)=\mathbf p_i(t_0)+\mathbf v_i\tau(1-e^{-(t-t_0)/\tau}),
-\]
+$$
 
 其中 \(\tau\) 是速度衰减时间常数；\(\tau=0\) 退化为常速度。未确认目标不应进入运动外推，而应作为静态障碍保留。无论采用哪种模型，都要保存最后一次观测时刻、身份、确认状态和有效期；预测不是新观测，不能刷新期限。
 
@@ -325,37 +330,37 @@ J_{\mathrm{obs}}=\sum_k \max(0,d_{\mathrm{safe}}-D(\mathbf x_k))^2,
 
 **图搜索。** 二维栅格上的一个路径 \(\pi\) 是节点序列 \(\mathbf v_0,\ldots,\mathbf v_N\)，其代价是
 
-\[
+$$
 c(\pi)=\sum_{i=0}^{N-1} c(\mathbf v_i,\mathbf v_{i+1}).
-\]
+$$
 
 Dijkstra、A*、JPS 在同一个图或等价的图上工作；它们的区别主要在启发函数、跳点规则和扩展效率。边是否合法由环境查询决定：车体足迹是否碰撞、地形是否支持、转弯是否扫到障碍。对带速度/朝向的规划，状态要把 \((x,y,\psi,v)\) 一起放入，边变成运动基元，而不是简单的格点连线。
 
 **连续优化。** 给定初始路径和一组目标点，设轨迹为 \(\mathbf x(t)\)，一个典型代价是
 
-\[
+$$
 J=\int_0^T \left(\|\dddot{\mathbf x}(t)\|^2
 +w_{\mathrm{obs}}\max(0,d_{\mathrm{safe}}-d(\mathbf x(t)))^2
 +w_v\|\mathbf v(t)\|^2\right)\,dt
 +w_T T.
-\]
+$$
 
 变量可以是路点位置、分段时长、控制点或多项式系数；约束可以是起点/终点速度、最大速度、最大加速度、曲率或时间上限。MINCO/B 样条类方法把几何和时标分开或部分分开：分段多项式提供光滑几何，时间参数决定速度分布。需要注意，优化器的软代价不等于硬安全：优化失败、超限或复核不通过时必须回退到已通过静态/动态复核的路径。
 
 **动态碰撞复核。** 设车体在时刻 \(t\) 的膨胀包围球中心为 \(\mathbf c(t)\)，第 \(i\) 个动态目标在时刻 \(t\) 的预测中心为 \(\mathbf p_i(t)\)，则一个保守的碰撞判据是
 
-\[
+$$
 \|\mathbf c(t)-\mathbf p_i(t)\| > r_{\mathrm{body}}+r_i.
-\]
+$$
 
 用哪个时刻 \(t\) 非常关键。若对所有 \(t\in[0,T]\) 取目标运动轨迹的扫掠并集，就是把未来所有位置都当静态障碍，安全但过于保守；若只用当前时刻，则可能穿过目标未来会占据的位置；如果按轨迹的每个采样时刻和每个目标的时间轴查询，则得到更细的时空约束。两种做法各有边界：近似到达时刻可以降低搜索保守性，但最终轨迹必须再做逐时间复核；时间轴缺帧、过期或目标突然加速时，预测不再可信，应该停车或回到保守策略。
 
 **时间分配。** 如果几何路径已固定，沿弧长 \(s\) 的速度剖面 \(v(s)\) 可以独立求解。对于速度上限 \(v_{\max}\) 和加速度上限 \(a_{\max}\)，最简单的约束形式是
 
-\[
+$$
 0\le v(s)\le v_{\max},\qquad
 \left|\frac{d(v^2)}{ds}\right|\le 2a_{\max}.
-\]
+$$
 
 时间 \(t(s)\) 由 \(\dot s=v\) 积分得到。独立的时标求解可以和几何优化解耦，也可以联合优化；关键不是必须分开，而是想清楚“执行层实际消费哪一组时间”，不要让优化器优化了一个执行层根本不用的变量。
 
@@ -396,10 +401,10 @@ J=\int_0^T \left(\|\dddot{\mathbf x}(t)\|^2
 
 对全向底盘，最简单的运动学是
 
-\[
+$$
 \dot{\mathbf p}^W=\mathbf R(\psi)\mathbf v^B,\qquad
 \dot\psi=\omega_z,
-\]
+$$
 
 其中 \(\mathbf v^B=[v_x,v_y]^T\)。普通航向模式下，车头通常沿路径法线或局部切线方向转动；小陀螺模式则允许沿同一平移路径持续旋转。航向策略必须作为独立输入进入控制，而不是偷偷修改规划路径。控制器还需要知道当前实际速度、轨迹的 time_from_start、命令有效期和地图/会话身份。
 
@@ -407,35 +412,35 @@ J=\int_0^T \left(\|\dddot{\mathbf x}(t)\|^2
 
 **PID。** 对每个通道，误差 \(e=r-y\)，输出
 
-\[
+$$
 u=k_p e+k_i\int e\,dt+k_d\dot e,
-\]
+$$
 
 并做积分限幅和输出饱和。微分项最好使用速度反馈，避免直接对阶跃参考差分产生冲击。PID 简单、易调，但对执行延迟、耦合和加速度限制不显式建模。
 
 **模型预测控制。** 以全向底盘的一个离散状态为例：
 
-\[
+$$
 x_k=[p_x,p_y,\psi,v_x,v_y,\omega_z]^T,\qquad
 x_{k+1}=f(x_k,u_k,\Delta t),
-\]
+$$
 
 优化
 
-\[
+$$
 \min_{\{u_k\}} \sum_{k=0}^{N-1}
 \left(\|x_k-x_k^{\mathrm{ref}}\|_Q^2+\|u_k\|_R^2\right)
 +\|x_N-x_N^{\mathrm{ref}}\|_{Q_N}^2
-\]
+$$
 
 满足速度、加速度、角速度和轨迹跟踪误差的约束。MPC 每周期求解有限时域问题，只执行第一步；它把动力学和执行限制显式放进问题，但依赖模型准确性和求解时间。实际接入时还要处理求解失败、nmpc 超时和预测期限。
 
 **命令合同。** 控制输出通常包含：
 
-\[
+$$
 \texttt{ChassisCommand}=
 \{\mathbf v^B,\omega_z,\text{stamp},\text{frame},\text{status},\text{valid\_until}\}.
-\]
+$$
 
 下游只有在 `status` 有效、时间未超过 `valid_until`、参考系/session/任务匹配且反馈未过期时才执行。任何字段无效时输出电压零速并清除历史积分，而不是继续使用上一条命令。一个容易忽略的细节是：**零速命令也必须带有效期限和状态**；如果控制器在失效时输出一个“默认命令”但没有明确到期时间，设备可能会永远执行它。
 
@@ -485,20 +490,22 @@ x_{k+1}=f(x_k,u_k,\Delta t),
 
 一个消息是否可用，不只是字段非空，而是：
 
-\[
+$$
 \text{valid}=
 (t_{\mathrm{sample}}\le t_{\mathrm{now}}\le t_{\mathrm{valid\_until}})
 \land(\text{session 一致})
 \land(\text{frame 可比较})
 \land(\text{status 有效}).
-\]
+$$
 
 数据缺失、坐标不匹配和数值非法是三种独立失败，不能合并成零值。安全/活性可以用时序逻辑的直觉表达：
 
-\[
+$$
 \text{Safety}: \square\,\neg \mathrm{collision},\qquad
 \text{Liveness}: \square\,\lozenge\,\mathrm{motion\ or\ safe\ exit}.
-\]
+$$
+
+> **两个符号的白话意思：** \(\square\) 读作“永远成立”，\(\lozenge\) 读作“总能在有限时间内发生”。上面两句翻译成人话就是：**安全性（Safety）要求车永远不撞墙；活性（Liveness）要求无论处于什么时刻，系统总能在有限时间内恢复移动或进入明确的安全退出，绝不永远卡死。**
 
 比赛中“卡死”比“慢一点”代价更高，所以在边界上宁可有短暂减速和退让，也要避免状态机进入没有出口的等待。恢复动作本身也需要限速、碰撞复核和超时；不能为了“活”而无限倒车。
 
@@ -543,29 +550,29 @@ x_{k+1}=f(x_k,u_k,\Delta t),
 
 对局部地面拟合得到法向 \(\mathbf n\) 和坡度 \(\alpha=\arccos(\mathbf n\cdot\mathbf e_z)\)，车体能力 \(\boldsymbol\rho\) 给出坡度、台阶、落差和净空限制：
 
-\[
+$$
 \begin{aligned}
 \alpha&\le \min(\alpha_{\mathrm{up}},\alpha_{\mathrm{down}},\alpha_{\mathrm{cross}}),\\
 \Delta z_{\mathrm{up}}&\le h_{\mathrm{step,up}},\qquad
 \Delta z_{\mathrm{down}}\le h_{\mathrm{step,down}},\\
 h_{\mathrm{clearance}}&\ge h_{\mathrm{robot}}+m_{\mathrm{safe}}.
 \end{aligned}
-\]
+$$
 
 车体在平面上的足迹可以用外接圆保守近似：
 
-\[
+$$
 r_{\mathrm{body}}=\tfrac12\sqrt{L^2+W^2}+m_{\mathrm{safe}},
-\]
+$$
 
 但这只是“任意 yaw 下都不外伸超界”的保守包络，不能表达矩形底盘在窄道里的真实通过性。方向相关的窄道/洞口需要矩形足迹或多边形足迹查询，并同时检查净空和地面支撑。
 
 对轨迹或指令，还要检查扫掠体：
 
-\[
+$$
 \forall t\in[t_0,t_1],\quad
 \mathrm{Free}(\mathrm{Sweep}(B(t)))=1,
-\]
+$$
 
 其中 \(B(t)\) 是车体在时刻 \(t\) 的三维体积，`Free` 来自三维占据和地表支撑。离散采样会漏检采样间隙，所以采样余量和最细地图分辨率的四分之一这类工程保守值是必要的，但它们不是连续世界下的严格证明。
 
@@ -617,7 +624,7 @@ r_{\mathrm{body}}=\tfrac12\sqrt{L^2+W^2}+m_{\mathrm{safe}},
 | 动态层 | 身份、确认、速度、预测有效期 | 航迹状态、时间轴、静态保底 | `dynamic_tracker.hpp`、`dynamic_forecast.hpp` |
 | 全局规划 | 图、边代价、启发函数、拓扑类别 | 最短路径、JPS/A* | `PLANNING.md`、算法页 |
 | 局部规划 | 车体足迹、三维占据、动态时间点、回退 | 优化代价、分时碰撞、时标 | `GRID_ESDF_EGO.md`、`MINCO.md`、`MPPI.md` |
-| 控制 | 状态/命令参考系、饱和、延迟、期限 | PID、MPC、履带/全向运动学 | `MOTION_CONTROL.md`、控制器页 |
+| 控制 | 状态/命令参考系、饱和、延迟、期限 | PID、MPC、全向底盘运动学 | `MOTION_CONTROL.md`、控制器页 |
 | 恢复 | 每个状态的出口、超时、控制权 | 数据新鲜度、安全/活性、恢复预算 | `recovery.hpp`、`NAVIGATION_FLOW.md` |
 | 地形 | 支撑、坡度、台阶、净空、扫掠 | 平面法向、能力不等式、体积扫掠 | `PERCEPTION.md`、`ROG_MAP.md` |
 

@@ -1,5 +1,7 @@
 # 大符预测：积分正弦相位与频率搜索
 
+> **一句话看懂：** 大符的难点在于转速不是恒定的，而是按正弦规律周期性忽快忽慢；算法先在三维圆平面内解缠连续相位，再通过**频率网格搜索 + 稳健最小二乘**拟合积分正弦相位模型，预测未来击打角度。
+
 ## 先读来源：论文与实现关系
 
 - [G. H. Golub & V. Pereyra, The Differentiation of Pseudo-Inverses and Nonlinear Least Squares Problems Whose Variables Separate (1973)](https://doi.org/10.1137/0710036)：可分离非线性最小二乘的理论背景；本文网格搜索与 IRLS 是当前实现策略。

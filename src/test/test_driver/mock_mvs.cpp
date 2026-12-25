@@ -1,5 +1,5 @@
 // 仅由测试子进程 LD_PRELOAD；生产驱动始终链接真实 MVS。
-#include <MvCameraControl.h>
+#include "mvs_compat.hpp"
 
 #include <chrono>
 #include <cstdlib>

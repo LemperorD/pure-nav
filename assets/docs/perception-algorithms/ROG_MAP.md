@@ -1,5 +1,7 @@
 # ROG-Map：概率占据与滑动局部地图
 
+> **一句话看懂：** ROG-Map 像一个**跟着车走的 3D 积木盒**——每来一帧配准点云，就沿着雷达射线把穿过的体素往“空闲”减分、把打中的端点往“占据”加分（log-odds），没扫到的地方老老实实保留“未知”，移出盒子范围的旧区域自动释放，既省内存又能快速响应临时障碍。
+
 ## 先读来源：论文与实现关系
 
 - [Y. Ren et al., ROG-Map: An Efficient Robocentric Occupancy Grid Map for Large-scene and High-resolution LiDAR-based Motion Planning](https://arxiv.org/abs/2302.14819)：原始算法；重点阅读局部地图管理与增量膨胀。

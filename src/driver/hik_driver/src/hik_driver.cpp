@@ -8,7 +8,7 @@
 #include "log/log.hpp"
 
 #ifdef PURE_NAV_HAS_MVS
-#include <MvCameraControl.h>
+#include "mvs_compat.hpp"
 #endif
 
 namespace pure::driver {
