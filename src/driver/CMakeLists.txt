@@ -9,7 +9,10 @@ target_link_libraries(pure_nav_driver_support INTERFACE pure_nav_core pure_nav_s
 
 add_subdirectory(livox_driver)
 add_subdirectory(hik_driver)
-add_library(pure_nav_serial_driver STATIC serial_driver/src/serial_driver.cpp serial_driver/src/config.cpp)
+add_library(pure_nav_serial_driver STATIC
+    serial_driver/src/serial_driver.cpp
+    serial_driver/src/config.cpp
+    serial_driver/src/sentry_protocol.cpp)
 target_include_directories(pure_nav_serial_driver PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/serial_driver/include)
 target_link_libraries(pure_nav_serial_driver PUBLIC pure_nav_driver_support PRIVATE pure_nav_config)
 
@@ -24,6 +27,10 @@ if(PURE_NAV_BUILD_TESTS)
     add_executable(test_driver_configuration ../test/test_driver/test_driver_configuration.cpp)
     target_link_libraries(test_driver_configuration PRIVATE pure_nav_driver pure_nav_config)
     add_test(NAME driver_configuration COMMAND test_driver_configuration)
+    add_executable(test_sentry_protocol ../test/test_driver/test_sentry_protocol.cpp)
+    target_include_directories(test_sentry_protocol PRIVATE ../test/test_common)
+    target_link_libraries(test_sentry_protocol PRIVATE pure_nav_serial_driver)
+    add_test(NAME sentry_protocol COMMAND test_sentry_protocol)
     add_executable(test_driver_contracts ../test/test_driver/test_driver_contracts.cpp)
     target_include_directories(test_driver_contracts PRIVATE ../test/test_common)
     target_link_libraries(test_driver_contracts PRIVATE pure_nav_driver util)

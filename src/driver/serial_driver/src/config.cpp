@@ -15,7 +15,8 @@ namespace pure::driver {
     c.device = cfg::value<std::string>(root, "device");
     const auto baud = cfg::value<int>(root, "baud");
     if (baud != 9600 && baud != 19200 && baud != 38400 && baud != 57600
-        && baud != 115200 && baud != 230400) {
+        && baud != 115200 && baud != 230400 && baud != 460800
+        && baud != 921600) {
       throw std::invalid_argument("unsupported serial baud");
     }
     c.baud = static_cast<unsigned>(baud);
