@@ -6,8 +6,8 @@
 
 #include "robot_control.hpp"
 #include "scene_ray.hpp"
-#include "terrain_truth.hpp"
 #include "simulation/common/volume_truth.hpp"
+#include "terrain_truth.hpp"
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
 #include <gz/msgs/image.pb.h>
 #include <gz/msgs/laserscan.pb.h>
@@ -248,7 +248,9 @@ namespace pure::simulation {
 #endif
     return state();
   }
-  core::PointCloudMap GazeboSim::lidar(const core::DataHeader& header) const {
+  core::PointCloudMap GazeboSim::lidar(
+      const core::DataHeader& header,
+      core::PointCloudMap* nonstatic_returns) const {
     (void)state();
     if (header.frame != core::Frame::kMap) {
       throw std::invalid_argument("simulation scan requires Map");
@@ -257,6 +259,12 @@ namespace pure::simulation {
     scan.header = header;
     scan.end_ns = header.stamp_ns;
     scan.complete = true;
+    if (nonstatic_returns) {
+      nonstatic_returns->header = header;
+      nonstatic_returns->end_ns = header.stamp_ns;
+      nonstatic_returns->points.clear();
+      nonstatic_returns->complete = false;
+    }
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
     if (impl_->config.render_sensors && !impl_->config.lidar_link.empty()) {
       std::shared_ptr<const gz::msgs::LaserScan> message;
@@ -286,6 +294,11 @@ namespace pure::simulation {
       return projectLidarScan(m, *sensor, header);
     }
     const auto sensor = impl_->bridge->sensorPose();
+    // The CPU ray backend contains static SDF geometry only (see SceneRay);
+    // every hit here is an environment return, not a moving target.
+    if (nonstatic_returns) {
+      nonstatic_returns->complete = true;
+    }
     const auto& q = sensor.orientation;
     const auto& p = sensor.position;
     const gz::math::Pose3d pose({p.x(), p.y(), p.z()},

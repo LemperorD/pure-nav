@@ -44,7 +44,9 @@ namespace pure::app {
     std::string slam_algorithm{"superlio"};  ///< 定位与建图算法名。
     std::string planner_algorithm{"grid_esdf_ego"};  ///< 两级规划使用的算法名。
     std::string controller_algorithm{"omni_pid"};    ///< 控制算法名。
-    bool use_m_detector{false};        ///< 跟踪前启用 M-detector 遮挡分割。
+    bool use_m_detector{false};  ///< 跟踪前启用 M-detector 遮挡分割。
+    perception::DynamicTrackerOptions
+        dynamic_tracker_options;       ///< 聚类跟踪器参数，来自进程配置。
     std::filesystem::path prior_map;   ///< 可选先验，自主模式必填。
     std::filesystem::path output_map;  ///< 建图输出，禁止覆盖先验。
     std::filesystem::path backend;     ///< 设备适配动态库路径。

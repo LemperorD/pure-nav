@@ -16,8 +16,11 @@ namespace pure::perception {
     double measurement_noise_m{0.12};   ///< 质心量测噪声标准差，m。
     double process_noise_mps2{0.5};     ///< 加速度过程噪声标准差，m/s²。
     double prediction_valid_s{2.5};     ///< 最后一次观测后的预测期限，s。
-    int max_lost_frames{12};            ///< 连续未关联帧数上限。
-    int max_static_frames{3};           ///< 已确认航迹低于速度门限的保留帧数。
+    double max_coast_s{0.3};   ///< 航迹丢失后继续输出的短暂滑行时长，s。
+    int max_lost_frames{12};   ///< 连续未关联帧数上限。
+    int max_static_frames{3};  ///< 已确认航迹低于速度门限的保留帧数。
+    int min_confirm_hits{3};   ///< 新航迹确认所需的最小连续一致观测次数。
+    double max_object_radius_m{0.6};  ///< 聚类包围球半径上限，超过视为墙体。
   };
 
   /**
@@ -47,10 +50,12 @@ namespace pure::perception {
       Eigen::Matrix<double, 6, 6> covariance{
           Eigen::Matrix<double, 6, 6>::Identity()};  ///< 状态误差协方差。
       double radius_m{0};                            ///< 最近观测包围球半径。
-      int hits{0};                                   ///< 成功关联的观测次数。
+      int hits{0};                                   ///< 连续一致观测次数。
       int lost_frames{0};                            ///< 连续未关联次数。
-      int still_frames{0};                   ///< 低于速度门限的连续观测帧数。
-      bool confirmed{false};                 ///< 已通过连续观测确认。
+      int still_frames{0};    ///< 低于速度门限的连续观测帧数。
+      bool confirmed{false};  ///< 已通过连续观测确认。
+      core::Vec3d confirm_velocity{
+          core::Vec3d::Zero()};  ///< 确认序列中上一次速度估计，用于一致性比较。
       core::Timestamp state_stamp_ns{0};     ///< state 对应的预测时刻。
       core::Timestamp observed_stamp_ns{0};  ///< 最近真实观测时刻。
       core::DataHeader observed_header;      ///< 最近观测的消息身份。
@@ -63,6 +68,8 @@ namespace pure::perception {
                                const core::DynamicObstacle& measurement,
                                core::Timestamp stamp_ns);
     std::vector<core::DynamicObstacle> output(core::Timestamp now) const;
+    /// @brief 两次速度估计方向与大小是否一致，用于航迹确认的去抖。
+    bool consistentVelocity(const core::Vec3d& a, const core::Vec3d& b) const;
 
     DynamicTrackerOptions options_;
     core::DataHeader previous_header_;

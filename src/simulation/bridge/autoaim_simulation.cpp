@@ -1,6 +1,7 @@
 #include "autoaim_simulation.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <deque>
@@ -17,6 +18,135 @@
 #include "perception/terrain/dynamic_tracker.hpp"
 
 namespace pure::simulation {
+  namespace {
+    // 5×7 位图字体（大写字母），用于虚拟相机画面的标识文字；每行高位在左。
+    constexpr std::uint8_t kFont5x7[26][7] = {
+        {0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11}, // A
+        {0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E}, // B
+        {0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E}, // C
+        {0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E}, // D
+        {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F}, // E
+        {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10}, // F
+        {0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0E}, // G
+        {0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11}, // H
+        {0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E}, // I
+        {0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0C}, // J
+        {0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11}, // K
+        {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F}, // L
+        {0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11}, // M
+        {0x11, 0x11, 0x19, 0x15, 0x13, 0x11, 0x11}, // N
+        {0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E}, // O
+        {0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10}, // P
+        {0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D}, // Q
+        {0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11}, // R
+        {0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E}, // S
+        {0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04}, // T
+        {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E}, // U
+        {0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04}, // V
+        {0x11, 0x11, 0x11, 0x15, 0x15, 0x15, 0x0A}, // W
+        {0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11}, // X
+        {0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04}, // Y
+        {0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F}, // Z
+    };
+
+    void drawText(std::vector<std::uint8_t>& pixels, int width, int height,
+                  int x0, int y0, const char* text,
+                  std::array<std::uint8_t, 3> color) {
+      int x = x0;
+      for (const char* cursor = text; *cursor; ++cursor) {
+        const char ch = *cursor;
+        if (ch == ' ') {
+          x += 4;
+          continue;
+        }
+        if (ch < 'A' || ch > 'Z') {
+          continue;
+        }
+        const auto& glyph = kFont5x7[ch - 'A'];
+        for (int row = 0; row < 7; ++row) {
+          for (int col = 0; col < 5; ++col) {
+            if (!(glyph[row] & (1 << (4 - col)))) {
+              continue;
+            }
+            const int px = x + col, py = y0 + row;
+            if (px < 0 || py < 0 || px >= width || py >= height) {
+              continue;
+            }
+            auto* p = &pixels[(py * width + px) * 3];
+            p[0] = color[0];
+            p[1] = color[1];
+            p[2] = color[2];
+          }
+        }
+        x += 6;
+      }
+    }
+
+    // 理想虚拟相机背景：地平线、透视地面网格与一行标识，避免纯黑帧被误判
+    // 为“无画面”。背景只使用灰/低饱和色，蓝通道保持很低，不污染颜色检测
+    // 的纯蓝目标通道。
+    void renderVirtualBackground(std::vector<std::uint8_t>& pixels, int width,
+                                 int height, double pitch_rad) {
+      const int cx = width / 2;
+      constexpr double kFocal = 600.;
+      constexpr double kCy = 180.;
+      // 地平线随云台俯仰移动；pitch 正值表示低头，地平线在画面中上移。
+      const double horizon = std::clamp(kCy - kFocal * std::tan(pitch_rad),
+                                        -2. * height, 3. * height);
+      const int horizon_i = static_cast<int>(std::lround(horizon));
+      for (int y = 0; y < height; ++y) {
+        const double below = static_cast<double>(y) - horizon;
+        for (int x = 0; x < width; ++x) {
+          std::uint8_t r = 0, g = 0, b = 0;
+          if (below < 0.) {
+            const double t = std::clamp(-below / std::max(1.0, double(height)),
+                                        0., 1.);
+            const std::uint8_t v = static_cast<std::uint8_t>(60 + 70 * t);
+            r = v;
+            g = v;
+            b = static_cast<std::uint8_t>(v * .55);
+          } else {
+            r = 44;
+            g = 50;
+            b = 38;
+            bool line = false;
+            for (double d : {8., 14., 22., 32., 44., 58., 74., 92., 112.}) {
+              if (std::abs(below - d) < std::max(1.0, d * .07)) {
+                line = true;
+                break;
+              }
+            }
+            if (!line) {
+              const double spread = std::abs(static_cast<double>(x) - cx);
+              for (double slope : {0., .35, .75, 1.25, 1.9, 2.7, 3.7}) {
+                if (std::abs(spread - slope * below)
+                    < std::max(1.5, spread * .05)) {
+                  line = true;
+                  break;
+                }
+              }
+            }
+            if (line) {
+              r = 96;
+              g = 106;
+              b = 74;
+            }
+          }
+          if (y == horizon_i) {
+            r = 150;
+            g = 158;
+            b = 120;
+          }
+          auto* p = &pixels[(y * width + x) * 3];
+          p[0] = r;
+          p[1] = g;
+          p[2] = b;
+        }
+      }
+      drawText(pixels, width, height, 8, 8, "VIRTUAL CAMERA", {210, 210, 210});
+    }
+  }  // namespace
+
   AutoAimSimulationConfig loadAutoAimSimulationConfig(
       const std::filesystem::path& path) {
     namespace cfg = common::config;
@@ -230,7 +360,15 @@ namespace pure::simulation {
                               : 0.;
     p.truth_info.target_image_point = {target_u, target_v};
     p.truth_info.target_image_valid = optical_valid && !p.sim.rendersSensors();
-    std::fill(input.image.pixels.begin(), input.image.pixels.end(), 0);
+    // 理想虚拟相机画非纯黑背景，避免黑帧被误认为无画面；渲染模式下该缓冲
+    // 随后被真实 Gazebo 相机帧覆盖。
+    if (!p.sim.rendersSensors()) {
+      renderVirtualBackground(
+          input.image.pixels, static_cast<int>(input.image.width),
+          static_cast<int>(input.image.height), feedback.gimbal_pitch_rad);
+    } else {
+      std::fill(input.image.pixels.begin(), input.image.pixels.end(), 0);
+    }
     const bool dropout = p.config.dropout_duration_s > 0
                       && t >= p.config.dropout_start_s
                       && t < p.config.dropout_start_s
@@ -244,7 +382,10 @@ namespace pure::simulation {
           && v + h / 2 < 360) {
         for (int y = std::ceil(v - h / 2); y < std::ceil(v + h / 2); ++y) {
           for (int x = std::ceil(u - w / 2); x < std::ceil(u + w / 2); ++x) {
-            input.image.pixels[(y * 640 + x) * 3 + 2] = 255;
+            auto* p = &input.image.pixels[(y * 640 + x) * 3];
+            p[0] = 0;
+            p[1] = 0;
+            p[2] = 255;
           }
         }
       }

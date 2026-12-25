@@ -29,6 +29,15 @@ namespace {
     }
   }
 
+  void appendWideCluster(TerrainInput& input, double x, double y = 1.) {
+    // 约 1.6 m 长的连通点云，包围球半径约 0.8 m，超过默认墙体门限。
+    for (int i = 0; i < 33; ++i) {
+      LidarPoint point;
+      point.position = {float(x + i * .05), float(y), .4f};
+      input.registered_scan.points.push_back(point);
+    }
+  }
+
   void syncHeader(TerrainInput& input, Timestamp stamp_ns) {
     input.state.header = {stamp_ns, input.state.header.sequence + 1, 1,
                           Frame::kMap};
@@ -46,7 +55,9 @@ namespace {
       return tracker.update(input);
     };
     require(frame(0, 2.).empty(), "first frame velocity invented");
-    auto moving = frame(1, 2.1);
+    require(frame(1, 2.1).empty(), "candidate confirmed before minimum hits");
+    require(frame(2, 2.2).empty(), "candidate confirmed before third frame");
+    auto moving = frame(3, 2.3);
     require(moving.size() == 1 && std::abs(moving[0].velocity.x() - .5) < 1e-5
                 && moving[0].confirmed && moving[0].track_id != 0,
             "metric constant velocity tracking and confirmation");
@@ -70,7 +81,9 @@ namespace {
       return tracker.update(input);
     };
     require(frame(0, 2., 4.).empty(), "two-target first frame");
-    const auto first = frame(1, 2.1, 3.9);
+    require(frame(1, 2.1, 3.9).empty(), "two targets confirmed too early");
+    require(frame(2, 2.2, 3.8).empty(), "two targets confirmed before hits");
+    const auto first = frame(3, 2.3, 3.7);
     require(first.size() == 2, "two targets tracked");
     std::uint64_t low_id = 0, high_id = 0;
     for (const auto& obstacle : first) {
@@ -82,7 +95,7 @@ namespace {
     }
     require(low_id != 0 && high_id != 0 && low_id != high_id,
             "distinct track identities");
-    const auto second = frame(2, 2.2, 3.8);
+    const auto second = frame(4, 2.4, 3.6);
     require(second.size() == 2, "two targets remain tracked");
     for (const auto& obstacle : second) {
       if (obstacle.position.x() < 3.) {
@@ -118,6 +131,17 @@ namespace {
     require(stopped, "stopped target persisted as moving");
   }
 
+  void suppressesOversizedClusters() {
+    // 墙体即使只露出局部，包围球半径也远超运动目标，不应建立航迹。
+    pure::perception::DynamicTracker tracker;
+    auto input = fixture();
+    for (int tick = 0; tick < 4; ++tick) {
+      syncHeader(input, 1000000000LL + tick * 200000000LL);
+      appendWideCluster(input, 2. + tick * .01);
+      require(tracker.update(input).empty(), "oversized wall cluster tracked");
+    }
+  }
+
   void buildsTimeIndexedPrediction() {
     const Timestamp now = 1000000000LL;
     DynamicObstacle obstacle;
@@ -136,8 +160,7 @@ namespace {
         {obstacle}, now, options);
     require(prediction.valid && prediction.frames.size() > 2,
             "valid prediction timeline");
-    require(prediction.covers(1.5) && !prediction.covers(2.),
-            "prediction truncated by lease");
+    require(prediction.covers(2.), "horizon fixed at option horizon");
     Vec3d position;
     require(prediction.positionAt(0, 0., position)
                 && std::abs(position.y() - 1.) < 1e-9,
@@ -146,6 +169,16 @@ namespace {
     require(prediction.positionAt(0, 1., position)
                 && std::abs(position.y() - expected) < 1e-6,
             "decayed predicted displacement");
+    // 超过 valid_until_ns 后冻结在最后外推位置（trusted_s = 1.5 s），
+    // 半径按 max_speed_mps × 超出时长膨胀并设 +0.5 m 上限。
+    const double frozen = 1. + .5 * (1. - std::exp(-3.));
+    require(prediction.positionAt(0, 2., position)
+                && std::abs(position.y() - frozen) < 1e-6,
+            "frozen after own lease");
+    double radius = 0.;
+    require(prediction.radiusAt(0, 2., radius)
+                && std::abs(radius - (.2 + .5)) < 1e-9,
+            "radius inflated after own lease");
 
     obstacle.confirmed = false;
     const auto static_prediction =
@@ -155,11 +188,13 @@ namespace {
                 && static_prediction.positionAt(0, 1., position)
                 && std::abs(position.y() - 1.) < 1e-9,
             "unconfirmed target must remain static");
+    obstacle.confirmed = true;
     obstacle.valid_until_ns = now;
-    require(!pure::navigation::detail::buildDynamicPrediction({obstacle}, now,
-                                                              options)
-                 .valid,
-            "expired prediction lease");
+    const auto expired = pure::navigation::detail::buildDynamicPrediction(
+        {obstacle}, now, options);
+    require(expired.valid && expired.positionAt(0, 0., position)
+                && std::abs(position.y() - 1.) < 1e-9,
+            "expired lease frozen at current pose");
   }
 }  // namespace
 
@@ -168,9 +203,10 @@ int main() {
     tracksVelocityOcclusionAndSession();
     associatesTwoTargetsConsistently();
     dropsStoppedTarget();
+    suppressesOversizedClusters();
     buildsTimeIndexedPrediction();
-    std::cout << "dynamic tracker velocity, identities, prediction and "
-                 "session reset passed\n";
+    std::cout << "dynamic tracker velocity, identities, suppression, "
+                 "prediction and session reset passed\n";
   } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';
     return 1;

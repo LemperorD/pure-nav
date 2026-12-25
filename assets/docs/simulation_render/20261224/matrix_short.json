@@ -9,23 +9,23 @@
     "controller_params": {},
     "record": false,
     "returncode": 0,
-    "wall_s": 19.777822956995806,
+    "wall_s": 19.8118901780108,
     "data": {
       "steps": 30000,
-      "path_length_m": 2.21601,
-      "first_arrival_s": 9.6,
-      "local_calls": 96,
-      "local_ready": 48,
-      "local_p50_ms": 0.41986,
-      "local_p95_ms": 0.646823,
-      "valid_commands": 1250,
-      "displacement_m": 2.12787,
-      "goal_distance_m": 0.0939355,
+      "path_length_m": 2.20698,
+      "first_arrival_s": 4.6,
+      "local_calls": 46,
+      "local_ready": 46,
+      "local_p50_ms": 0.394703,
+      "local_p95_ms": 0.526063,
+      "valid_commands": 1500,
+      "displacement_m": 2.13386,
+      "goal_distance_m": 0.0895226,
       "arrived": true,
       "position": [
-        -3.54115,
-        1.78444,
-        0.575802
+        -3.53238,
+        1.78346,
+        0.575801
       ],
       "autoaim_valid_solutions": 0,
       "autoaim_angular_error_rad": 0,
@@ -35,102 +35,102 @@
         "stages": {
           "control": {
             "calls": 1500,
-            "total_ms": 164.904,
-            "mean_ms": 0.109936,
-            "p50_ms": 0.002217,
-            "p95_ms": 0.729409,
-            "max_ms": 1.14186
+            "total_ms": 150.236,
+            "mean_ms": 0.100157,
+            "p50_ms": 0.00217,
+            "p95_ms": 0.688127,
+            "max_ms": 0.907836
           },
           "debug_snapshot": {
             "calls": 750,
-            "total_ms": 6219.76,
-            "mean_ms": 8.29302,
-            "p50_ms": 7.91232,
-            "p95_ms": 9.80615,
-            "max_ms": 10.6843
+            "total_ms": 6108.35,
+            "mean_ms": 8.14447,
+            "p50_ms": 7.68477,
+            "p95_ms": 9.83765,
+            "max_ms": 15.4486
           },
           "dynamic_tracker": {
             "calls": 150,
-            "total_ms": 30.905,
-            "mean_ms": 0.206033,
-            "p50_ms": 0.188564,
-            "p95_ms": 0.258178,
-            "max_ms": 0.277005
+            "total_ms": 29.1679,
+            "mean_ms": 0.194452,
+            "p50_ms": 0.173796,
+            "p95_ms": 0.25118,
+            "max_ms": 0.30372
           },
           "esdf_slice": {
             "calls": 150,
-            "total_ms": 17.7637,
-            "mean_ms": 0.118425,
-            "p50_ms": 0.097178,
-            "p95_ms": 0.164669,
-            "max_ms": 0.179734
+            "total_ms": 17.972,
+            "mean_ms": 0.119813,
+            "p50_ms": 0.096876,
+            "p95_ms": 0.182645,
+            "max_ms": 0.23407
           },
           "global_plan": {
-            "calls": 1068,
-            "total_ms": 602.827,
-            "mean_ms": 0.564445,
-            "p50_ms": 0.490368,
-            "p95_ms": 0.713097,
-            "max_ms": 4.44671
+            "calls": 1293,
+            "total_ms": 705.813,
+            "mean_ms": 0.545873,
+            "p50_ms": 0.479996,
+            "p95_ms": 0.712234,
+            "max_ms": 3.77976
           },
           "lidar_scan": {
             "calls": 150,
-            "total_ms": 622.676,
-            "mean_ms": 4.15117,
-            "p50_ms": 3.34335,
-            "p95_ms": 5.7263,
-            "max_ms": 6.23131
+            "total_ms": 591.718,
+            "mean_ms": 3.94478,
+            "p50_ms": 3.16442,
+            "p95_ms": 5.67191,
+            "max_ms": 7.21873
           },
           "local_plan": {
             "calls": 300,
-            "total_ms": 25.4024,
-            "mean_ms": 0.0846748,
-            "p50_ms": 0.004985,
-            "p95_ms": 0.481997,
-            "max_ms": 0.656043
+            "total_ms": 19.5642,
+            "mean_ms": 0.0652141,
+            "p50_ms": 0.004898,
+            "p95_ms": 0.445301,
+            "max_ms": 0.605723
           },
           "occupancy_mapper": {
             "calls": 150,
-            "total_ms": 1960.62,
-            "mean_ms": 13.0708,
-            "p50_ms": 11.4205,
-            "p95_ms": 16.8481,
-            "max_ms": 21.0306
+            "total_ms": 1923.26,
+            "mean_ms": 12.8217,
+            "p50_ms": 10.8699,
+            "p95_ms": 17.6826,
+            "max_ms": 21.8988
           },
           "physics": {
             "calls": 1500,
-            "total_ms": 6910.83,
-            "mean_ms": 4.60722,
-            "p50_ms": 4.13149,
-            "p95_ms": 6.8281,
-            "max_ms": 9.07049
+            "total_ms": 7021.91,
+            "mean_ms": 4.68127,
+            "p50_ms": 4.15171,
+            "p95_ms": 6.89173,
+            "max_ms": 8.93907
           },
           "stuck_recovery": {
             "calls": 1500,
-            "total_ms": 5.46083,
-            "mean_ms": 0.00364055,
-            "p50_ms": 0.003558,
-            "p95_ms": 0.004859,
-            "max_ms": 0.01486
+            "total_ms": 5.2866,
+            "mean_ms": 0.0035244,
+            "p50_ms": 0.003427,
+            "p95_ms": 0.004754,
+            "max_ms": 0.012396
           },
           "surface_snapshot": {
             "calls": 150,
-            "total_ms": 2.53236,
-            "mean_ms": 0.0168824,
-            "p50_ms": 0.016391,
-            "p95_ms": 0.0245,
-            "max_ms": 0.027814
+            "total_ms": 2.54726,
+            "mean_ms": 0.0169818,
+            "p50_ms": 0.016362,
+            "p95_ms": 0.023868,
+            "max_ms": 0.027591
           },
           "terrain_truth": {
             "calls": 150,
-            "total_ms": 250.084,
-            "mean_ms": 1.66722,
-            "p50_ms": 1.37972,
-            "p95_ms": 2.25619,
-            "max_ms": 2.46279
+            "total_ms": 239.042,
+            "mean_ms": 1.59361,
+            "p50_ms": 1.31997,
+            "p95_ms": 2.23833,
+            "max_ms": 2.75788
           }
         },
-        "stages_total_ms": 16813.8
+        "stages_total_ms": 16814.9
       },
       "name": "matrix__grid_esdf_ego__mpc",
       "planner": "grid_esdf_ego",
@@ -144,9 +144,9 @@
       "planner_params": {},
       "controller_params": {},
       "returncode": 0,
-      "wall_s": 19.777822956995806
+      "wall_s": 19.8118901780108
     },
-    "stderr_tail": "s=1 min_prediction_ns=200000000 elapsed_ms=0.102943\nlocal_rejected tick=350 status=4 obstacles=1 min_prediction_ns=100000000 elapsed_ms=0.092204\nlocal_rejected tick=355 status=4 obstacles=1 min_prediction_ns=0 elapsed_ms=0.002898\ntick=400 start=1 target=1 global=1 local=1\npose=-3.86662  2.34631 0.499801 command=-0.0477221  -0.497851          0 yaw_rate_rps=-0.303219 measured_yaw_rate_rps=-0.312365 next=-3.86658  2.34624 0.499801 t=0.000168209\ntick=500 start=1 target=1 global=2 local=2\npose=-3.52498  1.78558 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=9.27762e-09\nhold_rejected tick=515 status=4 obstacles=3 min_prediction_ns=0 elapsed_ms=0.001663\nhold_rejected tick=555 status=4 obstacles=1 min_prediction_ns=0 elapsed_ms=0.001587\ntick=600 start=1 target=1 global=2 local=2\npose=-3.53989  1.78453 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=9.62968e-09\ntick=700 start=1 target=1 global=2 local=2\npose=-3.54108  1.78445 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=9.98416e-09\ntick=800 start=1 target=1 global=2 local=2\npose=-3.54114  1.78444 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.00066e-08\ntick=900 start=1 target=1 global=2 local=2\npose=-3.54115  1.78444 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.00086e-08\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.54115  1.78444 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.00071e-08\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.54115  1.78444 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.00066e-08\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.54115  1.78444 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.00083e-08\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.54115  1.78444 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.00067e-08\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.54115  1.78444 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.00079e-08\n"
+    "stderr_tail": "2         0 yaw_rate_rps=0.23402 measured_yaw_rate_rps=0.314869 next=-4.12984   2.8347 0.499801 t=0.000163412\ntick=200 start=1 target=1 global=1 local=1\npose=-3.61389  1.98846 0.499802 command=-0.00141919   -0.499651           0 yaw_rate_rps=-0.238179 measured_yaw_rate_rps=-0.194409 next=-3.61386  1.98836 0.499802 t=0.000201906\ntick=300 start=1 target=1 global=2 local=2\npose=-3.52738   1.7839 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.28671e-08\ntick=400 start=1 target=1 global=2 local=2\npose=-3.53207  1.78349 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.58758e-08\ntick=500 start=1 target=1 global=2 local=2\npose=-3.53236  1.78346 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.61371e-08\ntick=600 start=1 target=1 global=2 local=2\npose=-3.53238  1.78346 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.61494e-08\ntick=700 start=1 target=1 global=2 local=2\npose=-3.53238  1.78346 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.61486e-08\ntick=800 start=1 target=1 global=2 local=2\npose=-3.53238  1.78346 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.615e-08\ntick=900 start=1 target=1 global=2 local=2\npose=-3.53238  1.78346 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.6149e-08\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.53238  1.78346 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.61487e-08\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.53238  1.78346 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.61482e-08\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.53238  1.78346 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.61485e-08\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.53238  1.78346 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.61479e-08\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.53238  1.78346 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.61482e-08\n"
   },
   {
     "name": "matrix__grid_esdf_ego__omni_pid",
@@ -158,22 +158,22 @@
     "controller_params": {},
     "record": false,
     "returncode": 0,
-    "wall_s": 20.53400833599153,
+    "wall_s": 19.979211778001627,
     "data": {
       "steps": 30000,
-      "path_length_m": 2.17502,
-      "first_arrival_s": 18,
-      "local_calls": 180,
-      "local_ready": 87,
-      "local_p50_ms": 0.356061,
-      "local_p95_ms": 0.566592,
-      "valid_commands": 1030,
-      "displacement_m": 2.1235,
-      "goal_distance_m": 0.0990741,
+      "path_length_m": 2.16715,
+      "first_arrival_s": 8.4,
+      "local_calls": 84,
+      "local_ready": 84,
+      "local_p50_ms": 0.329095,
+      "local_p95_ms": 0.509388,
+      "valid_commands": 1500,
+      "displacement_m": 2.1228,
+      "goal_distance_m": 0.0997619,
       "arrived": true,
       "position": [
-        -3.54027,
-        1.79052,
+        -3.54066,
+        1.7911,
         0.575802
       ],
       "autoaim_valid_solutions": 0,
@@ -184,102 +184,102 @@
         "stages": {
           "control": {
             "calls": 1500,
-            "total_ms": 37.2985,
-            "mean_ms": 0.0248656,
-            "p50_ms": 0.002392,
-            "p95_ms": 0.112405,
-            "max_ms": 0.148033
+            "total_ms": 34.8605,
+            "mean_ms": 0.0232403,
+            "p50_ms": 0.002409,
+            "p95_ms": 0.106398,
+            "max_ms": 0.144658
           },
           "debug_snapshot": {
             "calls": 750,
-            "total_ms": 6470.06,
-            "mean_ms": 8.62674,
-            "p50_ms": 8.32981,
-            "p95_ms": 10.0111,
-            "max_ms": 16.593
+            "total_ms": 6198.2,
+            "mean_ms": 8.26426,
+            "p50_ms": 7.82919,
+            "p95_ms": 9.68487,
+            "max_ms": 12.2198
           },
           "dynamic_tracker": {
             "calls": 150,
-            "total_ms": 31.6269,
-            "mean_ms": 0.210846,
-            "p50_ms": 0.198081,
-            "p95_ms": 0.258612,
-            "max_ms": 0.290503
+            "total_ms": 30.0442,
+            "mean_ms": 0.200295,
+            "p50_ms": 0.182838,
+            "p95_ms": 0.245413,
+            "max_ms": 0.261923
           },
           "esdf_slice": {
             "calls": 150,
-            "total_ms": 18.0136,
-            "mean_ms": 0.120091,
-            "p50_ms": 0.100858,
-            "p95_ms": 0.166803,
-            "max_ms": 0.177855
+            "total_ms": 18.5832,
+            "mean_ms": 0.123888,
+            "p50_ms": 0.098151,
+            "p95_ms": 0.175873,
+            "max_ms": 0.189265
           },
           "global_plan": {
-            "calls": 690,
-            "total_ms": 424.016,
-            "mean_ms": 0.614516,
-            "p50_ms": 0.556277,
-            "p95_ms": 0.729664,
-            "max_ms": 4.12973
+            "calls": 1122,
+            "total_ms": 657.463,
+            "mean_ms": 0.585974,
+            "p50_ms": 0.49957,
+            "p95_ms": 0.712394,
+            "max_ms": 4.24158
           },
           "lidar_scan": {
             "calls": 150,
-            "total_ms": 654.538,
-            "mean_ms": 4.36359,
-            "p50_ms": 3.5085,
-            "p95_ms": 5.8032,
-            "max_ms": 6.35452
+            "total_ms": 608.117,
+            "mean_ms": 4.05411,
+            "p50_ms": 3.19302,
+            "p95_ms": 5.62917,
+            "max_ms": 5.6762
           },
           "local_plan": {
             "calls": 300,
-            "total_ms": 39.8583,
-            "mean_ms": 0.132861,
-            "p50_ms": 0.067567,
-            "p95_ms": 0.487917,
-            "max_ms": 0.60272
+            "total_ms": 29.4501,
+            "mean_ms": 0.0981669,
+            "p50_ms": 0.005432,
+            "p95_ms": 0.439181,
+            "max_ms": 0.564797
           },
           "occupancy_mapper": {
             "calls": 150,
-            "total_ms": 2107.12,
-            "mean_ms": 14.0475,
-            "p50_ms": 11.9425,
-            "p95_ms": 18.6272,
-            "max_ms": 19.1838
+            "total_ms": 1964.42,
+            "mean_ms": 13.0961,
+            "p50_ms": 11.0807,
+            "p95_ms": 17.0488,
+            "max_ms": 21.0611
           },
           "physics": {
             "calls": 1500,
-            "total_ms": 7542.11,
-            "mean_ms": 5.02808,
-            "p50_ms": 4.76686,
-            "p95_ms": 7.00844,
-            "max_ms": 9.19519
+            "total_ms": 7075.18,
+            "mean_ms": 4.71679,
+            "p50_ms": 4.22223,
+            "p95_ms": 6.82943,
+            "max_ms": 8.6695
           },
           "stuck_recovery": {
             "calls": 1500,
-            "total_ms": 5.56117,
-            "mean_ms": 0.00370745,
-            "p50_ms": 0.00367,
-            "p95_ms": 0.004914,
-            "max_ms": 0.049105
+            "total_ms": 5.29411,
+            "mean_ms": 0.00352941,
+            "p50_ms": 0.003359,
+            "p95_ms": 0.004919,
+            "max_ms": 0.009039
           },
           "surface_snapshot": {
             "calls": 150,
-            "total_ms": 2.59515,
-            "mean_ms": 0.017301,
-            "p50_ms": 0.016677,
-            "p95_ms": 0.023842,
-            "max_ms": 0.050888
+            "total_ms": 2.46296,
+            "mean_ms": 0.0164197,
+            "p50_ms": 0.015891,
+            "p95_ms": 0.023448,
+            "max_ms": 0.026335
           },
           "terrain_truth": {
             "calls": 150,
-            "total_ms": 261.539,
-            "mean_ms": 1.7436,
-            "p50_ms": 1.45264,
-            "p95_ms": 2.29642,
-            "max_ms": 2.43972
+            "total_ms": 243.539,
+            "mean_ms": 1.62359,
+            "p50_ms": 1.32903,
+            "p95_ms": 2.19242,
+            "max_ms": 2.27888
           }
         },
-        "stages_total_ms": 17594.3
+        "stages_total_ms": 16867.6
       },
       "name": "matrix__grid_esdf_ego__omni_pid",
       "planner": "grid_esdf_ego",
@@ -293,9 +293,9 @@
       "planner_params": {},
       "controller_params": {},
       "returncode": 0,
-      "wall_s": 20.53400833599153
+      "wall_s": 19.979211778001627
     },
-    "stderr_tail": "rediction_ns=100000000 elapsed_ms=0.07757\nlocal_rejected tick=715 status=4 obstacles=3 min_prediction_ns=0 elapsed_ms=0.002309\nlocal_rejected tick=720 status=4 obstacles=2 min_prediction_ns=700000000 elapsed_ms=0.109082\nlocal_rejected tick=725 status=4 obstacles=2 min_prediction_ns=600000000 elapsed_ms=0.109654\nlocal_rejected tick=730 status=4 obstacles=2 min_prediction_ns=500000000 elapsed_ms=0.102791\nlocal_rejected tick=735 status=4 obstacles=2 min_prediction_ns=400000000 elapsed_ms=0.11895\nlocal_rejected tick=740 status=4 obstacles=2 min_prediction_ns=300000000 elapsed_ms=0.107008\nlocal_rejected tick=745 status=4 obstacles=2 min_prediction_ns=200000000 elapsed_ms=0.067954\nlocal_rejected tick=750 status=4 obstacles=2 min_prediction_ns=100000000 elapsed_ms=0.100107\nlocal_rejected tick=755 status=4 obstacles=2 min_prediction_ns=0 elapsed_ms=0.002599\ntick=800 start=1 target=1 global=1 local=1\npose=-3.61083  1.95401 0.499802 command=-0.010657 -0.263089         0 yaw_rate_rps=-0.0722534 measured_yaw_rate_rps=-0.0749744 next= -3.6108  1.95393 0.499802 t=0.000180427\ntick=900 start=1 target=1 global=2 local=2\npose=-3.54019  1.79053 0.499802 command=0 0 0 yaw_rate_rps=-0.113062 measured_yaw_rate_rps=-0.167801\nhold_rejected tick=905 status=4 obstacles=2 min_prediction_ns=0 elapsed_ms=0.001573\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.54023  1.79052 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.88559e-10\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.54027  1.79052 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=7.00304e-10\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.54027  1.79052 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=7.5539e-10\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.54027  1.79052 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=8.40985e-10\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.54027  1.79052 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=7.11959e-10\n"
+    "stderr_tail": "tart=1 target=1 global=1 local=1\npose=-3.93653  2.63627 0.499802 command=-0.0285382   -0.31687          0 yaw_rate_rps=-0.1225 measured_yaw_rate_rps=-0.0452305 next=-3.93648  2.63619 0.499802 t=0.000186439\ntick=300 start=1 target=1 global=1 local=1\npose=-3.65532   2.0628 0.499801 command=-0.0128142   -0.31179          0 yaw_rate_rps=-0.00912042 measured_yaw_rate_rps=-0.0311999 next=-3.65529  2.06274 0.499801 t=0.000129353\ntick=400 start=1 target=1 global=1 local=1\npose=-3.54042  1.79093 0.499802 command=0 0 0 yaw_rate_rps=-0.351985 measured_yaw_rate_rps=-0.333817 next=-3.54041   1.7909 0.499802 t=6.47868e-05\ntick=500 start=1 target=1 global=2 local=2\npose=-3.54059  1.79111 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=3.60014e-11\ntick=600 start=1 target=1 global=2 local=2\npose=-3.54065   1.7911 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.50674e-10\ntick=700 start=1 target=1 global=2 local=2\npose=-3.54066   1.7911 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.3674e-10\ntick=800 start=1 target=1 global=2 local=2\npose=-3.54066   1.7911 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.40599e-10\ntick=900 start=1 target=1 global=2 local=2\npose=-3.54066   1.7911 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.31677e-10\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.54066   1.7911 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.26365e-10\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.54066   1.7911 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.42818e-10\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.54066   1.7911 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.27361e-10\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.54066   1.7911 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.31299e-10\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.54066   1.7911 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.38868e-10\n"
   },
   {
     "name": "matrix__grid_esdf_minco__mpc",
@@ -307,22 +307,22 @@
     "controller_params": {},
     "record": false,
     "returncode": 0,
-    "wall_s": 20.502461149997544,
+    "wall_s": 19.640951008012053,
     "data": {
       "steps": 30000,
-      "path_length_m": 2.30194,
-      "first_arrival_s": 16.6,
-      "local_calls": 166,
-      "local_ready": 79,
-      "local_p50_ms": 0.467679,
-      "local_p95_ms": 0.616612,
-      "valid_commands": 1060,
-      "displacement_m": 2.13896,
-      "goal_distance_m": 0.0888113,
+      "path_length_m": 2.271,
+      "first_arrival_s": 8,
+      "local_calls": 80,
+      "local_ready": 80,
+      "local_p50_ms": 0.371004,
+      "local_p95_ms": 0.537207,
+      "valid_commands": 1500,
+      "displacement_m": 2.1353,
+      "goal_distance_m": 0.0946145,
       "arrived": true,
       "position": [
-        -3.51958,
-        1.78663,
+        -3.51708,
+        1.79306,
         0.575802
       ],
       "autoaim_valid_solutions": 0,
@@ -333,102 +333,102 @@
         "stages": {
           "control": {
             "calls": 1500,
-            "total_ms": 268.709,
-            "mean_ms": 0.179139,
-            "p50_ms": 0.0021,
-            "p95_ms": 0.745038,
-            "max_ms": 1.12456
+            "total_ms": 245.889,
+            "mean_ms": 0.163926,
+            "p50_ms": 0.002438,
+            "p95_ms": 0.733427,
+            "max_ms": 1.10042
           },
           "debug_snapshot": {
             "calls": 750,
-            "total_ms": 6406.73,
-            "mean_ms": 8.54231,
-            "p50_ms": 8.81682,
-            "p95_ms": 9.94207,
-            "max_ms": 13.3282
+            "total_ms": 6083.54,
+            "mean_ms": 8.11139,
+            "p50_ms": 7.64462,
+            "p95_ms": 9.73602,
+            "max_ms": 10.9103
           },
           "dynamic_tracker": {
             "calls": 150,
-            "total_ms": 31.1524,
-            "mean_ms": 0.207682,
-            "p50_ms": 0.215216,
-            "p95_ms": 0.258628,
-            "max_ms": 0.316888
+            "total_ms": 28.8814,
+            "mean_ms": 0.192543,
+            "p50_ms": 0.17405,
+            "p95_ms": 0.249503,
+            "max_ms": 0.270484
           },
           "esdf_slice": {
             "calls": 150,
-            "total_ms": 19.0399,
-            "mean_ms": 0.126933,
-            "p50_ms": 0.103716,
-            "p95_ms": 0.175538,
-            "max_ms": 0.205609
+            "total_ms": 18.0115,
+            "mean_ms": 0.120077,
+            "p50_ms": 0.098241,
+            "p95_ms": 0.180585,
+            "max_ms": 0.199526
           },
           "global_plan": {
-            "calls": 753,
-            "total_ms": 424.661,
-            "mean_ms": 0.563959,
-            "p50_ms": 0.481771,
-            "p95_ms": 0.717726,
-            "max_ms": 4.29934
+            "calls": 1140,
+            "total_ms": 640.05,
+            "mean_ms": 0.561447,
+            "p50_ms": 0.482619,
+            "p95_ms": 0.709575,
+            "max_ms": 5.4173
           },
           "lidar_scan": {
             "calls": 150,
-            "total_ms": 667.525,
-            "mean_ms": 4.45017,
-            "p50_ms": 5.38588,
-            "p95_ms": 5.79201,
-            "max_ms": 7.82426
+            "total_ms": 588.256,
+            "mean_ms": 3.92171,
+            "p50_ms": 3.14857,
+            "p95_ms": 5.73496,
+            "max_ms": 5.78985
           },
           "local_plan": {
             "calls": 300,
-            "total_ms": 43.3161,
-            "mean_ms": 0.144387,
-            "p50_ms": 0.073954,
-            "p95_ms": 0.544392,
-            "max_ms": 0.804148
+            "total_ms": 31.0132,
+            "mean_ms": 0.103377,
+            "p50_ms": 0.005016,
+            "p95_ms": 0.481724,
+            "max_ms": 0.565125
           },
           "occupancy_mapper": {
             "calls": 150,
-            "total_ms": 2042.91,
-            "mean_ms": 13.6194,
-            "p50_ms": 14.2268,
-            "p95_ms": 16.8468,
-            "max_ms": 18.8739
+            "total_ms": 1907.61,
+            "mean_ms": 12.7174,
+            "p50_ms": 10.9558,
+            "p95_ms": 17.4158,
+            "max_ms": 24.01
           },
           "physics": {
             "calls": 1500,
-            "total_ms": 7523.22,
-            "mean_ms": 5.01548,
-            "p50_ms": 4.9206,
-            "p95_ms": 7.22179,
-            "max_ms": 10.3287
+            "total_ms": 6873.23,
+            "mean_ms": 4.58215,
+            "p50_ms": 4.07057,
+            "p95_ms": 6.73022,
+            "max_ms": 9.28551
           },
           "stuck_recovery": {
             "calls": 1500,
-            "total_ms": 5.23869,
-            "mean_ms": 0.00349246,
-            "p50_ms": 0.003487,
-            "p95_ms": 0.004905,
-            "max_ms": 0.009721
+            "total_ms": 4.64408,
+            "mean_ms": 0.00309605,
+            "p50_ms": 0.002993,
+            "p95_ms": 0.004504,
+            "max_ms": 0.009698
           },
           "surface_snapshot": {
             "calls": 150,
-            "total_ms": 2.46489,
-            "mean_ms": 0.0164326,
-            "p50_ms": 0.016015,
-            "p95_ms": 0.022325,
-            "max_ms": 0.030716
+            "total_ms": 2.51226,
+            "mean_ms": 0.0167484,
+            "p50_ms": 0.016117,
+            "p95_ms": 0.02477,
+            "max_ms": 0.028515
           },
           "terrain_truth": {
             "calls": 150,
-            "total_ms": 262.403,
-            "mean_ms": 1.74935,
-            "p50_ms": 2.0665,
-            "p95_ms": 2.24452,
-            "max_ms": 2.90959
+            "total_ms": 238.858,
+            "mean_ms": 1.59239,
+            "p50_ms": 1.3167,
+            "p95_ms": 2.2401,
+            "max_ms": 2.3914
           }
         },
-        "stages_total_ms": 17697.4
+        "stages_total_ms": 16662.5
       },
       "name": "matrix__grid_esdf_minco__mpc",
       "planner": "grid_esdf_minco",
@@ -442,9 +442,9 @@
       "planner_params": {},
       "controller_params": {},
       "returncode": 0,
-      "wall_s": 20.502461149997544
+      "wall_s": 19.640951008012053
     },
-    "stderr_tail": "0.000368616\nlocal_rejected tick=730 status=4 obstacles=2 min_prediction_ns=2100000000 elapsed_ms=0.089186\nlocal_rejected tick=735 status=4 obstacles=2 min_prediction_ns=2000000000 elapsed_ms=0.088017\nlocal_rejected tick=770 status=4 obstacles=3 min_prediction_ns=1300000000 elapsed_ms=0.146384\nlocal_rejected tick=775 status=4 obstacles=3 min_prediction_ns=1200000000 elapsed_ms=0.08844\nlocal_rejected tick=780 status=4 obstacles=2 min_prediction_ns=1100000000 elapsed_ms=0.092099\nlocal_rejected tick=785 status=4 obstacles=2 min_prediction_ns=1000000000 elapsed_ms=0.071876\nlocal_rejected tick=790 status=4 obstacles=2 min_prediction_ns=900000000 elapsed_ms=0.07818\nlocal_rejected tick=795 status=4 obstacles=2 min_prediction_ns=800000000 elapsed_ms=0.079193\nlocal_rejected tick=800 status=4 obstacles=2 min_prediction_ns=700000000 elapsed_ms=0.077262\ntick=800 start=1 target=1 global=1 local=4\npose=-3.53459  1.86395 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=3.91514e-08\nlocal_rejected tick=805 status=4 obstacles=2 min_prediction_ns=600000000 elapsed_ms=0.076707\nhold_rejected tick=835 status=4 obstacles=3 min_prediction_ns=0 elapsed_ms=0.002406\ntick=900 start=1 target=1 global=2 local=2\npose=-3.51766  1.78674 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.19605e-08\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.51946  1.78663 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.2042e-08\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.51957  1.78663 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.20495e-08\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.51958  1.78663 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.20499e-08\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.51958  1.78663 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.20493e-08\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.51958  1.78663 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.20502e-08\n"
+    "stderr_tail": "7794 next=-4.38495  3.15749      0.5 t=0.0456687\ntick=200 start=1 target=1 global=1 local=1\npose=-3.97793  2.75794 0.499802 command=-0.00286588   -0.302012           0 yaw_rate_rps=0.0430344 measured_yaw_rate_rps=-0.0414595 next=-3.96924   2.7482      0.5 t=0.0436858\ntick=300 start=1 target=1 global=1 local=1\npose=-3.56847  2.34458 0.499801 command=-0.111446 -0.262294         0 yaw_rate_rps=-1 measured_yaw_rate_rps=-1.00506 next=-3.56341  2.33205      0.5 t=0.0498167\ntick=400 start=1 target=1 global=2 local=2\npose=-3.51494   1.7923 0.499802 command=0 0 0 yaw_rate_rps=-0.157335 measured_yaw_rate_rps=-0.200297\ntick=500 start=1 target=1 global=2 local=2\npose=-3.51665  1.79308 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.53497e-09\ntick=600 start=1 target=1 global=2 local=2\npose=-3.51706  1.79306 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.44688e-09\ntick=700 start=1 target=1 global=2 local=2\npose=-3.51708  1.79306 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.44153e-09\ntick=800 start=1 target=1 global=2 local=2\npose=-3.51708  1.79306 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.43977e-09\ntick=900 start=1 target=1 global=2 local=2\npose=-3.51709  1.79306 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.4426e-09\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.51708  1.79306 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.44031e-09\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.51708  1.79306 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.44192e-09\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.51708  1.79306 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.44042e-09\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.51708  1.79306 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.44212e-09\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.51708  1.79306 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.44029e-09\n"
   },
   {
     "name": "matrix__grid_esdf_minco__omni_pid",
@@ -456,23 +456,23 @@
     "controller_params": {},
     "record": false,
     "returncode": 0,
-    "wall_s": 19.933961614005966,
+    "wall_s": 18.77938342501875,
     "data": {
       "steps": 30000,
-      "path_length_m": 2.33194,
-      "first_arrival_s": 19.6,
-      "local_calls": 196,
-      "local_ready": 91,
-      "local_p50_ms": 0.373749,
-      "local_p95_ms": 0.857063,
-      "valid_commands": 975,
-      "displacement_m": 2.13056,
-      "goal_distance_m": 0.0986236,
+      "path_length_m": 2.24524,
+      "first_arrival_s": 8.4,
+      "local_calls": 84,
+      "local_ready": 84,
+      "local_p50_ms": 0.345667,
+      "local_p95_ms": 0.521527,
+      "valid_commands": 1500,
+      "displacement_m": 2.13007,
+      "goal_distance_m": 0.099547,
       "arrived": true,
       "position": [
-        -3.52043,
-        1.79648,
-        0.575801
+        -3.51982,
+        1.79755,
+        0.575802
       ],
       "autoaim_valid_solutions": 0,
       "autoaim_angular_error_rad": 0,
@@ -482,102 +482,102 @@
         "stages": {
           "control": {
             "calls": 1500,
-            "total_ms": 39.1348,
-            "mean_ms": 0.0260899,
-            "p50_ms": 0.001997,
-            "p95_ms": 0.117386,
-            "max_ms": 0.13119
+            "total_ms": 35.5477,
+            "mean_ms": 0.0236985,
+            "p50_ms": 0.002374,
+            "p95_ms": 0.112191,
+            "max_ms": 0.13021
           },
           "debug_snapshot": {
             "calls": 750,
-            "total_ms": 6256.82,
-            "mean_ms": 8.34242,
-            "p50_ms": 7.87707,
-            "p95_ms": 9.76851,
-            "max_ms": 24.2339
+            "total_ms": 6033.76,
+            "mean_ms": 8.04501,
+            "p50_ms": 7.61305,
+            "p95_ms": 9.49005,
+            "max_ms": 10.2747
           },
           "dynamic_tracker": {
             "calls": 150,
-            "total_ms": 30.5757,
-            "mean_ms": 0.203838,
-            "p50_ms": 0.186952,
-            "p95_ms": 0.25862,
-            "max_ms": 0.279394
+            "total_ms": 29.063,
+            "mean_ms": 0.193753,
+            "p50_ms": 0.177788,
+            "p95_ms": 0.242372,
+            "max_ms": 0.258916
           },
           "esdf_slice": {
             "calls": 150,
-            "total_ms": 17.926,
-            "mean_ms": 0.119507,
-            "p50_ms": 0.095444,
-            "p95_ms": 0.177645,
-            "max_ms": 0.184696
+            "total_ms": 17.3143,
+            "mean_ms": 0.115429,
+            "p50_ms": 0.092214,
+            "p95_ms": 0.173229,
+            "max_ms": 0.180766
           },
           "global_plan": {
-            "calls": 618,
-            "total_ms": 354.939,
-            "mean_ms": 0.574336,
-            "p50_ms": 0.489762,
-            "p95_ms": 0.726776,
-            "max_ms": 4.50804
+            "calls": 1122,
+            "total_ms": 626.724,
+            "mean_ms": 0.558577,
+            "p50_ms": 0.47788,
+            "p95_ms": 0.707876,
+            "max_ms": 4.50923
           },
           "lidar_scan": {
             "calls": 150,
-            "total_ms": 620.584,
-            "mean_ms": 4.13723,
-            "p50_ms": 3.21074,
-            "p95_ms": 5.7768,
-            "max_ms": 6.3796
+            "total_ms": 596.303,
+            "mean_ms": 3.97535,
+            "p50_ms": 3.12347,
+            "p95_ms": 5.78037,
+            "max_ms": 6.07418
           },
           "local_plan": {
             "calls": 300,
-            "total_ms": 46.5215,
-            "mean_ms": 0.155072,
-            "p50_ms": 0.071331,
-            "p95_ms": 0.56899,
-            "max_ms": 1.07574
+            "total_ms": 30.6027,
+            "mean_ms": 0.102009,
+            "p50_ms": 0.004999,
+            "p95_ms": 0.463385,
+            "max_ms": 0.547531
           },
           "occupancy_mapper": {
             "calls": 150,
-            "total_ms": 1955.87,
-            "mean_ms": 13.0392,
-            "p50_ms": 11.1472,
-            "p95_ms": 17.1129,
-            "max_ms": 20.447
+            "total_ms": 1908.45,
+            "mean_ms": 12.723,
+            "p50_ms": 10.7819,
+            "p95_ms": 16.9602,
+            "max_ms": 21.8645
           },
           "physics": {
             "calls": 1500,
-            "total_ms": 7430,
-            "mean_ms": 4.95334,
-            "p50_ms": 4.36822,
-            "p95_ms": 7.30112,
-            "max_ms": 9.55568
+            "total_ms": 6432.84,
+            "mean_ms": 4.28856,
+            "p50_ms": 3.88483,
+            "p95_ms": 6.26832,
+            "max_ms": 8.98098
           },
           "stuck_recovery": {
             "calls": 1500,
-            "total_ms": 5.36975,
-            "mean_ms": 0.00357983,
-            "p50_ms": 0.00349,
-            "p95_ms": 0.004806,
-            "max_ms": 0.015046
+            "total_ms": 4.66323,
+            "mean_ms": 0.00310882,
+            "p50_ms": 0.003052,
+            "p95_ms": 0.004379,
+            "max_ms": 0.017558
           },
           "surface_snapshot": {
             "calls": 150,
-            "total_ms": 2.48682,
-            "mean_ms": 0.0165788,
-            "p50_ms": 0.016306,
-            "p95_ms": 0.022502,
-            "max_ms": 0.028215
+            "total_ms": 2.39309,
+            "mean_ms": 0.015954,
+            "p50_ms": 0.015547,
+            "p95_ms": 0.022874,
+            "max_ms": 0.025977
           },
           "terrain_truth": {
             "calls": 150,
-            "total_ms": 245.337,
-            "mean_ms": 1.63558,
-            "p50_ms": 1.30892,
-            "p95_ms": 2.23174,
-            "max_ms": 2.2635
+            "total_ms": 240.254,
+            "mean_ms": 1.60169,
+            "p50_ms": 1.29282,
+            "p95_ms": 2.25862,
+            "max_ms": 2.53167
           }
         },
-        "stages_total_ms": 17005.6
+        "stages_total_ms": 15957.9
       },
       "name": "matrix__grid_esdf_minco__omni_pid",
       "planner": "grid_esdf_minco",
@@ -591,9 +591,9 @@
       "planner_params": {},
       "controller_params": {},
       "returncode": 0,
-      "wall_s": 19.933961614005966
+      "wall_s": 18.77938342501875
     },
-    "stderr_tail": "_ns=0 elapsed_ms=0.002375\nlocal_rejected tick=740 status=4 obstacles=1 min_prediction_ns=100000000 elapsed_ms=0.067687\nlocal_rejected tick=745 status=4 obstacles=1 min_prediction_ns=0 elapsed_ms=0.002375\ntick=800 start=1 target=1 global=1 local=1\npose=-3.60449  2.32085 0.499802 command=-0.113809 -0.267826         0 yaw_rate_rps=-0.732062 measured_yaw_rate_rps=-0.647746 next=-3.59984  2.30959      0.5 t=0.0402503\nlocal_rejected tick=850 status=4 obstacles=1 min_prediction_ns=2500000000 elapsed_ms=0.080439\nlocal_rejected tick=855 status=4 obstacles=1 min_prediction_ns=2400000000 elapsed_ms=0.077318\nlocal_rejected tick=860 status=4 obstacles=2 min_prediction_ns=2500000000 elapsed_ms=0.084298\nlocal_rejected tick=865 status=4 obstacles=2 min_prediction_ns=2400000000 elapsed_ms=0.076094\nlocal_rejected tick=890 status=4 obstacles=3 min_prediction_ns=2100000000 elapsed_ms=0.117682\nlocal_rejected tick=895 status=4 obstacles=3 min_prediction_ns=2000000000 elapsed_ms=0.12546\nlocal_rejected tick=900 status=4 obstacles=2 min_prediction_ns=1900000000 elapsed_ms=0.119308\ntick=900 start=1 target=1 global=1 local=4\npose=-3.54547  1.91681 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=2.96716e-08\nlocal_rejected tick=905 status=4 obstacles=2 min_prediction_ns=1800000000 elapsed_ms=0.110881\ntick=1000 start=1 target=1 global=2 local=2\npose= -3.5204  1.79649 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=2.67113e-10\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.52043  1.79648 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.01174e-10\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.52043  1.79648 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.15171e-10\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.52043  1.79648 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.11865e-10\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.52043  1.79648 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.24987e-10\n"
+    "stderr_tail": "ick=200 start=1 target=1 global=1 local=1\npose=-3.95469   2.7232 0.499801 command=0.0087889 -0.320852         0 yaw_rate_rps=-0.0846315 measured_yaw_rate_rps=-0.00902547 next=-3.94449  2.71313      0.5 t=0.0468701\ntick=300 start=1 target=1 global=1 local=1\npose=-3.58017   2.2633 0.499801 command=-0.136737 -0.301365         0 yaw_rate_rps=-0.79205 measured_yaw_rate_rps=-0.872994 next=-3.57808  2.24901      0.5 t=0.0468732\ntick=400 start=1 target=1 global=1 local=1\npose=-3.51987  1.79736 0.499802 command=0 0 0 yaw_rate_rps=-0.0737609 measured_yaw_rate_rps=0.00743465 next=-3.51879  1.79238      0.5 t=0.0446532\ntick=500 start=1 target=1 global=2 local=2\npose=-3.51975  1.79756 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=4.99248e-10\ntick=600 start=1 target=1 global=2 local=2\npose=-3.51979  1.79756 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=9.05781e-11\ntick=700 start=1 target=1 global=2 local=2\npose=-3.51981  1.79755 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=5.06446e-10\ntick=800 start=1 target=1 global=2 local=2\npose=-3.51981  1.79755 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=5.09061e-10\ntick=900 start=1 target=1 global=2 local=2\npose=-3.51982  1.79755 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=5.08812e-10\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.51982  1.79755 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=5.08473e-10\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.51982  1.79755 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=5.08436e-10\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.51982  1.79755 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=5.08705e-10\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.51982  1.79755 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=5.08994e-10\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.51981  1.79755 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=5.08999e-10\n"
   },
   {
     "name": "matrix__grid_esdf_minco_opt__mpc",
@@ -605,22 +605,22 @@
     "controller_params": {},
     "record": false,
     "returncode": 0,
-    "wall_s": 21.40753500998835,
+    "wall_s": 20.626187943998957,
     "data": {
       "steps": 30000,
-      "path_length_m": 2.21469,
-      "first_arrival_s": 20,
-      "local_calls": 200,
-      "local_ready": 72,
-      "local_p50_ms": 2.55817,
-      "local_p95_ms": 4.35004,
-      "valid_commands": 850,
-      "displacement_m": 2.12786,
-      "goal_distance_m": 0.0942996,
+      "path_length_m": 2.22015,
+      "first_arrival_s": 6.2,
+      "local_calls": 62,
+      "local_ready": 62,
+      "local_p50_ms": 1.79526,
+      "local_p95_ms": 3.11098,
+      "valid_commands": 1500,
+      "displacement_m": 2.16111,
+      "goal_distance_m": 0.0923309,
       "arrived": true,
       "position": [
-        -3.53965,
-        1.78556,
+        -3.47872,
+        1.78984,
         0.575802
       ],
       "autoaim_valid_solutions": 0,
@@ -631,102 +631,102 @@
         "stages": {
           "control": {
             "calls": 1500,
-            "total_ms": 232.666,
-            "mean_ms": 0.155111,
-            "p50_ms": 0.002015,
-            "p95_ms": 0.690455,
-            "max_ms": 1.17551
+            "total_ms": 181.138,
+            "mean_ms": 0.120759,
+            "p50_ms": 0.00257,
+            "p95_ms": 0.672773,
+            "max_ms": 1.31029
           },
           "debug_snapshot": {
             "calls": 750,
-            "total_ms": 6442.4,
-            "mean_ms": 8.58986,
-            "p50_ms": 9.04303,
-            "p95_ms": 9.7272,
-            "max_ms": 10.8136
+            "total_ms": 6288.23,
+            "mean_ms": 8.38431,
+            "p50_ms": 8.83878,
+            "p95_ms": 9.49099,
+            "max_ms": 11.4713
           },
           "dynamic_tracker": {
             "calls": 150,
-            "total_ms": 32.1368,
-            "mean_ms": 0.214246,
-            "p50_ms": 0.228575,
-            "p95_ms": 0.263921,
-            "max_ms": 0.286611
+            "total_ms": 30.9778,
+            "mean_ms": 0.206518,
+            "p50_ms": 0.222162,
+            "p95_ms": 0.243373,
+            "max_ms": 0.250753
           },
           "esdf_slice": {
             "calls": 150,
-            "total_ms": 18.7082,
-            "mean_ms": 0.124721,
-            "p50_ms": 0.138686,
-            "p95_ms": 0.163874,
-            "max_ms": 0.174204
+            "total_ms": 20.6542,
+            "mean_ms": 0.137695,
+            "p50_ms": 0.158608,
+            "p95_ms": 0.184068,
+            "max_ms": 0.20439
           },
           "global_plan": {
-            "calls": 600,
-            "total_ms": 424.664,
-            "mean_ms": 0.707774,
-            "p50_ms": 0.669007,
-            "p95_ms": 0.740816,
-            "max_ms": 4.51364
+            "calls": 1221,
+            "total_ms": 771.742,
+            "mean_ms": 0.632057,
+            "p50_ms": 0.670415,
+            "p95_ms": 0.710632,
+            "max_ms": 4.42037
           },
           "lidar_scan": {
             "calls": 150,
-            "total_ms": 709.079,
-            "mean_ms": 4.72719,
-            "p50_ms": 5.46858,
-            "p95_ms": 6.09649,
-            "max_ms": 6.45394
+            "total_ms": 686.568,
+            "mean_ms": 4.57712,
+            "p50_ms": 5.39095,
+            "p95_ms": 5.70753,
+            "max_ms": 5.73554
           },
           "local_plan": {
             "calls": 300,
-            "total_ms": 197.529,
-            "mean_ms": 0.658431,
-            "p50_ms": 0.068887,
-            "p95_ms": 3.04885,
-            "max_ms": 11.13
+            "total_ms": 122.152,
+            "mean_ms": 0.407172,
+            "p50_ms": 0.005202,
+            "p95_ms": 2.53418,
+            "max_ms": 4.55238
           },
           "occupancy_mapper": {
             "calls": 150,
-            "total_ms": 2128.7,
-            "mean_ms": 14.1913,
-            "p50_ms": 15.7682,
-            "p95_ms": 17.1282,
-            "max_ms": 18.0843
+            "total_ms": 2117.12,
+            "mean_ms": 14.1141,
+            "p50_ms": 15.7609,
+            "p95_ms": 17.2125,
+            "max_ms": 20.6577
           },
           "physics": {
             "calls": 1500,
-            "total_ms": 7895.94,
-            "mean_ms": 5.26396,
-            "p50_ms": 5.56465,
-            "p95_ms": 7.04573,
-            "max_ms": 10.3749
+            "total_ms": 7246.87,
+            "mean_ms": 4.83125,
+            "p50_ms": 5.05196,
+            "p95_ms": 6.63043,
+            "max_ms": 8.93873
           },
           "stuck_recovery": {
             "calls": 1500,
-            "total_ms": 5.63245,
-            "mean_ms": 0.00375496,
-            "p50_ms": 0.003702,
-            "p95_ms": 0.005257,
-            "max_ms": 0.013453
+            "total_ms": 4.77489,
+            "mean_ms": 0.00318326,
+            "p50_ms": 0.003144,
+            "p95_ms": 0.004459,
+            "max_ms": 0.01549
           },
           "surface_snapshot": {
             "calls": 150,
-            "total_ms": 2.48396,
-            "mean_ms": 0.0165597,
-            "p50_ms": 0.015768,
-            "p95_ms": 0.0251,
-            "max_ms": 0.034334
+            "total_ms": 2.45198,
+            "mean_ms": 0.0163465,
+            "p50_ms": 0.015488,
+            "p95_ms": 0.025149,
+            "max_ms": 0.028661
           },
           "terrain_truth": {
             "calls": 150,
-            "total_ms": 276.213,
-            "mean_ms": 1.84142,
-            "p50_ms": 2.11234,
-            "p95_ms": 2.22475,
-            "max_ms": 2.305
+            "total_ms": 273.837,
+            "mean_ms": 1.82558,
+            "p50_ms": 2.1079,
+            "p95_ms": 2.25175,
+            "max_ms": 2.28963
           }
         },
-        "stages_total_ms": 18366.2
+        "stages_total_ms": 17746.5
       },
       "name": "matrix__grid_esdf_minco_opt__mpc",
       "planner": "grid_esdf_minco_opt",
@@ -740,9 +740,9 @@
       "planner_params": {},
       "controller_params": {},
       "returncode": 0,
-      "wall_s": 21.40753500998835
+      "wall_s": 20.626187943998957
     },
-    "stderr_tail": "2657\nlocal_rejected tick=830 status=4 obstacles=3 min_prediction_ns=500000000 elapsed_ms=0.094287\nlocal_rejected tick=835 status=4 obstacles=3 min_prediction_ns=400000000 elapsed_ms=0.095259\nlocal_rejected tick=840 status=4 obstacles=3 min_prediction_ns=300000000 elapsed_ms=0.093154\nlocal_rejected tick=845 status=4 obstacles=3 min_prediction_ns=200000000 elapsed_ms=0.093797\nlocal_rejected tick=850 status=4 obstacles=3 min_prediction_ns=100000000 elapsed_ms=0.092438\nlocal_rejected tick=855 status=4 obstacles=3 min_prediction_ns=0 elapsed_ms=0.002312\nlocal_rejected tick=860 status=4 obstacles=2 min_prediction_ns=300000000 elapsed_ms=0.057715\nlocal_rejected tick=865 status=4 obstacles=2 min_prediction_ns=200000000 elapsed_ms=0.067656\nlocal_rejected tick=870 status=4 obstacles=2 min_prediction_ns=100000000 elapsed_ms=0.067021\nlocal_rejected tick=875 status=4 obstacles=2 min_prediction_ns=0 elapsed_ms=0.00255\ntick=900 start=1 target=1 global=1 local=1\npose=-3.88226  2.47643 0.499802 command=0.00434907  -0.319534          0 yaw_rate_rps=-0.159004 measured_yaw_rate_rps=-0.206746 next=-3.8717 2.46454     0.5 t=0.05\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.53121  1.78485 0.499802 command=0 0 0 yaw_rate_rps=-0.199841 measured_yaw_rate_rps=-0.244807\nhold_rejected tick=1025 status=4 obstacles=3 min_prediction_ns=0 elapsed_ms=0.002078\nhold_rejected tick=1055 status=4 obstacles=1 min_prediction_ns=0 elapsed_ms=0.001628\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.53837  1.78564 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.40085e-08\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.53958  1.78556 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.39848e-08\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.53965  1.78556 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.39831e-08\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.53965  1.78556 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.39827e-08\n"
+    "stderr_tail": "940838  -0.471451          0 yaw_rate_rps=-0.0773485 measured_yaw_rate_rps=-0.09899 next=-3.87339  2.50928      0.5 t=0.05\nrecovery=checking_stall tick=261 position=-3.51764    2.069 0.499802\ntick=300 start=1 target=1 global=1 local=1\npose=-3.47407   1.8507 0.499802 command=0.00335826  -0.307565          0 yaw_rate_rps=-0.00633054 measured_yaw_rate_rps=-0.085638 next=-3.47519  1.83536      0.5 t=0.05\nrecovery=tracking tick=306 position= -3.4769  1.81402 0.499802\ntick=400 start=1 target=1 global=2 local=2\npose=-3.47913  1.78987 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-6.96767e-09\ntick=500 start=1 target=1 global=2 local=2\npose=-3.47875  1.78985 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-6.69097e-09\ntick=600 start=1 target=1 global=2 local=2\npose=-3.47872  1.78984 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-6.68172e-09\ntick=700 start=1 target=1 global=2 local=2\npose=-3.47872  1.78984 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-6.66421e-09\ntick=800 start=1 target=1 global=2 local=2\npose=-3.47872  1.78984 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-6.63715e-09\ntick=900 start=1 target=1 global=2 local=2\npose=-3.47872  1.78984 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-6.59711e-09\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.47872  1.78984 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-6.55416e-09\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.47872  1.78984 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-6.39405e-09\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.47872  1.78984 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-6.41321e-09\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.47872  1.78984 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-6.4328e-09\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.47872  1.78984 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-6.43984e-09\n"
   },
   {
     "name": "matrix__grid_esdf_minco_opt__omni_pid",
@@ -754,22 +754,22 @@
     "controller_params": {},
     "record": false,
     "returncode": 0,
-    "wall_s": 22.212042906001443,
+    "wall_s": 20.032278358994517,
     "data": {
       "steps": 30000,
-      "path_length_m": 2.18112,
-      "first_arrival_s": 19.4,
-      "local_calls": 194,
-      "local_ready": 91,
-      "local_p50_ms": 2.52283,
-      "local_p95_ms": 4.64666,
-      "valid_commands": 980,
-      "displacement_m": 2.12157,
-      "goal_distance_m": 0.0997993,
+      "path_length_m": 2.17945,
+      "first_arrival_s": 8.4,
+      "local_calls": 84,
+      "local_ready": 84,
+      "local_p50_ms": 1.74043,
+      "local_p95_ms": 2.75708,
+      "valid_commands": 1500,
+      "displacement_m": 2.12294,
+      "goal_distance_m": 0.0996974,
       "arrived": true,
       "position": [
-        -3.54663,
-        1.78824,
+        -3.5403,
+        1.79119,
         0.575802
       ],
       "autoaim_valid_solutions": 0,
@@ -780,102 +780,102 @@
         "stages": {
           "control": {
             "calls": 1500,
-            "total_ms": 41.9163,
-            "mean_ms": 0.0279442,
-            "p50_ms": 0.002395,
-            "p95_ms": 0.109976,
-            "max_ms": 0.179794
+            "total_ms": 34.7348,
+            "mean_ms": 0.0231566,
+            "p50_ms": 0.002447,
+            "p95_ms": 0.101561,
+            "max_ms": 0.117656
           },
           "debug_snapshot": {
             "calls": 750,
-            "total_ms": 6677.02,
-            "mean_ms": 8.9027,
-            "p50_ms": 9.10119,
-            "p95_ms": 9.86479,
-            "max_ms": 11.3756
+            "total_ms": 6245.36,
+            "mean_ms": 8.32715,
+            "p50_ms": 7.80567,
+            "p95_ms": 9.85766,
+            "max_ms": 21.4516
           },
           "dynamic_tracker": {
             "calls": 150,
-            "total_ms": 33.7007,
-            "mean_ms": 0.224671,
-            "p50_ms": 0.229983,
-            "p95_ms": 0.253084,
-            "max_ms": 0.277348
+            "total_ms": 30.2481,
+            "mean_ms": 0.201654,
+            "p50_ms": 0.184955,
+            "p95_ms": 0.250184,
+            "max_ms": 0.262484
           },
           "esdf_slice": {
             "calls": 150,
-            "total_ms": 21.968,
-            "mean_ms": 0.146453,
-            "p50_ms": 0.157165,
-            "p95_ms": 0.177792,
-            "max_ms": 0.185454
+            "total_ms": 19.5403,
+            "mean_ms": 0.130269,
+            "p50_ms": 0.098485,
+            "p95_ms": 0.18992,
+            "max_ms": 0.196148
           },
           "global_plan": {
-            "calls": 627,
-            "total_ms": 429.872,
-            "mean_ms": 0.685602,
-            "p50_ms": 0.678771,
-            "p95_ms": 0.716092,
-            "max_ms": 4.28676
+            "calls": 1122,
+            "total_ms": 638.358,
+            "mean_ms": 0.568946,
+            "p50_ms": 0.479926,
+            "p95_ms": 0.709336,
+            "max_ms": 4.08051
           },
           "lidar_scan": {
             "calls": 150,
-            "total_ms": 762.857,
-            "mean_ms": 5.08571,
-            "p50_ms": 5.48733,
-            "p95_ms": 5.76764,
-            "max_ms": 5.8503
+            "total_ms": 631.25,
+            "mean_ms": 4.20834,
+            "p50_ms": 3.17032,
+            "p95_ms": 5.65245,
+            "max_ms": 5.69449
           },
           "local_plan": {
             "calls": 300,
-            "total_ms": 216.744,
-            "mean_ms": 0.722481,
-            "p50_ms": 0.082261,
-            "p95_ms": 3.43938,
-            "max_ms": 6.03363
+            "total_ms": 136.973,
+            "mean_ms": 0.456576,
+            "p50_ms": 0.005169,
+            "p95_ms": 2.0978,
+            "max_ms": 2.84699
           },
           "occupancy_mapper": {
             "calls": 150,
-            "total_ms": 2245.99,
-            "mean_ms": 14.9733,
-            "p50_ms": 15.7908,
-            "p95_ms": 16.6669,
-            "max_ms": 20.7981
+            "total_ms": 1983.43,
+            "mean_ms": 13.2228,
+            "p50_ms": 11.0064,
+            "p95_ms": 17.0466,
+            "max_ms": 17.8306
           },
           "physics": {
             "calls": 1500,
-            "total_ms": 8377.68,
-            "mean_ms": 5.58512,
-            "p50_ms": 5.66135,
-            "p95_ms": 7.1569,
-            "max_ms": 8.75671
+            "total_ms": 7082.53,
+            "mean_ms": 4.72168,
+            "p50_ms": 4.22293,
+            "p95_ms": 6.80267,
+            "max_ms": 9.21248
           },
           "stuck_recovery": {
             "calls": 1500,
-            "total_ms": 5.98615,
-            "mean_ms": 0.00399077,
-            "p50_ms": 0.003991,
-            "p95_ms": 0.005376,
-            "max_ms": 0.010236
+            "total_ms": 5.06872,
+            "mean_ms": 0.00337915,
+            "p50_ms": 0.003297,
+            "p95_ms": 0.004762,
+            "max_ms": 0.009932
           },
           "surface_snapshot": {
             "calls": 150,
-            "total_ms": 2.39735,
-            "mean_ms": 0.0159823,
-            "p50_ms": 0.01535,
-            "p95_ms": 0.025002,
-            "max_ms": 0.040558
+            "total_ms": 2.60536,
+            "mean_ms": 0.0173691,
+            "p50_ms": 0.01584,
+            "p95_ms": 0.032528,
+            "max_ms": 0.038305
           },
           "terrain_truth": {
             "calls": 150,
-            "total_ms": 298.919,
-            "mean_ms": 1.99279,
-            "p50_ms": 2.13761,
-            "p95_ms": 2.25271,
-            "max_ms": 2.30885
+            "total_ms": 252.184,
+            "mean_ms": 1.68122,
+            "p50_ms": 1.3167,
+            "p95_ms": 2.22607,
+            "max_ms": 2.26961
           }
         },
-        "stages_total_ms": 19115.1
+        "stages_total_ms": 17062.3
       },
       "name": "matrix__grid_esdf_minco_opt__omni_pid",
       "planner": "grid_esdf_minco_opt",
@@ -889,9 +889,9 @@
       "planner_params": {},
       "controller_params": {},
       "returncode": 0,
-      "wall_s": 22.212042906001443
+      "wall_s": 20.032278358994517
     },
-    "stderr_tail": "prediction_ns=100000000 elapsed_ms=0.099922\nlocal_rejected tick=785 status=4 obstacles=3 min_prediction_ns=0 elapsed_ms=0.002532\nlocal_rejected tick=790 status=4 obstacles=2 min_prediction_ns=700000000 elapsed_ms=0.110418\nlocal_rejected tick=795 status=4 obstacles=2 min_prediction_ns=600000000 elapsed_ms=0.103754\nlocal_rejected tick=800 status=4 obstacles=2 min_prediction_ns=500000000 elapsed_ms=0.102277\ntick=800 start=1 target=1 global=1 local=4\npose=-3.70965  2.09416 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-3.29272e-08\nlocal_rejected tick=805 status=4 obstacles=2 min_prediction_ns=400000000 elapsed_ms=0.102818\nlocal_rejected tick=810 status=4 obstacles=1 min_prediction_ns=300000000 elapsed_ms=0.105683\nlocal_rejected tick=815 status=4 obstacles=1 min_prediction_ns=200000000 elapsed_ms=0.109273\nlocal_rejected tick=820 status=4 obstacles=1 min_prediction_ns=100000000 elapsed_ms=0.105964\nlocal_rejected tick=825 status=4 obstacles=1 min_prediction_ns=0 elapsed_ms=0.002912\ntick=900 start=1 target=1 global=1 local=1\npose=  -3.563  1.81875 0.499802 command=0.000341734   -0.127961           0 yaw_rate_rps=-0.00295146 measured_yaw_rate_rps=-0.0147056 next=-3.55927  1.81158      0.5 t=0.05\ntick=1000 start=1 target=1 global=2 local=2\npose= -3.5465  1.78825 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.12628e-09\nhold_rejected tick=1055 status=4 obstacles=1 min_prediction_ns=0 elapsed_ms=0.001708\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.54662  1.78824 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.46833e-09\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.54663  1.78824 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.46939e-09\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.54663  1.78824 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.46889e-09\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.54663  1.78824 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.46978e-09\n"
+    "stderr_tail": "      0.5 t=0.05\ntick=200 start=1 target=1 global=1 local=1\npose=-3.93608  2.66546 0.499802 command=-0.0372601  -0.326328          0 yaw_rate_rps=-0.20921 measured_yaw_rate_rps=-0.147172 next=-3.92738  2.65148      0.5 t=0.05\ntick=300 start=1 target=1 global=1 local=1\npose=-3.67661  2.09253 0.499802 command=0.00485067  -0.297072          0 yaw_rate_rps=0.0413748 measured_yaw_rate_rps=0.0134238 next=-3.6704 2.07833     0.5 t=0.05\ntick=400 start=1 target=1 global=1 local=1\npose=-3.54013   1.7908 0.499802 command=0 0 0 yaw_rate_rps=-0.429124 measured_yaw_rate_rps=-0.412105 next=-3.53917  1.78886      0.5 t=0.05\ntick=500 start=1 target=1 global=2 local=2\npose=-3.54028  1.79119 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.86624e-09\ntick=600 start=1 target=1 global=2 local=2\npose=-3.54031  1.79119 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.88134e-09\ntick=700 start=1 target=1 global=2 local=2\npose=-3.54028  1.79119 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=2.13632e-10\ntick=800 start=1 target=1 global=2 local=2\npose=-3.54031  1.79119 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=3.68793e-10\ntick=900 start=1 target=1 global=2 local=2\npose=-3.54031  1.79119 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=3.82797e-10\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.54031  1.79119 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=3.44218e-10\ntick=1100 start=1 target=1 global=2 local=2\npose= -3.5403  1.79119 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=3.81884e-10\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.54031  1.79119 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=3.66453e-10\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.54031  1.79119 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=3.8286e-10\ntick=1400 start=1 target=1 global=2 local=2\npose= -3.5403  1.79119 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=3.47545e-10\n"
   },
   {
     "name": "matrix__grid_esdf_mppi__mpc",
@@ -903,22 +903,22 @@
     "controller_params": {},
     "record": false,
     "returncode": 0,
-    "wall_s": 20.104424204007955,
+    "wall_s": 19.063407380017452,
     "data": {
       "steps": 30000,
-      "path_length_m": 2.60188,
-      "first_arrival_s": 22.2,
-      "local_calls": 222,
-      "local_ready": 62,
-      "local_p50_ms": 0.707295,
-      "local_p95_ms": 1.00523,
-      "valid_commands": 695,
-      "displacement_m": 2.10671,
-      "goal_distance_m": 0.115141,
+      "path_length_m": 2.23777,
+      "first_arrival_s": 5.2,
+      "local_calls": 52,
+      "local_ready": 52,
+      "local_p50_ms": 0.673899,
+      "local_p95_ms": 0.996766,
+      "valid_commands": 1500,
+      "displacement_m": 2.11056,
+      "goal_distance_m": 0.115359,
       "arrived": true,
       "position": [
-        -3.55202,
-        1.80272,
+        -3.53648,
+        1.80944,
         0.575802
       ],
       "autoaim_valid_solutions": 0,
@@ -929,102 +929,102 @@
         "stages": {
           "control": {
             "calls": 1500,
-            "total_ms": 163.811,
-            "mean_ms": 0.109207,
-            "p50_ms": 0.00148,
-            "p95_ms": 0.625621,
-            "max_ms": 1.05392
+            "total_ms": 135.513,
+            "mean_ms": 0.0903417,
+            "p50_ms": 0.002407,
+            "p95_ms": 0.565662,
+            "max_ms": 0.92847
           },
           "debug_snapshot": {
             "calls": 750,
-            "total_ms": 6250.4,
-            "mean_ms": 8.33386,
-            "p50_ms": 7.98105,
-            "p95_ms": 10.0039,
-            "max_ms": 19.1781
+            "total_ms": 6205.47,
+            "mean_ms": 8.27396,
+            "p50_ms": 7.27721,
+            "p95_ms": 9.65047,
+            "max_ms": 237.832
           },
           "dynamic_tracker": {
             "calls": 150,
-            "total_ms": 31.191,
-            "mean_ms": 0.20794,
-            "p50_ms": 0.19796,
-            "p95_ms": 0.263713,
-            "max_ms": 0.293046
+            "total_ms": 28.7012,
+            "mean_ms": 0.191341,
+            "p50_ms": 0.170344,
+            "p95_ms": 0.249844,
+            "max_ms": 0.261664
           },
           "esdf_slice": {
             "calls": 150,
-            "total_ms": 16.7319,
-            "mean_ms": 0.111546,
-            "p50_ms": 0.09258,
-            "p95_ms": 0.159594,
-            "max_ms": 0.163642
+            "total_ms": 17.1313,
+            "mean_ms": 0.114208,
+            "p50_ms": 0.091316,
+            "p95_ms": 0.181068,
+            "max_ms": 0.200921
           },
           "global_plan": {
-            "calls": 501,
-            "total_ms": 306.663,
-            "mean_ms": 0.612101,
-            "p50_ms": 0.531728,
-            "p95_ms": 0.726438,
-            "max_ms": 5.60902
+            "calls": 1266,
+            "total_ms": 695.072,
+            "mean_ms": 0.54903,
+            "p50_ms": 0.466029,
+            "p95_ms": 0.719716,
+            "max_ms": 8.15716
           },
           "lidar_scan": {
             "calls": 150,
-            "total_ms": 617.044,
-            "mean_ms": 4.11362,
-            "p50_ms": 3.30646,
-            "p95_ms": 5.67035,
-            "max_ms": 5.72945
+            "total_ms": 574.743,
+            "mean_ms": 3.83162,
+            "p50_ms": 3.02014,
+            "p95_ms": 5.73527,
+            "max_ms": 5.83105
           },
           "local_plan": {
             "calls": 300,
-            "total_ms": 74.2548,
-            "mean_ms": 0.247516,
-            "p50_ms": 0.080685,
-            "p95_ms": 0.97522,
-            "max_ms": 1.07581
+            "total_ms": 39.2146,
+            "mean_ms": 0.130715,
+            "p50_ms": 0.004147,
+            "p95_ms": 0.705407,
+            "max_ms": 1.01796
           },
           "occupancy_mapper": {
             "calls": 150,
-            "total_ms": 1941.22,
-            "mean_ms": 12.9414,
-            "p50_ms": 11.281,
-            "p95_ms": 16.6827,
-            "max_ms": 21.2909
+            "total_ms": 1847.25,
+            "mean_ms": 12.315,
+            "p50_ms": 10.3553,
+            "p95_ms": 17.1574,
+            "max_ms": 18.4835
           },
           "physics": {
             "calls": 1500,
-            "total_ms": 7349.23,
-            "mean_ms": 4.89949,
-            "p50_ms": 4.39299,
-            "p95_ms": 7.2916,
-            "max_ms": 9.26358
+            "total_ms": 6232.48,
+            "mean_ms": 4.15499,
+            "p50_ms": 3.65807,
+            "p95_ms": 6.33095,
+            "max_ms": 9.60403
           },
           "stuck_recovery": {
             "calls": 1500,
-            "total_ms": 5.39706,
-            "mean_ms": 0.00359804,
-            "p50_ms": 0.003522,
-            "p95_ms": 0.004732,
-            "max_ms": 0.009232
+            "total_ms": 5.00486,
+            "mean_ms": 0.00333657,
+            "p50_ms": 0.003264,
+            "p95_ms": 0.004354,
+            "max_ms": 0.014281
           },
           "surface_snapshot": {
             "calls": 150,
-            "total_ms": 2.49087,
-            "mean_ms": 0.0166058,
-            "p50_ms": 0.016043,
-            "p95_ms": 0.024364,
-            "max_ms": 0.028213
+            "total_ms": 2.43778,
+            "mean_ms": 0.0162519,
+            "p50_ms": 0.015792,
+            "p95_ms": 0.022929,
+            "max_ms": 0.033316
           },
           "terrain_truth": {
             "calls": 150,
-            "total_ms": 246.66,
-            "mean_ms": 1.6444,
-            "p50_ms": 1.33084,
-            "p95_ms": 2.23738,
-            "max_ms": 2.26669
+            "total_ms": 232.038,
+            "mean_ms": 1.54692,
+            "p50_ms": 1.26161,
+            "p95_ms": 2.26018,
+            "max_ms": 2.30371
           }
         },
-        "stages_total_ms": 17005.1
+        "stages_total_ms": 16015.1
       },
       "name": "matrix__grid_esdf_mppi__mpc",
       "planner": "grid_esdf_mppi",
@@ -1038,9 +1038,9 @@
       "planner_params": {},
       "controller_params": {},
       "returncode": 0,
-      "wall_s": 20.104424204007955
+      "wall_s": 19.063407380017452
     },
-    "stderr_tail": "ck=1000 start=1 target=1 global=1 local=4\npose=-3.61991  1.98765 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-2.0858e-07\nlocal_rejected tick=1005 status=4 obstacles=3 min_prediction_ns=1200000000 elapsed_ms=0.975562\nlocal_rejected tick=1010 status=4 obstacles=1 min_prediction_ns=1100000000 elapsed_ms=0.984514\nlocal_rejected tick=1015 status=4 obstacles=1 min_prediction_ns=1000000000 elapsed_ms=0.979515\nlocal_rejected tick=1020 status=4 obstacles=1 min_prediction_ns=900000000 elapsed_ms=0.979949\nlocal_rejected tick=1025 status=4 obstacles=1 min_prediction_ns=800000000 elapsed_ms=0.962044\nlocal_rejected tick=1030 status=4 obstacles=1 min_prediction_ns=700000000 elapsed_ms=0.895118\nlocal_rejected tick=1035 status=4 obstacles=1 min_prediction_ns=600000000 elapsed_ms=0.112375\nlocal_rejected tick=1040 status=4 obstacles=1 min_prediction_ns=500000000 elapsed_ms=0.079018\nlocal_rejected tick=1045 status=4 obstacles=1 min_prediction_ns=400000000 elapsed_ms=0.078071\nlocal_rejected tick=1050 status=4 obstacles=1 min_prediction_ns=300000000 elapsed_ms=0.096501\nlocal_rejected tick=1055 status=4 obstacles=1 min_prediction_ns=200000000 elapsed_ms=0.073646\nlocal_rejected tick=1060 status=4 obstacles=2 min_prediction_ns=100000000 elapsed_ms=0.076083\nlocal_rejected tick=1065 status=4 obstacles=2 min_prediction_ns=0 elapsed_ms=0.00266\ntick=1100 start=1 target=1 global=1 local=1\npose=-3.55273  1.80474 0.499801 command=0 0 0 yaw_rate_rps=-0.7589 measured_yaw_rate_rps=-0.84233\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.55104  1.80281 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-3.92575e-09\nhold_rejected tick=1225 status=4 obstacles=1 min_prediction_ns=0 elapsed_ms=0.001781\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.55196  1.80273 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-3.93109e-09\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.55202  1.80272 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-3.92613e-09\n"
+    "stderr_tail": "mand=-0.0270615  -0.464453          0 yaw_rate_rps=-0.29772 measured_yaw_rate_rps=-0.210649 next=-4.14835  2.89088      0.5 t=0.1\ntick=200 start=1 target=1 global=1 local=1\npose=-3.56421  2.27779 0.499801 command= -0.14764 -0.416774         0 yaw_rate_rps=-1 measured_yaw_rate_rps=-1.00069 next=-3.56118  2.23368      0.5 t=0.1\ntick=300 start=1 target=1 global=2 local=2\npose=-3.53348  1.80959 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-3.98914e-09\ntick=400 start=1 target=1 global=2 local=2\npose=-3.53626  1.80945 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-3.9858e-09\ntick=500 start=1 target=1 global=2 local=2\npose=-3.53646  1.80944 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-3.98272e-09\ntick=600 start=1 target=1 global=2 local=2\npose=-3.53647  1.80944 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-3.98105e-09\ntick=700 start=1 target=1 global=2 local=2\npose=-3.53647  1.80944 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-3.97936e-09\ntick=800 start=1 target=1 global=2 local=2\npose=-3.53648  1.80944 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-3.97833e-09\ntick=900 start=1 target=1 global=2 local=2\npose=-3.53647  1.80944 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-3.98004e-09\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.53647  1.80944 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-3.97829e-09\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.53648  1.80944 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-3.98214e-09\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.53647  1.80944 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-3.97937e-09\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.53648  1.80944 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-3.98075e-09\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.53648  1.80944 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-3.97935e-09\n"
   },
   {
     "name": "matrix__grid_esdf_mppi__omni_pid",
@@ -1052,23 +1052,23 @@
     "controller_params": {},
     "record": false,
     "returncode": 0,
-    "wall_s": 21.437508928996976,
+    "wall_s": 20.33348577399738,
     "data": {
       "steps": 30000,
-      "path_length_m": 2.32957,
-      "first_arrival_s": 17.8,
-      "local_calls": 178,
-      "local_ready": 59,
-      "local_p50_ms": 0.711696,
-      "local_p95_ms": 1.03417,
-      "valid_commands": 900,
-      "displacement_m": 2.10628,
-      "goal_distance_m": 0.118321,
+      "path_length_m": 2.24066,
+      "first_arrival_s": 5.6,
+      "local_calls": 56,
+      "local_ready": 56,
+      "local_p50_ms": 0.662449,
+      "local_p95_ms": 1.01275,
+      "valid_commands": 1500,
+      "displacement_m": 2.10576,
+      "goal_distance_m": 0.117796,
       "arrived": true,
       "position": [
-        -3.54214,
-        1.81056,
-        0.575801
+        -3.54568,
+        1.80858,
+        0.575802
       ],
       "autoaim_valid_solutions": 0,
       "autoaim_angular_error_rad": 0,
@@ -1078,102 +1078,102 @@
         "stages": {
           "control": {
             "calls": 1500,
-            "total_ms": 14.4142,
-            "mean_ms": 0.00960949,
-            "p50_ms": 0.002301,
-            "p95_ms": 0.051689,
-            "max_ms": 0.060452
+            "total_ms": 14.2912,
+            "mean_ms": 0.00952748,
+            "p50_ms": 0.00241,
+            "p95_ms": 0.052978,
+            "max_ms": 0.066763
           },
           "debug_snapshot": {
             "calls": 750,
-            "total_ms": 6468.52,
-            "mean_ms": 8.62469,
-            "p50_ms": 9.10944,
-            "p95_ms": 9.79676,
-            "max_ms": 25.7288
+            "total_ms": 6415.07,
+            "mean_ms": 8.55342,
+            "p50_ms": 8.89663,
+            "p95_ms": 9.65575,
+            "max_ms": 139.552
           },
           "dynamic_tracker": {
             "calls": 150,
-            "total_ms": 32.5746,
-            "mean_ms": 0.217164,
-            "p50_ms": 0.231137,
-            "p95_ms": 0.259691,
-            "max_ms": 0.269024
+            "total_ms": 30.5575,
+            "mean_ms": 0.203716,
+            "p50_ms": 0.221827,
+            "p95_ms": 0.247295,
+            "max_ms": 0.260312
           },
           "esdf_slice": {
             "calls": 150,
-            "total_ms": 18.72,
-            "mean_ms": 0.1248,
-            "p50_ms": 0.147516,
-            "p95_ms": 0.164069,
-            "max_ms": 0.176711
+            "total_ms": 19.1408,
+            "mean_ms": 0.127605,
+            "p50_ms": 0.145647,
+            "p95_ms": 0.177218,
+            "max_ms": 0.184043
           },
           "global_plan": {
-            "calls": 699,
-            "total_ms": 470.675,
-            "mean_ms": 0.673355,
-            "p50_ms": 0.707166,
-            "p95_ms": 0.72505,
-            "max_ms": 4.74389
+            "calls": 1248,
+            "total_ms": 756.478,
+            "mean_ms": 0.606152,
+            "p50_ms": 0.674385,
+            "p95_ms": 0.721694,
+            "max_ms": 5.42352
           },
           "lidar_scan": {
             "calls": 150,
-            "total_ms": 685.832,
-            "mean_ms": 4.57221,
-            "p50_ms": 5.47695,
-            "p95_ms": 5.76921,
-            "max_ms": 5.95271
+            "total_ms": 644.479,
+            "mean_ms": 4.29652,
+            "p50_ms": 5.27416,
+            "p95_ms": 5.65646,
+            "max_ms": 5.7112
           },
           "local_plan": {
             "calls": 300,
-            "total_ms": 68.4176,
-            "mean_ms": 0.228059,
-            "p50_ms": 0.062409,
-            "p95_ms": 0.954879,
-            "max_ms": 1.14748
+            "total_ms": 41.0561,
+            "mean_ms": 0.136854,
+            "p50_ms": 0.004966,
+            "p95_ms": 0.954646,
+            "max_ms": 1.02141
           },
           "occupancy_mapper": {
             "calls": 150,
-            "total_ms": 2206.17,
-            "mean_ms": 14.7078,
-            "p50_ms": 16.9679,
-            "p95_ms": 18.2932,
-            "max_ms": 21.9573
+            "total_ms": 2015.31,
+            "mean_ms": 13.4354,
+            "p50_ms": 15.6373,
+            "p95_ms": 16.9679,
+            "max_ms": 17.6465
           },
           "physics": {
             "calls": 1500,
-            "total_ms": 8076.18,
-            "mean_ms": 5.38412,
-            "p50_ms": 5.77614,
-            "p95_ms": 7.293,
-            "max_ms": 9.40587
+            "total_ms": 7301.19,
+            "mean_ms": 4.86746,
+            "p50_ms": 5.0925,
+            "p95_ms": 6.69915,
+            "max_ms": 8.57702
           },
           "stuck_recovery": {
             "calls": 1500,
-            "total_ms": 5.66772,
-            "mean_ms": 0.00377848,
-            "p50_ms": 0.003657,
-            "p95_ms": 0.005508,
-            "max_ms": 0.009528
+            "total_ms": 5.39209,
+            "mean_ms": 0.00359473,
+            "p50_ms": 0.00352,
+            "p95_ms": 0.004917,
+            "max_ms": 0.009877
           },
           "surface_snapshot": {
             "calls": 150,
-            "total_ms": 2.4374,
-            "mean_ms": 0.0162493,
-            "p50_ms": 0.015911,
-            "p95_ms": 0.023949,
-            "max_ms": 0.025078
+            "total_ms": 2.40583,
+            "mean_ms": 0.0160389,
+            "p50_ms": 0.01577,
+            "p95_ms": 0.024005,
+            "max_ms": 0.027185
           },
           "terrain_truth": {
             "calls": 150,
-            "total_ms": 271.907,
-            "mean_ms": 1.81271,
-            "p50_ms": 2.13218,
-            "p95_ms": 2.24062,
-            "max_ms": 2.2864
+            "total_ms": 257.951,
+            "mean_ms": 1.71967,
+            "p50_ms": 2.06732,
+            "p95_ms": 2.24342,
+            "max_ms": 2.27755
           }
         },
-        "stages_total_ms": 18321.5
+        "stages_total_ms": 17503.3
       },
       "name": "matrix__grid_esdf_mppi__omni_pid",
       "planner": "grid_esdf_mppi",
@@ -1187,9 +1187,9 @@
       "planner_params": {},
       "controller_params": {},
       "returncode": 0,
-      "wall_s": 21.437508928996976
+      "wall_s": 20.33348577399738
     },
-    "stderr_tail": "00000 elapsed_ms=0.07829\nlocal_rejected tick=780 status=4 obstacles=2 min_prediction_ns=500000000 elapsed_ms=0.076352\nlocal_rejected tick=785 status=4 obstacles=2 min_prediction_ns=400000000 elapsed_ms=0.111872\nlocal_rejected tick=790 status=4 obstacles=2 min_prediction_ns=300000000 elapsed_ms=0.100404\nlocal_rejected tick=795 status=4 obstacles=2 min_prediction_ns=200000000 elapsed_ms=0.108927\nlocal_rejected tick=800 status=4 obstacles=3 min_prediction_ns=100000000 elapsed_ms=0.106512\ntick=800 start=1 target=1 global=1 local=4\npose=-3.55516  2.06899 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=8.82444e-08\nlocal_rejected tick=805 status=4 obstacles=3 min_prediction_ns=0 elapsed_ms=0.002882\nlocal_rejected tick=810 status=4 obstacles=2 min_prediction_ns=100000000 elapsed_ms=0.100696\nlocal_rejected tick=815 status=4 obstacles=2 min_prediction_ns=0 elapsed_ms=0.002756\nlocal_rejected tick=860 status=4 obstacles=3 min_prediction_ns=2500000000 elapsed_ms=0.017524\nlocal_rejected tick=865 status=4 obstacles=3 min_prediction_ns=2400000000 elapsed_ms=0.012846\ntick=900 start=1 target=1 global=2 local=2\npose=-3.54132  1.81065 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-3.54964e-09\nhold_rejected tick=995 status=4 obstacles=1 min_prediction_ns=0 elapsed_ms=0.001631\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.54201  1.81058 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.87116e-10\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.54213  1.81056 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-3.03337e-10\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.54214  1.81056 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-2.806e-10\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.54214  1.81056 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-2.67177e-10\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.54214  1.81056 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-2.91665e-10\n"
+    "stderr_tail": "ommand=0.0501529 -0.462541         0 yaw_rate_rps=-0.211797 measured_yaw_rate_rps=-0.286012 next=-4.14992  2.88892      0.5 t=0.1\ntick=200 start=1 target=1 global=1 local=1\npose=-3.56978  2.28483 0.499802 command=-0.247401 -0.366391         0 yaw_rate_rps=-1 measured_yaw_rate_rps=-1.00588 next=-3.56639  2.24075      0.5 t=0.1\ntick=300 start=1 target=1 global=2 local=2\npose=-3.54823  1.80829 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.10036e-09\ntick=400 start=1 target=1 global=2 local=2\npose=-3.54586  1.80856 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.26855e-09\ntick=500 start=1 target=1 global=2 local=2\npose=-3.54568  1.80858 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.26306e-09\ntick=600 start=1 target=1 global=2 local=2\npose=-3.54567  1.80858 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.25973e-09\ntick=700 start=1 target=1 global=2 local=2\npose=-3.54567  1.80858 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.26107e-09\ntick=800 start=1 target=1 global=2 local=2\npose=-3.54567  1.80858 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.25649e-09\ntick=900 start=1 target=1 global=2 local=2\npose=-3.54567  1.80858 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.26223e-09\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.54568  1.80858 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.25671e-09\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.54568  1.80858 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.25974e-09\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.54568  1.80858 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.2538e-09\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.54568  1.80858 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.26248e-09\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.54568  1.80858 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.25471e-09\n"
   },
   {
     "name": "matrix__astar__mpc",
@@ -1201,15 +1201,15 @@
     "controller_params": {},
     "record": false,
     "returncode": 0,
-    "wall_s": 20.41169752299902,
+    "wall_s": 18.913762976008,
     "data": {
       "steps": 30000,
       "path_length_m": 2.25669,
       "first_arrival_s": 4.6,
       "local_calls": 46,
       "local_ready": 46,
-      "local_p50_ms": 0.675372,
-      "local_p95_ms": 0.750249,
+      "local_p50_ms": 0.476901,
+      "local_p95_ms": 0.739588,
       "valid_commands": 1500,
       "displacement_m": 2.15255,
       "goal_distance_m": 0.0814626,
@@ -1227,102 +1227,102 @@
         "stages": {
           "control": {
             "calls": 1500,
-            "total_ms": 144.148,
-            "mean_ms": 0.0960986,
-            "p50_ms": 0.005205,
-            "p95_ms": 0.633355,
-            "max_ms": 1.04343
+            "total_ms": 129.689,
+            "mean_ms": 0.0864591,
+            "p50_ms": 0.004814,
+            "p95_ms": 0.600897,
+            "max_ms": 0.921275
           },
           "debug_snapshot": {
             "calls": 750,
-            "total_ms": 6503.12,
-            "mean_ms": 8.67082,
-            "p50_ms": 8.16411,
-            "p95_ms": 9.4672,
-            "max_ms": 334.187
+            "total_ms": 5922.08,
+            "mean_ms": 7.89611,
+            "p50_ms": 7.2173,
+            "p95_ms": 9.72929,
+            "max_ms": 10.5358
           },
           "dynamic_tracker": {
             "calls": 150,
-            "total_ms": 30.4275,
-            "mean_ms": 0.20285,
-            "p50_ms": 0.191682,
-            "p95_ms": 0.247848,
-            "max_ms": 0.260438
+            "total_ms": 28.5135,
+            "mean_ms": 0.19009,
+            "p50_ms": 0.169994,
+            "p95_ms": 0.244448,
+            "max_ms": 0.263634
           },
           "esdf_slice": {
             "calls": 150,
-            "total_ms": 18.2737,
-            "mean_ms": 0.121824,
-            "p50_ms": 0.100163,
-            "p95_ms": 0.163909,
-            "max_ms": 0.188901
+            "total_ms": 17.5677,
+            "mean_ms": 0.117118,
+            "p50_ms": 0.093066,
+            "p95_ms": 0.179487,
+            "max_ms": 0.203991
           },
           "global_plan": {
             "calls": 1293,
-            "total_ms": 744.956,
-            "mean_ms": 0.576146,
-            "p50_ms": 0.49502,
-            "p95_ms": 0.712685,
-            "max_ms": 1.24903
+            "total_ms": 703.422,
+            "mean_ms": 0.544023,
+            "p50_ms": 0.465465,
+            "p95_ms": 0.711997,
+            "max_ms": 0.738385
           },
           "lidar_scan": {
             "calls": 150,
-            "total_ms": 636.926,
-            "mean_ms": 4.24617,
-            "p50_ms": 3.39019,
-            "p95_ms": 5.62333,
-            "max_ms": 5.78113
+            "total_ms": 576.103,
+            "mean_ms": 3.84069,
+            "p50_ms": 2.999,
+            "p95_ms": 5.63006,
+            "max_ms": 5.71041
           },
           "local_plan": {
             "calls": 300,
-            "total_ms": 173.321,
-            "mean_ms": 0.577738,
-            "p50_ms": 0.51137,
-            "p95_ms": 0.71134,
-            "max_ms": 0.787678
+            "total_ms": 162.709,
+            "mean_ms": 0.542362,
+            "p50_ms": 0.465596,
+            "p95_ms": 0.706293,
+            "max_ms": 0.745864
           },
           "occupancy_mapper": {
             "calls": 150,
-            "total_ms": 2080.65,
-            "mean_ms": 13.871,
-            "p50_ms": 11.6037,
-            "p95_ms": 18.1942,
-            "max_ms": 22.0991
+            "total_ms": 1856.96,
+            "mean_ms": 12.3797,
+            "p50_ms": 10.3981,
+            "p95_ms": 16.7149,
+            "max_ms": 17.4943
           },
           "physics": {
             "calls": 1500,
-            "total_ms": 6904.56,
-            "mean_ms": 4.60304,
-            "p50_ms": 4.56537,
-            "p95_ms": 6.57177,
-            "max_ms": 8.61322
+            "total_ms": 6422.3,
+            "mean_ms": 4.28153,
+            "p50_ms": 3.8436,
+            "p95_ms": 6.35323,
+            "max_ms": 8.34081
           },
           "stuck_recovery": {
             "calls": 1500,
-            "total_ms": 4.68191,
-            "mean_ms": 0.00312127,
-            "p50_ms": 0.003075,
-            "p95_ms": 0.004492,
-            "max_ms": 0.010138
+            "total_ms": 4.49671,
+            "mean_ms": 0.00299781,
+            "p50_ms": 0.002921,
+            "p95_ms": 0.004343,
+            "max_ms": 0.010827
           },
           "surface_snapshot": {
             "calls": 150,
-            "total_ms": 2.47087,
-            "mean_ms": 0.0164725,
-            "p50_ms": 0.015821,
-            "p95_ms": 0.024249,
-            "max_ms": 0.035176
+            "total_ms": 2.47135,
+            "mean_ms": 0.0164757,
+            "p50_ms": 0.015654,
+            "p95_ms": 0.023835,
+            "max_ms": 0.030949
           },
           "terrain_truth": {
             "calls": 150,
-            "total_ms": 256.618,
-            "mean_ms": 1.71079,
-            "p50_ms": 1.43358,
-            "p95_ms": 2.22423,
-            "max_ms": 2.29238
+            "total_ms": 234.201,
+            "mean_ms": 1.56134,
+            "p50_ms": 1.26677,
+            "p95_ms": 2.2133,
+            "max_ms": 2.26083
           }
         },
-        "stages_total_ms": 17500.1
+        "stages_total_ms": 16060.5
       },
       "name": "matrix__astar__mpc",
       "planner": "astar",
@@ -1336,7 +1336,7 @@
       "planner_params": {},
       "controller_params": {},
       "returncode": 0,
-      "wall_s": 20.41169752299902
+      "wall_s": 18.913762976008
     },
     "stderr_tail": "3179\ntick=400 start=1 target=1 global=2 local=2\npose= -3.5041  1.78136 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=8.71419e-09 next=    -3.5      1.7 0.499802 t=0.162933\ntick=500 start=1 target=1 global=2 local=2\npose=-3.50395  1.78137 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=9.31993e-09 next=    -3.5      1.7 0.499802 t=0.162925\ntick=600 start=1 target=1 global=2 local=2\npose=-3.50394  1.78137 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.06826e-08 next=    -3.5      1.7 0.499802 t=0.162925\ntick=700 start=1 target=1 global=2 local=2\npose=-3.50394  1.78137 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.06836e-08 next=    -3.5      1.7 0.499802 t=0.162925\ntick=800 start=1 target=1 global=2 local=2\npose=-3.50394  1.78137 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.06833e-08 next=    -3.5      1.7 0.499802 t=0.162925\ntick=900 start=1 target=1 global=2 local=2\npose=-3.50394  1.78137 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.06831e-08 next=    -3.5      1.7 0.499802 t=0.162925\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.50394  1.78137 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.06833e-08 next=    -3.5      1.7 0.499802 t=0.162925\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.50394  1.78137 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.0683e-08 next=    -3.5      1.7 0.499802 t=0.162925\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.50394  1.78137 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.06834e-08 next=    -3.5      1.7 0.499802 t=0.162925\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.50394  1.78137 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.06829e-08 next=    -3.5      1.7 0.499802 t=0.162925\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.50394  1.78137 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.06834e-08 next=    -3.5      1.7 0.499802 t=0.162925\n"
   },
@@ -1350,15 +1350,15 @@
     "controller_params": {},
     "record": false,
     "returncode": 0,
-    "wall_s": 21.337767527002143,
+    "wall_s": 20.81371838200721,
     "data": {
       "steps": 30000,
       "path_length_m": 2.19344,
       "first_arrival_s": 7.5,
       "local_calls": 75,
       "local_ready": 75,
-      "local_p50_ms": 0.704782,
-      "local_p95_ms": 0.746998,
+      "local_p50_ms": 0.696616,
+      "local_p95_ms": 0.746849,
       "valid_commands": 1500,
       "displacement_m": 2.12432,
       "goal_distance_m": 0.0994582,
@@ -1376,102 +1376,102 @@
         "stages": {
           "control": {
             "calls": 1500,
-            "total_ms": 15.9215,
-            "mean_ms": 0.0106143,
-            "p50_ms": 0.005385,
-            "p95_ms": 0.042592,
-            "max_ms": 0.056513
+            "total_ms": 15.7199,
+            "mean_ms": 0.01048,
+            "p50_ms": 0.005488,
+            "p95_ms": 0.035139,
+            "max_ms": 0.058818
           },
           "debug_snapshot": {
             "calls": 750,
-            "total_ms": 6565.31,
-            "mean_ms": 8.75374,
-            "p50_ms": 9.20787,
-            "p95_ms": 9.90791,
-            "max_ms": 11.1455
+            "total_ms": 6402.01,
+            "mean_ms": 8.53601,
+            "p50_ms": 9.07803,
+            "p95_ms": 9.80265,
+            "max_ms": 18.1934
           },
           "dynamic_tracker": {
             "calls": 150,
-            "total_ms": 32.8712,
-            "mean_ms": 0.219141,
-            "p50_ms": 0.233493,
-            "p95_ms": 0.254218,
-            "max_ms": 0.267784
+            "total_ms": 32.4686,
+            "mean_ms": 0.216457,
+            "p50_ms": 0.233221,
+            "p95_ms": 0.257411,
+            "max_ms": 0.316655
           },
           "esdf_slice": {
             "calls": 150,
-            "total_ms": 19.5472,
-            "mean_ms": 0.130315,
-            "p50_ms": 0.147091,
-            "p95_ms": 0.162398,
-            "max_ms": 0.170527
+            "total_ms": 21.3366,
+            "mean_ms": 0.142244,
+            "p50_ms": 0.167593,
+            "p95_ms": 0.190753,
+            "max_ms": 0.204056
           },
           "global_plan": {
             "calls": 1158,
-            "total_ms": 699.099,
-            "mean_ms": 0.603713,
-            "p50_ms": 0.672479,
-            "p95_ms": 0.715906,
-            "max_ms": 0.75145
+            "total_ms": 685.034,
+            "mean_ms": 0.591566,
+            "p50_ms": 0.669677,
+            "p95_ms": 0.716126,
+            "max_ms": 0.836152
           },
           "lidar_scan": {
             "calls": 150,
-            "total_ms": 711.728,
-            "mean_ms": 4.74486,
-            "p50_ms": 5.48419,
-            "p95_ms": 5.74102,
-            "max_ms": 5.77357
+            "total_ms": 705.529,
+            "mean_ms": 4.70353,
+            "p50_ms": 5.5871,
+            "p95_ms": 5.84046,
+            "max_ms": 6.77482
           },
           "local_plan": {
             "calls": 300,
-            "total_ms": 183.552,
-            "mean_ms": 0.61184,
-            "p50_ms": 0.669632,
-            "p95_ms": 0.729364,
-            "max_ms": 0.751631
+            "total_ms": 179.409,
+            "mean_ms": 0.598031,
+            "p50_ms": 0.663756,
+            "p95_ms": 0.726039,
+            "max_ms": 0.795639
           },
           "occupancy_mapper": {
             "calls": 150,
-            "total_ms": 2118.83,
-            "mean_ms": 14.1255,
-            "p50_ms": 15.5778,
-            "p95_ms": 16.7575,
-            "max_ms": 21.4154
+            "total_ms": 2130.61,
+            "mean_ms": 14.2041,
+            "p50_ms": 16.0087,
+            "p95_ms": 17.4069,
+            "max_ms": 21.1361
           },
           "physics": {
             "calls": 1500,
-            "total_ms": 7609.39,
-            "mean_ms": 5.07293,
-            "p50_ms": 5.276,
-            "p95_ms": 6.99236,
-            "max_ms": 9.17578
+            "total_ms": 7273.8,
+            "mean_ms": 4.8492,
+            "p50_ms": 5.13652,
+            "p95_ms": 6.86026,
+            "max_ms": 8.69542
           },
           "stuck_recovery": {
             "calls": 1500,
-            "total_ms": 5.53179,
-            "mean_ms": 0.00368786,
-            "p50_ms": 0.003674,
-            "p95_ms": 0.004921,
-            "max_ms": 0.017679
+            "total_ms": 5.57854,
+            "mean_ms": 0.00371902,
+            "p50_ms": 0.00372,
+            "p95_ms": 0.005065,
+            "max_ms": 0.010031
           },
           "surface_snapshot": {
             "calls": 150,
-            "total_ms": 2.47957,
-            "mean_ms": 0.0165305,
-            "p50_ms": 0.015875,
-            "p95_ms": 0.025233,
-            "max_ms": 0.031992
+            "total_ms": 2.48786,
+            "mean_ms": 0.0165857,
+            "p50_ms": 0.015428,
+            "p95_ms": 0.025804,
+            "max_ms": 0.030542
           },
           "terrain_truth": {
             "calls": 150,
-            "total_ms": 281.254,
-            "mean_ms": 1.87503,
-            "p50_ms": 2.13452,
-            "p95_ms": 2.24004,
-            "max_ms": 2.27415
+            "total_ms": 281.237,
+            "mean_ms": 1.87491,
+            "p50_ms": 2.17435,
+            "p95_ms": 2.28891,
+            "max_ms": 2.75311
           }
         },
-        "stages_total_ms": 18245.5
+        "stages_total_ms": 17735.2
       },
       "name": "matrix__astar__omni_pid",
       "planner": "astar",
@@ -1485,7 +1485,7 @@
       "planner_params": {},
       "controller_params": {},
       "returncode": 0,
-      "wall_s": 21.337767527002143
+      "wall_s": 20.81371838200721
     },
     "stderr_tail": ".389906\ntick=400 start=1 target=1 global=2 local=2\npose=-3.53573  1.79279 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=7.2125e-10 next=    -3.5      1.7 0.499802 t=0.19886\ntick=500 start=1 target=1 global=2 local=2\npose=-3.53582  1.79278 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.94896e-09 next=    -3.5      1.7 0.499802 t=0.198909\ntick=600 start=1 target=1 global=2 local=2\npose=-3.53585  1.79278 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=2.50053e-10 next=    -3.5      1.7 0.499802 t=0.198922\ntick=700 start=1 target=1 global=2 local=2\npose=-3.53583  1.79278 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.45959e-09 next=    -3.5      1.7 0.499802 t=0.198914\ntick=800 start=1 target=1 global=2 local=2\npose=-3.53583  1.79278 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.48266e-09 next=    -3.5      1.7 0.499802 t=0.198914\ntick=900 start=1 target=1 global=2 local=2\npose=-3.53583  1.79278 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.71752e-09 next=    -3.5      1.7 0.499802 t=0.198912\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.53583  1.79278 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.95496e-09 next=    -3.5      1.7 0.499802 t=0.198913\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.53583  1.79278 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.95839e-09 next=    -3.5      1.7 0.499802 t=0.198913\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.53583  1.79278 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.95516e-09 next=    -3.5      1.7 0.499802 t=0.198915\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.53583  1.79278 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.9589e-09 next=    -3.5      1.7 0.499802 t=0.198915\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.53583  1.79278 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.9542e-09 next=    -3.5      1.7 0.499802 t=0.198916\n"
   },
@@ -1499,15 +1499,15 @@
     "controller_params": {},
     "record": false,
     "returncode": 0,
-    "wall_s": 20.891114177997224,
+    "wall_s": 20.79942920099711,
     "data": {
       "steps": 30000,
       "path_length_m": 2.25263,
       "first_arrival_s": 4.6,
       "local_calls": 46,
       "local_ready": 46,
-      "local_p50_ms": 0.713655,
-      "local_p95_ms": 3.71182,
+      "local_p50_ms": 0.505519,
+      "local_p95_ms": 3.66847,
       "valid_commands": 1500,
       "displacement_m": 2.14842,
       "goal_distance_m": 0.0866276,
@@ -1525,102 +1525,102 @@
         "stages": {
           "control": {
             "calls": 1500,
-            "total_ms": 178.123,
-            "mean_ms": 0.118749,
-            "p50_ms": 0.005129,
-            "p95_ms": 0.835925,
-            "max_ms": 1.28298
+            "total_ms": 149.236,
+            "mean_ms": 0.0994905,
+            "p50_ms": 0.005403,
+            "p95_ms": 0.642755,
+            "max_ms": 1.23086
           },
           "debug_snapshot": {
             "calls": 750,
-            "total_ms": 6359.02,
-            "mean_ms": 8.47869,
-            "p50_ms": 8.95051,
-            "p95_ms": 9.67451,
-            "max_ms": 24.2262
+            "total_ms": 6277.69,
+            "mean_ms": 8.37026,
+            "p50_ms": 8.87048,
+            "p95_ms": 9.47193,
+            "max_ms": 11.2918
           },
           "dynamic_tracker": {
             "calls": 150,
-            "total_ms": 31.6058,
-            "mean_ms": 0.210706,
-            "p50_ms": 0.224549,
-            "p95_ms": 0.252227,
-            "max_ms": 0.271991
+            "total_ms": 30.8664,
+            "mean_ms": 0.205776,
+            "p50_ms": 0.222538,
+            "p95_ms": 0.244837,
+            "max_ms": 0.251199
           },
           "esdf_slice": {
             "calls": 150,
-            "total_ms": 19.3046,
-            "mean_ms": 0.128698,
-            "p50_ms": 0.146078,
-            "p95_ms": 0.168508,
-            "max_ms": 0.172434
+            "total_ms": 20.1687,
+            "mean_ms": 0.134458,
+            "p50_ms": 0.156329,
+            "p95_ms": 0.184123,
+            "max_ms": 0.190928
           },
           "global_plan": {
             "calls": 1293,
-            "total_ms": 761.403,
-            "mean_ms": 0.588865,
-            "p50_ms": 0.665001,
-            "p95_ms": 0.714604,
-            "max_ms": 0.785051
+            "total_ms": 787.259,
+            "mean_ms": 0.608862,
+            "p50_ms": 0.671303,
+            "p95_ms": 0.714312,
+            "max_ms": 0.756699
           },
           "lidar_scan": {
             "calls": 150,
-            "total_ms": 679.972,
-            "mean_ms": 4.53315,
-            "p50_ms": 5.37395,
-            "p95_ms": 5.68766,
-            "max_ms": 5.95285
+            "total_ms": 673.639,
+            "mean_ms": 4.49093,
+            "p50_ms": 5.31356,
+            "p95_ms": 5.6194,
+            "max_ms": 5.67082
           },
           "local_plan": {
             "calls": 300,
-            "total_ms": 214.586,
-            "mean_ms": 0.715286,
-            "p50_ms": 0.663905,
-            "p95_ms": 1.96657,
-            "max_ms": 3.97829
+            "total_ms": 207.754,
+            "mean_ms": 0.692513,
+            "p50_ms": 0.664315,
+            "p95_ms": 1.25172,
+            "max_ms": 3.7265
           },
           "occupancy_mapper": {
             "calls": 150,
-            "total_ms": 2036.7,
-            "mean_ms": 13.578,
-            "p50_ms": 15.4034,
-            "p95_ms": 16.8221,
-            "max_ms": 20.4003
+            "total_ms": 2077.18,
+            "mean_ms": 13.8479,
+            "p50_ms": 15.8138,
+            "p95_ms": 17.0457,
+            "max_ms": 17.8351
           },
           "physics": {
             "calls": 1500,
-            "total_ms": 7255.12,
-            "mean_ms": 4.83675,
-            "p50_ms": 5.09692,
-            "p95_ms": 6.66339,
-            "max_ms": 8.6979
+            "total_ms": 7185.11,
+            "mean_ms": 4.79007,
+            "p50_ms": 5.02769,
+            "p95_ms": 6.55723,
+            "max_ms": 9.61311
           },
           "stuck_recovery": {
             "calls": 1500,
-            "total_ms": 4.82173,
-            "mean_ms": 0.00321449,
-            "p50_ms": 0.003178,
-            "p95_ms": 0.004502,
-            "max_ms": 0.009986
+            "total_ms": 4.64021,
+            "mean_ms": 0.00309347,
+            "p50_ms": 0.003087,
+            "p95_ms": 0.004387,
+            "max_ms": 0.008785
           },
           "surface_snapshot": {
             "calls": 150,
-            "total_ms": 2.46379,
-            "mean_ms": 0.0164253,
-            "p50_ms": 0.015827,
-            "p95_ms": 0.024016,
-            "max_ms": 0.026605
+            "total_ms": 2.47552,
+            "mean_ms": 0.0165035,
+            "p50_ms": 0.015841,
+            "p95_ms": 0.025064,
+            "max_ms": 0.029851
           },
           "terrain_truth": {
             "calls": 150,
-            "total_ms": 271.524,
-            "mean_ms": 1.81016,
-            "p50_ms": 2.09922,
-            "p95_ms": 2.22557,
-            "max_ms": 2.25291
+            "total_ms": 268.224,
+            "mean_ms": 1.78816,
+            "p50_ms": 2.06707,
+            "p95_ms": 2.21185,
+            "max_ms": 2.25635
           }
         },
-        "stages_total_ms": 17814.6
+        "stages_total_ms": 17684.2
       },
       "name": "matrix__astar_bspline__mpc",
       "planner": "astar_bspline",
@@ -1634,7 +1634,7 @@
       "planner_params": {},
       "controller_params": {},
       "returncode": 0,
-      "wall_s": 20.891114177997224
+      "wall_s": 20.79942920099711
     },
     "stderr_tail": "400 start=1 target=1 global=2 local=2\npose=-3.50411  1.78653 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.147e-08 next=    -3.5      1.7 0.499802 t=0.173261\ntick=500 start=1 target=1 global=2 local=2\npose=-3.50396  1.78654 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.14752e-08 next=    -3.5      1.7 0.499802 t=0.173255\ntick=600 start=1 target=1 global=2 local=2\npose=-3.50395  1.78654 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.14758e-08 next=    -3.5      1.7 0.499802 t=0.173255\ntick=700 start=1 target=1 global=2 local=2\npose=-3.50395  1.78654 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.14759e-08 next=    -3.5      1.7 0.499802 t=0.173255\ntick=800 start=1 target=1 global=2 local=2\npose=-3.50395  1.78654 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.14753e-08 next=    -3.5      1.7 0.499802 t=0.173255\ntick=900 start=1 target=1 global=2 local=2\npose=-3.50395  1.78654 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.14758e-08 next=    -3.5      1.7 0.499802 t=0.173255\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.50394  1.78654 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.14758e-08 next=    -3.5      1.7 0.499802 t=0.173255\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.50394  1.78654 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.14757e-08 next=    -3.5      1.7 0.499802 t=0.173255\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.50394  1.78654 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.14755e-08 next=    -3.5      1.7 0.499802 t=0.173255\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.50394  1.78654 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.14757e-08 next=    -3.5      1.7 0.499802 t=0.173255\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.50394  1.78654 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.14754e-08 next=    -3.5      1.7 0.499802 t=0.173255\n"
   },
@@ -1648,15 +1648,15 @@
     "controller_params": {},
     "record": false,
     "returncode": 0,
-    "wall_s": 21.38664129600511,
+    "wall_s": 19.96815106397844,
     "data": {
       "steps": 30000,
       "path_length_m": 2.20102,
       "first_arrival_s": 7.9,
       "local_calls": 79,
       "local_ready": 79,
-      "local_p50_ms": 0.705348,
-      "local_p95_ms": 3.86172,
+      "local_p50_ms": 0.708975,
+      "local_p95_ms": 3.88192,
       "valid_commands": 1500,
       "displacement_m": 2.12448,
       "goal_distance_m": 0.0991347,
@@ -1674,102 +1674,102 @@
         "stages": {
           "control": {
             "calls": 1500,
-            "total_ms": 38.0964,
-            "mean_ms": 0.0253976,
-            "p50_ms": 0.005503,
-            "p95_ms": 0.183566,
-            "max_ms": 0.259571
+            "total_ms": 36.0461,
+            "mean_ms": 0.0240307,
+            "p50_ms": 0.005108,
+            "p95_ms": 0.169993,
+            "max_ms": 0.264727
           },
           "debug_snapshot": {
             "calls": 750,
-            "total_ms": 6545.14,
-            "mean_ms": 8.72685,
-            "p50_ms": 9.09561,
-            "p95_ms": 9.80184,
-            "max_ms": 14.4603
+            "total_ms": 6241.11,
+            "mean_ms": 8.32148,
+            "p50_ms": 7.64605,
+            "p95_ms": 10.0461,
+            "max_ms": 11.7438
           },
           "dynamic_tracker": {
             "calls": 150,
-            "total_ms": 32.1167,
-            "mean_ms": 0.214111,
-            "p50_ms": 0.226266,
-            "p95_ms": 0.251472,
-            "max_ms": 0.322878
+            "total_ms": 30.2346,
+            "mean_ms": 0.201564,
+            "p50_ms": 0.179523,
+            "p95_ms": 0.251502,
+            "max_ms": 0.287941
           },
           "esdf_slice": {
             "calls": 150,
-            "total_ms": 20.0574,
-            "mean_ms": 0.133716,
-            "p50_ms": 0.151852,
-            "p95_ms": 0.167446,
-            "max_ms": 0.178423
+            "total_ms": 18.2216,
+            "mean_ms": 0.121477,
+            "p50_ms": 0.093562,
+            "p95_ms": 0.179204,
+            "max_ms": 0.206861
           },
           "global_plan": {
             "calls": 1140,
-            "total_ms": 709.101,
-            "mean_ms": 0.622018,
-            "p50_ms": 0.670165,
-            "p95_ms": 0.713758,
-            "max_ms": 0.804786
+            "total_ms": 622.699,
+            "mean_ms": 0.546227,
+            "p50_ms": 0.477448,
+            "p95_ms": 0.713195,
+            "max_ms": 0.821854
           },
           "lidar_scan": {
             "calls": 150,
-            "total_ms": 703.964,
-            "mean_ms": 4.69309,
-            "p50_ms": 5.44692,
-            "p95_ms": 5.75163,
-            "max_ms": 6.35142
+            "total_ms": 613.478,
+            "mean_ms": 4.08986,
+            "p50_ms": 3.1439,
+            "p95_ms": 5.66047,
+            "max_ms": 5.70284
           },
           "local_plan": {
             "calls": 300,
-            "total_ms": 232.228,
-            "mean_ms": 0.774093,
-            "p50_ms": 0.665457,
-            "p95_ms": 2.08605,
-            "max_ms": 4.00929
+            "total_ms": 212.081,
+            "mean_ms": 0.706936,
+            "p50_ms": 0.482956,
+            "p95_ms": 2.1017,
+            "max_ms": 3.9565
           },
           "occupancy_mapper": {
             "calls": 150,
-            "total_ms": 2106.33,
-            "mean_ms": 14.0422,
-            "p50_ms": 15.4774,
-            "p95_ms": 16.6987,
-            "max_ms": 17.911
+            "total_ms": 1967.42,
+            "mean_ms": 13.1162,
+            "p50_ms": 10.7596,
+            "p95_ms": 17.1664,
+            "max_ms": 17.714
           },
           "physics": {
             "calls": 1500,
-            "total_ms": 7731.53,
-            "mean_ms": 5.15435,
-            "p50_ms": 5.32563,
-            "p95_ms": 6.93303,
-            "max_ms": 9.85595
+            "total_ms": 6912.15,
+            "mean_ms": 4.6081,
+            "p50_ms": 3.95277,
+            "p95_ms": 6.88576,
+            "max_ms": 9.7026
           },
           "stuck_recovery": {
             "calls": 1500,
-            "total_ms": 5.5627,
-            "mean_ms": 0.00370847,
-            "p50_ms": 0.003712,
-            "p95_ms": 0.005092,
-            "max_ms": 0.010902
+            "total_ms": 5.20798,
+            "mean_ms": 0.00347198,
+            "p50_ms": 0.003354,
+            "p95_ms": 0.00481,
+            "max_ms": 0.00933
           },
           "surface_snapshot": {
             "calls": 150,
-            "total_ms": 2.43095,
-            "mean_ms": 0.0162063,
-            "p50_ms": 0.015809,
-            "p95_ms": 0.02443,
-            "max_ms": 0.027391
+            "total_ms": 2.43491,
+            "mean_ms": 0.0162327,
+            "p50_ms": 0.015873,
+            "p95_ms": 0.02131,
+            "max_ms": 0.027979
           },
           "terrain_truth": {
             "calls": 150,
-            "total_ms": 278.361,
-            "mean_ms": 1.85574,
-            "p50_ms": 2.12493,
-            "p95_ms": 2.24251,
-            "max_ms": 2.45242
+            "total_ms": 245.637,
+            "mean_ms": 1.63758,
+            "p50_ms": 1.30565,
+            "p95_ms": 2.20351,
+            "max_ms": 2.26049
           }
         },
-        "stages_total_ms": 18404.9
+        "stages_total_ms": 16906.7
       },
       "name": "matrix__astar_bspline__omni_pid",
       "planner": "astar_bspline",
@@ -1783,7 +1783,7 @@
       "planner_params": {},
       "controller_params": {},
       "returncode": 0,
-      "wall_s": 21.38664129600511
+      "wall_s": 19.96815106397844
     },
     "stderr_tail": "400 start=1 target=1 global=2 local=2\npose=-3.53586  1.79232 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-5.6049e-10 next=    -3.5      1.7 0.499802 t=0.198071\ntick=500 start=1 target=1 global=2 local=2\npose=-3.53625  1.79227 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-2.03575e-09 next=    -3.5      1.7 0.499802 t=0.198277\ntick=600 start=1 target=1 global=2 local=2\npose=-3.53624  1.79227 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.15443e-09 next=    -3.5      1.7 0.499802 t=0.198272\ntick=700 start=1 target=1 global=2 local=2\npose=-3.53624  1.79227 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.26878e-09 next=    -3.5      1.7 0.499802 t=0.198273\ntick=800 start=1 target=1 global=2 local=2\npose=-3.53624  1.79227 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.0766e-09 next=    -3.5      1.7 0.499802 t=0.198272\ntick=900 start=1 target=1 global=2 local=2\npose=-3.53624  1.79227 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.34085e-09 next=    -3.5      1.7 0.499802 t=0.198273\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.53624  1.79227 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.24361e-09 next=    -3.5      1.7 0.499802 t=0.198274\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.53624  1.79227 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.38533e-09 next=    -3.5      1.7 0.499802 t=0.198274\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.53624  1.79227 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.08763e-09 next=    -3.5      1.7 0.499802 t=0.198272\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.53624  1.79227 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.23159e-09 next=    -3.5      1.7 0.499802 t=0.198272\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.53624  1.79227 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.09893e-09 next=    -3.5      1.7 0.499802 t=0.198271\n"
   },
@@ -1797,15 +1797,15 @@
     "controller_params": {},
     "record": false,
     "returncode": 0,
-    "wall_s": 19.112588850024622,
+    "wall_s": 20.55463625898119,
     "data": {
       "steps": 30000,
       "path_length_m": 2.26229,
       "first_arrival_s": 4.7,
       "local_calls": 47,
       "local_ready": 47,
-      "local_p50_ms": 0.50113,
-      "local_p95_ms": 0.711726,
+      "local_p50_ms": 0.688782,
+      "local_p95_ms": 0.748501,
       "valid_commands": 1500,
       "displacement_m": 2.14553,
       "goal_distance_m": 0.0846485,
@@ -1823,102 +1823,102 @@
         "stages": {
           "control": {
             "calls": 1500,
-            "total_ms": 133.152,
-            "mean_ms": 0.0887678,
-            "p50_ms": 0.004315,
-            "p95_ms": 0.589461,
-            "max_ms": 0.997088
+            "total_ms": 148.811,
+            "mean_ms": 0.0992071,
+            "p50_ms": 0.005342,
+            "p95_ms": 0.630473,
+            "max_ms": 0.996004
           },
           "debug_snapshot": {
             "calls": 750,
-            "total_ms": 5993.41,
-            "mean_ms": 7.99121,
-            "p50_ms": 7.48039,
-            "p95_ms": 9.58493,
-            "max_ms": 11.8861
+            "total_ms": 6254.72,
+            "mean_ms": 8.33962,
+            "p50_ms": 8.91212,
+            "p95_ms": 9.68282,
+            "max_ms": 12.6807
           },
           "dynamic_tracker": {
             "calls": 150,
-            "total_ms": 29.1982,
-            "mean_ms": 0.194655,
-            "p50_ms": 0.177572,
-            "p95_ms": 0.243439,
-            "max_ms": 0.257225
+            "total_ms": 30.855,
+            "mean_ms": 0.2057,
+            "p50_ms": 0.222352,
+            "p95_ms": 0.251019,
+            "max_ms": 0.261177
           },
           "esdf_slice": {
             "calls": 150,
-            "total_ms": 17.1411,
-            "mean_ms": 0.114274,
-            "p50_ms": 0.094824,
-            "p95_ms": 0.162239,
-            "max_ms": 0.165462
+            "total_ms": 20.0715,
+            "mean_ms": 0.13381,
+            "p50_ms": 0.150735,
+            "p95_ms": 0.184506,
+            "max_ms": 0.19704
           },
           "global_plan": {
             "calls": 1284,
-            "total_ms": 698.45,
-            "mean_ms": 0.543964,
-            "p50_ms": 0.477009,
-            "p95_ms": 0.707575,
-            "max_ms": 0.774351
+            "total_ms": 749.741,
+            "mean_ms": 0.583911,
+            "p50_ms": 0.664024,
+            "p95_ms": 0.709425,
+            "max_ms": 0.775948
           },
           "lidar_scan": {
             "calls": 150,
-            "total_ms": 594.005,
-            "mean_ms": 3.96003,
-            "p50_ms": 3.16171,
-            "p95_ms": 5.63002,
-            "max_ms": 5.73776
+            "total_ms": 662.297,
+            "mean_ms": 4.41531,
+            "p50_ms": 5.39527,
+            "p95_ms": 5.70075,
+            "max_ms": 5.76745
           },
           "local_plan": {
             "calls": 300,
-            "total_ms": 164.134,
-            "mean_ms": 0.547113,
-            "p50_ms": 0.486509,
-            "p95_ms": 0.703728,
-            "max_ms": 0.726642
+            "total_ms": 176.747,
+            "mean_ms": 0.589155,
+            "p50_ms": 0.659522,
+            "p95_ms": 0.716292,
+            "max_ms": 0.752132
           },
           "occupancy_mapper": {
             "calls": 150,
-            "total_ms": 1860.71,
-            "mean_ms": 12.4047,
-            "p50_ms": 10.8264,
-            "p95_ms": 16.2955,
-            "max_ms": 16.7048
+            "total_ms": 2064.11,
+            "mean_ms": 13.7608,
+            "p50_ms": 15.8794,
+            "p95_ms": 17.4159,
+            "max_ms": 21.7127
           },
           "physics": {
             "calls": 1500,
-            "total_ms": 6351.08,
-            "mean_ms": 4.23405,
-            "p50_ms": 3.7933,
-            "p95_ms": 6.15842,
-            "max_ms": 8.11729
+            "total_ms": 7059.37,
+            "mean_ms": 4.70625,
+            "p50_ms": 4.96432,
+            "p95_ms": 6.80077,
+            "max_ms": 8.95062
           },
           "stuck_recovery": {
             "calls": 1500,
-            "total_ms": 4.43305,
-            "mean_ms": 0.00295537,
-            "p50_ms": 0.002912,
-            "p95_ms": 0.004204,
-            "max_ms": 0.007228
+            "total_ms": 4.81811,
+            "mean_ms": 0.00321207,
+            "p50_ms": 0.003131,
+            "p95_ms": 0.004563,
+            "max_ms": 0.013
           },
           "surface_snapshot": {
             "calls": 150,
-            "total_ms": 2.44656,
-            "mean_ms": 0.0163104,
-            "p50_ms": 0.016026,
-            "p95_ms": 0.02325,
-            "max_ms": 0.027511
+            "total_ms": 2.46014,
+            "mean_ms": 0.0164009,
+            "p50_ms": 0.015749,
+            "p95_ms": 0.023867,
+            "max_ms": 0.03086
           },
           "terrain_truth": {
             "calls": 150,
-            "total_ms": 240.381,
-            "mean_ms": 1.60254,
-            "p50_ms": 1.31417,
-            "p95_ms": 2.20885,
-            "max_ms": 2.27246
+            "total_ms": 264.599,
+            "mean_ms": 1.76399,
+            "p50_ms": 2.09534,
+            "p95_ms": 2.23748,
+            "max_ms": 2.27731
           }
         },
-        "stages_total_ms": 16088.5
+        "stages_total_ms": 17438.6
       },
       "name": "matrix__jps__mpc",
       "planner": "jps",
@@ -1932,7 +1932,7 @@
       "planner_params": {},
       "controller_params": {},
       "returncode": 0,
-      "wall_s": 19.112588850024622
+      "wall_s": 20.55463625898119
     },
     "stderr_tail": "8939\ntick=400 start=1 target=1 global=2 local=2\npose=-3.51238  1.78373 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.19207e-08 next=    -3.5      1.7 0.499802 t=0.169273\ntick=500 start=1 target=1 global=2 local=2\npose=-3.51248  1.78372 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.19312e-08 next=    -3.5      1.7 0.499802 t=0.169296\ntick=600 start=1 target=1 global=2 local=2\npose=-3.51249  1.78372 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.19317e-08 next=    -3.5      1.7 0.499802 t=0.169297\ntick=700 start=1 target=1 global=2 local=2\npose=-3.51249  1.78372 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.19321e-08 next=    -3.5      1.7 0.499802 t=0.169297\ntick=800 start=1 target=1 global=2 local=2\npose=-3.51249  1.78372 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.19314e-08 next=    -3.5      1.7 0.499802 t=0.169297\ntick=900 start=1 target=1 global=2 local=2\npose=-3.51249  1.78372 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.1932e-08 next=    -3.5      1.7 0.499802 t=0.169297\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.51249  1.78372 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.19315e-08 next=    -3.5      1.7 0.499802 t=0.169298\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.51249  1.78372 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.19319e-08 next=    -3.5      1.7 0.499802 t=0.169298\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.51249  1.78372 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.19313e-08 next=    -3.5      1.7 0.499802 t=0.169298\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.51248  1.78372 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.19313e-08 next=    -3.5      1.7 0.499802 t=0.169297\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.51248  1.78372 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.19312e-08 next=    -3.5      1.7 0.499802 t=0.169297\n"
   },
@@ -1946,15 +1946,15 @@
     "controller_params": {},
     "record": false,
     "returncode": 0,
-    "wall_s": 20.4624652780185,
+    "wall_s": 21.146567385992967,
     "data": {
       "steps": 30000,
       "path_length_m": 2.21157,
       "first_arrival_s": 7.4,
       "local_calls": 74,
       "local_ready": 74,
-      "local_p50_ms": 0.491066,
-      "local_p95_ms": 0.745683,
+      "local_p50_ms": 0.711362,
+      "local_p95_ms": 0.745074,
       "valid_commands": 1500,
       "displacement_m": 2.12745,
       "goal_distance_m": 0.0993092,
@@ -1972,102 +1972,102 @@
         "stages": {
           "control": {
             "calls": 1500,
-            "total_ms": 13.8155,
-            "mean_ms": 0.00921036,
-            "p50_ms": 0.005431,
-            "p95_ms": 0.028425,
-            "max_ms": 0.053156
+            "total_ms": 16.0083,
+            "mean_ms": 0.0106722,
+            "p50_ms": 0.005495,
+            "p95_ms": 0.039034,
+            "max_ms": 0.050201
           },
           "debug_snapshot": {
             "calls": 750,
-            "total_ms": 6378.17,
-            "mean_ms": 8.50423,
-            "p50_ms": 8.94119,
-            "p95_ms": 9.6164,
-            "max_ms": 10.5243
+            "total_ms": 6548.69,
+            "mean_ms": 8.73159,
+            "p50_ms": 9.19528,
+            "p95_ms": 9.90073,
+            "max_ms": 10.5856
           },
           "dynamic_tracker": {
             "calls": 150,
-            "total_ms": 31.157,
-            "mean_ms": 0.207713,
-            "p50_ms": 0.223011,
-            "p95_ms": 0.245548,
-            "max_ms": 0.254904
+            "total_ms": 32.2235,
+            "mean_ms": 0.214823,
+            "p50_ms": 0.231503,
+            "p95_ms": 0.253335,
+            "max_ms": 0.266289
           },
           "esdf_slice": {
             "calls": 150,
-            "total_ms": 19.9667,
-            "mean_ms": 0.133112,
-            "p50_ms": 0.157305,
-            "p95_ms": 0.177047,
-            "max_ms": 0.205941
+            "total_ms": 20.7367,
+            "mean_ms": 0.138244,
+            "p50_ms": 0.155757,
+            "p95_ms": 0.175063,
+            "max_ms": 0.188287
           },
           "global_plan": {
             "calls": 1167,
-            "total_ms": 715.549,
-            "mean_ms": 0.613152,
-            "p50_ms": 0.666913,
-            "p95_ms": 0.710125,
-            "max_ms": 0.798439
+            "total_ms": 705.481,
+            "mean_ms": 0.604525,
+            "p50_ms": 0.679271,
+            "p95_ms": 0.714415,
+            "max_ms": 0.783041
           },
           "lidar_scan": {
             "calls": 150,
-            "total_ms": 670.412,
-            "mean_ms": 4.46942,
-            "p50_ms": 5.35693,
-            "p95_ms": 5.66954,
-            "max_ms": 5.891
+            "total_ms": 702.767,
+            "mean_ms": 4.68511,
+            "p50_ms": 5.50086,
+            "p95_ms": 5.68045,
+            "max_ms": 5.7015
           },
           "local_plan": {
             "calls": 300,
-            "total_ms": 177.93,
-            "mean_ms": 0.593102,
-            "p50_ms": 0.658107,
-            "p95_ms": 0.704119,
-            "max_ms": 0.766504
+            "total_ms": 184.711,
+            "mean_ms": 0.615704,
+            "p50_ms": 0.678178,
+            "p95_ms": 0.73654,
+            "max_ms": 0.754319
           },
           "occupancy_mapper": {
             "calls": 150,
-            "total_ms": 2018.78,
-            "mean_ms": 13.4586,
-            "p50_ms": 15.3058,
-            "p95_ms": 16.1271,
-            "max_ms": 20.787
+            "total_ms": 2159.57,
+            "mean_ms": 14.3971,
+            "p50_ms": 16.1363,
+            "p95_ms": 17.3877,
+            "max_ms": 21.4539
           },
           "physics": {
             "calls": 1500,
-            "total_ms": 7133.69,
-            "mean_ms": 4.7558,
-            "p50_ms": 4.93728,
-            "p95_ms": 6.48604,
-            "max_ms": 8.97457
+            "total_ms": 7481.27,
+            "mean_ms": 4.98751,
+            "p50_ms": 5.20488,
+            "p95_ms": 6.92353,
+            "max_ms": 8.5807
           },
           "stuck_recovery": {
             "calls": 1500,
-            "total_ms": 5.54501,
-            "mean_ms": 0.00369667,
-            "p50_ms": 0.003591,
-            "p95_ms": 0.005257,
-            "max_ms": 0.009593
+            "total_ms": 5.54929,
+            "mean_ms": 0.00369953,
+            "p50_ms": 0.003706,
+            "p95_ms": 0.005294,
+            "max_ms": 0.012433
           },
           "surface_snapshot": {
             "calls": 150,
-            "total_ms": 2.42464,
-            "mean_ms": 0.0161642,
-            "p50_ms": 0.015895,
-            "p95_ms": 0.02394,
-            "max_ms": 0.027464
+            "total_ms": 2.39894,
+            "mean_ms": 0.0159929,
+            "p50_ms": 0.015635,
+            "p95_ms": 0.024469,
+            "max_ms": 0.026896
           },
           "terrain_truth": {
             "calls": 150,
-            "total_ms": 267.625,
-            "mean_ms": 1.78417,
-            "p50_ms": 2.08351,
-            "p95_ms": 2.21459,
-            "max_ms": 2.25768
+            "total_ms": 279.579,
+            "mean_ms": 1.86386,
+            "p50_ms": 2.11769,
+            "p95_ms": 2.2189,
+            "max_ms": 2.2792
           }
         },
-        "stages_total_ms": 17435.1
+        "stages_total_ms": 18139
       },
       "name": "matrix__jps__omni_pid",
       "planner": "jps",
@@ -2081,7 +2081,7 @@
       "planner_params": {},
       "controller_params": {},
       "returncode": 0,
-      "wall_s": 20.4624652780185
+      "wall_s": 21.146567385992967
     },
     "stderr_tail": "0 start=1 target=1 global=2 local=2\npose=-3.52649  1.79567 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.38729e-09 next=    -3.5      1.7 0.499802 t=0.198542\ntick=500 start=1 target=1 global=2 local=2\npose=-3.52671  1.79565 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.31546e-09 next=    -3.5      1.7 0.499802 t=0.198612\ntick=600 start=1 target=1 global=2 local=2\npose=-3.52672  1.79565 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.31537e-09 next=    -3.5      1.7 0.499802 t=0.198617\ntick=700 start=1 target=1 global=2 local=2\npose=-3.52672  1.79565 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.31538e-09 next=    -3.5      1.7 0.499802 t=0.198617\ntick=800 start=1 target=1 global=2 local=2\npose=-3.52672  1.79565 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.31567e-09 next=    -3.5      1.7 0.499802 t=0.198617\ntick=900 start=1 target=1 global=2 local=2\npose=-3.52672  1.79565 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.31508e-09 next=    -3.5      1.7 0.499802 t=0.198617\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.52672  1.79565 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.31557e-09 next=    -3.5      1.7 0.499802 t=0.198618\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.52672  1.79565 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.31566e-09 next=    -3.5      1.7 0.499802 t=0.198617\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.52673  1.79565 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.31548e-09 next=    -3.5      1.7 0.499802 t=0.198618\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.52673  1.79565 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.31567e-09 next=    -3.5      1.7 0.499802 t=0.198618\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.52673  1.79565 0.499802 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=-1.31488e-09 next=    -3.5      1.7 0.499802 t=0.198618\n"
   },
@@ -2095,15 +2095,15 @@
     "controller_params": {},
     "record": false,
     "returncode": 0,
-    "wall_s": 21.25897418698878,
+    "wall_s": 20.049060687975725,
     "data": {
       "steps": 30000,
       "path_length_m": 2.28695,
       "first_arrival_s": 4.7,
       "local_calls": 47,
       "local_ready": 47,
-      "local_p50_ms": 0.7224,
-      "local_p95_ms": 1.61069,
+      "local_p50_ms": 0.510371,
+      "local_p95_ms": 1.76974,
       "valid_commands": 1500,
       "displacement_m": 2.14654,
       "goal_distance_m": 0.084366,
@@ -2121,102 +2121,102 @@
         "stages": {
           "control": {
             "calls": 1500,
-            "total_ms": 160.208,
-            "mean_ms": 0.106805,
-            "p50_ms": 0.005254,
-            "p95_ms": 0.67292,
-            "max_ms": 1.04224
+            "total_ms": 133.715,
+            "mean_ms": 0.0891434,
+            "p50_ms": 0.005297,
+            "p95_ms": 0.559225,
+            "max_ms": 1.10748
           },
           "debug_snapshot": {
             "calls": 750,
-            "total_ms": 6453.68,
-            "mean_ms": 8.60491,
-            "p50_ms": 9.06521,
-            "p95_ms": 9.74496,
-            "max_ms": 10.2829
+            "total_ms": 6157.9,
+            "mean_ms": 8.21053,
+            "p50_ms": 7.84427,
+            "p95_ms": 9.63046,
+            "max_ms": 13.5502
           },
           "dynamic_tracker": {
             "calls": 150,
-            "total_ms": 33.0577,
-            "mean_ms": 0.220385,
-            "p50_ms": 0.231265,
-            "p95_ms": 0.259102,
-            "max_ms": 0.501176
+            "total_ms": 30.1344,
+            "mean_ms": 0.200896,
+            "p50_ms": 0.179831,
+            "p95_ms": 0.245583,
+            "max_ms": 0.257964
           },
           "esdf_slice": {
             "calls": 150,
-            "total_ms": 20.4396,
-            "mean_ms": 0.136264,
-            "p50_ms": 0.152839,
-            "p95_ms": 0.171291,
-            "max_ms": 0.174706
+            "total_ms": 18.9677,
+            "mean_ms": 0.126451,
+            "p50_ms": 0.096256,
+            "p95_ms": 0.183341,
+            "max_ms": 0.197145
           },
           "global_plan": {
             "calls": 1284,
-            "total_ms": 782.31,
-            "mean_ms": 0.609276,
-            "p50_ms": 0.668158,
-            "p95_ms": 0.712123,
-            "max_ms": 0.756632
+            "total_ms": 751.481,
+            "mean_ms": 0.585266,
+            "p50_ms": 0.659252,
+            "p95_ms": 0.710125,
+            "max_ms": 0.777755
           },
           "lidar_scan": {
             "calls": 150,
-            "total_ms": 706.553,
-            "mean_ms": 4.71035,
-            "p50_ms": 5.41841,
-            "p95_ms": 5.68116,
-            "max_ms": 6.15803
+            "total_ms": 624.577,
+            "mean_ms": 4.16385,
+            "p50_ms": 3.17765,
+            "p95_ms": 5.63656,
+            "max_ms": 5.67241
           },
           "local_plan": {
             "calls": 300,
-            "total_ms": 193.115,
-            "mean_ms": 0.643717,
-            "p50_ms": 0.662988,
-            "p95_ms": 0.738451,
-            "max_ms": 2.59363
+            "total_ms": 181.232,
+            "mean_ms": 0.604107,
+            "p50_ms": 0.518455,
+            "p95_ms": 0.712748,
+            "max_ms": 2.47185
           },
           "occupancy_mapper": {
             "calls": 150,
-            "total_ms": 2115.63,
-            "mean_ms": 14.1042,
-            "p50_ms": 15.5427,
-            "p95_ms": 16.6535,
-            "max_ms": 17.3498
+            "total_ms": 2092.67,
+            "mean_ms": 13.9512,
+            "p50_ms": 11.2414,
+            "p95_ms": 18.5843,
+            "max_ms": 19.1934
           },
           "physics": {
             "calls": 1500,
-            "total_ms": 7482.39,
-            "mean_ms": 4.98826,
-            "p50_ms": 5.10567,
-            "p95_ms": 6.82331,
-            "max_ms": 8.81663
+            "total_ms": 6885.74,
+            "mean_ms": 4.59049,
+            "p50_ms": 4.37936,
+            "p95_ms": 6.50397,
+            "max_ms": 9.07998
           },
           "stuck_recovery": {
             "calls": 1500,
-            "total_ms": 4.78896,
-            "mean_ms": 0.00319264,
-            "p50_ms": 0.003164,
-            "p95_ms": 0.004651,
-            "max_ms": 0.008599
+            "total_ms": 4.73008,
+            "mean_ms": 0.00315339,
+            "p50_ms": 0.003109,
+            "p95_ms": 0.004499,
+            "max_ms": 0.009121
           },
           "surface_snapshot": {
             "calls": 150,
-            "total_ms": 2.63914,
-            "mean_ms": 0.0175943,
-            "p50_ms": 0.015424,
-            "p95_ms": 0.036972,
-            "max_ms": 0.040555
+            "total_ms": 2.58188,
+            "mean_ms": 0.0172125,
+            "p50_ms": 0.016004,
+            "p95_ms": 0.035008,
+            "max_ms": 0.039104
           },
           "terrain_truth": {
             "calls": 150,
-            "total_ms": 278.609,
-            "mean_ms": 1.85739,
-            "p50_ms": 2.10727,
-            "p95_ms": 2.23041,
-            "max_ms": 2.26697
+            "total_ms": 250.956,
+            "mean_ms": 1.67304,
+            "p50_ms": 1.31466,
+            "p95_ms": 2.21825,
+            "max_ms": 2.26737
           }
         },
-        "stages_total_ms": 18233.4
+        "stages_total_ms": 17134.7
       },
       "name": "matrix__jps_bspline__mpc",
       "planner": "jps_bspline",
@@ -2230,7 +2230,7 @@
       "planner_params": {},
       "controller_params": {},
       "returncode": 0,
-      "wall_s": 21.25897418698878
+      "wall_s": 20.049060687975725
     },
     "stderr_tail": "=0.168324\ntick=400 start=1 target=1 global=2 local=2\npose=-3.51072  1.78367 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.22778e-08 next=    -3.5      1.7 0.499802 t=0.1687\ntick=500 start=1 target=1 global=2 local=2\npose=-3.51088  1.78366 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.23849e-08 next=    -3.5      1.7 0.499802 t=0.168729\ntick=600 start=1 target=1 global=2 local=2\npose=-3.51088  1.78366 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.23903e-08 next=    -3.5      1.7 0.499802 t=0.16873\ntick=700 start=1 target=1 global=2 local=2\npose=-3.51088  1.78366 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.23923e-08 next=    -3.5      1.7 0.499802 t=0.16873\ntick=800 start=1 target=1 global=2 local=2\npose=-3.51087  1.78366 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.0677e-08 next=    -3.5      1.7 0.499802 t=0.168728\ntick=900 start=1 target=1 global=2 local=2\npose=-3.51088  1.78366 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.01999e-08 next=    -3.5      1.7 0.499802 t=0.16873\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.51089  1.78366 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.23741e-08 next=    -3.5      1.7 0.499802 t=0.168731\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.51089  1.78366 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.23928e-08 next=    -3.5      1.7 0.499802 t=0.168731\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.51089  1.78366 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.23888e-08 next=    -3.5      1.7 0.499802 t=0.168732\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.51089  1.78366 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.23921e-08 next=    -3.5      1.7 0.499802 t=0.168732\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.51089  1.78366 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.23894e-08 next=    -3.5      1.7 0.499802 t=0.168732\n"
   },
@@ -2244,15 +2244,15 @@
     "controller_params": {},
     "record": false,
     "returncode": 0,
-    "wall_s": 20.904907652991824,
+    "wall_s": 18.973270078975474,
     "data": {
       "steps": 30000,
       "path_length_m": 2.22033,
       "first_arrival_s": 7.5,
       "local_calls": 75,
       "local_ready": 75,
-      "local_p50_ms": 0.482961,
-      "local_p95_ms": 1.66477,
+      "local_p50_ms": 0.480441,
+      "local_p95_ms": 1.57695,
       "valid_commands": 1500,
       "displacement_m": 2.12742,
       "goal_distance_m": 0.0997771,
@@ -2270,102 +2270,102 @@
         "stages": {
           "control": {
             "calls": 1500,
-            "total_ms": 20.5607,
-            "mean_ms": 0.0137071,
-            "p50_ms": 0.005437,
-            "p95_ms": 0.029215,
-            "max_ms": 0.188598
+            "total_ms": 19.901,
+            "mean_ms": 0.0132673,
+            "p50_ms": 0.005279,
+            "p95_ms": 0.030106,
+            "max_ms": 0.183562
           },
           "debug_snapshot": {
             "calls": 750,
-            "total_ms": 6483.8,
-            "mean_ms": 8.64506,
-            "p50_ms": 9.14575,
-            "p95_ms": 9.83047,
-            "max_ms": 10.3655
+            "total_ms": 6021.09,
+            "mean_ms": 8.02812,
+            "p50_ms": 7.57405,
+            "p95_ms": 9.80931,
+            "max_ms": 11.7647
           },
           "dynamic_tracker": {
             "calls": 150,
-            "total_ms": 32.0748,
-            "mean_ms": 0.213832,
-            "p50_ms": 0.226725,
-            "p95_ms": 0.255039,
-            "max_ms": 0.339543
+            "total_ms": 28.7662,
+            "mean_ms": 0.191775,
+            "p50_ms": 0.173081,
+            "p95_ms": 0.248803,
+            "max_ms": 0.265486
           },
           "esdf_slice": {
             "calls": 150,
-            "total_ms": 19.4607,
-            "mean_ms": 0.129738,
-            "p50_ms": 0.148783,
-            "p95_ms": 0.165856,
-            "max_ms": 0.178149
+            "total_ms": 17.0073,
+            "mean_ms": 0.113382,
+            "p50_ms": 0.091745,
+            "p95_ms": 0.179685,
+            "max_ms": 0.198461
           },
           "global_plan": {
             "calls": 1158,
-            "total_ms": 741.537,
-            "mean_ms": 0.64036,
-            "p50_ms": 0.682329,
-            "p95_ms": 0.711794,
-            "max_ms": 0.783768
+            "total_ms": 632.512,
+            "mean_ms": 0.546211,
+            "p50_ms": 0.473643,
+            "p95_ms": 0.710573,
+            "max_ms": 0.784748
           },
           "lidar_scan": {
             "calls": 150,
-            "total_ms": 689.672,
-            "mean_ms": 4.59781,
-            "p50_ms": 5.42042,
-            "p95_ms": 5.6837,
-            "max_ms": 5.71743
+            "total_ms": 573.729,
+            "mean_ms": 3.82486,
+            "p50_ms": 3.10609,
+            "p95_ms": 5.62639,
+            "max_ms": 5.72547
           },
           "local_plan": {
             "calls": 300,
-            "total_ms": 193.99,
-            "mean_ms": 0.646632,
-            "p50_ms": 0.662927,
-            "p95_ms": 0.717556,
-            "max_ms": 2.48461
+            "total_ms": 172.198,
+            "mean_ms": 0.573995,
+            "p50_ms": 0.475154,
+            "p95_ms": 0.724887,
+            "max_ms": 2.34306
           },
           "occupancy_mapper": {
             "calls": 150,
-            "total_ms": 2216.58,
-            "mean_ms": 14.7772,
-            "p50_ms": 16.9385,
-            "p95_ms": 18.0404,
-            "max_ms": 18.354
+            "total_ms": 1850.46,
+            "mean_ms": 12.3364,
+            "p50_ms": 10.7875,
+            "p95_ms": 17.0238,
+            "max_ms": 19.4547
           },
           "physics": {
             "calls": 1500,
-            "total_ms": 7271.84,
-            "mean_ms": 4.84789,
-            "p50_ms": 5.08253,
-            "p95_ms": 6.28985,
-            "max_ms": 8.3165
+            "total_ms": 6364.34,
+            "mean_ms": 4.24289,
+            "p50_ms": 3.81253,
+            "p95_ms": 6.26512,
+            "max_ms": 8.38987
           },
           "stuck_recovery": {
             "calls": 1500,
-            "total_ms": 5.5482,
-            "mean_ms": 0.0036988,
-            "p50_ms": 0.003689,
-            "p95_ms": 0.005305,
-            "max_ms": 0.011454
+            "total_ms": 5.0609,
+            "mean_ms": 0.00337393,
+            "p50_ms": 0.003267,
+            "p95_ms": 0.004582,
+            "max_ms": 0.008935
           },
           "surface_snapshot": {
             "calls": 150,
-            "total_ms": 2.46381,
-            "mean_ms": 0.0164254,
-            "p50_ms": 0.015858,
-            "p95_ms": 0.024888,
-            "max_ms": 0.031561
+            "total_ms": 2.42233,
+            "mean_ms": 0.0161489,
+            "p50_ms": 0.015688,
+            "p95_ms": 0.023082,
+            "max_ms": 0.026648
           },
           "terrain_truth": {
             "calls": 150,
-            "total_ms": 272.044,
-            "mean_ms": 1.81362,
-            "p50_ms": 2.10358,
-            "p95_ms": 2.22029,
-            "max_ms": 2.31298
+            "total_ms": 232.011,
+            "mean_ms": 1.54674,
+            "p50_ms": 1.27767,
+            "p95_ms": 2.23508,
+            "max_ms": 2.26363
           }
         },
-        "stages_total_ms": 17949.6
+        "stages_total_ms": 15919.5
       },
       "name": "matrix__jps_bspline__omni_pid",
       "planner": "jps_bspline",
@@ -2379,7 +2379,7 @@
       "planner_params": {},
       "controller_params": {},
       "returncode": 0,
-      "wall_s": 20.904907652991824
+      "wall_s": 18.973270078975474
     },
     "stderr_tail": "6476\ntick=400 start=1 target=1 global=2 local=2\npose=-3.52511  1.79647 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=7.17061e-10 next=    -3.5      1.7 0.499802 t=0.199364\ntick=500 start=1 target=1 global=2 local=2\npose=-3.52573   1.7964 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.40066e-09 next=    -3.5      1.7 0.499802 t=0.199542\ntick=600 start=1 target=1 global=2 local=2\npose=-3.52577  1.79639 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.47552e-09 next=    -3.5      1.7 0.499802 t=0.199554\ntick=700 start=1 target=1 global=2 local=2\npose=-3.52578  1.79639 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.47779e-09 next=    -3.5      1.7 0.499802 t=0.199555\ntick=800 start=1 target=1 global=2 local=2\npose=-3.52578  1.79639 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.47023e-09 next=    -3.5      1.7 0.499802 t=0.199555\ntick=900 start=1 target=1 global=2 local=2\npose=-3.52577  1.79639 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.48441e-09 next=    -3.5      1.7 0.499802 t=0.199554\ntick=1000 start=1 target=1 global=2 local=2\npose=-3.52578  1.79639 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.47093e-09 next=    -3.5      1.7 0.499802 t=0.199555\ntick=1100 start=1 target=1 global=2 local=2\npose=-3.52578  1.79639 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.4826e-09 next=    -3.5      1.7 0.499802 t=0.199555\ntick=1200 start=1 target=1 global=2 local=2\npose=-3.52578  1.79639 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.48019e-09 next=    -3.5      1.7 0.499802 t=0.199555\ntick=1300 start=1 target=1 global=2 local=2\npose=-3.52578  1.79639 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.48721e-09 next=    -3.5      1.7 0.499802 t=0.199555\ntick=1400 start=1 target=1 global=2 local=2\npose=-3.52578  1.79639 0.499801 command=0 0 0 yaw_rate_rps=0 measured_yaw_rate_rps=1.48168e-09 next=    -3.5      1.7 0.499802 t=0.199554\n"
   }

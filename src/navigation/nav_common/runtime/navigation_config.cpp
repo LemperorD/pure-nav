@@ -9,12 +9,12 @@ namespace pure::app {
   NavigationConfig loadNavigationConfig(const std::filesystem::path& path) {
     namespace cfg = common::config;
     const auto root = cfg::load(path);
-    cfg::keys(
-        root,
-        {"version", "mode", "motion", "algorithms", "prior_map", "output_map",
-         "backend", "scans", "scheduling", "debug_snapshot", "input",
-         "occupancy_mapping", "web_goals", "frames", "recording"},
-        "navigation process");
+    cfg::keys(root,
+              {"version", "mode", "motion", "algorithms", "prior_map",
+               "output_map", "backend", "scans", "scheduling", "debug_snapshot",
+               "input", "occupancy_mapping", "web_goals", "frames",
+               "dynamic_tracker", "recording"},
+              "navigation process");
     cfg::version(root);
 
     NavigationConfig c;
@@ -73,6 +73,35 @@ namespace pure::app {
           "unknown dynamic obstacle segmentation algorithm");
     }
     c.use_m_detector = dynamic_obstacles == "m_detector";
+    if (const auto tracker = root["dynamic_tracker"]) {
+      cfg::keys(
+          tracker,
+          {"cluster_resolution_m", "min_speed_mps", "max_speed_mps",
+           "association_gate_m", "measurement_noise_m", "process_noise_mps2",
+           "prediction_valid_s", "max_coast_s", "max_lost_frames",
+           "max_static_frames", "min_confirm_hits", "max_object_radius_m"},
+          "navigation.dynamic_tracker");
+      auto& t = c.dynamic_tracker_options;
+      t.cluster_resolution_m = tracker["cluster_resolution_m"].as<double>(.25);
+      t.min_speed_mps = tracker["min_speed_mps"].as<double>(.15);
+      t.max_speed_mps = tracker["max_speed_mps"].as<double>(5.0);
+      t.association_gate_m = tracker["association_gate_m"].as<double>(.8);
+      t.measurement_noise_m = tracker["measurement_noise_m"].as<double>(.12);
+      t.process_noise_mps2 = tracker["process_noise_mps2"].as<double>(.5);
+      t.prediction_valid_s = tracker["prediction_valid_s"].as<double>(2.5);
+      t.max_coast_s = tracker["max_coast_s"].as<double>(.3);
+      t.max_lost_frames = tracker["max_lost_frames"].as<int>(12);
+      t.max_static_frames = tracker["max_static_frames"].as<int>(3);
+      t.min_confirm_hits = tracker["min_confirm_hits"].as<int>(3);
+      t.max_object_radius_m = tracker["max_object_radius_m"].as<double>(.6);
+      // 复用聚类跟踪器的构造校验，避免无效参数进入运行时。
+      try {
+        perception::DynamicTracker check(t);
+      } catch (const std::invalid_argument&) {
+        throw std::invalid_argument(
+            "invalid navigation.dynamic_tracker parameters");
+      }
+    }
     c.slam_algorithm = cfg::value<std::string>(algorithms, "slam");
     if (c.autonomous || algorithms["planner"]) {
       c.planner_algorithm = cfg::value<std::string>(algorithms, "planner");

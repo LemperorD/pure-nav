@@ -77,10 +77,14 @@ namespace pure::ui {
     number(out, detection_ms);
     out << ",\"image\":{";
     header(out, input.image.header);
-    const auto debug_image = encodeDebugImage(input.image);
+    std::size_t encoded_width = 0, encoded_height = 0;
+    const auto debug_image = encodeDebugImage(input.image, &encoded_width,
+                                              &encoded_height);
     out << ",\"data_url\":\"" << debug_image << "\"";
     out << ",\"width\":" << input.image.width
         << ",\"height\":" << input.image.height
+        << ",\"encoded_width\":" << encoded_width
+        << ",\"encoded_height\":" << encoded_height
         << ",\"calibrated\":" << (input.camera.calibrated ? "true" : "false")
         << "}";
     out << ",\"observer\":{\"status\":" << int(input.observer.status)

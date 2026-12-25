@@ -44,23 +44,41 @@ namespace pure::ui {
       }
     };
   }  // namespace
-  std::string encodeDebugImage(const core::Image& image) {
+  std::string encodeDebugImage(const core::Image& image,
+                               std::size_t* encoded_width,
+                               std::size_t* encoded_height) {
+    const auto clear_size = [&] {
+      if (encoded_width) {
+        *encoded_width = 0;
+      }
+      if (encoded_height) {
+        *encoded_height = 0;
+      }
+    };
     const auto width = std::size_t(image.width),
                height = std::size_t(image.height);
     const bool mono = image.format == core::PixelFormat::kMono8;
     if (!mono && image.format != core::PixelFormat::kRgb8
         && image.format != core::PixelFormat::kBgr8) {
+      clear_size();
       return {};
     }
     const std::size_t channels = mono ? 1 : 3;
     if (!width || !height || width > 16384 || height > 16384
         || image.stride_bytes < width * channels
         || image.pixels.size() < std::size_t(image.stride_bytes) * height) {
+      clear_size();
       return {};
     }
     const double scale = std::min(1., 1280. / std::max(width, height));
     const auto out_width = std::max<std::size_t>(1, width * scale);
     const auto out_height = std::max<std::size_t>(1, height * scale);
+    if (encoded_width) {
+      *encoded_width = out_width;
+    }
+    if (encoded_height) {
+      *encoded_height = out_height;
+    }
     std::vector<unsigned char> row(out_width * channels);
     // 会被 libjpeg 修改的状态放在堆上，longjmp 后仍可安全回收。
     auto compressor = std::make_unique<jpeg_compress_struct>();
@@ -70,6 +88,7 @@ namespace pure::ui {
     error.base.error_exit = jpegError;
     if (setjmp(error.jump)) {
       jpeg_destroy_compress(compressor.get());
+      clear_size();
       return {};
     }
     jpeg_create_compress(compressor.get());
@@ -99,6 +118,7 @@ namespace pure::ui {
     jpeg_finish_compress(compressor.get());
     jpeg_destroy_compress(compressor.get());
     if (destination->size > 4 * 1024 * 1024) {
+      clear_size();
       return {};
     }
     return "data:image/jpeg;base64,"

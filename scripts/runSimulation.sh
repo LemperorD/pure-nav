@@ -7,6 +7,7 @@ set -Eeuo pipefail
 SIM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SIM_GUI=0
 SIM_AUTOAIM=1
+SIM_VIRTUAL_CAMERA=0
 SIM_SELECTION=()
 SIM_NAV_ARGS=()
 SIM_CONFIG="$SIM_ROOT/config/simulation.yaml"
@@ -25,6 +26,7 @@ while (( $# )); do
   --config FILE       改用已有仿真配置，与以上资源选项互斥
   --no-autoaim        只运行导航工作台
   --gui               打开 Gazebo GUI 和渲染传感器
+  --virtual-camera    自瞄退回理想虚拟相机，不启用 Gazebo 渲染相机
   --spin-rate RAD_S   移动任务中持续自转，非零 rad/s，正值逆时针，默认普通模式
 导航参数如 --goal X Y、--duration SECONDS、--planner 和 --controller。
 导航 Web 默认 127.0.0.1:8080，自瞄 Web 默认 127.0.0.1:8081。
@@ -32,6 +34,7 @@ EOF
       exit 0 ;;
     --no-autoaim) SIM_AUTOAIM=0; shift ;;
     --gui) SIM_GUI=1; shift ;;
+    --virtual-camera) SIM_VIRTUAL_CAMERA=1; shift ;;
     --world|--robot|--team|--target-distance)
       [[ $# -ge 2 ]] || { echo "$1 缺少参数" >&2; exit 1; }
       if [[ "$1" == "--world" ]]; then SIM_WORLD="$2"; fi
@@ -46,7 +49,9 @@ if (( SIM_CUSTOM_CONFIG && ${#SIM_SELECTION[@]} )); then
   echo '--config 不能与 --world/--robot/--team/--target-distance 同时使用' >&2
   exit 1
 fi
-if (( SIM_GUI )); then SIM_NAV_ARGS+=("--render-sensors"); fi
+if (( SIM_GUI || (SIM_AUTOAIM && ! SIM_VIRTUAL_CAMERA) )); then
+  SIM_NAV_ARGS+=("--render-sensors")
+fi
 set -- "${SIM_NAV_ARGS[@]}"
 if [[ ! -x "$SIM_ROOT/bin/pure_nav_sim_navigation" ]]; then
   echo '先运行: bash scripts/autoBuild.sh project -D PURE_NAV_WITH_GAZEBO_SIM=ON' >&2
@@ -70,7 +75,9 @@ source "$SIM_ROOT/scripts/simulation/guganavResources.sh"
 python3 "$SIM_ROOT/scripts/simulation/prepareGuganavVisuals.py"
 if (( ! SIM_CUSTOM_CONFIG )); then
   if (( SIM_AUTOAIM )); then SIM_SELECTION+=(--target-robot); fi
-  if (( SIM_GUI )); then SIM_SELECTION+=(--render-sensors); fi
+  if (( SIM_GUI || (SIM_AUTOAIM && ! SIM_VIRTUAL_CAMERA) )); then
+    SIM_SELECTION+=(--render-sensors)
+  fi
   SIM_SELECTION+=(--output "$SIM_RUN_DIR/guganav/simulation.yaml")
   SIM_CONFIG="$(python3 "$SIM_ROOT/scripts/simulation/prepareGuganavSimulation.py" "${SIM_SELECTION[@]}")"
 fi
@@ -104,5 +111,19 @@ SIM_CHILDREN+=("$!")
 if (( SIM_GUI )); then
   gz sim -g --gui-config "$SIM_ROOT/assets/simulation/gui/gui.config" &
   SIM_CHILDREN+=("$!")
+fi
+# 自瞄默认走 Gazebo 渲染相机；启动后若数秒内仍无相机帧，提示回退虚拟相机。
+if (( SIM_AUTOAIM )) && (( ! SIM_VIRTUAL_CAMERA )); then
+  (
+    for _ in {1..10}; do
+      sleep 1
+      if grep -q '"data_url":"data:image/jpeg;base64,' \
+          "$SIM_RUN_DIR/autoaim.json" 2>/dev/null; then
+        exit 0
+      fi
+    done
+    echo '警告：启动 10 秒内未收到 Gazebo 渲染相机帧，可能是 EGL / 无头渲染环境不可用。' >&2
+    echo '      可改用 bash scripts/runSimulation.sh --virtual-camera 退回理想虚拟相机。' >&2
+  ) &
 fi
 wait -n "${SIM_CHILDREN[@]}"

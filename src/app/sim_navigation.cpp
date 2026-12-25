@@ -90,6 +90,7 @@ int main(int argc, char** argv) {
     common::recording::Options record_options;
     std::string planner_name = "grid_esdf_ego";
     std::string controller_name = "mpc";
+    std::string tracker_input = "full";
     core::ChassisMotion motion;
     double duration = 0;
     bool trace = false, trace_poses = false, render_sensors = false;
@@ -110,6 +111,7 @@ int main(int argc, char** argv) {
                "jps_bspline] "
                "[--controller mpc|omni_pid] [--spin-rate RAD_PER_SEC] "
                "[--goal X Y] [--duration SECONDS] "
+               "[--tracker-input full|nonstatic] "
                "[--fast] [--trace] [--render-sensors] [--require-arrival] "
                "[--trace-poses] [--profile] [--check-config] "
                "[--record DIR] [--record-stationary-stop SECONDS] "
@@ -160,6 +162,12 @@ int main(int argc, char** argv) {
         planner_name = argv[i];
       } else if (arg == "--controller") {
         controller_name = argv[i];
+      } else if (arg == "--tracker-input") {
+        tracker_input = argv[i];
+        if (tracker_input != "full" && tracker_input != "nonstatic") {
+          throw std::invalid_argument(
+              "--tracker-input must be full or nonstatic");
+        }
       } else if (arg == "--spin-rate") {
         std::size_t parsed = 0;
         motion = {core::ChassisMotionMode::kSpin, std::stod(argv[i], &parsed)};
@@ -286,7 +294,7 @@ int main(int argc, char** argv) {
     auto scan = [&](const core::DataHeader& h) {
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
       if (auto* sim = dynamic_cast<simulation::GazeboSim*>(product.get())) {
-        return sim->lidar(h);
+        return sim->lidar(h, &nonstatic_returns);
       }
 #endif
 #ifdef PURE_NAV_HAS_MUJOCO
@@ -435,8 +443,12 @@ int main(int argc, char** argv) {
         core::TerrainInput input;
         input.state = state;
         input.robot = robot;
-        input.registered_scan = nonstatic_returns.complete ? nonstatic_returns
-                                                           : cloud;
+        // full 与实车一致，把完整扫描交给聚类跟踪器，可复现假动态航迹；
+        // nonstatic 只喂后端筛出的动态回波，用于对照真实运动目标。
+        input.registered_scan = (tracker_input == "nonstatic"
+                                 && nonstatic_returns.complete)
+                                  ? nonstatic_returns
+                                  : cloud;
         // 与扫描生产者使用同一物理雷达挂载，避免射线清空从虚构的底盘点出发。
         input.sensor_pose = truth.pose;
         input.sensor_pose.position += truth.pose.orientation

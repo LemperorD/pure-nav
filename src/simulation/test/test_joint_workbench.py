@@ -31,7 +31,10 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-joint-workbench-') as temp:
     env = dict(os.environ, PURE_NAV_SIM_HOST='127.0.0.1', PURE_NAV_SIM_PORT=str(nav_port),
                PURE_NAV_SIM_AUTOAIM_PORT=str(aim_port), PURE_NAV_SIM_RUN_DIR=temp,
                GZ_PARTITION='pure_nav_joint_workbench_' + str(os.getpid()))
-    command = ['bash', str(root / 'scripts/runSimulation.sh'), '--duration', '20']
+    # 自瞄默认已切换为 Gazebo 渲染相机（需要 EGL），联合工作台冒烟测试显式
+    # 退回理想虚拟相机，避免在无渲染环境下依赖 GPU/EGL。
+    command = ['bash', str(root / 'scripts/runSimulation.sh'), '--duration', '20',
+               '--virtual-camera']
     if navigation_only:
         command.append('--no-autoaim')
     process = subprocess.Popen(command,

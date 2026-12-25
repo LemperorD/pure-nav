@@ -62,11 +62,16 @@ namespace pure::simulation {
     /**
      * @brief 用静态 SDF 碰撞几何射线生成瞬时三维雷达扫描，坐标为世界 Map 系。
      * @param header 主机单调时间和会话，frame 必须为 Map。
+     * @param nonstatic_returns 可选动态回波输出；CPU 静态 SDF 射线不产生动态
+     *        回波，因此成功路径返回 complete 空集；渲染传感器路径无法区分
+     *        静态与动态回波，返回的 complete 为 false。
      * @note 360 方位 × 16 俯仰通道，0.4–20 m；优先使用配置 lidar_link
      * 的物理位姿，未指定时挂载在 base 上方 0.35 m。
      *       无滚动扫描畸变或随机噪声，仅仿真线程调用。
      */
-    core::PointCloudMap lidar(const core::DataHeader& header) const;
+    core::PointCloudMap lidar(
+        const core::DataHeader& header,
+        core::PointCloudMap* nonstatic_returns = nullptr) const;
     /**
      * @brief 在场地碰撞包围盒内用竖直射线查询 0.2 m 地形真值。
      * @param header 主机时间、会话和 Map 参考系。

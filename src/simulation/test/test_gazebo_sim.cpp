@@ -22,7 +22,10 @@ void contracts() {
   CHECK(sim->state().pose.position.x() > initial.x() + .05);
   auto& gz = dynamic_cast<GazeboSim&>(*sim);
   pure::core::DataHeader h{1000000000, 1, 1, pure::core::Frame::kMap};
-  CHECK(gz.lidar(h).points.size() > 100);
+  pure::core::PointCloudMap nonstatic_returns;
+  CHECK(gz.lidar(h, &nonstatic_returns).points.size() > 100);
+  CHECK(nonstatic_returns.complete);
+  CHECK(nonstatic_returns.points.empty());
   sim->setVelocity(pure::core::Vec3d::Zero(), pure::core::Vec3d::Zero());
   for (int i = 0; i < 500; ++i) {
     sim->step();

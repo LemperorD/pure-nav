@@ -113,6 +113,9 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-recording-sim-') as directory:
         if topic in ('/pn/global_route', '/pn/local_trajectory'):
             for waypoint in decoded['waypoints']:
                 assert {'x', 'y', 'z', 'qx', 'vx', 't'} <= waypoint.keys(), (topic, waypoint)
+        if topic == '/pn/dynamic_obstacles':
+            assert not decoded['obstacles'], (
+                'static-only Gazebo scan produced false dynamic tracks', decoded)
     schema_names = {name for name, _ in schemas.values()}
     assert {'foxglove.PointCloud', 'foxglove.FrameTransform',
             'pure_nav.NavigationState'} <= schema_names, schema_names

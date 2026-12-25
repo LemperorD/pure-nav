@@ -22,7 +22,7 @@ scripts/
 | 脚本 | 用途 | 读取的参数 |
 |---|---|---|
 | `autoBuild.sh` | 第三方库与项目构建、测试和清理 | 构建参数通过命令行 `--tests`、`-D` 传入，不读取机器人配置 |
-| `runSimulation.sh` | Gazebo Sim + 导航 + Web + 自瞄联合仿真 | `config/simulation.yaml`、`config/simulation/autoaim.yaml`；`--world` 等资源选项生成 `run/guganav/` 下的场景配置 |
+| `runSimulation.sh` | Gazebo Sim + 导航 + Web + 自瞄联合仿真；自瞄默认走 Gazebo 渲染相机，`--virtual-camera` 退回理想虚拟相机 | `config/simulation.yaml`、`config/simulation/autoaim.yaml`；`--world` 等资源选项生成 `run/guganav/` 下的场景配置 |
 | `fetchArmorModel.py` | 下载并校验固定版本装甲板/符模型 | 输出到 `assets/models/robotpilots/`，不读取运行参数 |
 | `recordAutoAimLidarAssist.py` | 生成视觉遮挡与雷达辅助自瞄对照录像 | `config/simulation/autoaim_visual.yaml`、`autoaim_lidar.yaml`，场景来自 `config/simulation.yaml` |
 | `buildDocs.py` | 生成离线文档门户；`--check` 校验，`--site` 打包 Pages 站点 | 不读取运行参数 |

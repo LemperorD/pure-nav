@@ -58,6 +58,7 @@ bin/pure_nav_navigation_process --config config/navigation.yaml --check-config
 - **导航** · [MINCO 规划](assets/docs/planning-algorithms/MINCO.md)支持两级规划中的局部优化。[动态障碍跟踪](assets/docs/research/HWSENTRYNAV_DYNAMIC_OBSTACLES_20261217.md)按轨迹到达时刻检查预测占用。
 - **自瞄** · [雷达辅助实验](assets/docs/research/AUTOAIM_LIDAR_ASSIST_20261217.md)记录视觉丢失期间的目标保持效果。[弹道模型](assets/docs/autoaim-algorithms/GIMBAL_BALLISTIC.md)提供拦截解和发射许可建议。
 - **调试** · 仿真可用 `--profile` 分析阶段耗时，用 `--record DIR` 自动录包。实车通过 `recording.directory` 启用。参见[线程预算](assets/docs/research/THREAD_BUDGET_20261217.md)及[2026-12-18 合入清单与测试记录](assets/docs/research/INTEGRATION_20261218.md)。
-- **实验** · 8 种规划器 × 2 种控制器矩阵、EGO/PID/MINCO/MPPI 调参、中程验证和自瞄雷达辅助结果见[20261224 组合与调参实验](assets/docs/research/SIMULATION_STUDY_20261224.md)，含视频与 CSV/JSON 数据。
+- **仿真修复** · [2026-12-24 停走与自瞄修复](assets/docs/research/STOP_GO_AND_AUTOAIM_FIX_20261224.md)记录 Gazebo 静态扫描误入动态跟踪器导致的周期性停车，以及默认自瞄渲染相机/虚拟相机修复。
+- **实验** · 修复后重跑的 8 种规划器 × 2 种控制器矩阵、EGO/PID/MINCO/MPPI 调参、中程验证和渲染相机自瞄结果见[20261224 组合与调参实验](assets/docs/research/SIMULATION_STUDY_20261224.md)，含视频与 CSV/JSON 数据。
 
 启用 `--tests` 构建后，执行 `ctest --test-dir build --output-on-failure`。应用、手动工具和诊断测试分别位于 `bin/`、`bin/tools/` 和 `bin/test/`。文档生成和校验见[维护说明](assets/docs/guides/REPOSITORY.md)。

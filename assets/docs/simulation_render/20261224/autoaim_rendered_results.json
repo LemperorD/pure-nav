@@ -1,0 +1,140 @@
+[
+  {
+    "name": "autoaim",
+    "mode": "autoaim",
+    "scenario": "rendered_autoaim",
+    "planner": "",
+    "controller": "",
+    "planner_params": {},
+    "controller_params": {},
+    "record": false,
+    "returncode": 0,
+    "wall_s": 29.18014375399798,
+    "data": {
+      "steps": 10000,
+      "path_length_m": 0.000163042,
+      "valid_commands": 0,
+      "displacement_m": 5.84688e-06,
+      "goal_distance_m": 5.94054,
+      "arrived": false,
+      "position": [
+        -4.80001,
+        3.5,
+        0.575802
+      ],
+      "autoaim_valid_solutions": 500,
+      "autoaim_angular_error_rad": 0.0603542,
+      "profile": {
+        "sim_time_s": 10,
+        "ticks": 500,
+        "stages": {
+          "autoaim": {
+            "calls": 500,
+            "total_ms": 5642.19,
+            "mean_ms": 11.2844,
+            "p50_ms": 10.9114,
+            "p95_ms": 19.9468,
+            "max_ms": 20.717
+          },
+          "control": {
+            "calls": 500,
+            "total_ms": 0.79219,
+            "mean_ms": 0.00158438,
+            "p50_ms": 0.001564,
+            "p95_ms": 0.001909,
+            "max_ms": 0.005217
+          },
+          "debug_snapshot": {
+            "calls": 250,
+            "total_ms": 11382.8,
+            "mean_ms": 45.5312,
+            "p50_ms": 42.9592,
+            "p95_ms": 53.8233,
+            "max_ms": 61.2766
+          },
+          "dynamic_tracker": {
+            "calls": 50,
+            "total_ms": 89.0858,
+            "mean_ms": 1.78172,
+            "p50_ms": 1.5976,
+            "p95_ms": 2.20448,
+            "max_ms": 2.22292
+          },
+          "esdf_slice": {
+            "calls": 50,
+            "total_ms": 5.18192,
+            "mean_ms": 0.103638,
+            "p50_ms": 0.080175,
+            "p95_ms": 0.154524,
+            "max_ms": 0.164464
+          },
+          "goal_mailbox": {
+            "calls": 50,
+            "total_ms": 0.700118,
+            "mean_ms": 0.0140024,
+            "p50_ms": 0.013609,
+            "p95_ms": 0.018126,
+            "max_ms": 0.021654
+          },
+          "lidar_scan": {
+            "calls": 50,
+            "total_ms": 109.686,
+            "mean_ms": 2.19371,
+            "p50_ms": 1.86821,
+            "p95_ms": 2.77709,
+            "max_ms": 2.78269
+          },
+          "occupancy_mapper": {
+            "calls": 50,
+            "total_ms": 1587.77,
+            "mean_ms": 31.7554,
+            "p50_ms": 27.3495,
+            "p95_ms": 41.351,
+            "max_ms": 41.7255
+          },
+          "physics": {
+            "calls": 500,
+            "total_ms": 5384.65,
+            "mean_ms": 10.7693,
+            "p50_ms": 10.3702,
+            "p95_ms": 18.3659,
+            "max_ms": 31.4909
+          },
+          "stuck_recovery": {
+            "calls": 500,
+            "total_ms": 0.377988,
+            "mean_ms": 0.000755976,
+            "p50_ms": 0.000745,
+            "p95_ms": 0.001012,
+            "max_ms": 0.004606
+          },
+          "surface_snapshot": {
+            "calls": 50,
+            "total_ms": 1.0268,
+            "mean_ms": 0.020536,
+            "p50_ms": 0.019955,
+            "p95_ms": 0.032764,
+            "max_ms": 0.036095
+          },
+          "terrain_truth": {
+            "calls": 50,
+            "total_ms": 81.3424,
+            "mean_ms": 1.62685,
+            "p50_ms": 1.23567,
+            "p95_ms": 2.23398,
+            "max_ms": 2.24528
+          }
+        },
+        "stages_total_ms": 24285.6
+      },
+      "name": "autoaim",
+      "mode": "autoaim",
+      "scenario": "rendered_autoaim",
+      "duration": 10.0,
+      "wall_s": 29.18014375399798,
+      "returncode": 0,
+      "sampled_frames": 49
+    },
+    "stderr_tail": "libEGL warning: egl: failed to create dri2 screen\nlibEGL warning: egl: failed to create dri2 screen\nlibEGL warning: egl: failed to create dri2 screen\n"
+  }
+]

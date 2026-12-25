@@ -97,6 +97,8 @@ namespace pure::planner::detail {
         return terrain_.segment(a, b);
       }
       // 检查点在相对时刻 time_s 是否避开所有已预测障碍；缺帧视为不自由。
+      // 距离门控：障碍在 time_s 内即使以最高速度也够不到车体时直接跳过，
+      // 只有“相关”障碍才参与碰撞与预测覆盖判断，避免远处失联航迹拖垮局部时域。
       bool dynamicFreeAt(const Vec3d& p, double time_s,
                          double sample_margin = 0.) const {
         if (!valid_ || !prediction_.covers(time_s)) {
@@ -114,13 +116,19 @@ namespace pure::planner::detail {
                                   + in_.robot.width_m * in_.robot.width_m
                                   + in_.robot.height_m * in_.robot.height_m)
                           + in_.robot.safety_margin_m;
+        const double reach = prediction_.max_speed_mps * time_s;
         for (std::size_t i = 0; i < obstacles.size(); ++i) {
           Vec3d predicted;
-          if (!prediction_.positionAt(i, time_s, predicted)) {
+          double radius_m = 0.;
+          if (!prediction_.positionAt(i, time_s, predicted)
+              || !prediction_.radiusAt(i, time_s, radius_m)) {
             return false;
           }
-          if ((center - predicted).norm()
-              <= body + obstacles[i].radius_m + sample_margin) {
+          const double distance = (center - predicted).norm();
+          if (distance > radius_m + body + reach + sample_margin) {
+            continue;
+          }
+          if (distance <= body + radius_m + sample_margin) {
             return false;
           }
         }
@@ -131,12 +139,14 @@ namespace pure::planner::detail {
         return dynamicFreeAt(p, 0.);
       }
       // 保留到 horizon 的避障检查，用于原地保持或到达判定。采样覆盖
-      // [0, horizon]；预测期限不足时直接拒绝。
+      // [0, horizon]；预测期限不足时按已覆盖时长复核，而不是直接拒绝，
+      // 由调用方据此缩短持有期限并按比例限速。
       bool dynamicFree(const Vec3d& p, double horizon,
                        double sample_margin = 0.) const {
-        if (!valid_ || horizon < 0 || horizon > prediction_.horizon_s + 1e-9) {
+        if (!valid_ || horizon < 0) {
           return false;
         }
+        horizon = std::min(horizon, prediction_.horizon_s);
         const double step = prediction_.step_s > 0 ? prediction_.step_s : .05;
         for (double time_s = 0.; time_s <= horizon + 1e-9; time_s += step) {
           if (!dynamicFreeAt(p, std::min(time_s, horizon), sample_margin)) {
@@ -240,7 +250,14 @@ namespace pure::planner::detail {
     speed = std::min(speed, in.robot.max_speed_mps);
     // Track the nearest forward part of the global route; bound local search
     // and prediction to 2 seconds of travel instead of replanning to the goal.
-    constexpr double horizon = 2.;
+    // 预测覆盖不足时缩短局部时域并按比例限速，避免因远处失联目标直接停车。
+    constexpr double kFullHorizon = 2.;
+    constexpr double kMinHorizon = .5;
+    const double covered = std::max(kMinHorizon, guard.predictionHorizon());
+    const double horizon = std::min(kFullHorizon, covered);
+    if (covered < kFullHorizon) {
+      speed *= std::max(.25, covered / kFullHorizon);
+    }
     std::size_t nearest = 0;
     for (std::size_t i = 1; i < route.waypoints.size(); ++i) {
       if ((route.waypoints[i].pose.position - start).squaredNorm()

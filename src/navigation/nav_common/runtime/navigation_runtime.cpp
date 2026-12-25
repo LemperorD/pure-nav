@@ -31,7 +31,9 @@ namespace pure::app {
   NavigationRuntime::NavigationRuntime(NavigationConfig config,
                                        const core::INavigationFactory& factory,
                                        AutonomousModules modules)
-      : config_(std::move(config)), modules_(std::move(modules)) {
+      : dynamic_tracker_(config.dynamic_tracker_options),
+        config_(std::move(config)),
+        modules_(std::move(modules)) {
     if ((!config_.mapping && !config_.autonomous)
         || (config_.autonomous && config_.prior_map.empty())
         || (config_.mapping && config_.output_map.empty())) {
@@ -233,8 +235,10 @@ namespace pure::app {
     auto terrain = modules_.terrain->analyze(terrain_input);
     if (perception_epoch_ != epoch) {
       // A localization interruption invalidates the accumulated evidence even
-      // when the estimator reuses its session id after recovery.
-      dynamic_tracker_ = {};
+      // when the estimator reuses its session id after recovery. Rebuild with
+      // the same configured options rather than dropping back to defaults.
+      dynamic_tracker_ = perception::DynamicTracker(
+          config_.dynamic_tracker_options);
       if (motion_segmentation_) {
         motion_segmentation_->init();
       }

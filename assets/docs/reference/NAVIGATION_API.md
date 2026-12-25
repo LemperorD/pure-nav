@@ -1275,8 +1275,11 @@ namespace pure::perception {
     double measurement_noise_m{0.12};   ///< 质心量测噪声标准差，m。
     double process_noise_mps2{0.5};     ///< 加速度过程噪声标准差，m/s²。
     double prediction_valid_s{2.5};     ///< 最后一次观测后的预测期限，s。
-    int max_lost_frames{12};            ///< 连续未关联帧数上限。
-    int max_static_frames{3};           ///< 已确认航迹低于速度门限的保留帧数。
+    double max_coast_s{0.3};   ///< 航迹丢失后继续输出的短暂滑行时长，s。
+    int max_lost_frames{12};   ///< 连续未关联帧数上限。
+    int max_static_frames{3};  ///< 已确认航迹低于速度门限的保留帧数。
+    int min_confirm_hits{3};   ///< 新航迹确认所需的最小连续一致观测次数。
+    double max_object_radius_m{0.6};  ///< 聚类包围球半径上限，超过视为墙体。
   };
 
   /**
@@ -1306,10 +1309,12 @@ namespace pure::perception {
       Eigen::Matrix<double, 6, 6> covariance{
           Eigen::Matrix<double, 6, 6>::Identity()};  ///< 状态误差协方差。
       double radius_m{0};                            ///< 最近观测包围球半径。
-      int hits{0};                                   ///< 成功关联的观测次数。
+      int hits{0};                                   ///< 连续一致观测次数。
       int lost_frames{0};                            ///< 连续未关联次数。
-      int still_frames{0};                   ///< 低于速度门限的连续观测帧数。
-      bool confirmed{false};                 ///< 已通过连续观测确认。
+      int still_frames{0};    ///< 低于速度门限的连续观测帧数。
+      bool confirmed{false};  ///< 已通过连续观测确认。
+      core::Vec3d confirm_velocity{
+          core::Vec3d::Zero()};  ///< 确认序列中上一次速度估计，用于一致性比较。
       core::Timestamp state_stamp_ns{0};     ///< state 对应的预测时刻。
       core::Timestamp observed_stamp_ns{0};  ///< 最近真实观测时刻。
       core::DataHeader observed_header;      ///< 最近观测的消息身份。
@@ -1322,6 +1327,8 @@ namespace pure::perception {
                                const core::DynamicObstacle& measurement,
                                core::Timestamp stamp_ns);
     std::vector<core::DynamicObstacle> output(core::Timestamp now) const;
+    /// @brief 两次速度估计方向与大小是否一致，用于航迹确认的去抖。
+    bool consistentVelocity(const core::Vec3d& a, const core::Vec3d& b) const;
 
     DynamicTrackerOptions options_;
     core::DataHeader previous_header_;
@@ -1375,16 +1382,19 @@ namespace pure::navigation::detail {
 
   /**
    * @brief 将感知层的跟踪列表展开为当前帧加未来帧的时间轴。
-   * @note 未确认目标只做静态保底；已确认目标按衰减速度外推。帧数由输入
-   *       valid_until_ns 与预测总时长共同截断，消费者必须检查 covers()。
-   *       所有帧与输入障碍保持相同顺序，positionAt() 可按时标插值。
+   * @note 未确认目标只做静态保底；已确认目标按衰减速度外推。时间轴长度
+   *       固定为 options.horizon_s；单个障碍超过自身 valid_until_ns 后
+   *       冻结在最后外推位置并线性膨胀半径，消费者按障碍逐一处理而不要求
+   *       全体覆盖。所有帧与输入障碍保持相同顺序，positionAt() /
+   *       radiusAt() 可按时标插值。
    */
   struct DynamicPrediction {
     core::DataHeader header;                     ///< 时间轴起点及其坐标系。
     std::vector<DynamicPredictionFrame> frames;  ///< 当前帧在前，时间递增。
     double step_s{0};                            ///< 名义帧间隔，s。
     double horizon_s{0};                         ///< 实际覆盖时长，s。
-    bool valid{false};                           ///< 输入是否完整可信。
+    double max_speed_mps{0};  ///< 距离门控使用的障碍最高速度，m/s。
+    bool valid{false};        ///< 输入是否完整可信。
 
     /// @brief 时间轴是否覆盖 [0, time_s]，并允许在该时刻查询。
     bool covers(double time_s) const noexcept {
@@ -1432,6 +1442,47 @@ namespace pure::navigation::detail {
                + high.obstacles[obstacle].position * ratio;
       return true;
     }
+
+    /**
+     * @brief 查询某个障碍在相对时刻 time_s 的包围球半径。
+     * @param[in] obstacle 输入障碍下标。
+     * @param[in] time_s 相对时间轴起点的秒数，必须被 covers() 覆盖。
+     * @param[out] radius 预测半径，m。
+     * @return 覆盖或下标无效时返回 false，且不修改 radius。
+     */
+    bool radiusAt(std::size_t obstacle, double time_s, double& radius) const {
+      if (!covers(time_s) || frames.empty()
+          || obstacle >= frames.front().obstacles.size()) {
+        return false;
+      }
+      const auto target = header.stamp_ns
+                        + static_cast<core::Timestamp>(
+                              std::llround(time_s * 1e9));
+      auto upper = std::lower_bound(
+          frames.begin(), frames.end(), target,
+          [](const DynamicPredictionFrame& frame, core::Timestamp stamp) {
+            return frame.stamp_ns < stamp;
+          });
+      if (upper == frames.begin()) {
+        radius = upper->obstacles[obstacle].radius_m;
+        return true;
+      }
+      if (upper == frames.end()) {
+        radius = frames.back().obstacles[obstacle].radius_m;
+        return true;
+      }
+      const auto& high = *upper;
+      const auto& low = *(upper - 1);
+      if (high.stamp_ns == low.stamp_ns) {
+        radius = low.obstacles[obstacle].radius_m;
+        return true;
+      }
+      const double ratio = static_cast<double>(target - low.stamp_ns)
+                         / static_cast<double>(high.stamp_ns - low.stamp_ns);
+      radius = low.obstacles[obstacle].radius_m * (1. - ratio)
+             + high.obstacles[obstacle].radius_m * ratio;
+      return true;
+    }
   };
 
   /**
@@ -1440,6 +1491,10 @@ namespace pure::navigation::detail {
    * @param[in] now 当前单调时间，ns；不得早于任一观测时刻。
    * @param[in] options 帧间隔、时长与速度衰减参数。
    * @return 输入非法或预算耗尽时 valid=false；无目标时仍返回有效空时间轴。
+   * @note 时间轴长度固定为 options.horizon_s，不再用全体障碍 valid_until_ns
+   *       的最小值截断。单个障碍超过自身 valid_until_ns 后冻结在最后外推
+   *       位置，半径按 max_speed_mps × 超出时长线性膨胀并设 +0.5 m 上限，
+   *       作保守处理；这样一条失联航迹不会拖垮整个预测时域。
    */
   inline DynamicPrediction buildDynamicPrediction(
       const std::vector<core::DynamicObstacle>& obstacles, core::Timestamp now,
@@ -1453,13 +1508,10 @@ namespace pure::navigation::detail {
         || options.max_speed_mps <= 0) {
       return result;
     }
-    core::Timestamp limit = now
-                          + static_cast<core::Timestamp>(
-                                std::llround(options.horizon_s * 1e9));
     for (const auto& obstacle : obstacles) {
       if (!obstacle.position.allFinite() || !obstacle.velocity.allFinite()
           || !std::isfinite(obstacle.radius_m) || obstacle.radius_m <= 0
-          || obstacle.header.stamp_ns > now || obstacle.valid_until_ns <= now) {
+          || obstacle.header.stamp_ns > now) {
         return result;
       }
       if (!obstacles.empty()) {
@@ -1468,13 +1520,13 @@ namespace pure::navigation::detail {
           return result;
         }
       }
-      limit = std::min(limit, obstacle.valid_until_ns);
     }
     if (!obstacles.empty()) {
       result.header = obstacles.front().header;
       result.header.stamp_ns = now;
     }
-    result.horizon_s = static_cast<double>(limit - now) * 1e-9;
+    result.horizon_s = options.horizon_s;
+    result.max_speed_mps = options.max_speed_mps;
     result.step_s = options.step_s;
     std::vector<double> times;
     for (double t = 0; t < result.horizon_s - 1e-9; t += options.step_s) {
@@ -1501,24 +1553,40 @@ namespace pure::navigation::detail {
             velocity *= options.max_speed_mps / speed;
           }
         }
-        core::Vec3d current = obstacle.position;
-        if (obstacle.confirmed) {
-          current += obstacle.velocity * age;
-        }
+        // 该障碍最后一次可信外推：观测后 valid_until_ns 为止。之后冻结
+        // 位置、膨胀半径，而不是把一条失联航迹当作消失或无限外推。
+        const double trusted_window_s = std::max(
+            0., static_cast<double>(obstacle.valid_until_ns
+                                    - obstacle.header.stamp_ns)
+                    * 1e-9);
+        const double trusted_s = std::max(
+            0., static_cast<double>(obstacle.valid_until_ns - now) * 1e-9);
+        const double past_s = std::min(age, trusted_window_s);
+        const double extrapolate_s = std::min(time_s, trusted_s);
         const double travel =
             options.velocity_decay_s > 0
                 ? options.velocity_decay_s
-                      * (1. - std::exp(-time_s / options.velocity_decay_s))
-                : time_s;
+                      * (1.
+                         - std::exp(-extrapolate_s / options.velocity_decay_s))
+                : extrapolate_s;
         DynamicPredictionObstacle predicted;
         predicted.source = i;
         predicted.track_id = obstacle.track_id;
-        predicted.position = current + velocity * travel;
-        predicted.velocity = velocity
-                           * (options.velocity_decay_s > 0
-                                  ? std::exp(-time_s / options.velocity_decay_s)
-                                  : 1.);
+        predicted.position = obstacle.position + velocity * (past_s + travel);
+        core::Vec3d frame_velocity = core::Vec3d::Zero();
+        if (time_s <= trusted_s) {
+          frame_velocity =
+              velocity
+              * (options.velocity_decay_s > 0
+                     ? std::exp(-extrapolate_s / options.velocity_decay_s)
+                     : 1.);
+        }
+        predicted.velocity = frame_velocity;
         predicted.radius_m = obstacle.radius_m;
+        if (time_s > trusted_s) {
+          predicted.radius_m += std::min(
+              .5, options.max_speed_mps * (time_s - trusted_s));
+        }
         predicted.confirmed = obstacle.confirmed;
         frame.obstacles.push_back(predicted);
       }
@@ -1670,7 +1738,9 @@ namespace pure::app {
     std::string slam_algorithm{"superlio"};  ///< 定位与建图算法名。
     std::string planner_algorithm{"grid_esdf_ego"};  ///< 两级规划使用的算法名。
     std::string controller_algorithm{"omni_pid"};    ///< 控制算法名。
-    bool use_m_detector{false};        ///< 跟踪前启用 M-detector 遮挡分割。
+    bool use_m_detector{false};  ///< 跟踪前启用 M-detector 遮挡分割。
+    perception::DynamicTrackerOptions
+        dynamic_tracker_options;       ///< 聚类跟踪器参数，来自进程配置。
     std::filesystem::path prior_map;   ///< 可选先验，自主模式必填。
     std::filesystem::path output_map;  ///< 建图输出，禁止覆盖先验。
     std::filesystem::path backend;     ///< 设备适配动态库路径。
@@ -2400,11 +2470,16 @@ namespace pure::simulation {
     /**
      * @brief 用静态 SDF 碰撞几何射线生成瞬时三维雷达扫描，坐标为世界 Map 系。
      * @param header 主机单调时间和会话，frame 必须为 Map。
+     * @param nonstatic_returns 可选动态回波输出；CPU 静态 SDF 射线不产生动态
+     *        回波，因此成功路径返回 complete 空集；渲染传感器路径无法区分
+     *        静态与动态回波，返回的 complete 为 false。
      * @note 360 方位 × 16 俯仰通道，0.4–20 m；优先使用配置 lidar_link
      * 的物理位姿，未指定时挂载在 base 上方 0.35 m。
      *       无滚动扫描畸变或随机噪声，仅仿真线程调用。
      */
-    core::PointCloudMap lidar(const core::DataHeader& header) const;
+    core::PointCloudMap lidar(
+        const core::DataHeader& header,
+        core::PointCloudMap* nonstatic_returns = nullptr) const;
     /**
      * @brief 在场地碰撞包围盒内用竖直射线查询 0.2 m 地形真值。
      * @param header 主机时间、会话和 Map 参考系。

@@ -173,7 +173,9 @@ namespace pure::perception {
           object.radius_m = std::max(object.radius_m,
                                      (p - object.position).norm());
         }
-        if (object.radius_m > 1.5) {
+        // 墙体等静态结构即使只露出局部，包围球半径也远超运动目标；过大的
+        // 聚类不建航迹，从源头抑制可见面变化引起的质心漂移假航迹。
+        if (object.radius_m > options.max_object_radius_m) {
           continue;
         }
         // Filter self-body clusters after clustering rather than removing
@@ -208,7 +210,9 @@ namespace pure::perception {
         || !finitePositive(options_.measurement_noise_m)
         || !finitePositive(options_.process_noise_mps2)
         || !finitePositive(options_.prediction_valid_s)
-        || options_.max_lost_frames < 1 || options_.max_static_frames < 1) {
+        || !finitePositive(options_.max_coast_s) || options_.max_lost_frames < 1
+        || options_.max_static_frames < 1 || options_.min_confirm_hits < 1
+        || !finitePositive(options_.max_object_radius_m)) {
       throw std::invalid_argument("invalid dynamic tracker bounds");
     }
   }
@@ -260,15 +264,37 @@ namespace pure::perception {
     track.covariance = update * track.covariance * update.transpose()
                      + gain * noise * gain.transpose();
     track.radius_m = std::max(measurement.radius_m, track.radius_m * 0.95);
-    ++track.hits;
-    track.confirmed = track.confirmed || track.hits >= 2;
+    // 速度方向与大小连续一致才累计确认次数，防止墙体质心漂移等单帧假速度
+    // 被当成运动目标。已确认航迹不因速度变化回退，避免加速或转向时丢目标。
+    const core::Vec3d velocity = track.state.tail<3>();
+    if (track.confirmed
+        || consistentVelocity(track.confirm_velocity, velocity)) {
+      ++track.hits;
+    } else {
+      track.hits = 1;
+    }
+    track.confirm_velocity = velocity;
+    track.confirmed = track.confirmed
+                   || track.hits >= options_.min_confirm_hits;
     track.lost_frames = 0;
-    track.still_frames = track.state.tail<3>().norm() >= options_.min_speed_mps
+    track.still_frames = velocity.norm() >= options_.min_speed_mps
                            ? 0
                            : track.still_frames + 1;
     track.observed_stamp_ns = stamp_ns;
     track.observed_header = measurement.header;
     track.observed_state = track.state;
+  }
+
+  bool DynamicTracker::consistentVelocity(const core::Vec3d& a,
+                                          const core::Vec3d& b) const {
+    const double na = a.norm(), nb = b.norm();
+    if (na < options_.min_speed_mps || nb < options_.min_speed_mps) {
+      return false;
+    }
+    if (a.dot(b) < .707 * na * nb) {
+      return false;
+    }
+    return std::max(na, nb) <= 2. * std::min(na, nb);
   }
 
   std::vector<DynamicObstacle> DynamicTracker::output(Timestamp now) const {
@@ -280,8 +306,7 @@ namespace pure::perception {
       if (track.still_frames > 0) {
         continue;
       }
-      if (now >= track.observed_stamp_ns
-                     + secondsToNs(options_.prediction_valid_s)
+      if (now >= track.observed_stamp_ns + secondsToNs(options_.max_coast_s)
           || track.lost_frames > options_.max_lost_frames) {
         continue;
       }
@@ -396,8 +421,10 @@ namespace pure::perception {
           3, 3) = Eigen::Matrix3d::Identity()
                 * std::max(1.0, 2.0 * measured * measured / (dt * dt));
       track.radius_m = detections[j].radius_m;
-      track.hits = 2;
-      track.confirmed = true;
+      // 候选航迹需连续多帧速度一致才确认，避免单帧质心漂移立即输出假目标。
+      track.hits = 1;
+      track.confirmed = options_.min_confirm_hits <= 1;
+      track.confirm_velocity = velocity;
       track.still_frames = 0;
       track.state_stamp_ns = header.stamp_ns;
       track.observed_stamp_ns = header.stamp_ns;
@@ -412,8 +439,7 @@ namespace pure::perception {
                              || track.still_frames > options_.max_static_frames
                              || header.stamp_ns
                                     >= track.observed_stamp_ns
-                                           + secondsToNs(
-                                               options_.prediction_valid_s);
+                                           + secondsToNs(options_.max_coast_s);
                        }),
         tracks_.end());
     last_output_ = output(header.stamp_ns);

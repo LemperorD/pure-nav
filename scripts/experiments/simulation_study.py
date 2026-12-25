@@ -2,16 +2,21 @@
 """Run reproducible planner/controller matrices and parameter sweeps."""
 
 import argparse
+import base64
 import csv
 import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'simulation'))
+from prepareGuganavSimulation import prepare  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -290,6 +295,87 @@ def run_spec(spec, output_root, timeout):
             path.write_text(original)
 
 
+def run_autoaim(output_root, timeout, duration=10.0):
+    """以 Gazebo 渲染相机跑自瞄闭环，按 2 Hz 抽帧并合成 mp4。"""
+    run_dir = output_root / 'autoaim'
+    run_dir.mkdir(parents=True, exist_ok=True)
+    snapshot = run_dir / 'autoaim.json'
+    nav_snapshot = run_dir / 'navigation.json'
+    snapshot.unlink(missing_ok=True)
+    frames_dir = run_dir / 'frames'
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    for old in frames_dir.glob('frame_*.jpg'):
+        old.unlink()
+    # 渲染相机自瞄需要目标车与渲染传感器，场景与 runSimulation.sh 默认一致。
+    aim_config = prepare('rmul_2026', 'simulation_robot', 'red',
+                         run_dir / 'simulation.yaml', render_sensors=True,
+                         target_robot=True)
+    command = [
+        str(SIM), '--config', str(aim_config),
+        '--autoaim-config', str(ROOT / 'config/simulation/autoaim.yaml'),
+        '--autoaim-snapshot', str(snapshot),
+        '--snapshot', str(nav_snapshot),
+        '--duration', f'{duration:.1f}', '--profile',
+    ]
+    env = dict(os.environ, GZ_PARTITION=f'pure_nav_autoaim_study_{os.getpid()}')
+    start = time.monotonic()
+    process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, text=True, env=env)
+    frame_index = 0
+    last_sample = 0.0
+    last_sequence = None
+    deadline = start + timeout
+    while process.poll() is None and time.monotonic() < deadline:
+        now = time.monotonic()
+        if now - last_sample >= .5:
+            last_sample = now
+            try:
+                data = json.loads(snapshot.read_text())
+                sequence = data.get('image', {}).get('sequence')
+                if sequence is not None and sequence != last_sequence:
+                    last_sequence = sequence
+                    url = data.get('image', {}).get('data_url')
+                    if isinstance(url, str) and url.startswith('data:image/jpeg;base64,'):
+                        (frames_dir / f'frame_{frame_index:04d}.jpg').write_bytes(
+                            base64.b64decode(url.split(',', 1)[1]))
+                        frame_index += 1
+            except (FileNotFoundError, json.JSONDecodeError):
+                pass
+        time.sleep(.05)
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+    stdout, stderr = process.communicate()
+    wall = time.monotonic() - start
+    report = parse_report(stdout)
+    mp4 = run_dir / 'autoaim.mp4'
+    if frame_index:
+        subprocess.run(
+            ['ffmpeg', '-y', '-framerate', '2',
+             '-i', str(frames_dir / 'frame_%04d.jpg'),
+             '-c:v', 'libx264', '-pix_fmt', 'yuv420p', str(mp4)],
+            check=False, capture_output=True)
+    if report:
+        report.update(name='autoaim', mode='autoaim', scenario='rendered_autoaim',
+                      duration=duration, wall_s=wall, returncode=process.returncode,
+                      sampled_frames=frame_index)
+        (run_dir / 'report.json').write_text(
+            json.dumps(report, ensure_ascii=False) + '\n')
+    (run_dir / 'stdout.log').write_text(stdout)
+    (run_dir / 'stderr.log').write_text(stderr)
+    return {
+        'name': 'autoaim', 'mode': 'autoaim', 'scenario': 'rendered_autoaim',
+        'planner': '', 'controller': '', 'planner_params': {},
+        'controller_params': {}, 'record': False,
+        'returncode': process.returncode, 'wall_s': wall, 'data': report,
+        'stderr_tail': stderr[-2000:],
+    }
+
+
 def csv_row(entry):
     data = entry.get('data', {})
     row = {
@@ -303,7 +389,8 @@ def csv_row(entry):
     for key in ('arrived', 'first_arrival_s', 'goal_distance_m',
                 'path_length_m', 'valid_commands', 'local_calls',
                 'local_ready', 'local_p50_ms', 'local_p95_ms',
-                'recording_files', 'recording_packets', 'recording_dropped'):
+                'recording_files', 'recording_packets', 'recording_dropped',
+                'autoaim_valid_solutions', 'autoaim_angular_error_rad'):
         row[key] = data.get(key, '')
     stages = data.get('profile', {}).get('stages', {})
     for stage in ('global_plan', 'local_plan', 'control', 'dynamic_tracker',
@@ -317,7 +404,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--mode',
                         choices=('matrix', 'tune', 'combine', 'validate',
-                                 'validate_tune', 'extra', 'final', 'all'),
+                                 'validate_tune', 'extra', 'final', 'autoaim',
+                                 'all'),
                         default='matrix')
     parser.add_argument('--output', type=Path,
                         default=ROOT / 'run/sim_study_20261224')
@@ -369,6 +457,36 @@ def main():
             'err', data.get('goal_distance_m'),
             'path', data.get('path_length_m'),
             'p95', data.get('local_p95_ms'), flush=True)
+        out = args.output / f'{args.mode}_results.json'
+        out.write_text(json.dumps(results, ensure_ascii=False, indent=2) + '\n')
+        if results:
+            rows = [csv_row(entry) for entry in results]
+            with (args.output / f'{args.mode}_results.csv').open('w', newline='') as stream:
+                writer = csv.DictWriter(stream, fieldnames=list(rows[0]),
+                                        lineterminator='\n')
+                writer.writeheader()
+                writer.writerows(rows)
+    if args.mode in ('autoaim', 'all'):
+        print('RUN autoaim', flush=True)
+        try:
+            entry = run_autoaim(args.output, args.timeout)
+        except Exception as error:
+            entry = {
+                'name': 'autoaim', 'mode': 'autoaim',
+                'scenario': 'rendered_autoaim', 'planner': '',
+                'controller': '', 'planner_params': {},
+                'controller_params': {}, 'record': False,
+                'returncode': -1, 'wall_s': 0.0, 'data': {},
+                'stderr_tail': repr(error),
+            }
+            print(f'FAILED autoaim: {error}', flush=True)
+        results.append(entry)
+        data = entry['data']
+        print(
+            '  rc', entry['returncode'], 'wall', f"{entry['wall_s']:.1f}",
+            'solutions', data.get('autoaim_valid_solutions'),
+            'angular_err_rad', data.get('autoaim_angular_error_rad'),
+            'frames', data.get('sampled_frames'), flush=True)
         out = args.output / f'{args.mode}_results.json'
         out.write_text(json.dumps(results, ensure_ascii=False, indent=2) + '\n')
         if results:
