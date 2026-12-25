@@ -1,85 +1,92 @@
 # 算法目录与论文阅读路径
 
-这里将每个主要算法单独成篇。系统总览用于理解模块如何协作，算法详解用于理解变量、假设、方程、流程、参数和失败条件。先读[数学建模](MODELING.md)，再选择你的学习路径。
+这里是全仓库 31 篇独立算法专题页的总索引。系统总览（导航/自瞄主线文档）负责把各层串成一条完整流水线，而这里的每篇专题页负责把单个算法的**通俗直觉、论文来源、原样参数、数学推导与失败边界**一次讲透。
 
-## 怎样读一篇算法文档
+> **建议用法：** 先看下面表格里的“一句话直觉”和“当前状态”，确认这个算法干什么、仓库里能不能直接切配置启用，再点进去读公式和参数。如果对坐标系、协方差或雅可比还不熟，先花 5 分钟翻一下[数学建模](MODELING.md)。
 
-每篇先列论文/作者资料与引用关系，然后列原样参数名、默认值及调参概要，再定义输入输出，最后推导原理并说明参数进入哪一条方程。先确认实现状态和配置来源，避免把上游未接入参数填入本仓库 YAML。
+## 怎样高效读一篇算法文档
 
-**实现状态**分为已接入产品、已有内核但仍需适配、仅上游源码、以及未接入的原理对比。**引用关系**分为原始算法论文、理论背景与工程文档。自有几何模型没有专属公开论文时，明确引用通用方法，不编造一一对应的论文。
+为了让你既能看懂原理、又不会把论文参数抄错进 YAML，全仓库的算法专题页采用统一阅读结构：
 
-正文和公式随离线 HTML 内嵌。论文链接需要联网；仓库已有 PDF 同时提供本地链接。没有本地文件的论文不会显示虚假的“离线 PDF”入口，出版页可能需要权限。
+1. **一句话直觉**：先用大白话说清它解决什么痛点、核心思路是什么；
+2. **来源与实现状态**：明确区分原始论文、理论背景与仓库自有建模，避免把“原理对比页”当成可切换产品；
+3. **原样参数与调参顺序**：参数名严格按当前配置文件或上游源码保留原样（绝不为了好看随意改名），并给出先调什么、后调什么的顺序；
+4. **输入输出数学合同与原理推导**：给出完整公式、推导步骤以及每个参数究竟进到了哪一条方程里。
 
-## 参数命名与复现要求
+**四种实现状态的含义：**
+- **已接入产品**：可以直接在配置文件中填写对应算法名启用；
+- **已有算法内核**：底层数学内核已经实现，接实车自主闭环时还需结合对应适配层；
+- **可选后端 / 独立模块**：需要按配置或编译开关启用；
+- **原理对比 / 扩展方向**：仅用于理解算法演进与对比取舍，当前未提供独立工厂产品。
 
-- 上游参数保留大小写、下划线和原始拼写；配置层级与 C++ 成员分开标注。
-- 本仓库已改名的适配键用映射表对应上游，不为文档统一术语而改代码。
-- 论文数学符号不自动等于代码变量；没有核验的作者实现时，明确标为教学符号或自有实现。
-- 表中默认值取自随附配置/头文件，设备、数据集、离散化与预处理改变后需重新验证，不能直接宣称复现论文结果。
-- 调参必须同时记录输入单位/参考系、噪声定义、输出误差、失效样例和耗时。
+正文和数学公式全部内嵌在离线 HTML 门户中；论文外链需要联网，仓库已收录 PDF 的论文同时提供本地直达链接。
 
-## 推荐顺序
+## 推荐学习顺序
 
-- 导航：LIO 总览 → 三种定位后端 → 地图表示 → 历史体素/高程/ROG-Map → A* 与 JPS → B 样条 → 底盘 PID/MPC。
-- 自瞄：成像与关键点 → PnP/IPPE → 恒速卡尔曼 → 整车/前哨/大小符模型 → 几何云台 → 云台 PID/MPC。
-- 扩展设计：先理解当前输入合同缺少什么，再读 ESDF、Hybrid A*、RRT/RRT*；这些条目不是可直接启用的产品。
+- **导航主线**：LIO 总览 → Point-LIO / Faster-LIO / Super-LIO → 地图表示 → ROG-Map / 高程 / M-detector → A* / JPS → B 样条 / EGO / MINCO / MPPI → 底盘 PID / MPC。
+- **自瞄主线**：视觉几何 → 颜色 / 神经网络检测 → PnP/IPPE → 恒速卡尔曼 → 整车 / 前哨 / 大小符模型 → 几何云台 / PID / MPC / 弹道拦截。
+- **原理对比拓展**：Dijkstra、Hybrid A*、RRT、RRT* 用于理解图搜索与采样规划的设计边界，它们不是当前可直接切换的规划产品。
 
-## 定位算法
+---
 
-| 独立文档 | 当前状态 | 论文入口及关系 |
-|---|---|---|
-| [Point-LIO：逐点时序与惯性融合](../slam-algorithms/POINT_LIO.md) | 已接入 24 维 input-state 内核 | [D. He et al., Point-LIO: Robust High-Bandwidth Light Detection and Ranging Inertial Odometry (2023)](https://doi.org/10.1002/aisy.202200459)；原始算法论文；先读状态设计与时间组织，再读实验。 |
-| [Faster-LIO：紧耦合滤波与 iVox 的边界](../slam-algorithms/FASTER_LIO.md) | 已接入迭代误差状态滤波内核 | [C. Bai et al., Faster-LIO: Lightweight Tightly Coupled Lidar-Inertial Odometry Using Parallel Sparse Incremental Voxels (2022)](https://doi.org/10.1109/LRA.2022.3152830)；原始论文；地图加速与滤波模型分开阅读。 |
-| [Super-LIO：误差状态滤波与紧凑地图](../slam-algorithms/SUPER_LIO.md) | 已接入 ESKF 内核 | [L. Wang et al., Super-LIO: A Robust and Efficient LiDAR-Inertial Odometry System with a Compact Mapping Strategy](https://arxiv.org/abs/2509.05723)；作者预印本；期刊信息见页面。 |
+## 1. 定位 / LIO 算法
 
-## 感知算法
+| 独立文档 | 一句话直觉 | 当前状态 | 论文入口及关系 |
+|---|---|---|---|
+| [Point-LIO](../slam-algorithms/POINT_LIO.md) | 把每个激光点和每个 IMU 样本按时间逐个更新，抗剧烈运动与 IMU 饱和 | 已接入 `pointlio`（支持 24 维 input 与 30 维 output 状态） | [D. He et al., Point-LIO (2023)](https://doi.org/10.1002/aisy.202200459)；原始论文 |
+| [Faster-LIO](../slam-algorithms/FASTER_LIO.md) | 整帧去畸变后做迭代误差状态滤波，用稀疏增量体素 iVox 加速近邻查找 | 已接入 `fasterlio`（迭代误差状态滤波 + 线性 iVox） | [C. Bai et al., Faster-LIO (2022)](https://doi.org/10.1109/LRA.2022.3152830)；原始论文 |
+| [Super-LIO](../slam-algorithms/SUPER_LIO.md) | ESKF 搭配紧凑的八子体素结构 OctVox 与查表近邻，减少建图内存与查询开销 | 已接入 `superlio`（ESKF + OctVox） | [L. Wang et al., Super-LIO](https://arxiv.org/abs/2509.05723)；作者预印本与期刊版 |
 
-| 独立文档 | 当前状态 | 论文入口及关系 |
-|---|---|---|
-| [历史体素累积：PersistentVoxelMap](../perception-algorithms/PERSISTENT_VOXEL.md) | 已有地形算法内核 | [P. Fankhauser et al., Robot-Centric Elevation Mapping with Uncertainty Estimates (2014)](https://doi.org/10.3929/ethz-a-010173654)；相关地形建模背景；本文代表点累积不是该文不确定度融合算法。 |
-| [局部高程与障碍高度：PerFrameHeightMap](../perception-algorithms/HEIGHT_MAP.md) | 已有地形算法内核 | [P. Fankhauser et al., Robot-Centric Elevation Mapping with Uncertainty Estimates (2014)](https://doi.org/10.3929/ethz-a-010173654)；高程地图与不确定度建模背景；当前分位数内核不是论文融合方法的复现。 |
-| [ROG-Map：概率占据与滑动局部地图](../perception-algorithms/ROG_MAP.md) | 已原生接入概率占据内核 | [Y. Ren et al., ROG-Map: An Efficient Robocentric Occupancy Grid Map for Large-scene and High-resolution LiDAR-based Motion Planning](https://arxiv.org/abs/2302.14819)；原始算法；重点阅读局部地图管理与增量膨胀。 |
-| [M-detector：基于遮挡关系的运动事件检测](../perception-algorithms/M_DETECTOR.md) | 已原生接入，自主模式可选 | [H. Wu et al., Moving Event Detection from LiDAR Point Streams (2024)](https://www.nature.com/articles/s41467-023-44554-8)；原始论文，注意出版页提供的更正链接。 |
-| [ESDF：距离查询与梯度避障](../perception-algorithms/ESDF.md) | 全局样条使用二维通行距离场，ROG-Map 提供可选三维距离调试切片 | [H. Oleynikova et al., Voxblox: Incremental 3D Euclidean Signed Distance Fields for On-Board MAV Planning (2017)](https://arxiv.org/abs/1611.03631)；相关距离场方法。 |
+## 2. 感知与地图算法
 
-## 规划算法
+| 独立文档 | 一句话直觉 | 当前状态 | 论文入口及关系 |
+|---|---|---|---|
+| [PersistentVoxelMap](../perception-algorithms/PERSISTENT_VOXEL.md) | 把多帧点云按体素留住代表点，避免单帧扫漏造成地面出现空洞 | 已有地形算法内核 | [P. Fankhauser et al. (2014)](https://doi.org/10.3929/ethz-a-010173654)；地形建模背景 |
+| [PerFrameHeightMap](../perception-algorithms/HEIGHT_MAP.md) | 在每个平面格子里用低分位数估地面高度，再按相对高度挑出障碍物 | 已有地形算法内核 | [P. Fankhauser et al. (2014)](https://doi.org/10.3929/ethz-a-010173654)；高程图背景 |
+| [ROG-Map](../perception-algorithms/ROG_MAP.md) | 跟着车体滑动的三维概率占据窗口，用射线区分空闲、占据和未知 | 已原生接入概率占据内核 | [Y. Ren et al., ROG-Map (2023)](https://arxiv.org/abs/2302.14819)；原始论文 |
+| [M-detector](../perception-algorithms/M_DETECTOR.md) | 通过“原来空着突然出现”等三类遮挡事件，直接从激光点流里揪出移动物体 | 已原生接入，自主模式可选（`algorithms.dynamic_obstacles: m_detector`） | [H. Wu et al., M-detector (2024)](https://www.nature.com/articles/s41467-023-44554-8)；原始论文 |
+| [ESDF](../perception-algorithms/ESDF.md) | 给每个空地标出“离最近障碍物还有几米”以及远离障碍的梯度方向 | 全局样条使用二维通行距离场；ROG-Map 可选导出三维距离切片 | [H. Oleynikova et al., Voxblox (2017)](https://arxiv.org/abs/1611.03631)；距离场方法背景 |
 
-| 独立文档 | 当前状态 | 论文入口及关系 |
-|---|---|---|
-| [Dijkstra：非负代价图上的最短路](../planning-algorithms/DIJKSTRA.md) | 原理对比，未提供独立产品 | [E. W. Dijkstra, A Note on Two Problems in Connexion with Graphs (1959)](https://doi.org/10.1007/BF01386390)；原始最短路论文。 |
-| [A*：用启发式引导图搜索](../planning-algorithms/A_STAR.md) | 原理对比，未提供独立产品 | [P. E. Hart, N. J. Nilsson & B. Raphael, A Formal Basis for the Heuristic Determination of Minimum Cost Paths (1968)](https://ai.stanford.edu/~nilsson/OnlinePubs-Nils/PublishedPapers/astar.pdf)；作者机构托管的原始论文。 |
-| [JPS：跳点剪枝与地形代价](../planning-algorithms/JPS.md) | 已接入自有二维实现 | [D. Harabor & A. Grastien, Online Graph Pruning for Pathfinding on Grid Maps (2011)](https://users.cecs.anu.edu.au/~dharabor/data/papers/harabor-grastien-aaai11.pdf)；原始 JPS 论文，先确认剪枝假设。 |
-| [B 样条优化：从 JPS 路径到平滑曲线](../planning-algorithms/BSPLINE.md) | 公共库与 jps_bspline 产品已接入 | [M. G. Cox, The Numerical Evaluation of B-Splines (1972)](https://doi.org/10.1093/imamat/10.2.134)；基函数递推的数学基础，不是当前规划产品的完整来源声明。 |
-| [EGO-Planner 地面适配](../navigation/GRID_ESDF_EGO.md) | 默认局部后端使用三次 B 样条反弹平滑 | [Zhou 等，EGO-Planner](https://arxiv.org/abs/2008.08835) |
-| [MINCO 地面局部轨迹](../planning-algorithms/MINCO.md) | 可选局部后端使用五次最小 jerk 系数求解 | [Wang 等，GCOPTER](https://arxiv.org/abs/2103.00190) |
-| [Hybrid A*：把朝向和运动学放进搜索](../planning-algorithms/HYBRID_A_STAR.md) | 扩展方向，未接入 | [D. Dolgov et al., Path Planning for Autonomous Vehicles in Unknown Semi-structured Environments (2010)](https://doi.org/10.1177/0278364909359210)；相关原始工作，注意车辆模型与本车差异。 |
-| [RRT：在连续空间随机扩展可行树](../planning-algorithms/RRT.md) | 原理对比，未接入 | [S. M. LaValle, Rapidly-Exploring Random Trees: A New Tool for Path Planning (1998)](https://msl.cs.illinois.edu/~lavalle/papers/Lav98c.pdf)；作者机构托管技术报告。 |
-| [RRT*：用重连逐步改善采样路径](../planning-algorithms/RRT_STAR.md) | 原理对比，未接入 | [S. Karaman & E. Frazzoli, Incremental Sampling-based Algorithms for Optimal Motion Planning](https://arxiv.org/abs/1005.0416)；RRT* 的原始理论工作。 |
+## 3. 路径与轨迹规划算法
 
-## 底盘控制算法
+| 独立文档 | 一句话直觉 | 当前状态 | 论文入口及关系 |
+|---|---|---|---|
+| [Dijkstra](../planning-algorithms/DIJKSTRA.md) | 像水波一样从起点向四周均匀扩散，保证在非负代价图上找到最短路 | 原理对比，未提供独立产品 | [E. W. Dijkstra (1959)](https://doi.org/10.1007/BF01386390)；原始论文 |
+| [A*](../planning-algorithms/A_STAR.md) | 给水波装上“指向终点的指南针”（启发函数），大幅减少无效搜索 | 已接入 `astar` 与 `astar_bspline` 产品 | [P. E. Hart et al. (1968)](https://ai.stanford.edu/~nilsson/OnlinePubs-Nils/PublishedPapers/astar.pdf)；原始论文 |
+| [JPS](../planning-algorithms/JPS.md) | 在空旷栅格里“一步跳到拐角”，跳过中间大量对称网格，大幅提速 | 已接入 `jps` 与 `jps_bspline`（亦为 `grid_esdf_*` 全局/局部前端） | [D. Harabor & A. Grastien (2011)](https://users.cecs.anu.edu.au/~dharabor/data/papers/harabor-grastien-aaai11.pdf)；原始论文 |
+| [B 样条优化](../planning-algorithms/BSPLINE.md) | 把生硬的折线拉成光滑连续曲线，移动单个控制点只影响局部一段 | 公共库与 `astar_bspline` / `jps_bspline` / `grid_esdf_ego` 已接入 | [M. G. Cox (1972)](https://doi.org/10.1093/imamat/10.2.134)；基函数递推数学基础 |
+| [EGO-Planner 地面适配](../navigation/GRID_ESDF_EGO.md) | 撞到障碍时找一个参考方向把轨迹“弹出去”，局部无需维护三维 ESDF | **默认规划后端** `grid_esdf_ego` | [X. Zhou et al., EGO-Planner (2020)](https://arxiv.org/abs/2008.08835)；原始论文 |
+| [MINCO 地面局部轨迹](../planning-algorithms/MINCO.md) | 用分段五次多项式最小化加加速度（jerk），并支持两阶段 ESDF/时间联合优化 | 已接入 `grid_esdf_minco` 与 `grid_esdf_minco_opt` | [Z. Wang et al., GCOPTER/MINCO (2022)](https://arxiv.org/abs/2103.00190)；原始论文 |
+| [MPPI](../planning-algorithms/MPPI.md) | 每帧随机撒出一批速度序列向前推演，按避障与贴线代价加权融合出最优速度 | 已接入 `grid_esdf_mppi` | [G. Williams et al., MPPI (2018)](https://arc.aiaa.org/doi/10.2514/1.G001921)；原始论文 |
+| [NeuPAN](../navigation/NEUPAN.md) | 将端到端近端避障求解器作为独立 CPU 求解进程接入局部规划，输出定时速度 | 已接入 `grid_esdf_neupan` | 见[NeuPAN 接入说明](../navigation/NEUPAN.md) |
+| [Hybrid A*](../planning-algorithms/HYBRID_A_STAR.md) | 把车头朝向和最小转弯半径放进搜索状态，用圆弧运动基元替代折线 | 扩展方向，未接入 | [D. Dolgov et al. (2010)](https://doi.org/10.1177/0278364909359210)；原始论文 |
+| [RRT](../planning-algorithms/RRT.md) | 在连续空间随机撒点，从最近树节点一步步长向采样点，快速探通高维窄口 | 原理对比，未接入 | [S. M. LaValle (1998)](https://msl.cs.illinois.edu/~lavalle/papers/Lav98c.pdf)；原始技术报告 |
+| [RRT*](../planning-algorithms/RRT_STAR.md) | 在 RRT 长树的基础上不断给邻近节点“换更短的父节点”，渐近逼近最优路径 | 原理对比，未接入 | [S. Karaman & E. Frazzoli (2011)](https://arxiv.org/abs/1005.0416)；原始论文 |
 
-| 独立文档 | 当前状态 | 论文入口及关系 |
-|---|---|---|
-| [全向底盘 PID：轨迹误差到车体系速度](../control-algorithms/OMNI_PID.md) | 已接入 omni_pid 产品 | [K. J. Åström & T. Hägglund, The Future of PID Control (2001)](https://doi.org/10.1016/S0967-0661(01)00062-4)；PID 设计与局限的理论背景；当前产品不是论文完整控制系统的复现。 |
-| [底盘 MPC：有限时域轨迹跟踪](../control-algorithms/BASE_MPC.md) | 已接入 mpc 产品 | [D. Q. Mayne et al., Constrained Model Predictive Control: Stability and Optimality (2000)](https://doi.org/10.1016/S0005-1098(99)00214-9)；约束 MPC 的理论背景；递归可行性与稳定性需要额外假设，当前产品未因此宣称满足全部条件。 |
+## 4. 底盘控制算法
 
-## 自瞄算法
+| 独立文档 | 一句话直觉 | 当前状态 | 论文入口及关系 |
+|---|---|---|---|
+| [全向底盘 PID](../control-algorithms/OMNI_PID.md) | 看当前偏差（P）、历史积压（I）和变化趋势（D）算纠偏速度，再转回底盘系 | 已接入 `omni_pid`（支持普通法线与小陀螺） | [K. J. Åström & T. Hägglund (2001)](https://doi.org/10.1016/S0967-0661(01)00062-4)；理论背景 |
+| [底盘 MPC](../control-algorithms/BASE_MPC.md) | 往前看未来 1 秒轨迹，综合跟踪误差、限速和平滑度求解最优速度序列，每步只执行第一步 | 已接入 `mpc`（acados + HPIPM，支持普通法线与小陀螺） | [D. Q. Mayne et al. (2000)](https://doi.org/10.1016/S0005-1098(99)00214-9)；理论背景 |
 
-| 独立文档 | 当前状态 | 论文入口及关系 |
-|---|---|---|
-| [颜色连通域检测：从 RGB 到目标候选框](../autoaim-algorithms/COLOR_DETECTOR.md) | 已接入原型 color_detector | [A. Rosenfeld & J. L. Pfaltz, Sequential Operations in Digital Picture Processing (1966)](https://www.cs.virginia.edu/~jlp/66.sequential.op.pdf)；作者机构托管论文；连通区域处理的历史背景，当前实现为简单 BFS。 |
-| [神经网络关键点检测：模型契约与 NMS](../autoaim-algorithms/ARMOR_NETWORK.md) | 装甲板与符网络检测产品已接入 | [J. Redmon et al., You Only Look Once: Unified, Real-Time Object Detection (CVPR 2016)](https://arxiv.org/abs/1506.02640)；单阶段检测的原始背景；不是当前关键点模型的完整来源。 |
-| [PnP / IPPE：平面关键点到三维位姿](../autoaim-algorithms/PNP_IPPE.md) | 已用于装甲板几何估计 | [T. Collins & A. Bartoli, Infinitesimal Plane-Based Pose Estimation (2014)](https://doi.org/10.1007/s11263-014-0725-5)；当前所用平面位姿算法的原始论文。 |
-| [恒速卡尔曼：位置、速度与短期预测](../autoaim-algorithms/CONSTANT_VELOCITY.md) | 已接入 constant_velocity 原型 | [R. E. Kalman, A New Approach to Linear Filtering and Prediction Problems (1960)](https://doi.org/10.1115/1.3662552)；线性滤波的原始理论。 |
-| [整车 EKF：双半径四装甲板模型](../autoaim-algorithms/VEHICLE_EKF.md) | 已接入 vehicle_ekf 产品 | [G. Welch & G. Bishop, An Introduction to the Kalman Filter, TR 95-041](https://www.cs.utexas.edu/~pstone/Courses/393Rfall15/readings/Welch%2BBishop-TR-95.pdf)；EKF 的通用理论与推导背景，不是此 11 维车模的原始论文。 |
-| [前哨站 EKF：固定中心三板旋转](../autoaim-algorithms/OUTPOST_EKF.md) | 已接入 outpost 产品 | [G. Welch & G. Bishop, An Introduction to the Kalman Filter, TR 95-041](https://www.cs.utexas.edu/~pstone/Courses/393Rfall15/readings/Welch%2BBishop-TR-95.pdf)；通用 EKF 方法背景；三板几何是本仓库模型。 |
-| [小符预测：三维圆平面与线性相位](../autoaim-algorithms/RUNE_SMALL.md) | 已接入 rune_small 产品 | [G. H. Golub & V. Pereyra, The Differentiation of Pseudo-Inverses and Nonlinear Least Squares Problems Whose Variables Separate (1973)](https://doi.org/10.1137/0710036)；线性/可分离最小二乘背景；当前线性相位为仓库自有模型，不是论文中的能量机关算法。 |
-| [大符预测：积分正弦相位与频率搜索](../autoaim-algorithms/RUNE_LARGE.md) | 已接入 rune_large 产品，真实回放仍需验收 | [G. H. Golub & V. Pereyra, The Differentiation of Pseudo-Inverses and Nonlinear Least Squares Problems Whose Variables Separate (1973)](https://doi.org/10.1137/0710036)；可分离非线性最小二乘的理论背景；本文网格搜索与 IRLS 是当前实现策略。 |
-| [几何云台解算：三维位置到视线角度](../autoaim-algorithms/GEOMETRIC_GIMBAL.md) | 已接入 gimbal 位置模式 | [S. Hutchinson, G. D. Hager & P. I. Corke, A Tutorial on Visual Servo Control (1996)](https://doi.org/10.1109/70.538972)；视觉几何到反馈闭环的背景；本页视线 atan2 是通用几何，未声称实现论文全部视觉伺服。 |
-| [云台 PID：角速度前馈与反馈阻尼](../autoaim-algorithms/GIMBAL_PID.md) | 已接入 gimbal_pid 速度模式 | [K. J. Åström & T. Hägglund, The Future of PID Control (2001)](https://doi.org/10.1016/S0967-0661(01)00062-4)；PID 设计背景；本页双轴参考前馈和重置合同以代码为准。 |
-| [云台 MPC：一阶速度环与盒约束 QP](../autoaim-algorithms/GIMBAL_MPC.md) | 已接入 gimbal_mpc 速度模式 | [D. Q. Mayne et al., Constrained Model Predictive Control: Stability and Optimality (2000)](https://doi.org/10.1016/S0005-1098(99)00214-9)；有限时域约束控制背景；当前有限迭代、未收敛拒绝与模型假设需单独验证。 |
-| [弹道云台：拦截时间、发射方向与发射许可](../autoaim-algorithms/GIMBAL_BALLISTIC.md) | 已接入 gimbal_ballistic 位置模式 | [Projectile motion](https://en.wikipedia.org/wiki/Projectile_motion)；恒定重力无阻力抛体背景；发射许可、枪口偏移和实车命中率仍是仓库扩展边界。 |
+## 5. 自瞄算法
 
-## 接入与验收
+| 独立文档 | 一句话直觉 | 当前状态 | 论文入口及关系 |
+|---|---|---|---|
+| [颜色连通域检测](../autoaim-algorithms/COLOR_DETECTOR.md) | 用红蓝颜色阈值挑出灯条或色块并做连通区域搜索，零模型快速跑通原型 | 已接入原型 `color_detector` | [A. Rosenfeld & J. L. Pfaltz (1966)](https://www.cs.virginia.edu/~jlp/66.sequential.op.pdf)；历史背景 |
+| [神经网络关键点检测](../autoaim-algorithms/ARMOR_NETWORK.md) | 一次前向推理同时输出目标框、类别和精确四角点/五关键点，经逆 letterbox 与 NMS 还原像素 | 已接入 ONNX / OpenVINO / CUDA 检测产品 | [J. Redmon et al., YOLO (2016)](https://arxiv.org/abs/1506.02640)；单阶段检测背景 |
+| [PnP / IPPE](../autoaim-algorithms/PNP_IPPE.md) | 利用装甲板已知的真实宽高和四个图像角点，反推出装甲板的三维距离和朝向 | 已用于装甲板与符几何估计 | [T. Collins & A. Bartoli, IPPE (2014)](https://doi.org/10.1007/s11263-014-0725-5)；原始论文 |
+| [恒速卡尔曼](../autoaim-algorithms/CONSTANT_VELOCITY.md) | 假设目标短时间内匀速直线运动，用经典线性卡尔曼滤波平滑位置、估出速度并外推 | 已接入 `constant_velocity`（可选雷达速度辅助短时丢失保持） | [R. E. Kalman (1960)](https://doi.org/10.1115/1.3662552)；原始论文 |
+| [整车 EKF](../autoaim-algorithms/VEHICLE_EKF.md) | 把四块装甲板统一建成绕车心旋转的 11 维刚体，解决小陀螺换面时的速度跳变 | 已接入 `vehicle_ekf` 产品 | [G. Welch & G. Bishop, TR 95-041](https://www.cs.utexas.edu/~pstone/Courses/393Rfall15/readings/Welch%2BBishop-TR-95.pdf)；EKF 理论背景 |
+| [前哨站 EKF](../autoaim-algorithms/OUTPOST_EKF.md) | 利用固定中心、已知半径、三块装甲板相隔 120° 的强几何约束稳定跟踪旋转前哨 | 已接入 `outpost` 产品 | [G. Welch & G. Bishop, TR 95-041](https://www.cs.utexas.edu/~pstone/Courses/393Rfall15/readings/Welch%2BBishop-TR-95.pdf)；EKF 理论背景 |
+| [小符预测](../autoaim-algorithms/RUNE_SMALL.md) | 先拟合扇叶所在的固定三维圆平面，再用匀速旋转相位 \(\theta(t)=a+bt\) 外推击打点 | 已接入 `rune_small` 产品 | [G. H. Golub & V. Pereyra (1973)](https://doi.org/10.1137/0710036)；最小二乘背景 |
+| [大符预测](../autoaim-algorithms/RUNE_LARGE.md) | 面对正弦变速旋转的大符，搜索调制频率并拟合连续积分相位，预测未来命中角 | 已接入 `rune_large` 产品（真实视频回放仍需验收） | [G. H. Golub & V. Pereyra (1973)](https://doi.org/10.1137/0710036)；可分离非线性最小二乘背景 |
+| [几何云台解算](../autoaim-algorithms/GEOMETRIC_GIMBAL.md) | 把目标三维坐标减掉云台偏移后，直接用 `atan2` 算出目标视线 yaw / pitch 角 | 已接入 `gimbal` 位置模式 | [S. Hutchinson et al. (1996)](https://doi.org/10.1109/70.538972)；视觉伺服背景 |
+| [云台 PID](../autoaim-algorithms/GIMBAL_PID.md) | 用目标角速度做前馈、角度误差做反馈，输出云台角速度指令并避免跨 ±π 绕远路 | 已接入 `gimbal_pid` 速度模式 | [K. J. Åström & T. Hägglund (2001)](https://doi.org/10.1016/S0967-0661(01)00062-4)；理论背景 |
+| [云台 MPC](../autoaim-algorithms/GIMBAL_MPC.md) | 把云台速度环的滞后建进一阶离散模型，结合未来 0.2 s 预测轨迹求盒约束最优角速度 | 已接入 `gimbal_mpc` 速度模式 | [D. Q. Mayne et al. (2000)](https://doi.org/10.1016/S0005-1098(99)00214-9)；理论背景 |
+| [弹道云台](../autoaim-algorithms/GIMBAL_BALLISTIC.md) | 同时计入发射延迟、飞行时间与重力下坠，数值求解低弧拦截方向并输出发射许可建议 | 已接入 `gimbal_ballistic` 位置模式 | [Projectile motion](https://en.wikipedia.org/wiki/Projectile_motion)；无阻力抛体几何背景 |
 
-论文的原系统、保留的上游代码、原生适配产品和实车运行结果是四个层次。特别是当前三种 LIO 的原生地图都经过统一适配，不应根据产品名称推断完整复现 iVox 或 OctVox。完整验收路径见[建模验证](VALIDATION.md)，已有文献与本地文件见[论文索引](../research/PAPERS.md)。
+## 接入与验收边界
+
+请始终区分四个层次：**论文原系统**、**仓库保留的上游代码**、**本项目原生适配产品**、**你的实车验证结果**。尤其是三种 LIO 都经过了统一的原生适配接口，不要仅凭名字假设所有上游特性都已照搬。完整实验方法见[建模验证](VALIDATION.md)，已有文献与本地 PDF 汇总见[论文索引](../research/PAPERS.md)。

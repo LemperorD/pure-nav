@@ -1,5 +1,7 @@
 # 历史体素累积：PersistentVoxelMap
 
+> **一句话看懂：** 单帧激光点云比较稀疏，地面常有扫漏的空洞；PersistentVoxelMap 在体素格子里**持续保留并更新多帧代表点**，让下游地形分析拿到更密、更稳的局部几何，但注意它本身还不等于完整的地形语义快照。
+
 ## 先读来源：论文与实现关系
 
 - [P. Fankhauser et al., Robot-Centric Elevation Mapping with Uncertainty Estimates (2014)](https://doi.org/10.3929/ethz-a-010173654)：相关地形建模背景；本文代表点累积不是该文不确定度融合算法。

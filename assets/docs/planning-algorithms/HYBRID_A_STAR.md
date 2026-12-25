@@ -1,5 +1,7 @@
 # Hybrid A*：把朝向和运动学放进搜索
 
+> **一句话看懂：** 普通 A* 把车当成能原地任意转向的质点，对带最小转弯半径的车（如阿克曼/差速车）可能搜出根本拐不过去的死弯；Hybrid A* 把**车头朝向 \(\psi\) 也放进搜索状态**，用符合运动学的圆弧基元向外扩展。
+
 ## 先读来源：论文与实现关系
 
 - [D. Dolgov et al., Path Planning for Autonomous Vehicles in Unknown Semi-structured Environments (2010)](https://doi.org/10.1177/0278364909359210)：相关原始工作，注意车辆模型与本车差异。

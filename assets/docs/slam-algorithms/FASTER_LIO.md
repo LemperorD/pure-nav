@@ -1,5 +1,7 @@
 # Faster-LIO：紧耦合滤波与 iVox 的边界
 
+> **一句话看懂：** Faster-LIO 沿用 FAST-LIO2 的紧耦合迭代误差状态卡尔曼滤波（IEKF），用 IMU 消除一帧扫描内的运动畸变，再通过**稀疏增量体素哈希（iVox）**替代传统 k-d 树找近邻平面，在保持点面配准精度的同时大幅降低查找耗时。
+
 ## 先读来源：论文与实现关系
 
 - [C. Bai et al., Faster-LIO: Lightweight Tightly Coupled Lidar-Inertial Odometry Using Parallel Sparse Incremental Voxels (2022)](https://doi.org/10.1109/LRA.2022.3152830)：原始论文；地图加速与滤波模型分开阅读。

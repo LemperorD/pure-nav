@@ -1,5 +1,7 @@
 # 整车 EKF：双半径四装甲板模型
 
+> **一句话看懂：** 敌方打小陀螺时四块装甲板轮流出现，只追单块板会在换面瞬间算出离谱的瞬移速度；整车 EKF 用 **11 维状态把车心、转速和前后/左右双半径及高差统一建模**，让换面变成同一个刚体旋转的自然延续。
+
 ## 先读来源：论文与实现关系
 
 - [G. Welch & G. Bishop, An Introduction to the Kalman Filter, TR 95-041](https://www.cs.utexas.edu/~pstone/Courses/393Rfall15/readings/Welch%2BBishop-TR-95.pdf)：EKF 的通用理论与推导背景，不是此 11 维车模的原始论文。

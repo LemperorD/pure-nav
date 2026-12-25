@@ -1,5 +1,7 @@
 # ESDF：距离查询与梯度避障
 
+> **一句话看懂：** 占据地图只告诉你“这一格撞不撞”，但轨迹优化想知道“**往哪边挪 5 cm 能离墙更远**”。ESDF 给每个格子算好到最近障碍的带符号欧氏距离（空地为正、障碍内为负），它的梯度天然指着远离障碍物的方向。
+
 ## 先读来源：论文与实现关系
 
 - [H. Oleynikova et al., Voxblox: Incremental 3D Euclidean Signed Distance Fields for On-Board MAV Planning (2017)](https://arxiv.org/abs/1611.03631)：相关距离场方法，不是当前工程实现来源声明。

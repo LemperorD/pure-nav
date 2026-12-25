@@ -1,5 +1,7 @@
 # 颜色连通域检测：从 RGB 到目标候选框
 
+> **一句话看懂：** 不需要训练神经网络、也不依赖 GPU——直接按红蓝通道差值把画面里的灯条色块抠出来，再用广度优先搜索（BFS）连成候选框，适合零门槛快速跑通仿真与调试闭环。
+
 ## 先读来源：论文与实现关系
 
 - [A. Rosenfeld & J. L. Pfaltz, Sequential Operations in Digital Picture Processing (1966)](https://www.cs.virginia.edu/~jlp/66.sequential.op.pdf)：作者机构托管论文；连通区域处理的历史背景，当前实现为简单 BFS。

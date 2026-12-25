@@ -1,5 +1,7 @@
 # JPS：跳点剪枝与地形代价
 
+> **一句话看懂：** 在大片空旷栅格上，A* 要一格一格把大量等价的直路斜路都塞进队列；**JPS（跳点搜索）会沿直线和对角线一口气“跳”到真正的障碍拐角（强迫邻居）才停下入队**，在规则空旷地图上比 A* 快出一个量级。
+
 ## 先读来源：论文与实现关系
 
 - [D. Harabor & A. Grastien, Online Graph Pruning for Pathfinding on Grid Maps (2011)](https://users.cecs.anu.edu.au/~dharabor/data/papers/harabor-grastien-aaai11.pdf)：原始 JPS 论文，先确认剪枝假设。

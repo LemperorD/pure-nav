@@ -1,5 +1,7 @@
 # 神经网络关键点检测：模型契约与 NMS
 
+> **一句话看懂：** 相比颜色阈值怕反光和杂色，神经网络检测一次前向推理就能同时认出装甲板/能量机关的类别、位置框和精确角点；核心工程细节在于**输入归一化、letterbox 缩放逆变换、关键点顺序契约以及按 IoU 去重的 NMS**。
+
 ## 先读来源：论文与实现关系
 
 - [J. Redmon et al., You Only Look Once: Unified, Real-Time Object Detection (CVPR 2016)](https://arxiv.org/abs/1506.02640)：单阶段检测的原始背景；不是当前关键点模型的完整来源。

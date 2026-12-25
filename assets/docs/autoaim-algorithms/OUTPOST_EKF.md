@@ -1,5 +1,7 @@
 # 前哨站 EKF：固定中心三板旋转
 
+> **一句话看懂：** 前哨站中心固定不动、三块装甲板按 120° 均匀分布且半径已知——利用这个极强的物理先验，前哨站 EKF 只需 5 维状态就能极其稳健地估计旋转相位和转速，抗单帧抖动和短时遮挡能力很强。
+
 ## 先读来源：论文与实现关系
 
 - [G. Welch & G. Bishop, An Introduction to the Kalman Filter, TR 95-041](https://www.cs.utexas.edu/~pstone/Courses/393Rfall15/readings/Welch%2BBishop-TR-95.pdf)：通用 EKF 方法背景；三板几何是本仓库模型。

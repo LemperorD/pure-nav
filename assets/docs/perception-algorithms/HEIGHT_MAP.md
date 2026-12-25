@@ -1,5 +1,7 @@
 # 局部高程与障碍高度：PerFrameHeightMap
 
+> **一句话看懂：** PerFrameHeightMap 把当前点云按平面网格分桶，在每个格子里用**低分位数**估算地面基准高度，再把明显高于地面的点标成障碍——思路简单直观，适合快速分辨平地与立面障碍，但受限于单层地表假设。
+
 ## 先读来源：论文与实现关系
 
 - [P. Fankhauser et al., Robot-Centric Elevation Mapping with Uncertainty Estimates (2014)](https://doi.org/10.3929/ethz-a-010173654)：高程地图与不确定度建模背景；当前分位数内核不是论文融合方法的复现。

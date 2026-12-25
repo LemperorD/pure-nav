@@ -1,5 +1,7 @@
 # 小符预测：三维圆平面与线性相位
 
+> **一句话看懂：** 小符扇叶在固定三维平面内匀速画圆旋转——算法先拟合出这个三维圆平面与圆心，再把每次观测投影成圆周相位角并用直线 \(\theta(t)=a+bt\) 拟合，就能准确推算出子弹飞过去时扇叶会转到哪里。
+
 ## 先读来源：论文与实现关系
 
 - [G. H. Golub & V. Pereyra, The Differentiation of Pseudo-Inverses and Nonlinear Least Squares Problems Whose Variables Separate (1973)](https://doi.org/10.1137/0710036)：线性/可分离最小二乘背景；当前线性相位为仓库自有模型，不是论文中的能量机关算法。

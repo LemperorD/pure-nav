@@ -5,7 +5,8 @@ from html import escape
 
 # Protect code first: shell dollar signs and examples must remain literal.
 TOKENS = re.compile(r'(?P<code>^```[^\n]*\n.*?^```[^\n]*$|`[^`\n]+`)|'
-                    r'(?P<display>^\$\$[ \t]*\n(?P<block>.*?)^\$\$[ \t]*$)|'
+                    r'(?P<display>(?:^\$\$[ \t]*\n(?P<block>.*?)^\$\$[ \t]*$)|'
+                    r'(?:^\\\[[ \t]*\n(?P<bracket>.*?)^\\\][ \t]*$))|'
                     r'(?P<inline>\\\((?P<expr>[^\n]*?)\\\))', re.M | re.S)
 
 
@@ -16,7 +17,11 @@ def prepare_math(source):
         if match.group('code'):
             return match.group()
         display = match.group('display') is not None
-        tex = (match.group('block') if display else match.group('expr')).strip()
+        if display:
+            tex = (match.group('block') if match.group('block') is not None
+                   else match.group('bracket')).strip()
+        else:
+            tex = match.group('expr').strip()
         token = f'PURENAVMATHTOKEN{len(formulas)}END'
         formulas.append((token, tex, display))
         return '\n\n' + token + '\n\n' if display else token
