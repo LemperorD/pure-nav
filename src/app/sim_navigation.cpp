@@ -42,6 +42,7 @@
 #include "simulation/bridge/sentry_chassis_bridge.hpp"
 #include "simulation/bridge/sim_mcu.hpp"
 #include "simulation/bridge/stuck_recovery.hpp"
+#include "simulation/common/volume_truth.hpp"
 
 namespace {
   volatile std::sig_atomic_t stopping = 0;
@@ -542,8 +543,9 @@ int main(int argc, char** argv) {
           "--mcu-profile must be si_contract or firmware_snapshot");
     }
     if (gimbal_mode != "hold" && gimbal_mode != "sweep"
-        && gimbal_mode != "fixed") {
-      throw std::invalid_argument("--gimbal-mode must be hold, sweep or fixed");
+        && gimbal_mode != "fixed" && gimbal_mode != "duck") {
+      throw std::invalid_argument(
+          "--gimbal-mode must be hold, sweep, duck or fixed");
     }
     for (const double value :
          {mcu_delay_ms, mcu_jitter_ms, mcu_drop_rate, mcu_reorder_rate,
@@ -576,6 +578,12 @@ int main(int argc, char** argv) {
       autoaim_snapshot = snapshot.parent_path() / "autoaim.json";
     }
     auto sim_config = simulation::loadConfig(config);
+    if (gimbal_mode == "duck"
+        && (sim_config.backend != "gazebosim"
+            || sim_config.lidar_mount != "gimbal")) {
+      throw std::invalid_argument(
+          "duck mode requires the gimbal-mounted Gazebo vehicle");
+    }
     if (localization_mode != "truth" && sim_config.backend != "gazebosim") {
       throw std::invalid_argument(
           "--localization imu_fixture/lio requires Gazebo Sim backend");
@@ -897,6 +905,15 @@ int main(int argc, char** argv) {
     robot.length_m = sim_config.length_m;
     robot.width_m = sim_config.width_m;
     robot.height_m = sim_config.height_m;
+    // 低姿态保守外包络包含后端翘起部分；仅接近限高通道且关节反馈到位后才放行。
+    constexpr double kDuckHeightM = .40;
+    constexpr double kDuckPitchRad = .42;
+    constexpr double kDuckPitchTolRad = .025;
+    constexpr double kDuckEnterDistM = 2.0;
+    constexpr double kDuckExitDistM = 2.6;
+    constexpr core::Timestamp kDuckReleaseHoldNs = 500000000;
+    bool duck_active = false;
+    core::Timestamp last_duck_needed_ns = 0;
     robot.safety_margin_m = .1;
     robot.max_speed_mps = .8;
     robot.max_yaw_rate_rps = max_yaw_rate_override.value_or(
@@ -1294,6 +1311,10 @@ int main(int argc, char** argv) {
               [&] { autoaim->update(state.header); });
       }
 #endif
+      // 仅接近或穿过低净高通道时覆盖视觉跟踪俯仰，开阔区交还云台控制。
+      if (gz_sim && gimbal_mode == "duck" && duck_active) {
+        gz_sim->setGimbal(0.0, kDuckPitchRad);
+      }
       goal.header = state.header;
       goal.valid_until_ns = now + 500000000;
       if (recorder) {
@@ -1302,6 +1323,70 @@ int main(int argc, char** argv) {
       if (tick % 10 == 0 && (!custom_localization || capture_enabled)) {
         terrain = timed(profile, profile_stages, "terrain_truth",
                         [&] { return terrainTruth(state.header); });
+        if (gz_sim && gimbal_mode == "duck") {
+          // 改写 kPassage 前先计算距最近限高通道的距离，避免进入后误判为开阔区。
+          double min_passage_dist_m = std::numeric_limits<double>::infinity();
+          if (terrain.surface.valid()) {
+            const auto pos_xy = truth.pose.position.head<2>();
+            const double normal_clear =
+                sim_config.height_m + robot.safety_margin_m;
+            const double duck_clear = kDuckHeightM + robot.safety_margin_m;
+            for (std::size_t y = 0; y < terrain.surface.height; ++y) {
+              for (std::size_t x = 0; x < terrain.surface.width; ++x) {
+                const auto& cell =
+                    terrain.surface.cells[y * terrain.surface.width + x];
+                if (cell.type != core::TerrainType::kPassage
+                    || cell.support != core::GroundSupport::kSupported
+                    || cell.slope_rad >= .03
+                    || !std::isfinite(cell.clearance_m)
+                    || cell.clearance_m < duck_clear
+                    || cell.clearance_m >= normal_clear) {
+                  continue;
+                }
+                const double cx = terrain.surface.origin.x
+                                + (static_cast<double>(x) + .5)
+                                      * terrain.surface.resolution_m;
+                const double cy = terrain.surface.origin.y
+                                + (static_cast<double>(y) + .5)
+                                      * terrain.surface.resolution_m;
+                const double dist = std::hypot(cx - pos_xy.x(),
+                                               cy - pos_xy.y());
+                if (dist < min_passage_dist_m) {
+                  min_passage_dist_m = dist;
+                }
+              }
+            }
+          }
+          if (min_passage_dist_m <= kDuckEnterDistM) {
+            duck_active = true;
+            last_duck_needed_ns = now;
+          } else if (duck_active && min_passage_dist_m > kDuckExitDistM
+                     && now - last_duck_needed_ns >= kDuckReleaseHoldNs) {
+            duck_active = false;
+          }
+          const double pitch = gz_sim->controlState().gimbal_pitch_rad;
+          const bool lowered =
+              std::abs(pitch - kDuckPitchRad) < kDuckPitchTolRad;
+          const bool use_duck_envelope = duck_active && lowered;
+          robot.height_m = use_duck_envelope ? kDuckHeightM
+                                             : sim_config.height_m;
+          if (use_duck_envelope) {
+            // 仅处理射线同时测得地面和顶棚的平坦通道，保留原净高供规划器复核。
+            for (auto& cell : terrain.surface.cells) {
+              if (cell.type == core::TerrainType::kPassage
+                  && cell.support == core::GroundSupport::kSupported
+                  && cell.slope_rad < .03 && std::isfinite(cell.clearance_m)
+                  && cell.clearance_m
+                         >= robot.height_m + robot.safety_margin_m) {
+                cell.type = core::TerrainType::kFlat;
+                cell.traversal = core::Traversability::kTraversable;
+              }
+            }
+            terrain.volume = simulation::volumeTruth(
+                terrain.surface,
+                truth.pose.position.z() - sim_config.base_height_m);
+          }
+        }
         surface = timed(profile, profile_stages, "surface_snapshot", [&] {
           return std::make_shared<const core::GridMap2D>(terrain.surface);
         });
@@ -1913,6 +1998,9 @@ int main(int argc, char** argv) {
         << ",\"sentry_protocol_frames\":" << sentry_bridge.frames()
         << ",\"sentry_protocol_crc_errors\":" << sentry_bridge.crcErrors()
         << ",\"localization\":\"" << localization_mode << "\""
+        << ",\"gimbal_mode\":\"" << gimbal_mode << "\""
+        << ",\"navigation_height_m\":" << robot.height_m
+        << ",\"duck_active\":" << (duck_active ? "true" : "false")
         << ",\"lidar_mount\":\"" << mountName(active_mount) << "\""
         << ",\"mcu_profile\":\"" << mcu_profile << "\""
         << ",\"mcu_delay_ms\":" << mcu_delay_ms
