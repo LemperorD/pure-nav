@@ -1,0 +1,85 @@
+#include "simulation/sentry/course.hpp"
+#include "test_check.hpp"
+
+namespace {
+  using namespace pure::simulation::sentry;
+
+  void roundTrip() {
+    Course sim;
+    CHECK(sim.touring);
+    CHECK(!sim.field.free({-8.3, 4.15}));
+    CHECK(!sim.field.free({14.1, 0}));
+    CHECK(sim.field.free({0, 6.4}));
+    bool saw_ramp = false;
+    int folds = 0;
+    for (int i = 0; i < 2600 && !sim.arrived; ++i) {
+      const Phase last = sim.phase;
+      sim.advance();
+      if (last != sim.phase && sim.phase == Phase::kFolding) {
+        ++folds;
+        CHECK(sim.velocity().norm() < .1);
+        CHECK(std::abs(sim.data()->qvel[5]) < .2);
+      }
+      if (sim.phase == Phase::kPassage) {
+        CHECK(sim.fold() > .96);
+      }
+      if (i % 25 == 0) {
+        sim.scan();
+        CHECK(sim.points.size() > 1000);
+        for (const auto& point : sim.points) {
+          CHECK(point.allFinite());
+        }
+      }
+      saw_ramp |= sim.data()->qpos[2] > .22;
+    }
+    std::cout << "t=" << sim.data()->time << " distance=" << sim.travelled
+              << " clearance=" << sim.min_gap << " contacts=" << sim.contacts
+              << " crossings=" << sim.crossings << " yaw_peak=" << sim.max_rate
+              << '\n';
+    CHECK(saw_ramp);
+    CHECK(sim.arrived);
+    CHECK(sim.reached == 5);
+    CHECK(folds == 2);
+    CHECK(sim.crossings == 2);
+    CHECK(sim.contacts == 0);
+    CHECK(sim.min_gap > .01 && sim.min_gap < .08);
+    CHECK(sim.max_rate > 3);
+    CHECK((sim.position() - sim.stops.back()).norm() < .1);
+  }
+
+  void intervention() {
+    Course sim;
+    for (int i = 0; i < 700 && sim.position().x() < -.06; ++i) {
+      sim.advance();
+    }
+    CHECK(sim.phase == Phase::kPassage);
+    sim.cancel();
+    for (int i = 0; i < 50; ++i) {
+      sim.advance();
+    }
+    CHECK(sim.route.empty());
+    CHECK(sim.velocity().norm() < .01);
+    CHECK(sim.fold() > .97);
+    CHECK(!sim.navigate({-8.3, 4.15}));
+    CHECK(sim.rejected);
+    CHECK(sim.navigate({-3, 6.4}));
+    for (int i = 0; i < 400 && !sim.arrived; ++i) {
+      sim.advance();
+    }
+    CHECK(sim.arrived);
+    CHECK(sim.crossings == 0);
+    CHECK(sim.contacts == 0);
+    CHECK(sim.fold() < .05);
+    sim.reset();
+    sim.advance({0, -1});
+    CHECK(sim.route.empty() && sim.manual_active && !sim.touring);
+    CHECK(sim.velocity().y() < 0);
+    sim.reset(false);
+    CHECK(sim.travelled == 0 && sim.contacts == 0 && sim.route.empty());
+  }
+}  // namespace
+int main() {
+  pure_nav_test::run("sentry round trip", roundTrip);
+  pure_nav_test::run("sentry intervention", intervention);
+  return pure_nav_test::summary();
+}

@@ -205,3 +205,7 @@ if(PURE_NAV_BUILD_TESTS AND PURE_NAV_HAS_GAZEBO_SIM AND TARGET pure_nav_sim_navi
         $<TARGET_FILE:pure_nav_sim_navigation>)
     set_tests_properties(guganav_asset_scenarios PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE)
 endif()
+
+if(PURE_NAV_HAS_MUJOCO AND TARGET pure_nav_planner)
+    add_subdirectory(../simulation/sentry sentry)
+endif()
