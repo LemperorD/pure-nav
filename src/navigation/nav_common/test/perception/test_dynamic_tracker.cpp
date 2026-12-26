@@ -142,6 +142,23 @@ namespace {
     }
   }
 
+  void suppressesVerticalDrift() {
+    // 静态结构局部可见面变化会让质心在竖直方向漂移；地面目标只有水平
+    // 位移才算运动，竖直漂移不得建立动态航迹。
+    pure::perception::DynamicTracker tracker;
+    auto input = fixture();
+    for (int tick = 0; tick < 5; ++tick) {
+      syncHeader(input, 1000000000LL + tick * 200000000LL);
+      for (int i = 0; i < 5; ++i) {
+        LidarPoint point;
+        point.position = {float(2. + i * .01), 1.f, float(.4 + tick * .1)};
+        input.registered_scan.points.push_back(point);
+      }
+      require(tracker.update(input).empty(),
+              "vertical centroid drift tracked as moving target");
+    }
+  }
+
   void buildsTimeIndexedPrediction() {
     const Timestamp now = 1000000000LL;
     DynamicObstacle obstacle;
@@ -204,6 +221,7 @@ int main() {
     associatesTwoTargetsConsistently();
     dropsStoppedTarget();
     suppressesOversizedClusters();
+    suppressesVerticalDrift();
     buildsTimeIndexedPrediction();
     std::cout << "dynamic tracker velocity, identities, suppression, "
                  "prediction and session reset passed\n";

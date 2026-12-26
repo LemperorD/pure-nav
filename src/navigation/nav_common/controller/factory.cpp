@@ -148,7 +148,7 @@ namespace pure::controller {
           reset();
           task_ = route.task_id;
         }
-        TerrainGuard guard(g, in.robot, in.now_ns, c_.cell_age);
+        TerrainGuard guard(g, in.robot, in.now_ns, c_.cell_age, true);
         if (route.recovering) {
           reset();
           if (route.translation != TranslationMode::kTrackTrajectory

@@ -217,6 +217,85 @@ namespace pure::core {
     kUnreachable,
     kUnsafe
   };
+  /// @brief 局部规划早退的可观测拒绝原因，供诊断日志区分失败阶段。
+  enum class PlanRejectReason : std::uint8_t {
+    kNone,
+    kInvalidInput,
+    kInvalidRoute,
+    kTerrainGuardStart,
+    kTerrainGuard,
+    kVolumeGuardInput,
+    kVolumeGuardStart,
+    kVolumeGuardBounds,
+    kVolumeGuardOccupied,
+    kVolumeGuardUnknown,
+    kDynamicGuard,
+    kJpsFailed,
+    kGuideUnsafe,
+    kOptimizerFailed,
+    kTrajectoryKinematics,
+    kTrajectoryTerrain,
+    kTrajectoryVolume,
+    kTrajectoryDynamic,
+    kEmptyTrajectory
+  };
+  /// @brief 返回拒绝原因的稳定 ASCII 名称，用于 trace 日志和测试。
+  /// @param[in] reason 拒绝原因枚举。
+  /// @return 非空静态字符串。
+  inline const char* planRejectReasonName(PlanRejectReason reason) noexcept {
+    switch (reason) {
+      case PlanRejectReason::kNone:
+        return "none";
+      case PlanRejectReason::kInvalidInput:
+        return "invalid_input";
+      case PlanRejectReason::kInvalidRoute:
+        return "invalid_route";
+      case PlanRejectReason::kTerrainGuardStart:
+        return "terrain_guard_start";
+      case PlanRejectReason::kTerrainGuard:
+        return "terrain_guard";
+      case PlanRejectReason::kVolumeGuardInput:
+        return "volume_guard_input";
+      case PlanRejectReason::kVolumeGuardStart:
+        return "volume_guard_start";
+      case PlanRejectReason::kVolumeGuardBounds:
+        return "volume_guard_bounds";
+      case PlanRejectReason::kVolumeGuardOccupied:
+        return "volume_guard_occupied";
+      case PlanRejectReason::kVolumeGuardUnknown:
+        return "volume_guard_unknown";
+      case PlanRejectReason::kDynamicGuard:
+        return "dynamic_guard";
+      case PlanRejectReason::kJpsFailed:
+        return "jps_failed";
+      case PlanRejectReason::kGuideUnsafe:
+        return "guide_unsafe";
+      case PlanRejectReason::kOptimizerFailed:
+        return "optimizer_failed";
+      case PlanRejectReason::kTrajectoryKinematics:
+        return "trajectory_kinematics";
+      case PlanRejectReason::kTrajectoryTerrain:
+        return "trajectory_terrain";
+      case PlanRejectReason::kTrajectoryVolume:
+        return "trajectory_volume";
+      case PlanRejectReason::kTrajectoryDynamic:
+        return "trajectory_dynamic";
+      case PlanRejectReason::kEmptyTrajectory:
+        return "trajectory_empty";
+    }
+    return "unknown";
+  }
+  /// @brief 规划早退诊断：公开阶段原因、底层触发原因与位置/索引。
+  /// @note `position` 为拒绝检查点或失败地形格中心（m），`index` 为失败
+  ///       地形格/体素/障碍的线性下标，`sample_index` 为引导点或轨迹点下标。
+  ///       仅在 `PlanStatus` 非成功时写入。
+  struct PlanDiagnostic {
+    PlanRejectReason reason{PlanRejectReason::kNone};  ///< 阶段级拒绝原因。
+    PlanRejectReason detail{PlanRejectReason::kNone};  ///< 底层守卫/检查原因。
+    Vec3d position{Vec3d::Zero()};                     ///< 触发位置，m。
+    std::size_t index{0};         ///< 地形格、体素或障碍下标。
+    std::size_t sample_index{0};  ///< 引导点或轨迹点下标。
+  };
   /// @brief 平移执行方式，航向始终由当前控制周期的运动模式决定。
   enum class TranslationMode : std::uint8_t {
     kTrackTrajectory,  ///< 跟踪位置，速度仅为参考。
@@ -235,6 +314,7 @@ namespace pure::core {
     TranslationMode translation{TranslationMode::kTrackTrajectory};
     /// @brief 参考系中的实际任务终点（m），分段速度模式必填，区别于预测末点。
     std::optional<Vec3d> goal_position{};
+    PlanDiagnostic diagnostic{};  ///< 最近一次局部规划早退诊断。
   };
   /// @brief 地形输入，扫描已去畸变并变换到位姿参考系。
   struct TerrainInput {

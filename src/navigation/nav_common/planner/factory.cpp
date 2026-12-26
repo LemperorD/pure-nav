@@ -56,11 +56,24 @@ namespace pure::planner {
         return c_.frequency;
       }
       Trajectory globalPlan(const PlanningInput& in) override {
-        return plan(in, c_.grid_local.has_value(), true);
+        // 先保留历史外接方形策略；仅当方角误拒导致全局规划失败时，
+        // 回退到与任意航向一致的外接圆盘策略，避免已有可行路线被改变。
+        Trajectory legacy = plan(in, c_.grid_local.has_value(), true, false);
+        if (legacy.status == PlanStatus::kReady
+            || legacy.status == PlanStatus::kArrived) {
+          return legacy;
+        }
+        Trajectory exact = plan(in, c_.grid_local.has_value(), true, true);
+        if (exact.status == PlanStatus::kReady
+            || exact.status == PlanStatus::kArrived) {
+          return exact;
+        }
+        return legacy;
       }
       Trajectory localPlan(const PlanningInput& in,
                            const Trajectory& route) override {
         requireInit();
+        Trajectory out;
         const auto now = in.state.header.stamp_ns;
         if ((route.status != PlanStatus::kReady
              && route.status != PlanStatus::kArrived)
@@ -69,7 +82,10 @@ namespace pure::planner {
             || route.terrain_session != in.terrain.surface.header.session
             || !fresh(route.header, route.valid_until_ns, now)
             || route.waypoints.empty()) {
-          return {};
+          out.diagnostic.reason = PlanRejectReason::kInvalidRoute;
+          out.diagnostic.detail = PlanRejectReason::kInvalidRoute;
+          out.diagnostic.position = in.state.pose.position;
+          return out;
         }
         if (c_.grid_local) {
           return detail::gridLocalPlan(in, route, c_.cell_age, c_.speed,
@@ -87,7 +103,8 @@ namespace pure::planner {
           throw std::logic_error("planner must be initialized");
         }
       }
-      Trajectory plan(const PlanningInput& in, bool smooth, bool global) {
+      Trajectory plan(const PlanningInput& in, bool smooth, bool global,
+                      bool circular = false) {
         requireInit();
         Trajectory out;
         const auto now = in.state.header.stamp_ns;
@@ -123,7 +140,7 @@ namespace pure::planner {
             && in.goal.task != NavigationTask::kHold) {
           return out;
         }
-        TerrainGuard guard(g, in.robot, now, c_.cell_age);
+        TerrainGuard guard(g, in.robot, now, c_.cell_age, circular);
         const auto& start = in.state.pose.position;
         const auto goal = in.goal.task == NavigationTask::kHold
                             ? start

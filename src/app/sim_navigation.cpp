@@ -622,7 +622,13 @@ int main(int argc, char** argv) {
             std::cerr
                 << (planning ? "local_rejected" : "hold_rejected")
                 << " tick=" << tick
-                << " status=" << static_cast<int>(local.status)
+                << " status=" << static_cast<int>(local.status) << " reason="
+                << core::planRejectReasonName(local.diagnostic.reason)
+                << " detail="
+                << core::planRejectReasonName(local.diagnostic.detail)
+                << " reject_pos=" << local.diagnostic.position.transpose()
+                << " reject_index=" << local.diagnostic.index
+                << " reject_sample=" << local.diagnostic.sample_index
                 << " obstacles=" << obstacles.size() << " min_prediction_ns="
                 << (first == obstacles.end() ? -1 : first->valid_until_ns - now)
                 << " elapsed_ms="

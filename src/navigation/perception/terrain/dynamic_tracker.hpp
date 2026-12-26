@@ -10,12 +10,12 @@ namespace pure::perception {
   /// @brief 基于点云聚类的动态障碍跟踪参数。
   struct DynamicTrackerOptions {
     double cluster_resolution_m{0.25};  ///< 聚类栅格边长，m。
-    double min_speed_mps{0.15};         ///< 低于该速度按静态环境处理，m/s。
-    double max_speed_mps{5.0};          ///< 单步速度上限，m/s。
-    double association_gate_m{0.8};     ///< 航迹关联的最大质心距离，m。
-    double measurement_noise_m{0.12};   ///< 质心量测噪声标准差，m。
-    double process_noise_mps2{0.5};     ///< 加速度过程噪声标准差，m/s²。
-    double prediction_valid_s{2.5};     ///< 最后一次观测后的预测期限，s。
+    double min_speed_mps{0.15};      ///< 水平速度低于该值按静态环境处理，m/s。
+    double max_speed_mps{5.0};       ///< 水平单步速度上限，m/s。
+    double association_gate_m{0.8};  ///< 航迹关联的最大质心距离，m。
+    double measurement_noise_m{0.12};  ///< 质心量测噪声标准差，m。
+    double process_noise_mps2{0.5};    ///< 加速度过程噪声标准差，m/s²。
+    double prediction_valid_s{2.5};    ///< 最后一次观测后的预测期限，s。
     double max_coast_s{0.3};   ///< 航迹丢失后继续输出的短暂滑行时长，s。
     int max_lost_frames{12};   ///< 连续未关联帧数上限。
     int max_static_frames{3};  ///< 已确认航迹低于速度门限的保留帧数。

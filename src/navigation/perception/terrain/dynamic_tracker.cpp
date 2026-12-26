@@ -277,7 +277,9 @@ namespace pure::perception {
     track.confirmed = track.confirmed
                    || track.hits >= options_.min_confirm_hits;
     track.lost_frames = 0;
-    track.still_frames = velocity.norm() >= options_.min_speed_mps
+    // 动态障碍位于地面，竖直方向质心漂移多来自遮挡或可见面变化，不能
+    // 作为运动证据；速度门限只比较水平分量。
+    track.still_frames = velocity.head<2>().norm() >= options_.min_speed_mps
                            ? 0
                            : track.still_frames + 1;
     track.observed_stamp_ns = stamp_ns;
@@ -287,11 +289,11 @@ namespace pure::perception {
 
   bool DynamicTracker::consistentVelocity(const core::Vec3d& a,
                                           const core::Vec3d& b) const {
-    const double na = a.norm(), nb = b.norm();
+    const double na = a.head<2>().norm(), nb = b.head<2>().norm();
     if (na < options_.min_speed_mps || nb < options_.min_speed_mps) {
       return false;
     }
-    if (a.dot(b) < .707 * na * nb) {
+    if (a.head<2>().dot(b.head<2>()) < .707 * na * nb) {
       return false;
     }
     return std::max(na, nb) <= 2. * std::min(na, nb);
@@ -405,7 +407,7 @@ namespace pure::perception {
       }
       const Vec3d velocity =
           (detections[j].position - previous_clusters_[best].position) / dt;
-      const double speed = velocity.norm();
+      const double speed = velocity.head<2>().norm();
       if (speed < options_.min_speed_mps || speed > options_.max_speed_mps) {
         continue;
       }
