@@ -82,6 +82,10 @@ namespace pure::simulation::sentry {
     // 训练场横梁和立柱间距小，独立细化定位索引。实测对照见 SLAM_DEBUGGING。
     cfg.voxel_size_m = .1;
     cfg.index_resolution_m = .25;
+    // 出生点固定且没有人为注入的偏置。默认初始协方差在横向起步时
+    // 会放大早期匹配误差，仅在这个已知地图的仿真实例中收紧。
+    settings.profile["solver"]["initial_covariance"] = .001;
+    settings.profile["solver"]["measurement_variance"] = .001;
     cfg.initial_pose.position = Eigen::Map<const core::Vec3d>(data->site_xpos
                                                               + 3 * site);
     cfg.initial_pose.orientation =

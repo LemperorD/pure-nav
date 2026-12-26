@@ -412,8 +412,10 @@ namespace pure::simulation::sentry {
       w = 0;
     }
     posture(v, w);
-    // 预测停车点，防止手动命令或切换目标后惯性冲过边界。
-    if (!field.clear(estimate, estimate + v * .10)) {
+    // 手动驾驶可以一直满速朝墙开。按 5 m/s² 制动距离加 80 ms
+    // 控制和力跟踪余量预判，避免冲入膨胀区后连反向指令也被拦截。
+    const double horizon = manual_active ? .08 + v.norm() / 10. : .10;
+    if (!field.clear(estimate, estimate + v * horizon)) {
       v.setZero();
       if (!route.empty()) {
         setRoute(route.back());
@@ -485,7 +487,16 @@ namespace pure::simulation::sentry {
         return;
       }
       sensor = state.pose;
-      estimate = (sensor.position - sensor.orientation * mount_).head<2>();
+      const Point measured =
+          (sensor.position - sensor.orientation * mount_).head<2>();
+      // 用最近 100 ms 的底盘速度积分校验定位。单帧偏离超过 1.5 个
+      // 栅格时停车，避免仍标为 Tracking 的跳变把车引向墙体。
+      if (!measured.allFinite()
+          || (measured - estimate).norm() > 1.5 * Field::cell) {
+        tracking = false;
+        return;
+      }
+      estimate = measured;
       residual = (position() - estimate).norm();
       worst = std::max(worst, residual);
       ++estimates;

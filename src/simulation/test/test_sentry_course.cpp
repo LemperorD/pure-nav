@@ -75,6 +75,24 @@ namespace {
     }
     CHECK(sim.tracking && sim.estimates == 1);
   }
+
+  void pointTargets() {
+    // 横穿中场和沿西侧南下的起步方向不同于巡航路线，覆盖定位发散反例。
+    Course sim(true);
+    for (const Point& goal : std::array<Point, 3>{
+             {{7., 1.}, {10., -5.9}, {-10., -6.4}}
+    }) {
+      sim.reset(false);
+      CHECK(sim.navigate(goal));
+      for (int i = 0; i < 900 && !sim.arrived && !sim.rejected; ++i) {
+        sim.advance();
+      }
+      CHECK(sim.arrived && sim.tracking);
+      CHECK((sim.position() - goal).norm() < .12);
+      CHECK(sim.contacts == 0 && sim.worst < .08);
+    }
+  }
+
   void intervention() {
     Course sim(false);
     for (int i = 0; i < 700 && sim.position().x() < -.06; ++i) {
@@ -104,6 +122,15 @@ namespace {
     CHECK(sim.velocity().y() < 0);
     sim.reset(false);
     CHECK(sim.travelled == 0 && sim.contacts == 0 && sim.route.empty());
+    for (int i = 0; i < 200; ++i) {
+      sim.advance({-1.5, 0});
+    }
+    const double edge = sim.position().x();
+    CHECK(edge < -13. && sim.field.free(sim.position()));
+    for (int i = 0; i < 100; ++i) {
+      sim.advance({1.5, 0});
+    }
+    CHECK(sim.position().x() > edge + 2.5 && sim.contacts == 0);
   }
 }  // namespace
 int main(int argc, char** argv) {
@@ -119,5 +146,6 @@ int main(int argc, char** argv) {
   pure_nav_test::run("sentry round trip", roundTrip);
   pure_nav_test::run("sentry intervention", intervention);
   pure_nav_test::run("sentry pointlio", lioTrial);
+  pure_nav_test::run("sentry point targets", pointTargets);
   return pure_nav_test::summary();
 }
