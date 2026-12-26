@@ -29,6 +29,16 @@ namespace pure::app {
                                              const core::NavigationState& state,
                                              std::int64_t wall_ms,
                                              core::Timestamp now_ns);
+    /**
+     * @brief 读取并校验底盘运动模式请求（<snapshot>.motion.json），独立于目标。
+     * @param path 固定运动模式信箱路径，通常为 snapshot 路径加 .motion.json。
+     * @param state 当前定位，请求必须匹配其 session/frame。
+     * @param wall_ms 当前 Unix 毫秒。
+     * @return 有新合法切换请求时返回对应 ChassisMotion，否则返回 nullopt。
+     */
+    std::optional<core::ChassisMotion> pollMotion(
+        const std::filesystem::path& path, const core::NavigationState& state,
+        std::int64_t wall_ms);
     /** @brief 返回最近请求结果，供调试快照显示。 */
     const std::string& status() const noexcept {
       return status_;
@@ -37,6 +47,7 @@ namespace pure::app {
   private:
     std::int64_t minimum_issue_ms_;
     std::uint64_t last_id_{0};
+    std::uint64_t last_motion_id_{0};
     std::optional<core::NavigationGoal> active_;
     std::int64_t expires_ms_{0};
     std::string status_{"idle"};

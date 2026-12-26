@@ -1,10 +1,10 @@
 #include <cmath>
 
-#include "config/yaml.hpp"
 #include "backends/gazebo_classic/gazebo_classic.hpp"
 #include "backends/gazebo_sim/gazebo_sim.hpp"
 #include "backends/ignition/ignition_gazebo.hpp"
 #include "backends/mujoco/mujoco.hpp"
+#include "config/yaml.hpp"
 #include "simulation.hpp"
 
 namespace pure::simulation {
@@ -43,16 +43,20 @@ namespace pure::simulation {
         || config.step_size_s > 0.1) {
       throw std::invalid_argument("step_size_s must be in [1e-6, 0.1]");
     }
+    if (!std::isfinite(config.max_yaw_rate_rps)
+        || config.max_yaw_rate_rps <= 0.0 || config.max_yaw_rate_rps > 30.0) {
+      throw std::invalid_argument("max_yaw_rate_rps must be in (0, 30]");
+    }
   }
 
   GazeboClassicConfig loadConfig(const std::filesystem::path& path) {
     namespace cfg = common::config;
     const auto root = cfg::load(path);
-    cfg::keys(
-        root,
-        {"version", "backend", "world", "model", "step_size_s", "base_height_m",
-         "lidar_link", "chassis_link", "render_sensors", "navigation_envelope"},
-        "simulation");
+    cfg::keys(root,
+              {"version", "backend", "world", "model", "step_size_s",
+               "base_height_m", "lidar_link", "chassis_link", "render_sensors",
+               "navigation_envelope", "max_yaw_rate_rps"},
+              "simulation");
     cfg::version(root);
     const auto backend = cfg::value<std::string>(root, "backend");
     if (backend != "gazebo_classic" && backend != "gazebosim"
@@ -82,6 +86,9 @@ namespace pure::simulation {
     }
     if (root["render_sensors"]) {
       config.render_sensors = cfg::value<bool>(root, "render_sensors");
+    }
+    if (root["max_yaw_rate_rps"]) {
+      config.max_yaw_rate_rps = cfg::number(root, "max_yaw_rate_rps");
     }
     validateConfig(config);
     return config;

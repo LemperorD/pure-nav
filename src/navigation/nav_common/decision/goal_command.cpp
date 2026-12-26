@@ -106,4 +106,57 @@ namespace pure::app {
     goal.valid_until_ns = now_ns + 500000000;
     return goal;
   }
+
+  std::optional<core::ChassisMotion> GoalMailbox::pollMotion(
+      const std::filesystem::path& path, const core::NavigationState& state,
+      std::int64_t wall_ms) {
+    try {
+      if (path.empty() || !std::filesystem::exists(path)) {
+        return std::nullopt;
+      }
+      std::ifstream file(path, std::ios::binary);
+      char buffer[4097];
+      file.read(buffer, sizeof(buffer));
+      const auto size = file.gcount();
+      if (size <= 0 || size > 4096) {
+        return std::nullopt;
+      }
+      const auto root = YAML::Load(std::string(buffer, size));
+      namespace cfg = common::config;
+      cfg::keys(root,
+                {"version", "request_id", "session", "frame", "issued_ms",
+                 "expires_ms", "mode", "spin_rate_rps"},
+                "web motion");
+      cfg::version(root);
+      const auto id = cfg::value<std::uint64_t>(root, "request_id");
+      if (id == 0 || id <= last_motion_id_) {
+        return std::nullopt;
+      }
+      const auto issued = cfg::value<std::int64_t>(root, "issued_ms");
+      const auto expires = cfg::value<std::int64_t>(root, "expires_ms");
+      const auto session = cfg::value<std::uint64_t>(root, "session");
+      const auto frame = cfg::value<int>(root, "frame");
+      const auto mode = cfg::value<std::string>(root, "mode");
+      const double rate = cfg::value<double>(root, "spin_rate_rps");
+      if (issued < minimum_issue_ms_ || issued < 0 || issued > wall_ms + 1000
+          || issued < wall_ms - 30000 || expires <= wall_ms || expires <= issued
+          || expires - issued > 300000 || session != state.header.session
+          || frame != static_cast<int>(state.header.frame)
+          || !std::isfinite(rate) || std::abs(rate) > 30.0) {
+        return std::nullopt;
+      }
+      core::ChassisMotion motion{};
+      if (mode == "normal") {
+        motion = {core::ChassisMotionMode::kPathNormal, 0.0};
+      } else if (mode == "spin" && rate != 0.0) {
+        motion = {core::ChassisMotionMode::kSpin, rate};
+      } else {
+        return std::nullopt;
+      }
+      last_motion_id_ = id;
+      return motion;
+    } catch (const std::exception&) {
+      return std::nullopt;
+    }
+  }
 }  // namespace pure::app

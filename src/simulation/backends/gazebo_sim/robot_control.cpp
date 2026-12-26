@@ -37,6 +37,9 @@ namespace pure::simulation {
     core::Vec3d target_linear{core::Vec3d::Zero()},
         target_angular{core::Vec3d::Zero()};
     double target_yaw{0}, target_pitch{0}, pitch_min{-.785}, pitch_max{.5652};
+    bool world_yaw_hold{false};
+    double world_yaw_target{0};
+    double world_yaw_max_rate{12.0};
     core::Vec3d integral{core::Vec3d::Zero()};
     bool commanded{false}, bound{false};
     core::SimulationState state;
@@ -111,8 +114,20 @@ namespace pure::simulation {
     if (!std::isfinite(yaw_rad) || !std::isfinite(pitch_rad)) {
       throw std::invalid_argument("gimbal target must be finite");
     }
+    impl_->world_yaw_hold = false;
     impl_->target_yaw = yaw_rad;
     impl_->target_pitch = pitch_rad;
+  }
+  void RobotControl::gimbalWorldYawHold(double world_yaw_rad, double pitch_rad,
+                                        double max_joint_rate_rps) {
+    if (!std::isfinite(world_yaw_rad) || !std::isfinite(pitch_rad)
+        || !std::isfinite(max_joint_rate_rps) || max_joint_rate_rps <= 0.0) {
+      throw std::invalid_argument("world gimbal hold target must be finite");
+    }
+    impl_->world_yaw_hold = true;
+    impl_->world_yaw_target = world_yaw_rad;
+    impl_->target_pitch = pitch_rad;
+    impl_->world_yaw_max_rate = max_joint_rate_rps;
   }
   core::SimulationState RobotControl::truth() const {
     return impl_->state;
@@ -139,15 +154,31 @@ namespace pure::simulation {
       return;
     }
     // Only the actual turret joints receive these independent servo commands.
-    const double yaw_error = std::remainder(p.target_yaw - position(p.yaw, ecm),
-                                            2 * std::acos(-1.));
+    const double two_pi = 2.0 * std::acos(-1.0);
+    double yaw_cmd = 0.0;
+    if (p.world_yaw_hold) {
+      const auto pose = gz::sim::worldPose(p.chassis, ecm);
+      const double chassis_yaw = pose.Rot().Yaw();
+      const auto w_world =
+          gz::sim::Link(p.chassis).WorldAngularVelocity(ecm).value_or(
+              gz::math::Vector3d::Zero);
+      const double target_rel = std::remainder(p.world_yaw_target - chassis_yaw,
+                                               two_pi);
+      const double yaw_error = std::remainder(target_rel - position(p.yaw, ecm),
+                                              two_pi);
+      yaw_cmd = std::clamp(-w_world.Z() + 12.0 * yaw_error,
+                           -p.world_yaw_max_rate, p.world_yaw_max_rate);
+    } else {
+      const double yaw_error = std::remainder(
+          p.target_yaw - position(p.yaw, ecm), two_pi);
+      yaw_cmd = std::clamp(8.0 * yaw_error, -3.0, 3.0);
+    }
     const double pitch_error = std::clamp(p.target_pitch, p.pitch_min,
                                           p.pitch_max)
                              - position(p.pitch, ecm);
-    gz::sim::Joint(p.yaw).SetVelocity(ecm,
-                                      {std::clamp(8 * yaw_error, -3., 3.)});
-    gz::sim::Joint(p.pitch).SetVelocity(ecm,
-                                        {std::clamp(8 * pitch_error, -3., 3.)});
+    gz::sim::Joint(p.yaw).SetVelocity(ecm, {yaw_cmd});
+    gz::sim::Joint(p.pitch).SetVelocity(
+        ecm, {std::clamp(8.0 * pitch_error, -3.0, 3.0)});
     if (!p.commanded) {
       return;
     }

@@ -526,6 +526,24 @@ async function sendGoal(action) {
   } catch(error) { $('goalStatus').textContent=`发送失败：${error.message}`; }
 }
 $('sendGoal').onclick=()=>sendGoal('go'); $('cancelGoal').onclick=()=>sendGoal('cancel');
+async function sendMotion(mode) {
+  const unavailable = goalUnavailableReason();
+  if (unavailable) {
+    $('goalStatus').textContent = `无法切换模式：${unavailable}`; return;
+  }
+  const rate = mode === 'spin' ? Number($('spinRate').value) : 0;
+  if (mode === 'spin' && (!Number.isFinite(rate) || rate === 0)) {
+    $('goalStatus').textContent = '小陀螺角速度必须为非零有限值。'; return;
+  }
+  try {
+    const response=await fetch('/api/motion',{method:'POST',headers:{'Content-Type':'application/json','X-Pure-Nav':'1'},
+      body:JSON.stringify({mode,spin_rate_rps:rate,frame:data.state.frame,session:data.state.session}),signal:AbortSignal.timeout(3000)});
+    const result=await response.json(); if (!response.ok) throw new Error(result.error || '切换失败');
+    $('goalStatus').textContent = mode === 'spin' ? `已切换至小陀螺模式（${rate.toFixed(1)} rad/s）。` : '已切换至常规导航模式。';
+  } catch(error) { $('goalStatus').textContent=`模式切换失败：${error.message}`; }
+}
+if ($('modeNormal')) $('modeNormal').onclick=()=>sendMotion('normal');
+if ($('modeSpin')) $('modeSpin').onclick=()=>sendMotion('spin');
 $('view').onchange=()=>{setGoalPicking(false); measuring=false; $('measure').setAttribute('aria-pressed','false'); draw();};
 $('elevation').oninput=draw;
 $('pointSize').oninput=draw;

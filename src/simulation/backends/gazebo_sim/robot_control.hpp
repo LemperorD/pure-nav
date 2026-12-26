@@ -19,8 +19,16 @@ namespace pure::simulation {
     ~RobotControl() override;
     /// @brief 设置底盘坐标系平面速度，单位 m/s、rad/s。
     void velocity(const core::Vec3d& linear, const core::Vec3d& angular);
-    /// @brief 设置相对底盘的云台角度，单位 rad。
+    /// @brief 设置相对底盘的云台角度，单位 rad（退出世界航向保持模式）。
     void gimbal(double yaw_rad, double pitch_rad);
+    /**
+     * @brief 开启云台世界系航向保持（小陀螺时以 1 kHz 前馈反旋稳像）。
+     * @param[in] world_yaw_rad 期望云台在世界系中的绝对 yaw，rad。
+     * @param[in] pitch_rad 期望云台 pitch 关节角，rad。
+     * @param[in] max_joint_rate_rps 云台 yaw 关节角速度上限，rad/s。
+     */
+    void gimbalWorldYawHold(double world_yaw_rad, double pitch_rad,
+                            double max_joint_rate_rps = 12.0);
     /// @brief 物理底盘真值，原点在 chassis link。
     core::SimulationState truth() const;
     /// @brief 独立云台与施力反馈。

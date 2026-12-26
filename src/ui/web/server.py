@@ -160,7 +160,7 @@ class Handler(BaseHTTPRequestHandler):
         if route in ("/api/parameters/validate", "/api/parameters/save"):
             self.parameter_post(route)
             return
-        if self.workspace != "navigation" or urlsplit(self.path).path != "/api/goal":
+        if self.workspace != "navigation" or route not in ("/api/goal", "/api/motion"):
             self.respond(404, b"Not found", "text/plain")
             return
         try:
@@ -178,6 +178,43 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < length <= 4096:
                 raise ValueError("invalid request length")
             request = json.loads(self.rfile.read(length))
+            if route == "/api/motion":
+                if not isinstance(request, dict) or set(request) != {"mode", "spin_rate_rps", "frame", "session"}:
+                    raise ValueError("invalid motion request fields")
+                mode = request["mode"]
+                rate = request["spin_rate_rps"]
+                if mode not in ("normal", "spin") or type(rate) not in (int, float) or not math.isfinite(rate) or abs(rate) > 30:
+                    raise ValueError("invalid motion mode or rate")
+                if mode == "spin" and rate == 0:
+                    raise ValueError("spin mode requires nonzero rate")
+                with self.server.goal_lock:
+                    data = load_snapshot(self.snapshot)
+                    state = data["state"]
+                    if (data["stale"] or not data.get("accepts_goals") or state.get("status") != 1
+                            or request["frame"] not in (1, 2) or type(request["frame"]) is not int
+                            or request["frame"] != state.get("frame")
+                            or request["session"] != state.get("session")):
+                        self.respond(409, json.dumps({"error": "模式未切换：需要新鲜定位、匹配坐标系及自主模式。"}, ensure_ascii=False).encode(), "application/json")
+                        return
+                    request_id = max(time.time_ns(), self.server.last_goal_id + 1)
+                    self.server.last_goal_id = request_id
+                    issued = int(time.time() * 1000)
+                    command = dict(version=1, request_id=str(request_id),
+                                   session=request["session"], frame=request["frame"],
+                                   issued_ms=issued, expires_ms=issued + 300000,
+                                   mode=mode, spin_rate_rps=0.0 if mode == "normal" else float(rate))
+                    target = Path(str(self.snapshot) + ".motion.json")
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    fd, name = tempfile.mkstemp(prefix=target.name + ".", dir=target.parent)
+                    try:
+                        with os.fdopen(fd, "w") as output:
+                            json.dump(command, output, allow_nan=False)
+                        os.replace(name, target)
+                    finally:
+                        if os.path.exists(name):
+                            os.unlink(name)
+                self.respond(202, json.dumps({"request_id": str(request_id), "mode": mode, "spin_rate_rps": command["spin_rate_rps"]}).encode(), "application/json")
+                return
             if not isinstance(request, dict) or set(request) != {"action", "x", "y", "z", "yaw", "frame", "session"}:
                 raise ValueError("invalid request fields")
             if request["action"] not in ("go", "cancel"):

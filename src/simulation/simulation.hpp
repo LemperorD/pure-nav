@@ -8,10 +8,11 @@
 namespace pure::simulation {
   /// @brief Gazebo 后端共用的同步仿真配置。
   struct SimulationConfig {
-    std::filesystem::path world;            ///< 解析后的世界 SDF 文件路径。
-    std::string model{"robot"};             ///< 被控制的模型名称。
-    double step_size_s{0.001};              ///< 物理步长，单位秒。
-    std::string backend{"gazebo_classic"};  ///< gazebo_classic、gazebosim 或 ignition。
+    std::filesystem::path world;  ///< 解析后的世界 SDF 文件路径。
+    std::string model{"robot"};   ///< 被控制的模型名称。
+    double step_size_s{0.001};    ///< 物理步长，单位秒。
+    std::string backend{
+        "gazebo_classic"};      ///< gazebo_classic、gazebosim 或 ignition。
     double base_height_m{.15};  ///< 模型原点到足底的垂直距离，单位 m。
     std::string chassis_link{
         "chassis"};              ///< 受控底盘 link 名，不隐式选取云台。
@@ -20,6 +21,8 @@ namespace pure::simulation {
     double length_m{.5};
     double width_m{.4};
     double height_m{.3};
+    double max_yaw_rate_rps{
+        8.0};  ///< 仿真底盘最大角速度上限（含小陀螺），rad/s。
   };
 
   using GazeboClassicConfig = SimulationConfig;

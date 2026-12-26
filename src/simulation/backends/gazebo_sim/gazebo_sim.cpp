@@ -219,6 +219,18 @@ namespace pure::simulation {
     impl_->bridge->gimbal(yaw_rad, pitch_rad);
 #endif
   }
+  void GazeboSim::setGimbalWorldYawHold(double world_yaw_rad, double pitch_rad,
+                                        double max_joint_rate_rps) {
+    (void)state();
+    if (!std::isfinite(world_yaw_rad) || !std::isfinite(pitch_rad)
+        || !std::isfinite(max_joint_rate_rps) || max_joint_rate_rps <= 0.0) {
+      throw std::invalid_argument("world gimbal hold target must be finite");
+    }
+#ifdef PURE_NAV_HAS_GAZEBO_SIM
+    impl_->bridge->gimbalWorldYawHold(world_yaw_rad, pitch_rad,
+                                      max_joint_rate_rps);
+#endif
+  }
   RobotControlState GazeboSim::controlState() const {
     (void)state();
 #ifdef PURE_NAV_HAS_GAZEBO_SIM

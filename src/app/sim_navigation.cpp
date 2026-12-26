@@ -26,7 +26,9 @@
 #include "simulation/backends/gazebo_classic/gazebo_classic.hpp"
 #include "simulation/backends/gazebo_sim/gazebo_sim.hpp"
 #include "simulation/backends/mujoco/mujoco.hpp"
+#include "simulation/bridge/motion_schedule.hpp"
 #include "simulation/bridge/navigation_frames.hpp"
+#include "simulation/bridge/sentry_chassis_bridge.hpp"
 #include "simulation/bridge/stuck_recovery.hpp"
 
 namespace {
@@ -91,6 +93,8 @@ int main(int argc, char** argv) {
     std::string planner_name = "grid_esdf_ego";
     std::string controller_name = "mpc";
     std::string tracker_input = "full";
+    std::string spin_schedule_spec;
+    std::optional<double> max_yaw_rate_override;
     core::ChassisMotion motion;
     double duration = 0;
     bool trace = false, trace_poses = false, render_sensors = false;
@@ -110,6 +114,7 @@ int main(int argc, char** argv) {
                "grid_esdf_neupan|grid_esdf_mppi|astar|astar_bspline|jps|"
                "jps_bspline] "
                "[--controller mpc|omni_pid] [--spin-rate RAD_PER_SEC] "
+               "[--spin-schedule SPEC] [--max-yaw-rate RAD_PER_SEC] "
                "[--goal X Y] [--duration SECONDS] "
                "[--tracker-input full|nonstatic] "
                "[--fast] [--trace] [--render-sensors] [--require-arrival] "
@@ -175,6 +180,17 @@ int main(int argc, char** argv) {
           throw std::invalid_argument(
               "--spin-rate requires a finite nonzero value in rad/s");
         }
+      } else if (arg == "--spin-schedule") {
+        spin_schedule_spec = argv[i];
+      } else if (arg == "--max-yaw-rate") {
+        std::size_t parsed = 0;
+        const double rate = std::stod(argv[i], &parsed);
+        if (argv[i][parsed] != '\0' || !std::isfinite(rate) || rate <= 0.0
+            || rate > 30.0) {
+          throw std::invalid_argument(
+              "--max-yaw-rate requires a finite value in (0, 30] rad/s");
+        }
+        max_yaw_rate_override = rate;
       } else if (arg == "--duration") {
         duration = std::stod(argv[i]);
       } else if (arg == "--goal") {
@@ -207,6 +223,8 @@ int main(int argc, char** argv) {
       throw std::invalid_argument("autoaim-snapshot requires autoaim-config");
     }
     common::recording::validateOptions(record_options);
+    auto motion_schedule = simulation::MotionSchedule::parse(
+        spin_schedule_spec);
     if (!autoaim_config.empty() && autoaim_snapshot.empty()) {
       autoaim_snapshot = snapshot.parent_path() / "autoaim.json";
     }
@@ -352,7 +370,8 @@ int main(int argc, char** argv) {
     robot.height_m = sim_config.height_m;
     robot.safety_margin_m = .1;
     robot.max_speed_mps = .8;
-    robot.max_yaw_rate_rps = 1.;
+    robot.max_yaw_rate_rps = max_yaw_rate_override.value_or(
+        sim_config.max_yaw_rate_rps);
     robot.max_uphill_rad = .15;
     robot.max_downhill_rad = .15;
     robot.max_cross_slope_rad = .15;
@@ -399,6 +418,31 @@ int main(int argc, char** argv) {
     std::size_t local_calls = 0;
     std::size_t arrival_tick = 0;
     const auto initial_pose = simulation.state().pose;
+    const auto quatYaw = [](const core::Quaterniond& q) {
+      return std::atan2(2.0 * (q.w() * q.z() + q.x() * q.y()),
+                        1.0 - 2.0 * (q.y() * q.y() + q.z() * q.z()));
+    };
+    const double hold_world_yaw = quatYaw(initial_pose.orientation);
+    auto* gz_sim = dynamic_cast<simulation::GazeboSim*>(product.get());
+    bool world_yaw_hold_active = false;
+    if (gz_sim) {
+#ifdef PURE_NAV_SIM_AUTOAIM
+      if (!autoaim) {
+        gz_sim->setGimbalWorldYawHold(
+            hold_world_yaw, 0.0, std::max(12.0, robot.max_yaw_rate_rps + 4.0));
+        world_yaw_hold_active = true;
+      }
+#else
+      gz_sim->setGimbalWorldYawHold(
+          hold_world_yaw, 0.0, std::max(12.0, robot.max_yaw_rate_rps + 4.0));
+      world_yaw_hold_active = true;
+#endif
+    }
+    simulation::SentryChassisBridge sentry_bridge;
+    double max_measured_yaw_rate = 0.0;
+    double max_gimbal_world_yaw_drift = 0.0;
+    double last_commanded_yaw_rate = 0.0;
+    core::ChassisMotion previous_motion = motion;
     double path_length = 0.;
     core::Vec3d previous_position = initial_pose.position;
     const auto clock_origin = nowNs();
@@ -412,12 +456,11 @@ int main(int argc, char** argv) {
       const auto truth = simulation.state();
       path_length += (truth.pose.position - previous_position).head<2>().norm();
       previous_position = truth.pose.position;
-      // Fast replay uses a monotonic clock advanced by physical time, so
-      // trajectory interpolation cannot depend on compiler speed or logging.
-      const auto now = fast
-                         ? clock_origin
-                               + static_cast<core::Timestamp>(tick) * 20000000
-                         : nowNs();
+      // 控制与规划统一使用确定性 20 ms 逻辑时钟，避免实时调度抖动误触发
+      // 控制器历史复位并打断小陀螺角加速度斜坡。
+      const auto now = clock_origin
+                     + static_cast<core::Timestamp>(tick) * 20000000;
+      motion_schedule.advance(tick * 0.02, motion);
       const auto odom = navigation_frames.odometry(
           truth, {now, tick + 1, session, core::Frame::kOdom});
       state = navigation_frames.mapState(odom);
@@ -489,6 +532,10 @@ int main(int argc, char** argv) {
             goal = *web_goal;
           }
           goal_status = mailbox.status();
+          if (const auto web_motion = mailbox.pollMotion(
+                  snapshot.string() + ".motion.json", state, wallMs())) {
+            motion = *web_motion;
+          }
         }
         if (recorder) {
           recorder->recordScan(cloud);
@@ -523,13 +570,26 @@ int main(int argc, char** argv) {
                                 important);
         }
       }
+      const bool mode_changed = motion.mode != previous_motion.mode
+                             || motion.spin_rate_rps
+                                    != previous_motion.spin_rate_rps;
+      previous_motion = motion;
+      const bool safety_hold = goal_status == "cancelled"
+                            || goal_status == "expired"
+                            || goal_status == "rejected";
+      const bool idle_spin_active =
+          goal.task == core::NavigationTask::kHold && !safety_hold
+          && recovery_phase != RecoveryPhase::kBlocked
+          && (motion.mode == core::ChassisMotionMode::kSpin
+              || std::abs(last_commanded_yaw_rate) > 1e-6);
       if (recovery_phase == RecoveryPhase::kBackingOff) {
         global = {};
         local = std::move(recovery_update.trajectory);
       } else if (goal.task != core::NavigationTask::kHold
                  && recovery_phase != RecoveryPhase::kBlocked) {
         core::PlanningInput input{state, goal, terrain, robot, motion};
-        const bool replan = recovery_phase == RecoveryPhase::kReplanning;
+        const bool replan = recovery_phase == RecoveryPhase::kReplanning
+                         || mode_changed;
         if (replan || tick % 10 == 0
             || global.status != core::PlanStatus::kReady) {
           global = timed(profile, profile_stages, "global_plan",
@@ -577,6 +637,18 @@ int main(int argc, char** argv) {
         if (local.recovering) {
           local = {};
         }
+      } else if (idle_spin_active) {
+        global = {};
+        local = {};
+        local.header = state.header;
+        local.valid_until_ns = now + 500000000;
+        local.task_id = goal.task_id;
+        local.terrain_session = terrain.surface.header.session;
+        local.terrain_sequence = terrain.surface.header.sequence;
+        local.status = core::PlanStatus::kArrived;
+        core::TrajectoryPoint hold_point{};
+        hold_point.pose = state.pose;
+        local.waypoints.push_back(hold_point);
       } else {
         global = {};
         local = {};
@@ -612,19 +684,33 @@ int main(int argc, char** argv) {
       if (recorder) {
         recorder->recordCommand(command);
       }
-      core::Vec3d angular = core::Vec3d::Zero();
-      core::Vec3d linear = core::Vec3d::Zero();
-      if (command.status == core::DataStatus::kValid
-          && command.valid_until_ns > now) {
-        linear = command.linear_velocity;
-        angular.z() = command.yaw_rate_rps;
+      const double big_yaw_ccw_rad = gz_sim
+                                       ? gz_sim->controlState().gimbal_yaw_rad
+                                       : 0.0;
+      const auto decoded = sentry_bridge.roundTrip(command, now,
+                                                   big_yaw_ccw_rad);
+      core::Vec3d angular = decoded.angular;
+      core::Vec3d linear = decoded.linear;
+      if (decoded.valid) {
         ++valid_commands;
+      }
+      last_commanded_yaw_rate = angular.z();
+      max_measured_yaw_rate = std::max(max_measured_yaw_rate,
+                                       std::abs(state.angular_velocity.z()));
+      if (gz_sim && world_yaw_hold_active) {
+        const double chassis_yaw = quatYaw(truth.pose.orientation);
+        const double gimbal_world_yaw = chassis_yaw + big_yaw_ccw_rad;
+        const double drift = std::abs(std::remainder(
+            gimbal_world_yaw - hold_world_yaw, 2.0 * std::acos(-1.0)));
+        max_gimbal_world_yaw_drift = std::max(max_gimbal_world_yaw_drift,
+                                              drift);
       }
       if (trace && tick % 100 == 0) {
         std::cerr << "pose=" << state.pose.position.transpose()
                   << " command=" << linear.transpose()
                   << " yaw_rate_rps=" << angular.z()
-                  << " measured_yaw_rate_rps=" << state.angular_velocity.z();
+                  << " measured_yaw_rate_rps=" << state.angular_velocity.z()
+                  << " big_yaw_rad=" << big_yaw_ccw_rad;
         if (local.waypoints.size() > 1) {
           std::cerr << " next=" << local.waypoints[1].pose.position.transpose()
                     << " t=" << local.waypoints[1].time_from_start_s;
@@ -633,7 +719,8 @@ int main(int argc, char** argv) {
       }
       simulation.setVelocity(linear, angular);
       previous_tracking_speed = local.recovering ? 0. : linear.head<2>().norm();
-      arrived = local.status == core::PlanStatus::kArrived;
+      arrived = goal.task != core::NavigationTask::kHold
+             && local.status == core::PlanStatus::kArrived;
       if (arrived && !arrival_tick) {
         arrival_tick = tick + 1;
         if (recorder) {
@@ -711,14 +798,20 @@ int main(int argc, char** argv) {
                 << ",\"local_p50_ms\":" << quantile(.5)
                 << ",\"local_p95_ms\":" << quantile(.95);
     }
-    std::cout << ",\"valid_commands\":" << valid_commands
-              << ",\"displacement_m\":"
-              << (final.pose.position - initial_pose.position).head<2>().norm()
-              << ",\"goal_distance_m\":" << distance
-              << ",\"arrived\":" << (arrived ? "true" : "false")
-              << ",\"position\":[" << final.pose.position.x() << ','
-              << final.pose.position.y() << ',' << final.pose.position.z()
-              << ']';
+    std::cout
+        << ",\"valid_commands\":" << valid_commands << ",\"displacement_m\":"
+        << (final.pose.position - initial_pose.position).head<2>().norm()
+        << ",\"goal_distance_m\":" << distance
+        << ",\"arrived\":" << (arrived ? "true" : "false")
+        << ",\"motion_mode\":\""
+        << (motion.mode == core::ChassisMotionMode::kSpin ? "spin" : "normal")
+        << "\",\"spin_rate_rps\":" << motion.spin_rate_rps
+        << ",\"max_measured_yaw_rate_rps\":" << max_measured_yaw_rate
+        << ",\"gimbal_world_yaw_drift_rad\":" << max_gimbal_world_yaw_drift
+        << ",\"sentry_protocol_frames\":" << sentry_bridge.frames()
+        << ",\"sentry_protocol_crc_errors\":" << sentry_bridge.crcErrors()
+        << ",\"position\":[" << final.pose.position.x() << ','
+        << final.pose.position.y() << ',' << final.pose.position.z() << ']';
 #ifdef PURE_NAV_SIM_AUTOAIM
     std::cout << ",\"autoaim_valid_solutions\":"
               << (autoaim ? autoaim->validSolutions() : 0)

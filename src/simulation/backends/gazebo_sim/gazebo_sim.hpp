@@ -50,6 +50,9 @@ namespace pure::simulation {
 
     /// @brief 设置独立云台相对角度目标，单位 rad；pitch 限制为模型关节范围。
     void setGimbal(double yaw_rad, double pitch_rad);
+    /// @brief 开启云台世界系航向保持（小陀螺时以 1 kHz 前馈反旋稳像）。
+    void setGimbalWorldYawHold(double world_yaw_rad, double pitch_rad,
+                               double max_joint_rate_rps = 12.0);
     /// @brief 返回底盘/云台最近物理反馈；初始化前抛 logic_error。
     RobotControlState controlState() const;
 
