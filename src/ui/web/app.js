@@ -252,9 +252,13 @@ function render() {
     const span = Math.max(width, height) / zoom;
     const z = 0;
     for (let x = Math.ceil((center[0]-span/2)/step)*step; x <= center[0]+span/2; x += step)
-      line([[x,center[1]-span/2,z],[x,center[1]+span/2,z]], '#42474c', 1);
+      line([[x,center[1]-span/2,z],[x,center[1]+span/2,z]], Math.abs(x) < 1e-6 ? '#525b68' : '#303640', Math.abs(x) < 1e-6 ? 1.5 : 1);
     for (let y = Math.ceil((center[1]-span/2)/step)*step; y <= center[1]+span/2; y += step)
-      line([[center[0]-span/2,y,z],[center[0]+span/2,y,z]], '#42474c', 1);
+      line([[center[0]-span/2,y,z],[center[0]+span/2,y,z]], Math.abs(y) < 1e-6 ? '#525b68' : '#303640', Math.abs(y) < 1e-6 ? 1.5 : 1);
+    // RViz-style world origin axes (X red, Y green).
+    const axisLen = Math.max(step, 1);
+    line([[0,0,z],[axisLen,0,z]], '#ef4444', 2);
+    line([[0,0,z],[0,axisLen,z]], '#22c55e', 2);
   }
   if (!data) return;
   const layers = selectedMapLayers();
@@ -288,8 +292,10 @@ function render() {
     const angle=heading(data.state.orientation), p=data.state.position;
     const ahead=screen([p[0]+Math.cos(angle),p[1]+Math.sin(angle),p[2]]);
     ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(ahead[1]-y,ahead[0]-x));
-    ctx.fillStyle = data.state.status === 1 ? '#58f1cb' : '#f0a15b';
-    ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-9, -8); ctx.lineTo(-5, 0); ctx.lineTo(-9, 8); ctx.closePath(); ctx.fill(); ctx.restore();
+    ctx.fillStyle = data.state.status === 1 ? '#38f5c7' : '#f59e0b';
+    ctx.strokeStyle = '#0b1016';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-9, -8); ctx.lineTo(-5, 0); ctx.lineTo(-9, 8); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
   }
   availableFrames().forEach(drawFrame);
   if (selectedGoal) {
@@ -558,4 +564,26 @@ if (typeof document.createElement === 'function') {
     label.append(input,document.createTextNode(` ${name}`)); $('frameLayers').append(label);
   }
   loadPrior();
+}
+
+// RViz-style keyboard shortcuts (ignored while editing inputs/selects).
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('keydown', event => {
+    const tag = event.target?.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || event.ctrlKey || event.metaKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === 'r') { fit(); draw(); }
+    else if (key === 'f') { $('follow').click(); }
+    else if (key === ' ') { event.preventDefault(); $('pause').click(); }
+    else if (key === 'g') { $('pickGoal').click(); }
+    else if (key === 'm') { $('measure').click(); }
+    else if (key === 'v') {
+      $('view').value = is3d() ? 'top' : '3d';
+      $('view').onchange();
+    } else if (key === 'escape') {
+      if (pickingGoal) { setGoalPicking(false); $('goalStatus').textContent = '已退出选点模式。'; }
+      if (measuring) { measuring = false; $('measure').setAttribute('aria-pressed', 'false'); }
+      draw();
+    }
+  });
 }
