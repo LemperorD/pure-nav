@@ -279,3 +279,25 @@ pure-nav 的导航与自瞄都有浏览器调试工作台，启动 `bin/pure_nav
 - **联合验证**　按[快速上手](../getting-started/SIMULATION_QUICK_START.md)录制 11 s，随机种子 27。检查本机 `run/arena/{chassis_final,gimbal_final}/` 的 `navigation.log`、`vision.jsonl` 与双视角视频。BUAA 和大 Yaw 车分别在 5.2、7.0 s 首次到达，结束时距目标 0.0633、0.0851 m。去掉 duplicate 后，分别有 235/264、209/264 帧至少检出一块蓝色装甲。缺少逐帧真值标注，这个统计只描述有检出的帧数。三台蓝车分别移动约 4.44、3.21、3.89 m。前哨站与能量机关反馈平均角速度分别为 2.513 和 1.047 rad/s。
 - **限高对照**　0.64 m 测试门下，底盘车和未低头的大 Yaw 车均在起点无可行路径。开启 duck 并确认俯仰反馈在 0.42 ± 0.025 rad 后，采用 0.40 m 低姿态包络，仍保留 0.10 m 安全余量。单车录像组 `run/arena/duck_final/` 在 8.2 s 到达，结束误差 0.0856 m。净高和包络均为仿真参数，未测量实车。以上导航使用真值位姿和地形，未验证 LIO 闭环。
 - **运行环境**　MuJoCo 3.6.0 读取 STL 报错时检查对应 wheel 的 STL 解码插件是否随 SDK 安装并加载。修复后两种底盘的运动学导航均在 6.8 s 到达。无桌面的 Gazebo 进程如报 Qt xcb 连接失败，检查 DISPLAY、WAYLAND_DISPLAY 或指定 `--no-gui`。无窗口录像仍需可用的 EGL 渲染。
+
+### 2026-12-27 MuJoCo 哨兵在限高通道与横向起步时的定位和录包
+
+**场景与范围**　代码 `5907bfc`，MuJoCo 4.1.1，Point-LIO 输入模型。场地固定，已知出生位姿，雷达和 IMU 同址装在大 yaw 上。模拟 500 Hz IMU、10 Hz 瞬时扫描（360 × 12 束），控制周期 20 ms。所有比较均为本地仿真单次结果。实车雷达配置、驱动时钟、PTP 和导航参数均未改动。
+
+**现象与排查**　先用 `--truth` 对照排除规划和折臂问题，再让 Point-LIO 的平面位置参与跟踪。相同的五点路线能到达，但在线建图时最大平面误差为 0.142459 m。缩小体素和索引后为 0.104024 m。用场地射线先验、归一化射线后为 0.040599 m。随后从出生点分别点选八个目标，在 (7, 1)、(10, −5.9)、(−10, −6.4) 三条路线出现定位漂移或导航中断。仅看巡航录像会漏掉这类起步方向相关的失败。
+
+**定位原因与处理**　已知初始位姿、无人工偏置的理想 IMU 仍沿用实机配置中 1.0 的初始协方差，起步时对早期匹配误差过于敏感。固定先验和观测方差 0.01，仅把初始协方差降到 0.001 后八条路线都到达。比较四组参数后，在 [Odometry](../../../src/simulation/sentry/odometry.cpp) 实例内设初始协方差和观测方差各 0.001、体素 0.10 m、索引分辨率 0.25 m、雷达到 IMU 外参为单位变换。先验来自场内 98 个固定采样点。帧间用模拟底盘速度积分，位置修正超过 1.5 个栅格（0.12 m）时制动，避免只依据跟踪标志继续行驶。此阈值和协方差仅用于这套训练场。
+
+**时序与录包**　MuJoCo 的 implicitfast 步保留本次积分使用的传感器值，[LioSlam::advance](../../../src/navigation/nav_common/slam/lio_product.cpp) 用右端样本传播刚结束的区间。实验中将中间样本改按左端标时且用周期末 `mj_forward` 重算的读数补齐右端，会把受力切换附近的输入配错区间，48 s 仅完成 2 个点，峰值误差 4.43721 m。恢复每步零阶保持并以步末标时后恢复通行。另查 MCAP 发现 43 s 包内有 429 个重复 IMU 时间戳，首帧点云早于对应状态 100 ms。原因是定位输入包含相邻帧公共边界，扫描头时间为帧起点，但调试点云不携带点内偏移。写出时只保留一次公共样本，按帧末瞬时测距时间记录扫描，不改变估计器输入。
+
+**验证与复现**　按[哨兵仿真快速上手](../getting-started/SIMULATION_QUICK_START.md)构建后运行以下命令。
+
+```bash
+ctest --test-dir build -R '^sentry_(course|recording)$' -V
+out=$(mktemp -d)
+./bin/pure_nav_sentry --video "$out/sentry.mp4" --seconds 43 --record "$out/bag"
+```
+
+- 五点巡航在 41.22 s 完成，412 次定位，累计 59.1368 m，峰值平面误差 0.0288232 m，终点偏差 0.0506204 m。通过两根横梁，障碍接触为 0。带本地 CAD 的全车最小净空采样值 0.028025 m。八个独立目标均到达，最大平面误差 0.0374958 m。
+- 本机证据目录为 `run/recordings/20261227_sentry/`。版本及参数在 `config/`。对照见 `logs/testfeedback.log`、`testfine.log`、`test_endpoint.log`、`testsynced.log`、`targets_lio.log`、`tune_*_extra.log`。修复后见 `logs/test_control.log`、`targets_final.log`、`course.log` 和 `sentry-course.mp4`。录包对比见 `logs/mcap_before.log`、`logs/mcap_final.log` 和 `bag/*.mcap`。最终 43 s 调试包含 21,501 个间隔 2 ms 的 IMU 样本、430 个状态和 215 帧扫描，首帧与首状态同在 0.1 s。
+- 限制包括已知静态场地、理想传感器、简化接触和真实速度反馈。调试包的扫描为 5 Hz，无法无损重放 10 Hz 输入。以上数据不能证明实车同步、定位精度或实际折臂净空。

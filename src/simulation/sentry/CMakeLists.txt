@@ -1,0 +1,41 @@
+find_package(mujoco REQUIRED)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(scene "${CMAKE_CURRENT_BINARY_DIR}/arena.xml")
+set(generator "${PROJECT_SOURCE_DIR}/scripts/simulation/prepareSentryArena.py")
+set(cad "${PROJECT_SOURCE_DIR}/assets/simulation/models/mujoco_sentry_robot")
+file(GLOB meshes CONFIGURE_DEPENDS "${cad}/meshes/*.stl" "${cad}/*.urdf")
+set(options)
+execute_process(COMMAND ${Python3_EXECUTABLE} -c "import numpy" RESULT_VARIABLE no_numpy ERROR_QUIET)
+if(no_numpy OR NOT EXISTS "${cad}/360_asm.urdf")
+    message(STATUS "Sentry course: using simple visuals (CAD or NumPy unavailable)")
+    set(scene "${CMAKE_CURRENT_BINARY_DIR}/arena_simple.xml")
+    list(APPEND options --simple)
+endif()
+add_custom_command(OUTPUT "${scene}"
+    COMMAND ${Python3_EXECUTABLE} "${generator}" "${scene}" ${options}
+    DEPENDS "${generator}" ${meshes} VERBATIM)
+add_library(pure_nav_sentry_course STATIC course.cpp odometry.cpp "${scene}")
+target_link_libraries(pure_nav_sentry_course PUBLIC mujoco::mujoco pure_nav_planner pure_nav_runtime PRIVATE pure_nav_slam)
+target_include_directories(pure_nav_sentry_course PUBLIC "${PROJECT_SOURCE_DIR}/src")
+target_compile_definitions(pure_nav_sentry_course PRIVATE PURE_NAV_SENTRY_SCENE="${scene}")
+
+if(PURE_NAV_BUILD_TESTS)
+    add_executable(test_sentry_course ../test/test_sentry_course.cpp)
+    target_link_libraries(test_sentry_course PRIVATE pure_nav_sentry_course)
+    target_include_directories(test_sentry_course PRIVATE ../../test/test_common)
+    add_test(NAME sentry_course COMMAND test_sentry_course)
+    add_test(NAME sentry_recording COMMAND ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/../test/test_navigation_recording.py"
+        $<TARGET_FILE:test_sentry_course> --sentry)
+    set_tests_properties(sentry_recording PROPERTIES TIMEOUT 30)
+    set_tests_properties(sentry_course PROPERTIES TIMEOUT 60)
+endif()
+
+# Qt 只承担窗口和文字，图像从 MuJoCo 的 EGL 帧缓冲读取。
+include("${PROJECT_SOURCE_DIR}/src/thirdparty/sentry_viewer.cmake")
+if(TARGET pure_nav_sentry_graphics)
+    add_executable(pure_nav_sentry workbench.cpp camera.cpp)
+    target_link_libraries(pure_nav_sentry PRIVATE pure_nav_sentry_course pure_nav_sentry_graphics)
+else()
+    message(STATUS "Sentry viewer disabled: Qt5 Widgets or EGL unavailable")
+endif()
