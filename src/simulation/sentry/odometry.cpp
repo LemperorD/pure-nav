@@ -125,6 +125,12 @@ namespace pure::simulation::sentry {
     state.tracked_frame = core::Frame::kImu;
     if (recorder_) {
       recorder_->recordState(state);
+      // Point-LIO 需要两端闭区间和帧内偏移，MCAP 调试点云只记录
+      // header 时间。写出时还原瞬时测距时刻，相邻帧公共 IMU 只写一次。
+      scan.header.stamp_ns = scan.end_ns;
+      if (sequence_ > 1) {
+        input_.imu.erase(input_.imu.begin());
+      }
       recorder_->recordInput(input_);
     }
     auto boundary = input_.imu.back();

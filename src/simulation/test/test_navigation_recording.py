@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify automatic MCAP recording start/stop and topic coverage in Gazebo."""
+"""Verify automatic Gazebo recording and sentry sensor timing in MCAP."""
 import json
 from pathlib import Path
 import struct
@@ -71,6 +71,20 @@ def run(binary, config, directory, *args):
 
 root = Path(__file__).resolve().parents[3]
 binary = Path(sys.argv[1])
+if sys.argv[2:] == ['--sentry']:
+    with tempfile.TemporaryDirectory(prefix='pure-nav-sentry-') as directory:
+        subprocess.run([str(binary), '--record', directory], check=True, timeout=20)
+        (file,) = Path(directory).glob('*.mcap')
+        _, _, messages = parse_mcap(file)
+        stamps = {}
+        for topic, time, _ in messages:
+            stamps.setdefault(topic, []).append(time)
+        start = stamps['/pn/imu'][0]
+        assert stamps['/pn/imu'] == [start + n * 2_000_000 for n in range(501)]
+        assert stamps['/pn/state'] == [start + n * 100_000_000 for n in range(1, 11)]
+        assert stamps['/pn/scan'] == stamps['/pn/state'][::2]
+    sys.exit(0)
+
 config = Path(sys.argv[2]) if len(sys.argv) > 2 else root / 'config/simulation.yaml'
 with tempfile.TemporaryDirectory(prefix='pure-nav-recording-sim-') as directory:
     stationary = Path(directory) / 'stationary'

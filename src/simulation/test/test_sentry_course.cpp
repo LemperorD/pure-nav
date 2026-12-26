@@ -106,7 +106,16 @@ namespace {
     CHECK(sim.travelled == 0 && sim.contacts == 0 && sim.route.empty());
   }
 }  // namespace
-int main() {
+int main(int argc, char** argv) {
+  if (argc == 3 && std::string(argv[1]) == "--record") {
+    Course sim;
+    sim.record(argv[2]);
+    for (int i = 0; i < 50; ++i) {
+      sim.advance();
+    }
+    sim.finishRecording();
+    return 0;
+  }
   pure_nav_test::run("sentry round trip", roundTrip);
   pure_nav_test::run("sentry intervention", intervention);
   pure_nav_test::run("sentry pointlio", lioTrial);
