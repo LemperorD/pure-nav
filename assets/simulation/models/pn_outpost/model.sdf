@@ -1,0 +1,377 @@
+<?xml version='1.0' encoding='utf-8'?>
+<sdf version="1.7">
+  <model name="pn_outpost">
+    <static>false</static>
+    <pose>0 0 0 0 0 0</pose>
+    <link name="stator">
+      <pose>0 0 0 0 0 0</pose>
+      <inertial>
+        <pose>0 0 -0.5 0 0 0</pose>
+        <mass>8.0</mass>
+        <inertia>
+          <ixx>0.5</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.5</iyy>
+          <iyz>0</iyz>
+          <izz>0.2</izz>
+        </inertia>
+      </inertial>
+      <collision name="support_collision">
+        <pose>0 0 -0.5 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.09</radius>
+            <length>1.0</length>
+          </cylinder>
+        </geometry>
+      </collision>
+      <visual name="support_visual">
+        <pose>0 0 -0.5 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.09</radius>
+            <length>1.0</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.12 0.12 0.14 1</ambient>
+          <diffuse>0.18 0.18 0.20 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+    </link>
+    <joint name="anchor_joint" type="fixed">
+      <parent>world</parent>
+      <child>stator</child>
+    </joint>
+    <link name="rotor">
+      <pose relative_to="spin_joint">0 0 0 0 0 0</pose>
+      <inertial>
+        <pose>0 0 0 0 0 0</pose>
+        <mass>2.5</mass>
+        <inertia>
+          <ixx>0.08</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.08</iyy>
+          <iyz>0</iyz>
+          <izz>0.1</izz>
+        </inertia>
+      </inertial>
+      <collision name="rotor_collision">
+        <pose>0 0 0 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.06</radius>
+            <length>0.08</length>
+          </cylinder>
+        </geometry>
+      </collision>
+      <visual name="upper_platform">
+        <pose>0 0 0 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.06</radius>
+            <length>0.05</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+      <visual name="hub_light">
+        <pose>0 0 0.03 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.035</radius>
+            <length>0.012</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.02 0.09 0.30 1</ambient>
+          <diffuse>0.05 0.45 0.75 1</diffuse>
+          <specular>0.02 0.03 0.08 1</specular>
+          <emissive>0.025 0.18 1.0 1</emissive>
+        </material>
+      </visual>
+    </link>
+    <joint name="spin_joint" type="revolute">
+      <pose relative_to="stator">0 0 0 0 0 0</pose>
+      <parent>stator</parent>
+      <child>rotor</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit>
+          <lower>-1e16</lower>
+          <upper>1e16</upper>
+          <velocity>8</velocity>
+          <effort>100</effort>
+        </limit>
+        <dynamics>
+          <damping>0.02</damping>
+        </dynamics>
+      </axis>
+    </joint>
+    <joint name="armor_0_joint" type="fixed">
+      <pose relative_to="rotor">0.276 0 -0.0625 0 0 0</pose>
+      <parent>rotor</parent>
+      <child>armor_0</child>
+    </joint>
+    <link name="armor_0">
+      <pose relative_to="armor_0_joint">0 0 0 0 0 0</pose>
+      <inertial>
+        <pose>0 0 0.0625 0 0 0</pose>
+        <mass>0.1</mass>
+        <inertia>
+          <ixx>0.0003065</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.0001422</iyy>
+          <iyz>0</iyz>
+          <izz>0.000167</izz>
+        </inertia>
+      </inertial>
+      <visual name="visual">
+        <geometry>
+          <mesh>
+            <uri>model://rm21_armor_module/meshes/small_armor.dae</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+      <visual name="target_visual">
+        <geometry>
+          <mesh>
+            <uri>model://rm21_armor_module/meshes/small_armor_target.dae</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+      <visual name="light_bar_visual">
+        <geometry>
+          <mesh>
+            <uri>model://rm21_armor_module/meshes/small_armor_light_bar.dae</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.02 0.09 0.30 1</ambient>
+          <diffuse>0.05 0.45 0.75 1</diffuse>
+          <specular>0.02 0.03 0.08 1</specular>
+          <emissive>0.025 0.18 1.0 1</emissive>
+        </material>
+      </visual>
+      <visual name="sticker_visual">
+        <pose>0.014 0 0.0625 1.57079633 0 1.57079633</pose>
+        <geometry>
+          <plane>
+            <normal>0 0 1</normal>
+            <size>0.13 0.12</size>
+          </plane>
+        </geometry>
+        <material>
+          <ambient>0.75 0.75 0.75 1</ambient>
+          <diffuse>0.9 0.9 0.9 1</diffuse>
+          <specular>0.08 0.08 0.08 1</specular>
+          <pbr>
+            <metal>
+              <albedo_map>model://rm21_armor_module/materials/textures/small_outpost.png</albedo_map>
+              <metalness>0</metalness>
+              <roughness>1</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+      <collision name="collision">
+        <pose>0 0 0.0625 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.013 0.135 0.125</size>
+          </box>
+        </geometry>
+      </collision>
+    </link>
+    <joint name="armor_1_joint" type="fixed">
+      <pose relative_to="rotor">-0.138 0.239023011 -0.0625 0 0 2.0943951</pose>
+      <parent>rotor</parent>
+      <child>armor_1</child>
+    </joint>
+    <link name="armor_1">
+      <pose relative_to="armor_1_joint">0 0 0 0 0 0</pose>
+      <inertial>
+        <pose>0 0 0.0625 0 0 0</pose>
+        <mass>0.1</mass>
+        <inertia>
+          <ixx>0.0003065</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.0001422</iyy>
+          <iyz>0</iyz>
+          <izz>0.000167</izz>
+        </inertia>
+      </inertial>
+      <visual name="visual">
+        <geometry>
+          <mesh>
+            <uri>model://rm21_armor_module/meshes/small_armor.dae</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+      <visual name="target_visual">
+        <geometry>
+          <mesh>
+            <uri>model://rm21_armor_module/meshes/small_armor_target.dae</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+      <visual name="light_bar_visual">
+        <geometry>
+          <mesh>
+            <uri>model://rm21_armor_module/meshes/small_armor_light_bar.dae</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.02 0.09 0.30 1</ambient>
+          <diffuse>0.05 0.45 0.75 1</diffuse>
+          <specular>0.02 0.03 0.08 1</specular>
+          <emissive>0.025 0.18 1.0 1</emissive>
+        </material>
+      </visual>
+      <visual name="sticker_visual">
+        <pose>0.014 0 0.0625 1.57079633 0 1.57079633</pose>
+        <geometry>
+          <plane>
+            <normal>0 0 1</normal>
+            <size>0.13 0.12</size>
+          </plane>
+        </geometry>
+        <material>
+          <ambient>0.75 0.75 0.75 1</ambient>
+          <diffuse>0.9 0.9 0.9 1</diffuse>
+          <specular>0.08 0.08 0.08 1</specular>
+          <pbr>
+            <metal>
+              <albedo_map>model://rm21_armor_module/materials/textures/small_outpost.png</albedo_map>
+              <metalness>0</metalness>
+              <roughness>1</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+      <collision name="collision">
+        <pose>0 0 0.0625 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.013 0.135 0.125</size>
+          </box>
+        </geometry>
+      </collision>
+    </link>
+    <joint name="armor_2_joint" type="fixed">
+      <pose relative_to="rotor">-0.138 -0.239023011 -0.0625 0 0 4.1887902</pose>
+      <parent>rotor</parent>
+      <child>armor_2</child>
+    </joint>
+    <link name="armor_2">
+      <pose relative_to="armor_2_joint">0 0 0 0 0 0</pose>
+      <inertial>
+        <pose>0 0 0.0625 0 0 0</pose>
+        <mass>0.1</mass>
+        <inertia>
+          <ixx>0.0003065</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.0001422</iyy>
+          <iyz>0</iyz>
+          <izz>0.000167</izz>
+        </inertia>
+      </inertial>
+      <visual name="visual">
+        <geometry>
+          <mesh>
+            <uri>model://rm21_armor_module/meshes/small_armor.dae</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+      <visual name="target_visual">
+        <geometry>
+          <mesh>
+            <uri>model://rm21_armor_module/meshes/small_armor_target.dae</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+      <visual name="light_bar_visual">
+        <geometry>
+          <mesh>
+            <uri>model://rm21_armor_module/meshes/small_armor_light_bar.dae</uri>
+          </mesh>
+        </geometry>
+        <material>
+          <ambient>0.02 0.09 0.30 1</ambient>
+          <diffuse>0.05 0.45 0.75 1</diffuse>
+          <specular>0.02 0.03 0.08 1</specular>
+          <emissive>0.025 0.18 1.0 1</emissive>
+        </material>
+      </visual>
+      <visual name="sticker_visual">
+        <pose>0.014 0 0.0625 1.57079633 0 1.57079633</pose>
+        <geometry>
+          <plane>
+            <normal>0 0 1</normal>
+            <size>0.13 0.12</size>
+          </plane>
+        </geometry>
+        <material>
+          <ambient>0.75 0.75 0.75 1</ambient>
+          <diffuse>0.9 0.9 0.9 1</diffuse>
+          <specular>0.08 0.08 0.08 1</specular>
+          <pbr>
+            <metal>
+              <albedo_map>model://rm21_armor_module/materials/textures/small_outpost.png</albedo_map>
+              <metalness>0</metalness>
+              <roughness>1</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+      <collision name="collision">
+        <pose>0 0 0.0625 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.013 0.135 0.125</size>
+          </box>
+        </geometry>
+      </collision>
+    </link>
+  </model>
+</sdf>

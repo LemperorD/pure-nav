@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Verify discovery, include expansion and generation for all 13 worlds."""
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'scripts/simulation'))
+
+import armor_materials  # noqa: E402
+import prepareGuganavSimulation as prepare  # noqa: E402
+import world_catalog  # noqa: E402
+
+EXPECTED = {
+    'empty', 'room_207', 'rmul_2024', 'rmul_2025', 'rmul_2026',
+    'rmul_2027', 'rmuc_2024', 'rmuc_2025', 'rmuc_2026',
+    'rmuc2027_official', 'rmul_2026_embedded', 'default', 'ignition',
+}
+
+
+def main():
+    specs = world_catalog.discover_worlds(ROOT)
+    assert set(specs) == EXPECTED, sorted(specs)
+    assert len(specs) == 13
+    for name, spec in specs.items():
+        assert spec.source.is_file(), spec
+        world = world_catalog.load_world(spec)
+        assert world.tag == 'world', name
+        normalized = world_catalog.normalize_world(world, spec)
+        assert normalized.find('scene/ambient') is not None, name
+        assert normalized.find('physics/max_step_size').text == '0.001'
+        assert any(p.get('name') == 'gz::sim::systems::Sensors'
+                   for p in normalized.findall('plugin')), name
+        # No leftover include elements anywhere after recursive expansion.
+        assert normalized.find('.//include') is None, name
+
+    anchors = yaml.safe_load(
+        (ROOT / 'assets/simulation/reference/vision_anchors.yaml').read_text())
+    assert set(anchors['worlds']) == EXPECTED
+    for name in EXPECTED:
+        for team in ('red', 'blue'):
+            block = anchors['worlds'][name][team]
+            for key in ('ego', 'enemy', 'outpost', 'rune'):
+                assert len(block[key]) == 6, (name, team, key)
+            assert block['source'], (name, team)
+    # Empty fixture values must not be blindly copied to every arena.
+    non_empty_ego = {tuple(anchors['worlds'][name]['red']['ego'])
+                     for name in EXPECTED - {'empty', 'default', 'ignition'}}
+    assert len(non_empty_ego) > 1
+
+    # Official static outpost armor replacement and base armor retention.
+    assert len(specs['rmuc2027_official'].replace_models) == 6
+
+    with tempfile.TemporaryDirectory(prefix='pure-nav-world-catalog-') as temp:
+        directory = Path(temp)
+        for name in sorted(specs):
+            for team in ('red', 'blue'):
+                output = prepare.prepare(
+                    name, 'simulation_robot', team,
+                    directory / f'{name}_{team}.yaml')
+                config = yaml.safe_load(output.read_text())
+                assert config['backend'] == 'gazebosim'
+                root = ET.parse(output.with_suffix('.sdf')).getroot()
+                world = root.find('world')
+                assert world is not None
+                assert world.find("scene/ambient").text is not None
+                model = world.find(f"model[@name='{team}_standard_robot1']")
+                assert model is not None
+                # Team light bar material and official sticker references.
+                emissive = [v.findtext('material/emissive')
+                            for v in model.findall('.//visual')
+                            if 'light_bar' in v.get('name', '')]
+                assert emissive and all(emissive), (name, team)
+                expected_emissive = armor_materials.TEAM_MATERIALS[team][
+                    'emissive']
+                assert all(value == expected_emissive
+                           for value in emissive), (name, team)
+                armor_materials.validate_sticker_references(model,
+                                                            prepare.ASSETS)
+                assert model.find(".//visual[@name='autoaim_calibration_armor']"
+                                  ) is None
+                assert model.find('.//sensor[@name="front_industrial_camera"]'
+                                  ) is not None
+                assert world.find(".//visual[@name='autoaim_calibration_armor']"
+                                  ) is None
+
+        official = prepare.prepare(
+            'rmuc2027_official', 'simulation_robot', 'red',
+            directory / 'official_outpost.yaml', outpost=True, rune=True)
+        world = ET.parse(official.with_suffix('.sdf')).getroot().find('world')
+        names = {model.get('name') for model in world.findall('model')}
+        assert 'pn_outpost_red' in names and 'pn_outpost_blue' in names
+        assert 'pn_rune' in names
+        assert not any('outpost_armor_' in name for name in names)
+        # Base armors stay in the official arena.
+        assert sum('base_armor_' in name for name in names) == 6
+        config = yaml.safe_load(official.read_text())
+        assert len(config['rotors']) == 3
+
+        explicit = prepare.prepare(
+            'empty', 'simulation_robot', 'blue',
+            directory / 'calibration.yaml', target_robot=True,
+            calibration_plate=True)
+        world = ET.parse(explicit.with_suffix('.sdf')).getroot().find('world')
+        plate = world.find(
+            ".//visual[@name='autoaim_calibration_armor']")
+        assert plate is not None
+        target = world.find("model[@name='autoaim_target_robot']")
+        assert target is not None
+        target_emissive = [v.findtext('material/emissive')
+                           for v in target.findall('.//visual')
+                           if 'light_bar' in v.get('name', '')]
+        assert target_emissive and all(
+            value == armor_materials.TEAM_MATERIALS['red']['emissive']
+            for value in target_emissive)
+
+        # Default target robot has no calibration plate.
+        plain = prepare.prepare(
+            'empty', 'simulation_robot', 'red',
+            directory / 'plain_target.yaml', target_robot=True)
+        world = ET.parse(plain.with_suffix('.sdf')).getroot().find('world')
+        assert world.find(".//visual[@name='autoaim_calibration_armor']"
+                          ) is None
+
+        # Idempotent team material application and large_num2 avoidance.
+        for name in prepare.ROBOT_NAMES:
+            model = ET.parse(
+                prepare.ROBOTS / f'{name}.sdf').getroot().find('model')
+            before = ET.tostring(model)
+            armor_materials.apply_team(model, 'blue', prepare._role(name))
+            once = ET.tostring(model)
+            armor_materials.apply_team(model, 'blue', prepare._role(name))
+            assert ET.tostring(model) == once, name
+            assert b'large_num2.png' not in once
+            assert before != once
+        uri = armor_materials.resolve_sticker(
+            'rm21', 'large', 'hero', 2, prepare.ASSETS)
+        assert 'large_num2.png' not in uri
+        assert (prepare.ASSETS / 'models' /
+                uri.removeprefix('model://')).is_file()
+
+    print(f'world_catalog: {len(specs)} worlds discovered and generated; '
+          'official outpost replacement verified.')
+
+
+if __name__ == '__main__':
+    main()

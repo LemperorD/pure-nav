@@ -2,7 +2,9 @@
 
 #include <filesystem>
 #include <string>
+#include <vector>
 
+#include "backends/gazebo_sim/rotor_control.hpp"
 #include "backends/gazebo_sim/scenario_control.hpp"
 #include "factory/simulation_factory.hpp"
 
@@ -25,6 +27,7 @@ namespace pure::simulation {
     double max_yaw_rate_rps{
         8.0};                 ///< 仿真底盘最大角速度上限（含小陀螺），rad/s。
     ScenarioConfig scenario;  ///< 可选动态目标场景；默认关闭兼容旧配置。
+    std::vector<RotorSpec> rotors;  ///< 可选物理关节旋转目标（前哨/能量机关）。
   };
 
   using GazeboClassicConfig = SimulationConfig;

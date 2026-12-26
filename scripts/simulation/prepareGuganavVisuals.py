@@ -22,6 +22,8 @@ def visual_uri(uri):
     if not uri.startswith('model://') or not uri.lower().endswith('.stl'):
         return uri
     relative = Path(uri.removeprefix('model://'))
+    if relative.parts and relative.parts[0] == 'pure_nav_visuals':
+        return uri
     source = MODELS / relative
     raw = source.read_bytes()
     digest = hashlib.sha256(raw).hexdigest() + ':unit-normals-v1'

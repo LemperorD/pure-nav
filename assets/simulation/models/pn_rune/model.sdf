@@ -1,0 +1,972 @@
+<?xml version='1.0' encoding='utf-8'?>
+<sdf version="1.7">
+  <model name="pn_rune">
+    <static>false</static>
+    <pose>0 0 0 0 0 0</pose>
+    <link name="stator">
+      <pose>0 0 0 0 0 0</pose>
+      <inertial>
+        <pose>0 0 -0.8 0 0 0</pose>
+        <mass>12.0</mass>
+        <inertia>
+          <ixx>0.6</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.6</iyy>
+          <iyz>0</iyz>
+          <izz>0.4</izz>
+        </inertia>
+      </inertial>
+      <collision name="support_collision">
+        <pose>-0.2 0 -0.8 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.06</radius>
+            <length>1.6</length>
+          </cylinder>
+        </geometry>
+      </collision>
+      <collision name="hub_collision">
+        <pose>-0.16 0 0 0 1.57079633 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.09</radius>
+            <length>0.08</length>
+          </cylinder>
+        </geometry>
+      </collision>
+      <visual name="support_visual">
+        <pose>-0.2 0 -0.8 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.06</radius>
+            <length>1.6</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.12 0.12 0.14 1</ambient>
+          <diffuse>0.18 0.18 0.20 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+      <visual name="hub_visual">
+        <pose>-0.16 0 0 0 1.57079633 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.1</radius>
+            <length>0.08</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+      <visual name="center_r_stem">
+        <pose>0.045 -0.045 0 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.012 0.025 0.18</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.55 0.05 0.02 1</ambient>
+          <diffuse>1.0 0.12 0.04 1</diffuse>
+          <specular>0.15 0.05 0.02 1</specular>
+          <emissive>1.0 0.10 0.03 1</emissive>
+        </material>
+      </visual>
+      <visual name="center_r_top">
+        <pose>0.045 -0.005 0.075 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.012 0.095 0.025</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.55 0.05 0.02 1</ambient>
+          <diffuse>1.0 0.12 0.04 1</diffuse>
+          <specular>0.15 0.05 0.02 1</specular>
+          <emissive>1.0 0.10 0.03 1</emissive>
+        </material>
+      </visual>
+      <visual name="center_r_middle">
+        <pose>0.045 -0.005 0.005 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.012 0.095 0.025</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.55 0.05 0.02 1</ambient>
+          <diffuse>1.0 0.12 0.04 1</diffuse>
+          <specular>0.15 0.05 0.02 1</specular>
+          <emissive>1.0 0.10 0.03 1</emissive>
+        </material>
+      </visual>
+      <visual name="center_r_bowl">
+        <pose>0.045 0.04 0.045 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.012 0.025 0.085</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.55 0.05 0.02 1</ambient>
+          <diffuse>1.0 0.12 0.04 1</diffuse>
+          <specular>0.15 0.05 0.02 1</specular>
+          <emissive>1.0 0.10 0.03 1</emissive>
+        </material>
+      </visual>
+      <visual name="center_r_leg">
+        <pose>0.045 0.038 -0.055 -0.32 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.012 0.028 0.13</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.55 0.05 0.02 1</ambient>
+          <diffuse>1.0 0.12 0.04 1</diffuse>
+          <specular>0.15 0.05 0.02 1</specular>
+          <emissive>1.0 0.10 0.03 1</emissive>
+        </material>
+      </visual>
+    </link>
+    <joint name="anchor_joint" type="fixed">
+      <parent>world</parent>
+      <child>stator</child>
+    </joint>
+    <link name="rotor">
+      <pose relative_to="spin_joint">0 0 0 0 0 0</pose>
+      <inertial>
+        <pose>0 0 0 0 0 0</pose>
+        <mass>1.5</mass>
+        <inertia>
+          <ixx>0.5</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.25</iyy>
+          <iyz>0</iyz>
+          <izz>0.25</izz>
+        </inertia>
+      </inertial>
+      <collision name="rotor_collision">
+        <pose>0 0 0 0 1.57079633 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.06</radius>
+            <length>0.1</length>
+          </cylinder>
+        </geometry>
+      </collision>
+      <visual name="rotor_hub">
+        <pose>-0.03 0 0 0 1.57079633 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.085</radius>
+            <length>0.06</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+    </link>
+    <joint name="spin_joint" type="revolute">
+      <pose relative_to="stator">0 0 0 0 0 0</pose>
+      <parent>stator</parent>
+      <child>rotor</child>
+      <axis>
+        <xyz>1 0 0</xyz>
+        <limit>
+          <lower>-1e16</lower>
+          <upper>1e16</upper>
+          <velocity>10</velocity>
+          <effort>100</effort>
+        </limit>
+        <dynamics>
+          <damping>0.02</damping>
+        </dynamics>
+      </axis>
+    </joint>
+    <joint name="blade_0_joint" type="fixed">
+      <pose relative_to="rotor">0 0.7 0 -1.57079633 0 0</pose>
+      <parent>rotor</parent>
+      <child>blade_0</child>
+    </joint>
+    <link name="blade_0">
+      <pose relative_to="blade_0_joint">0 0 0 0 0 0</pose>
+      <inertial>
+        <pose>0 0 0 0 0 0</pose>
+        <mass>0.08</mass>
+        <inertia>
+          <ixx>0.001</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.001</iyy>
+          <iyz>0</iyz>
+          <izz>0.001</izz>
+        </inertia>
+      </inertial>
+      <visual name="blade_0_backing">
+        <pose>0 0 0 0 1.57079633 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.175</radius>
+            <length>0.02</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+      <visual name="blade_0_ring_active">
+        <pose>0.022 0 0 0 1.57079633 0</pose>
+        <geometry>
+          <plane>
+            <normal>0 0 1</normal>
+            <size>0.33 0.33</size>
+          </plane>
+        </geometry>
+        <material>
+          <ambient>1.0 1.0 1.0 1</ambient>
+          <diffuse>1.0 1.0 1.0 1</diffuse>
+          <specular>0.05 0.05 0.05 1</specular>
+          <emissive>1.0 1.0 1.0 1</emissive>
+          <pbr>
+            <metal>
+              <albedo_map>model://pn_rune/materials/textures/target_active.png</albedo_map>
+              <emissive_map>model://pn_rune/materials/textures/target_active.png</emissive_map>
+              <metalness>0</metalness>
+              <roughness>1</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+      <visual name="blade_0_spoke_active_0">
+        <pose>0.022 0 -0.52 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.8 0.35 0.04 1</ambient>
+          <diffuse>1.0 0.55 0.08 1</diffuse>
+          <specular>0.1 0.05 0.02 1</specular>
+          <emissive>1.0 0.48 0.06 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_0_spoke_active_1">
+        <pose>0.022 0 -0.465 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.8 0.35 0.04 1</ambient>
+          <diffuse>1.0 0.55 0.08 1</diffuse>
+          <specular>0.1 0.05 0.02 1</specular>
+          <emissive>1.0 0.48 0.06 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_0_spoke_active_2">
+        <pose>0.022 0 -0.41 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.8 0.35 0.04 1</ambient>
+          <diffuse>1.0 0.55 0.08 1</diffuse>
+          <specular>0.1 0.05 0.02 1</specular>
+          <emissive>1.0 0.48 0.06 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_0_spoke_active_3">
+        <pose>0.022 0 -0.355 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.8 0.35 0.04 1</ambient>
+          <diffuse>1.0 0.55 0.08 1</diffuse>
+          <specular>0.1 0.05 0.02 1</specular>
+          <emissive>1.0 0.48 0.06 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_0_spoke_active_4">
+        <pose>0.022 0 -0.3 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.8 0.35 0.04 1</ambient>
+          <diffuse>1.0 0.55 0.08 1</diffuse>
+          <specular>0.1 0.05 0.02 1</specular>
+          <emissive>1.0 0.48 0.06 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_0_spoke_active_5">
+        <pose>0.022 0 -0.245 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.8 0.35 0.04 1</ambient>
+          <diffuse>1.0 0.55 0.08 1</diffuse>
+          <specular>0.1 0.05 0.02 1</specular>
+          <emissive>1.0 0.48 0.06 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_0_spoke_active_6">
+        <pose>0.022 0 -0.19 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.8 0.35 0.04 1</ambient>
+          <diffuse>1.0 0.55 0.08 1</diffuse>
+          <specular>0.1 0.05 0.02 1</specular>
+          <emissive>1.0 0.48 0.06 1</emissive>
+        </material>
+      </visual>
+    </link>
+    <joint name="blade_1_joint" type="fixed">
+      <pose relative_to="rotor">0 0.216311896 0.665739561 -0.314159265 0 0</pose>
+      <parent>rotor</parent>
+      <child>blade_1</child>
+    </joint>
+    <link name="blade_1">
+      <pose relative_to="blade_1_joint">0 0 0 0 0 0</pose>
+      <inertial>
+        <pose>0 0 0 0 0 0</pose>
+        <mass>0.08</mass>
+        <inertia>
+          <ixx>0.001</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.001</iyy>
+          <iyz>0</iyz>
+          <izz>0.001</izz>
+        </inertia>
+      </inertial>
+      <visual name="blade_1_backing">
+        <pose>0 0 0 0 1.57079633 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.175</radius>
+            <length>0.02</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+      <visual name="blade_1_ring_idle">
+        <pose>0.022 0 0 0 1.57079633 0</pose>
+        <geometry>
+          <plane>
+            <normal>0 0 1</normal>
+            <size>0.33 0.33</size>
+          </plane>
+        </geometry>
+        <material>
+          <ambient>1.0 1.0 1.0 1</ambient>
+          <diffuse>1.0 1.0 1.0 1</diffuse>
+          <specular>0.05 0.05 0.05 1</specular>
+          <emissive>1.0 1.0 1.0 1</emissive>
+          <pbr>
+            <metal>
+              <albedo_map>model://pn_rune/materials/textures/target_idle.png</albedo_map>
+              <emissive_map>model://pn_rune/materials/textures/target_idle.png</emissive_map>
+              <metalness>0</metalness>
+              <roughness>1</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+      <visual name="blade_1_spoke_idle_0">
+        <pose>0.022 0 -0.52 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_1_spoke_idle_1">
+        <pose>0.022 0 -0.465 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_1_spoke_idle_2">
+        <pose>0.022 0 -0.41 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_1_spoke_idle_3">
+        <pose>0.022 0 -0.355 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_1_spoke_idle_4">
+        <pose>0.022 0 -0.3 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_1_spoke_idle_5">
+        <pose>0.022 0 -0.245 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_1_spoke_idle_6">
+        <pose>0.022 0 -0.19 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+    </link>
+    <joint name="blade_2_joint" type="fixed">
+      <pose relative_to="rotor">0 -0.566311896 0.411449677 0.942477796 0 0</pose>
+      <parent>rotor</parent>
+      <child>blade_2</child>
+    </joint>
+    <link name="blade_2">
+      <pose relative_to="blade_2_joint">0 0 0 0 0 0</pose>
+      <inertial>
+        <pose>0 0 0 0 0 0</pose>
+        <mass>0.08</mass>
+        <inertia>
+          <ixx>0.001</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.001</iyy>
+          <iyz>0</iyz>
+          <izz>0.001</izz>
+        </inertia>
+      </inertial>
+      <visual name="blade_2_backing">
+        <pose>0 0 0 0 1.57079633 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.175</radius>
+            <length>0.02</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+      <visual name="blade_2_ring_idle">
+        <pose>0.022 0 0 0 1.57079633 0</pose>
+        <geometry>
+          <plane>
+            <normal>0 0 1</normal>
+            <size>0.33 0.33</size>
+          </plane>
+        </geometry>
+        <material>
+          <ambient>1.0 1.0 1.0 1</ambient>
+          <diffuse>1.0 1.0 1.0 1</diffuse>
+          <specular>0.05 0.05 0.05 1</specular>
+          <emissive>1.0 1.0 1.0 1</emissive>
+          <pbr>
+            <metal>
+              <albedo_map>model://pn_rune/materials/textures/target_idle.png</albedo_map>
+              <emissive_map>model://pn_rune/materials/textures/target_idle.png</emissive_map>
+              <metalness>0</metalness>
+              <roughness>1</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+      <visual name="blade_2_spoke_idle_0">
+        <pose>0.022 0 -0.52 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_2_spoke_idle_1">
+        <pose>0.022 0 -0.465 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_2_spoke_idle_2">
+        <pose>0.022 0 -0.41 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_2_spoke_idle_3">
+        <pose>0.022 0 -0.355 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_2_spoke_idle_4">
+        <pose>0.022 0 -0.3 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_2_spoke_idle_5">
+        <pose>0.022 0 -0.245 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_2_spoke_idle_6">
+        <pose>0.022 0 -0.19 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+    </link>
+    <joint name="blade_3_joint" type="fixed">
+      <pose relative_to="rotor">0 -0.566311896 -0.411449677 2.19911486 0 0</pose>
+      <parent>rotor</parent>
+      <child>blade_3</child>
+    </joint>
+    <link name="blade_3">
+      <pose relative_to="blade_3_joint">0 0 0 0 0 0</pose>
+      <inertial>
+        <pose>0 0 0 0 0 0</pose>
+        <mass>0.08</mass>
+        <inertia>
+          <ixx>0.001</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.001</iyy>
+          <iyz>0</iyz>
+          <izz>0.001</izz>
+        </inertia>
+      </inertial>
+      <visual name="blade_3_backing">
+        <pose>0 0 0 0 1.57079633 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.175</radius>
+            <length>0.02</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+      <visual name="blade_3_ring_idle">
+        <pose>0.022 0 0 0 1.57079633 0</pose>
+        <geometry>
+          <plane>
+            <normal>0 0 1</normal>
+            <size>0.33 0.33</size>
+          </plane>
+        </geometry>
+        <material>
+          <ambient>1.0 1.0 1.0 1</ambient>
+          <diffuse>1.0 1.0 1.0 1</diffuse>
+          <specular>0.05 0.05 0.05 1</specular>
+          <emissive>1.0 1.0 1.0 1</emissive>
+          <pbr>
+            <metal>
+              <albedo_map>model://pn_rune/materials/textures/target_idle.png</albedo_map>
+              <emissive_map>model://pn_rune/materials/textures/target_idle.png</emissive_map>
+              <metalness>0</metalness>
+              <roughness>1</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+      <visual name="blade_3_spoke_idle_0">
+        <pose>0.022 0 -0.52 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_3_spoke_idle_1">
+        <pose>0.022 0 -0.465 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_3_spoke_idle_2">
+        <pose>0.022 0 -0.41 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_3_spoke_idle_3">
+        <pose>0.022 0 -0.355 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_3_spoke_idle_4">
+        <pose>0.022 0 -0.3 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_3_spoke_idle_5">
+        <pose>0.022 0 -0.245 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_3_spoke_idle_6">
+        <pose>0.022 0 -0.19 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+    </link>
+    <joint name="blade_4_joint" type="fixed">
+      <pose relative_to="rotor">0 0.216311896 -0.665739561 3.45575192 0 0</pose>
+      <parent>rotor</parent>
+      <child>blade_4</child>
+    </joint>
+    <link name="blade_4">
+      <pose relative_to="blade_4_joint">0 0 0 0 0 0</pose>
+      <inertial>
+        <pose>0 0 0 0 0 0</pose>
+        <mass>0.08</mass>
+        <inertia>
+          <ixx>0.001</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.001</iyy>
+          <iyz>0</iyz>
+          <izz>0.001</izz>
+        </inertia>
+      </inertial>
+      <visual name="blade_4_backing">
+        <pose>0 0 0 0 1.57079633 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.175</radius>
+            <length>0.02</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+      <visual name="blade_4_ring_idle">
+        <pose>0.022 0 0 0 1.57079633 0</pose>
+        <geometry>
+          <plane>
+            <normal>0 0 1</normal>
+            <size>0.33 0.33</size>
+          </plane>
+        </geometry>
+        <material>
+          <ambient>1.0 1.0 1.0 1</ambient>
+          <diffuse>1.0 1.0 1.0 1</diffuse>
+          <specular>0.05 0.05 0.05 1</specular>
+          <emissive>1.0 1.0 1.0 1</emissive>
+          <pbr>
+            <metal>
+              <albedo_map>model://pn_rune/materials/textures/target_idle.png</albedo_map>
+              <emissive_map>model://pn_rune/materials/textures/target_idle.png</emissive_map>
+              <metalness>0</metalness>
+              <roughness>1</roughness>
+            </metal>
+          </pbr>
+        </material>
+      </visual>
+      <visual name="blade_4_spoke_idle_0">
+        <pose>0.022 0 -0.52 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_4_spoke_idle_1">
+        <pose>0.022 0 -0.465 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_4_spoke_idle_2">
+        <pose>0.022 0 -0.41 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_4_spoke_idle_3">
+        <pose>0.022 0 -0.355 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_4_spoke_idle_4">
+        <pose>0.022 0 -0.3 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_4_spoke_idle_5">
+        <pose>0.022 0 -0.245 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+      <visual name="blade_4_spoke_idle_6">
+        <pose>0.022 0 -0.19 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.03 0.032</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.25 0.10 0.02 1</ambient>
+          <diffuse>0.4 0.16 0.03 1</diffuse>
+          <specular>0.03 0.02 0.01 1</specular>
+          <emissive>0.45 0.18 0.02 1</emissive>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>

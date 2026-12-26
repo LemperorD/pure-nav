@@ -53,8 +53,11 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-guganav-') as directory:
     target=ET.parse(target_config.with_suffix('.sdf')).getroot().find("world/model[@name='autoaim_target_robot']")
     assert target is not None and target.find('static').text=='false'
     assert target.find('.//sensor') is None
-    assert target.find(".//visual[@name='autoaim_calibration_armor']") is not None
+    assert target.find(".//visual[@name='autoaim_calibration_armor']") is None
     assert all(v.findtext('visibility_flags','1')=='1' for v in target.findall('.//visual'))
+    plate_config=prepare.prepare('rmuc_2026','simulation_robot','red',directory/'target_plate.yaml',False,True,calibration_plate=True)
+    plate_target=ET.parse(plate_config.with_suffix('.sdf')).getroot().find("world/model[@name='autoaim_target_robot']")
+    assert plate_target.find(".//visual[@name='autoaim_calibration_armor']") is not None
     # Each world plus all alternative robots, including a rotated blue spawn.
     cases = [(world, 'simulation_robot', 'red') for world in prepare.WORLD_NAMES]
     cases += [('rmul_2026', robot, 'red') for robot in prepare.ROBOT_NAMES[1:]]

@@ -5,6 +5,7 @@
 #include <mutex>
 
 #include "robot_control.hpp"
+#include "rotor_control.hpp"
 #include "scenario_control.hpp"
 #include "scene_ray.hpp"
 #include "simulation/common/volume_truth.hpp"
@@ -23,6 +24,7 @@
 #include <gz/sim/components/Name.hh>
 #include <gz/transport/Node.hh>
 #include <sdf/Box.hh>
+#include <sdf/Camera.hh>
 #include <sdf/Collision.hh>
 #include <sdf/Link.hh>
 #include <sdf/Model.hh>
@@ -30,6 +32,7 @@
 #include <sdf/Physics.hh>
 #include <sdf/Plane.hh>
 #include <sdf/Root.hh>
+#include <sdf/Sensor.hh>
 #include <sdf/World.hh>
 #endif
 namespace pure::simulation {
@@ -38,10 +41,12 @@ namespace pure::simulation {
     }
     GazeboSimConfig config;
     bool active = false, initialized = false;
+    double camera_horizontal_fov_rad{1.047};
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
     std::unique_ptr<SceneRay> ray;
     std::shared_ptr<RobotControl> bridge;
     std::shared_ptr<ScenarioControl> scenario;
+    std::shared_ptr<RotorControl> rotors;
     std::unique_ptr<gz::sim::Server> server;
     struct ScanInbox {
       std::mutex mutex;
@@ -78,6 +83,7 @@ namespace pure::simulation {
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
     impl_->sensor_node.reset();
     impl_->scenario.reset();
+    impl_->rotors.reset();
     impl_->server.reset();
     impl_->scan_inbox = std::make_shared<Impl::ScanInbox>();
     impl_->image_inbox = std::make_shared<Impl::ImageInbox>();
@@ -108,6 +114,26 @@ namespace pure::simulation {
         || (!impl_->config.lidar_link.empty()
             && !model->LinkByName(impl_->config.lidar_link))) {
       throw std::runtime_error("simulation model or lidar link not found");
+    }
+    impl_->camera_horizontal_fov_rad = 1.047;
+    bool found_camera = false;
+    for (uint64_t link_index = 0;
+         !found_camera && link_index < model->LinkCount(); ++link_index) {
+      const auto* link = model->LinkByIndex(link_index);
+      if (!link) {
+        continue;
+      }
+      for (uint64_t sensor_index = 0; sensor_index < link->SensorCount();
+           ++sensor_index) {
+        const auto* sensor = link->SensorByIndex(sensor_index);
+        if (sensor && sensor->Type() == sdf::SensorType::CAMERA
+            && sensor->CameraSensor()) {
+          impl_->camera_horizontal_fov_rad =
+              sensor->CameraSensor()->HorizontalFov().Radian();
+          found_camera = true;
+          break;
+        }
+      }
     }
     gz::sim::ServerConfig cfg;
     // Keep sensors in the model even for CPU-only runs. Rendering is optional
@@ -177,6 +203,15 @@ namespace pure::simulation {
       if (!system || !impl_->server->AddSystem(system).value_or(false)) {
         throw std::runtime_error(
             "Gazebo Sim scenario control initialization failed");
+      }
+    }
+    if (!impl_->config.rotors.empty()) {
+      impl_->rotors = std::make_shared<RotorControl>(impl_->config.rotors);
+      auto system = std::static_pointer_cast<gz::sim::System>(
+          impl_->rotors->systemHandle());
+      if (!impl_->server->AddSystem(system).value_or(false)) {
+        throw std::runtime_error(
+            "Gazebo Sim rotor control initialization failed");
       }
     }
     if (!impl_->server->Run(true, 1, false)) {
@@ -262,6 +297,13 @@ namespace pure::simulation {
       return {};
     }
     return impl_->scenario->truth();
+  }
+  std::vector<RotorFeedback> GazeboSim::rotorFeedback() const {
+    (void)state();
+    if (!impl_->rotors) {
+      return {};
+    }
+    return impl_->rotors->feedback();
   }
   core::SimulationState GazeboSim::state() const {
     if (!impl_->initialized) {
@@ -382,6 +424,12 @@ namespace pure::simulation {
 
   bool GazeboSim::rendersSensors() const noexcept {
     return impl_->config.render_sensors;
+  }
+  const GazeboSimConfig& GazeboSim::config() const noexcept {
+    return impl_->config;
+  }
+  double GazeboSim::cameraHorizontalFovRad() const noexcept {
+    return impl_->camera_horizontal_fov_rad;
   }
   std::optional<core::Image> GazeboSim::camera(
       const core::DataHeader& header) const {

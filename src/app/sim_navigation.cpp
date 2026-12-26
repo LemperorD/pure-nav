@@ -242,7 +242,7 @@ int main(int argc, char** argv) {
   try {
     std::filesystem::path config = PURE_NAV_SIM_NAVIGATION_CONFIG;
     std::filesystem::path snapshot = PURE_NAV_SIM_SNAPSHOT;
-    std::filesystem::path autoaim_config, autoaim_snapshot;
+    std::filesystem::path autoaim_config, autoaim_snapshot, autoaim_log;
     common::recording::Options record_options;
     std::string planner_name = "grid_esdf_ego";
     std::string controller_name = "mpc";
@@ -258,6 +258,8 @@ int main(int argc, char** argv) {
     core::ChassisMotion motion;
     double duration = 0;
     bool trace = false, trace_poses = false, render_sensors = false;
+    bool camera_smoke = false;
+    int settle_steps = 1000;
     bool fast = false, check = false, require_arrival = false, has_goal = false;
     bool profile = false;
     std::map<std::string, std::vector<double>> profile_stages;
@@ -286,6 +288,17 @@ int main(int argc, char** argv) {
                "[--ego-pattern none|spin|translate_spin] [--ego-speed MPS] "
                "[--dynamic-config FILE] [--dynamic-m-detector]\n";
         return 0;
+      }
+      if (arg == "--camera-smoke") {
+        camera_smoke = true;
+        continue;
+      }
+      if (arg == "--settle-steps") {
+        if (++i == argc) {
+          throw std::invalid_argument("--settle-steps requires a value");
+        }
+        settle_steps = std::stoi(argv[i]);
+        continue;
       }
       if (arg == "--render-sensors") {
         render_sensors = true;
@@ -330,6 +343,8 @@ int main(int argc, char** argv) {
         autoaim_config = argv[i];
       } else if (arg == "--autoaim-snapshot") {
         autoaim_snapshot = argv[i];
+      } else if (arg == "--autoaim-log") {
+        autoaim_log = argv[i];
       } else if (arg == "--planner") {
         planner_name = argv[i];
       } else if (arg == "--controller") {
@@ -391,6 +406,9 @@ int main(int argc, char** argv) {
         throw std::invalid_argument("unknown option: " + arg);
       }
     }
+    if (settle_steps < 0 || settle_steps > 100000) {
+      throw std::invalid_argument("settle-steps must be in [0, 100000]");
+    }
     if (!target.allFinite() || !std::isfinite(duration) || duration < 0
         || duration > 86400 || (require_arrival && (!has_goal || duration <= 0))
         || (fast && duration <= 0) || snapshot.empty()) {
@@ -425,10 +443,14 @@ int main(int argc, char** argv) {
             "autoaim simulation requires Gazebo Sim joint control");
       }
       aim_config = simulation::loadAutoAimSimulationConfig(autoaim_config);
+      if (!autoaim_log.empty()) {
+        aim_config.diagnostic_log = autoaim_log;
+      }
       const auto output = std::filesystem::weakly_canonical(autoaim_snapshot);
       for (const auto& source :
            {config, sim_config.world, autoaim_config, snapshot,
             std::filesystem::path(snapshot.string() + ".goal.json")}) {
+        (void)source;
         if (output == std::filesystem::weakly_canonical(source)) {
           throw std::invalid_argument(
               "autoaim snapshot must not overwrite configs, world or "
@@ -539,7 +561,7 @@ int main(int argc, char** argv) {
     simulation.init();
     simulation.start();
     // Let the rigid body settle onto its actual support before sampling truth.
-    for (int i = 0; i < 1000; ++i) {
+    for (int i = 0; i < settle_steps; ++i) {
       simulation.step();
     }
     simulation::NavigationFrames navigation_frames(sim_config.base_height_m);
@@ -554,6 +576,26 @@ int main(int argc, char** argv) {
       autoaim = std::make_unique<simulation::AutoAimSimulation>(
           aim_config, dynamic_cast<simulation::GazeboSim&>(simulation),
           autoaim_snapshot);
+    }
+    if (camera_smoke) {
+      if (!autoaim) {
+        throw std::invalid_argument(
+            "--camera-smoke requires --autoaim-config and "
+            "--autoaim-snapshot");
+      }
+      const auto base = nowNs();
+      for (int tick = 0; tick < 15; ++tick) {
+        core::DataHeader header{base + tick * 20000000LL,
+                                static_cast<std::uint64_t>(tick + 1), 987654,
+                                core::Frame::kMap};
+        autoaim->update(header);
+        for (int i = 0; i < 20; ++i) {
+          simulation.step();
+        }
+      }
+      autoaim->stop({base + 300000000LL, 16, 987654, core::Frame::kMap});
+      simulation.stop();
+      return 0;
     }
 #endif
     core::RobotCapability robot;

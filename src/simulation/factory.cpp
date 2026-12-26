@@ -44,10 +44,36 @@ namespace pure::simulation {
       return {value[0].as<double>(), value[1].as<double>(),
               value[2].as<double>()};
     }
+    double readSignedNumber(const YAML::Node& node, const char* name,
+                            double fallback) {
+      if (!node[name]) {
+        return fallback;
+      }
+      const double value = node[name].as<double>();
+      if (!std::isfinite(value)) {
+        throw std::invalid_argument(std::string(name) + " must be finite");
+      }
+      return value;
+    }
+    RotorMode parseRotorMode(const std::string& value) {
+      if (value == "outpost") {
+        return RotorMode::kOutpost;
+      }
+      if (value == "rune_small" || value == "small") {
+        return RotorMode::kRuneSmall;
+      }
+      if (value == "rune_large" || value == "large") {
+        return RotorMode::kRuneLarge;
+      }
+      throw std::invalid_argument("unknown rotor mode: " + value);
+    }
   }  // namespace
 
   void validateConfig(const GazeboClassicConfig& config) {
     validateScenarioConfig(config.scenario);
+    for (const auto& rotor : config.rotors) {
+      validateRotorSpec(rotor);
+    }
     if (config.backend != "gazebo_classic" && config.backend != "gazebosim"
         && config.backend != "ignition" && config.backend != "mujoco") {
       throw std::invalid_argument("unsupported simulation backend");
@@ -90,7 +116,7 @@ namespace pure::simulation {
     cfg::keys(root,
               {"version", "backend", "world", "model", "step_size_s",
                "base_height_m", "lidar_link", "chassis_link", "render_sensors",
-               "navigation_envelope", "max_yaw_rate_rps", "scenario"},
+               "navigation_envelope", "max_yaw_rate_rps", "scenario", "rotors"},
               "simulation");
     cfg::version(root);
     const auto backend = cfg::value<std::string>(root, "backend");
@@ -161,6 +187,61 @@ namespace pure::simulation {
               actor.stop_duration_s);
           config.scenario.actors.push_back(std::move(actor));
         }
+      }
+    }
+    if (const auto rotors = root["rotors"]) {
+      if (!rotors.IsSequence()) {
+        throw std::invalid_argument("simulation.rotors must be a sequence");
+      }
+      for (const auto& node : rotors) {
+        cfg::keys(node,
+                  {"mode", "model_name", "joint_name", "initial_angle_rad",
+                   "initial_phase_rad", "direction", "constant_speed_radps",
+                   "angular_speed_radps", "amplitude_radps", "frequency_radps",
+                   "phase_rad"},
+                  "simulation.rotors[]");
+        RotorSpec rotor;
+        rotor.mode = parseRotorMode(cfg::value<std::string>(node, "mode"));
+        rotor.model_name = cfg::value<std::string>(node, "model_name");
+        if (node["joint_name"]) {
+          rotor.joint_name = cfg::value<std::string>(node, "joint_name");
+        }
+        if (node["initial_angle_rad"]) {
+          rotor.initial_angle_rad = readSignedNumber(node, "initial_angle_rad",
+                                                     rotor.initial_angle_rad);
+        } else if (node["initial_phase_rad"]) {
+          rotor.initial_angle_rad = readSignedNumber(node, "initial_phase_rad",
+                                                     rotor.initial_angle_rad);
+        }
+        rotor.direction = readSignedNumber(node, "direction", rotor.direction);
+        if (node["constant_speed_radps"]) {
+          rotor.constant_speed_radps = readSignedNumber(
+              node, "constant_speed_radps", rotor.constant_speed_radps);
+        } else if (node["angular_speed_radps"]) {
+          rotor.constant_speed_radps = readSignedNumber(
+              node, "angular_speed_radps", rotor.constant_speed_radps);
+        }
+        rotor.amplitude_radps = readSignedNumber(node, "amplitude_radps",
+                                                 rotor.amplitude_radps);
+        rotor.frequency_radps = readSignedNumber(node, "frequency_radps",
+                                                 rotor.frequency_radps);
+        rotor.phase_rad = readSignedNumber(node, "phase_rad", rotor.phase_rad);
+        if (rotor.mode == RotorMode::kOutpost
+            && rotor.constant_speed_radps == 0.0) {
+          rotor.constant_speed_radps = 0.8 * std::acos(-1.0);
+        } else if (rotor.mode == RotorMode::kRuneSmall
+                   && rotor.constant_speed_radps == 0.0) {
+          rotor.constant_speed_radps = std::acos(-1.0) / 3.0;
+        } else if (rotor.mode == RotorMode::kRuneLarge) {
+          if (rotor.amplitude_radps == 0.0) {
+            rotor.amplitude_radps = 0.9;
+          }
+          if (rotor.frequency_radps == 0.0) {
+            rotor.frequency_radps = 1.9;
+          }
+        }
+        validateRotorSpec(rotor);
+        config.rotors.push_back(std::move(rotor));
       }
     }
     validateConfig(config);

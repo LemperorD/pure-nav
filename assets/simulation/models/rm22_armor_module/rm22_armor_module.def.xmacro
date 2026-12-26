@@ -2,9 +2,9 @@
 <sdf version="1.7">
     <xmacro_define_block name="armor_material">
         <material>
-            <ambient>0.1 0.1 0.1</ambient>
-            <diffuse>0.05 0.05 0.05</diffuse>
-            <specular>0.6 0.6 0.6</specular>
+            <ambient>0.08 0.08 0.08 1</ambient>
+            <diffuse>0.035 0.035 0.035 1</diffuse>
+            <specular>0.25 0.25 0.25 1</specular>
         </material>
     </xmacro_define_block>
     <!--armor sticker-->
@@ -18,9 +18,9 @@
                 </plane>
             </geometry>
             <material>
-                <ambient>1.0 1.0 1.0</ambient>
-                <diffuse>1.0 1.0 1.0</diffuse>
-                <specular>0.1 0.1 0.1</specular>
+                <ambient>0.65 0.65 0.65 1</ambient>
+                <diffuse>0.85 0.85 0.85 1</diffuse>
+                <specular>0.08 0.08 0.08 1</specular>
                 <pbr>
                     <metal>
                         <albedo_map>${sticker_uri}</albedo_map>
@@ -39,9 +39,9 @@
                 </plane>
             </geometry>
             <material>
-                <ambient>1.0 1.0 1.0</ambient>
-                <diffuse>1.0 1.0 1.0</diffuse>
-                <specular>0.1 0.1 0.1</specular>
+                <ambient>0.65 0.65 0.65 1</ambient>
+                <diffuse>0.85 0.85 0.85 1</diffuse>
+                <specular>0.08 0.08 0.08 1</specular>
                 <pbr>
                     <metal>
                         <albedo_map>${sticker_uri}</albedo_map>
@@ -74,9 +74,10 @@
             <visual name="light_bar_visual">
                 <xmacro_block name="geometry_mesh" uri="model://rm21_armor_module/meshes/small_armor_light_bar.dae"/>
                 <material>
-                    <ambient>1.0 1.0 1.0</ambient>
-                    <diffuse>1.0 1.0 1.0</diffuse>
-                    <specular>0.5 0.5 0.5</specular>
+                    <ambient>0.30 0.01 0.01 1</ambient>
+                    <diffuse>0.85 0.025 0.015 1</diffuse>
+                    <emissive>1.0 0.035 0.025 1</emissive>
+                    <specular>0.08 0.02 0.02 1</specular>
                 </material>
             </visual>
             <xmacro_block name = "small_armor_sticker_visual" sticker_uri="model://rm21_armor_module/materials/textures/small_num1.png" condition="${sticker_type=='num1'}"/>
@@ -128,9 +129,10 @@
             <visual name="light_bar_visual">
                 <xmacro_block name="geometry_mesh" uri="model://rm21_armor_module/meshes/large_armor_light_bar.stl"/>
                 <material>
-                    <ambient>1.0 1.0 1.0</ambient>
-                    <diffuse>1.0 1.0 1.0</diffuse>
-                    <specular>0.5 0.5 0.5</specular>
+                    <ambient>0.30 0.01 0.01 1</ambient>
+                    <diffuse>0.85 0.025 0.015 1</diffuse>
+                    <emissive>1.0 0.035 0.025 1</emissive>
+                    <specular>0.08 0.02 0.02 1</specular>
                 </material>
             </visual>
             <xmacro_block name = "large_armor_sticker_visual" sticker_uri="model://rm21_armor_module/materials/textures/large_num1.png" condition="${sticker_type=='num1'}"/>

@@ -23,7 +23,7 @@ def main():
     args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='pure-nav-rendered-aim-') as temp:
         directory=Path(temp)
-        config=prepare(args.world,'simulation_robot','red',directory/'sim.yaml',True,True)
+        config=prepare(args.world,'simulation_robot','red',directory/'sim.yaml',True,True,calibration_plate=True)
         snapshot=directory/'aim.json'
         env=dict(os.environ,GZ_PARTITION=f'pure_nav_rendered_aim_{os.getpid()}')
         with (directory/'simulation.log').open('w+') as log:

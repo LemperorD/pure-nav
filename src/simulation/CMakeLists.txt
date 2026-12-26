@@ -17,6 +17,7 @@ add_library(pure_nav_simulation STATIC
     backends/gazebo_sim/gazebo_sim.cpp
     backends/gazebo_sim/lidar_projection.cpp
     backends/gazebo_sim/robot_control.cpp
+    backends/gazebo_sim/rotor_control.cpp
     backends/gazebo_sim/scenario_control.cpp
     backends/gazebo_sim/scene_ray.cpp
     backends/gazebo_sim/terrain_truth.cpp
@@ -98,6 +99,11 @@ if(PURE_NAV_HAS_GAZEBO_SIM AND PURE_NAV_BUILD_TESTS)
     target_link_libraries(test_scenario_control PRIVATE pure_nav_simulation gz-sim8::gz-sim8)
     add_test(NAME simulation_scenario_control COMMAND test_scenario_control)
     set_tests_properties(simulation_scenario_control PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
+    add_executable(test_rotor_control test/test_rotor_control.cpp)
+    target_include_directories(test_rotor_control PRIVATE ../test/test_common)
+    target_link_libraries(test_rotor_control PRIVATE pure_nav_simulation gz-sim8::gz-sim8)
+    add_test(NAME simulation_rotor_control COMMAND test_rotor_control)
+    set_tests_properties(simulation_rotor_control PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE)
     add_executable(test_scene_ray test/test_scene_ray.cpp)
     target_include_directories(test_scene_ray PRIVATE ../test/test_common)
     target_link_libraries(test_scene_ray PRIVATE pure_nav_simulation gz-sim8::gz-sim8)
@@ -119,6 +125,9 @@ if(PURE_NAV_BUILD_TESTS)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     add_test(NAME simulation_visual_normals COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/test/test_guganav_visuals.py)
+    add_test(NAME simulation_world_catalog COMMAND ${Python3_EXECUTABLE}
+        ${PROJECT_SOURCE_DIR}/scripts/simulation/test_world_catalog.py)
+    set_tests_properties(simulation_world_catalog PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
 endif()
 
 if(PURE_NAV_HAS_IGNITION_GAZEBO)
@@ -153,11 +162,15 @@ endif()
 
 # 自瞄闭环适配在完整/standalone 构建中可用；基础仿真独立构建不依赖自瞄。
 if(TARGET pure_nav_auto_aim)
-    add_library(pure_nav_sim_autoaim STATIC bridge/autoaim_simulation.cpp)
+    add_library(pure_nav_sim_autoaim STATIC bridge/autoaim_simulation.cpp
+        bridge/vision_pipeline.cpp)
     target_include_directories(pure_nav_sim_autoaim PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
     target_link_libraries(pure_nav_sim_autoaim PUBLIC pure_nav_simulation
         pure_nav_auto_aim pure_nav_ui_snapshot PRIVATE pure_nav_config
         pure_nav_perception)
+    target_compile_definitions(pure_nav_sim_autoaim PRIVATE
+        PURE_NAV_GUGANAV_MODELS="${PROJECT_SOURCE_DIR}/assets/simulation/models"
+        PURE_NAV_SIM_RESOURCES="${PROJECT_SOURCE_DIR}/assets/simulation/cache")
 endif()
 
 if(TARGET pure_nav_sim_autoaim AND PURE_NAV_HAS_GAZEBO_SIM AND PURE_NAV_BUILD_TESTS)

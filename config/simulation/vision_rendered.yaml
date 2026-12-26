@@ -1,0 +1,12 @@
+# 真实 Gazebo 渲染相机 + 真实视觉模型闭环（E3）。
+# 旧版 config/simulation/autoaim.yaml 保持虚拟相机/颜色检测兼容。
+version: 1
+source: rendered
+mode: vehicle                # vehicle / outpost / rune_small / rune_large
+detector: armor_network      # armor_network / color_detector
+enemy_team: blue             # red / blue
+max_frame_age_ms: 150
+startup_timeout_s: 10
+publish_raw_image: true
+publish_overlay: true
+allow_synthetic_fallback: false

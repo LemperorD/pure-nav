@@ -37,6 +37,22 @@ namespace pure::ui {
       out << ']';
     }
 
+    void jsonString(std::ostream& out, const std::string& text) {
+      out << '"';
+      for (const char ch : text) {
+        if (ch == '"' || ch == '\\') {
+          out << '\\' << ch;
+        } else if (ch == '\n') {
+          out << "\\n";
+        } else if (static_cast<unsigned char>(ch) < 0x20) {
+          out << ' ';
+        } else {
+          out << ch;
+        }
+      }
+      out << '"';
+    }
+
     void header(std::ostream& out, const core::DataHeader& value) {
       out << "\"stamp_ns\":\"" << value.stamp_ns << "\",\"session\":\""
           << value.session << "\",\"sequence\":\"" << value.sequence
@@ -51,7 +67,8 @@ namespace pure::ui {
                             const core::AimSolution& solution,
                             double processing_ms, double detection_ms,
                             bool simulated, bool rendered,
-                            const AutoAimSimulationTruth* truth) {
+                            const AutoAimSimulationTruth* truth,
+                            const AutoAimDiagnostics* diagnostics) {
     const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
                          std::chrono::system_clock::now().time_since_epoch())
                          .count();
@@ -130,6 +147,32 @@ namespace pure::ui {
         number(out, truth->target_image_point.y);
         out << ']';
       }
+      out << '}';
+    }
+    if (diagnostics) {
+      out << ",\"diagnostics\":{\"vision_source\":";
+      jsonString(out, diagnostics->vision_source);
+      out << ",\"detector\":";
+      jsonString(out, diagnostics->detector);
+      out << ",\"enemy_team\":";
+      jsonString(out, diagnostics->enemy_team);
+      out << ",\"camera_available\":"
+          << (diagnostics->camera_available ? "true" : "false")
+          << ",\"received_frames\":" << diagnostics->received_frames
+          << ",\"duplicate_frames\":" << diagnostics->duplicate_frames
+          << ",\"stale_frames\":" << diagnostics->stale_frames
+          << ",\"rejected_frames\":" << diagnostics->rejected_frames
+          << ",\"brightness_p99\":";
+      number(out, diagnostics->brightness_p99);
+      out << ",\"brightness_std\":";
+      number(out, diagnostics->brightness_std);
+      out << ",\"low_brightness_frames\":" << diagnostics->low_brightness_frames
+          << ",\"low_brightness_warning\":"
+          << (diagnostics->low_brightness_warning ? "true" : "false")
+          << ",\"startup_timeout\":"
+          << (diagnostics->startup_timeout ? "true" : "false")
+          << ",\"last_error\":";
+      jsonString(out, diagnostics->last_error);
       out << '}';
     }
     out << ",\"detection_status\":" << int(detections.status)

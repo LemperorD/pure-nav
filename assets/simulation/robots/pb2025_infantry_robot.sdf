@@ -375,9 +375,9 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>0.1 0.1 0.1</ambient>
-          <diffuse>0.05 0.05 0.05</diffuse>
-          <specular>0.6 0.6 0.6</specular>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -416,9 +416,9 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>0.1 0.1 0.1</ambient>
-          <diffuse>0.05 0.05 0.05</diffuse>
-          <specular>0.6 0.6 0.6</specular>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -429,9 +429,9 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>0.1 0.1 0.1</ambient>
-          <diffuse>0.05 0.05 0.05</diffuse>
-          <specular>0.6 0.6 0.6</specular>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -442,10 +442,10 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>1.0 1.0 1.0</ambient>
-          <diffuse>1.0 1.0 1.0</diffuse>
-          <emissive>1.0 1.0 1.0</emissive>
-          <specular>0.5 0.5 0.5</specular>
+          <ambient>0.30 0.01 0.01 1</ambient>
+          <diffuse>0.85 0.025 0.015 1</diffuse>
+          <specular>0.08 0.02 0.02 1</specular>
+          <emissive>1.0 0.035 0.025 1</emissive>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -458,14 +458,16 @@
           </plane>
         </geometry>
         <material>
-          <ambient>1.0 1.0 1.0</ambient>
-          <diffuse>1.0 1.0 1.0</diffuse>
-          <specular>0.1 0.1 0.1</specular>
           <pbr>
             <metal>
               <albedo_map>model://rm21_armor_module/materials/textures/small_num3.png</albedo_map>
+              <metalness>0</metalness>
+              <roughness>1</roughness>
             </metal>
           </pbr>
+          <ambient>0.28 0.28 0.28 1</ambient>
+          <diffuse>0.42 0.42 0.42 1</diffuse>
+          <specular>0.05 0.05 0.05 1</specular>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -485,6 +487,36 @@
           </box>
         </geometry>
       </collision>
+      <visual name="team_light_bar_augment_left">
+        <pose>0.020 -0.059 0.0625 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.010 0.014 0.058</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.30 0.01 0.01 1</ambient>
+          <diffuse>0.85 0.025 0.015 1</diffuse>
+          <specular>0.08 0.02 0.02 1</specular>
+          <emissive>1.0 0.035 0.025 1</emissive>
+        </material>
+        <visibility_flags>2</visibility_flags>
+      </visual>
+      <visual name="team_light_bar_augment_right">
+        <pose>0.020 0.059 0.0625 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.010 0.014 0.058</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.30 0.01 0.01 1</ambient>
+          <diffuse>0.85 0.025 0.015 1</diffuse>
+          <specular>0.08 0.02 0.02 1</specular>
+          <emissive>1.0 0.035 0.025 1</emissive>
+        </material>
+        <visibility_flags>2</visibility_flags>
+      </visual>
     </link>
     <joint name="armor_support_frame_1_joint" type="fixed">
       <pose relative_to="chassis">0 0.116 0.061 0 0 1.5708</pose>
@@ -512,9 +544,9 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>0.1 0.1 0.1</ambient>
-          <diffuse>0.05 0.05 0.05</diffuse>
-          <specular>0.6 0.6 0.6</specular>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -553,9 +585,9 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>0.1 0.1 0.1</ambient>
-          <diffuse>0.05 0.05 0.05</diffuse>
-          <specular>0.6 0.6 0.6</specular>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -566,9 +598,9 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>0.1 0.1 0.1</ambient>
-          <diffuse>0.05 0.05 0.05</diffuse>
-          <specular>0.6 0.6 0.6</specular>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -579,10 +611,10 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>1.0 1.0 1.0</ambient>
-          <diffuse>1.0 1.0 1.0</diffuse>
-          <emissive>1.0 1.0 1.0</emissive>
-          <specular>0.5 0.5 0.5</specular>
+          <ambient>0.30 0.01 0.01 1</ambient>
+          <diffuse>0.85 0.025 0.015 1</diffuse>
+          <specular>0.08 0.02 0.02 1</specular>
+          <emissive>1.0 0.035 0.025 1</emissive>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -595,14 +627,16 @@
           </plane>
         </geometry>
         <material>
-          <ambient>1.0 1.0 1.0</ambient>
-          <diffuse>1.0 1.0 1.0</diffuse>
-          <specular>0.1 0.1 0.1</specular>
           <pbr>
             <metal>
               <albedo_map>model://rm21_armor_module/materials/textures/small_num3.png</albedo_map>
+              <metalness>0</metalness>
+              <roughness>1</roughness>
             </metal>
           </pbr>
+          <ambient>0.28 0.28 0.28 1</ambient>
+          <diffuse>0.42 0.42 0.42 1</diffuse>
+          <specular>0.05 0.05 0.05 1</specular>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -622,6 +656,36 @@
           </box>
         </geometry>
       </collision>
+      <visual name="team_light_bar_augment_left">
+        <pose>0.020 -0.059 0.0625 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.010 0.014 0.058</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.30 0.01 0.01 1</ambient>
+          <diffuse>0.85 0.025 0.015 1</diffuse>
+          <specular>0.08 0.02 0.02 1</specular>
+          <emissive>1.0 0.035 0.025 1</emissive>
+        </material>
+        <visibility_flags>2</visibility_flags>
+      </visual>
+      <visual name="team_light_bar_augment_right">
+        <pose>0.020 0.059 0.0625 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.010 0.014 0.058</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.30 0.01 0.01 1</ambient>
+          <diffuse>0.85 0.025 0.015 1</diffuse>
+          <specular>0.08 0.02 0.02 1</specular>
+          <emissive>1.0 0.035 0.025 1</emissive>
+        </material>
+        <visibility_flags>2</visibility_flags>
+      </visual>
     </link>
     <joint name="armor_support_frame_2_joint" type="fixed">
       <pose relative_to="chassis">-0.197 0 0.061 0 0 3.14</pose>
@@ -649,9 +713,9 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>0.1 0.1 0.1</ambient>
-          <diffuse>0.05 0.05 0.05</diffuse>
-          <specular>0.6 0.6 0.6</specular>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -690,9 +754,9 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>0.1 0.1 0.1</ambient>
-          <diffuse>0.05 0.05 0.05</diffuse>
-          <specular>0.6 0.6 0.6</specular>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -703,9 +767,9 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>0.1 0.1 0.1</ambient>
-          <diffuse>0.05 0.05 0.05</diffuse>
-          <specular>0.6 0.6 0.6</specular>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -716,10 +780,10 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>1.0 1.0 1.0</ambient>
-          <diffuse>1.0 1.0 1.0</diffuse>
-          <emissive>1.0 1.0 1.0</emissive>
-          <specular>0.5 0.5 0.5</specular>
+          <ambient>0.30 0.01 0.01 1</ambient>
+          <diffuse>0.85 0.025 0.015 1</diffuse>
+          <specular>0.08 0.02 0.02 1</specular>
+          <emissive>1.0 0.035 0.025 1</emissive>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -732,14 +796,16 @@
           </plane>
         </geometry>
         <material>
-          <ambient>1.0 1.0 1.0</ambient>
-          <diffuse>1.0 1.0 1.0</diffuse>
-          <specular>0.1 0.1 0.1</specular>
           <pbr>
             <metal>
               <albedo_map>model://rm21_armor_module/materials/textures/small_num3.png</albedo_map>
+              <metalness>0</metalness>
+              <roughness>1</roughness>
             </metal>
           </pbr>
+          <ambient>0.28 0.28 0.28 1</ambient>
+          <diffuse>0.42 0.42 0.42 1</diffuse>
+          <specular>0.05 0.05 0.05 1</specular>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -759,6 +825,36 @@
           </box>
         </geometry>
       </collision>
+      <visual name="team_light_bar_augment_left">
+        <pose>0.020 -0.059 0.0625 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.010 0.014 0.058</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.30 0.01 0.01 1</ambient>
+          <diffuse>0.85 0.025 0.015 1</diffuse>
+          <specular>0.08 0.02 0.02 1</specular>
+          <emissive>1.0 0.035 0.025 1</emissive>
+        </material>
+        <visibility_flags>2</visibility_flags>
+      </visual>
+      <visual name="team_light_bar_augment_right">
+        <pose>0.020 0.059 0.0625 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.010 0.014 0.058</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.30 0.01 0.01 1</ambient>
+          <diffuse>0.85 0.025 0.015 1</diffuse>
+          <specular>0.08 0.02 0.02 1</specular>
+          <emissive>1.0 0.035 0.025 1</emissive>
+        </material>
+        <visibility_flags>2</visibility_flags>
+      </visual>
     </link>
     <joint name="armor_support_frame_3_joint" type="fixed">
       <pose relative_to="chassis">0 -0.116 0.061 0 0 -1.5708</pose>
@@ -786,9 +882,9 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>0.1 0.1 0.1</ambient>
-          <diffuse>0.05 0.05 0.05</diffuse>
-          <specular>0.6 0.6 0.6</specular>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -827,9 +923,9 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>0.1 0.1 0.1</ambient>
-          <diffuse>0.05 0.05 0.05</diffuse>
-          <specular>0.6 0.6 0.6</specular>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -840,9 +936,9 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>0.1 0.1 0.1</ambient>
-          <diffuse>0.05 0.05 0.05</diffuse>
-          <specular>0.6 0.6 0.6</specular>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -853,10 +949,10 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>1.0 1.0 1.0</ambient>
-          <diffuse>1.0 1.0 1.0</diffuse>
-          <emissive>1.0 1.0 1.0</emissive>
-          <specular>0.5 0.5 0.5</specular>
+          <ambient>0.30 0.01 0.01 1</ambient>
+          <diffuse>0.85 0.025 0.015 1</diffuse>
+          <specular>0.08 0.02 0.02 1</specular>
+          <emissive>1.0 0.035 0.025 1</emissive>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -869,14 +965,16 @@
           </plane>
         </geometry>
         <material>
-          <ambient>1.0 1.0 1.0</ambient>
-          <diffuse>1.0 1.0 1.0</diffuse>
-          <specular>0.1 0.1 0.1</specular>
           <pbr>
             <metal>
               <albedo_map>model://rm21_armor_module/materials/textures/small_num3.png</albedo_map>
+              <metalness>0</metalness>
+              <roughness>1</roughness>
             </metal>
           </pbr>
+          <ambient>0.28 0.28 0.28 1</ambient>
+          <diffuse>0.42 0.42 0.42 1</diffuse>
+          <specular>0.05 0.05 0.05 1</specular>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -896,6 +994,36 @@
           </box>
         </geometry>
       </collision>
+      <visual name="team_light_bar_augment_left">
+        <pose>0.020 -0.059 0.0625 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.010 0.014 0.058</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.30 0.01 0.01 1</ambient>
+          <diffuse>0.85 0.025 0.015 1</diffuse>
+          <specular>0.08 0.02 0.02 1</specular>
+          <emissive>1.0 0.035 0.025 1</emissive>
+        </material>
+        <visibility_flags>2</visibility_flags>
+      </visual>
+      <visual name="team_light_bar_augment_right">
+        <pose>0.020 0.059 0.0625 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.010 0.014 0.058</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.30 0.01 0.01 1</ambient>
+          <diffuse>0.85 0.025 0.015 1</diffuse>
+          <specular>0.08 0.02 0.02 1</specular>
+          <emissive>1.0 0.035 0.025 1</emissive>
+        </material>
+        <visibility_flags>2</visibility_flags>
+      </visual>
     </link>
     <joint name="light_indicator_joint" type="fixed">
       <pose relative_to="chassis">-0.207 0 0.1 0 0 0</pose>
@@ -923,9 +1051,10 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>0.1 0.1 0.1</ambient>
-          <diffuse>0.05 0.05 0.05</diffuse>
-          <specular>0.6 0.6 0.6</specular>
+          <ambient>0.30 0.01 0.01 1</ambient>
+          <diffuse>0.85 0.025 0.015 1</diffuse>
+          <specular>0.08 0.02 0.02 1</specular>
+          <emissive>1.0 0.035 0.025 1</emissive>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -936,9 +1065,10 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>1.0 1.0 1.0</ambient>
-          <diffuse>1.0 1.0 1.0</diffuse>
-          <specular>0.5 0.5 0.5</specular>
+          <ambient>0.30 0.01 0.01 1</ambient>
+          <diffuse>0.85 0.025 0.015 1</diffuse>
+          <specular>0.08 0.02 0.02 1</specular>
+          <emissive>1.0 0.035 0.025 1</emissive>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>
@@ -982,9 +1112,10 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>1.0 1.0 1.0</ambient>
-          <diffuse>1.0 1.0 1.0</diffuse>
-          <specular>0.5 0.5 0.5</specular>
+          <ambient>0.30 0.01 0.01 1</ambient>
+          <diffuse>0.85 0.025 0.015 1</diffuse>
+          <specular>0.08 0.02 0.02 1</specular>
+          <emissive>1.0 0.035 0.025 1</emissive>
         </material>
         <visibility_flags>2</visibility_flags>
       </visual>

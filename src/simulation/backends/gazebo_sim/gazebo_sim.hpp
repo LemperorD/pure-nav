@@ -64,6 +64,8 @@ namespace pure::simulation {
     RobotControlState controlState() const;
     /// @brief 返回 ScenarioControl 记录的目标物理真值；未配置时为空。
     std::vector<ActorTruth> actorTruth() const;
+    /// @brief 返回物理旋转关节的理论/实测角度、速度及子链路位姿。
+    std::vector<RotorFeedback> rotorFeedback() const;
 
     /** @brief 最近的真实 Gazebo 相机帧；无渲染、无帧或超过 0.3 s 返回空。
      * @param header 主机时间和会话；输出采用 Camera 系并保留传感器帧序号。
@@ -71,6 +73,10 @@ namespace pure::simulation {
     std::optional<core::Image> camera(const core::DataHeader& header) const;
     /// @brief 当前是否启用了真实渲染传感器。
     bool rendersSensors() const noexcept;
+    /// @brief 返回构造时校验过的配置快照，用于诊断输出。
+    const GazeboSimConfig& config() const noexcept;
+    /// @brief 返回世界模型中首个相机传感器的水平视场角，rad。
+    double cameraHorizontalFovRad() const noexcept;
     /**
      * @brief 用静态 SDF 碰撞几何射线生成瞬时三维雷达扫描，坐标为世界 Map 系。
      * @param header 主机单调时间和会话，frame 必须为 Map。
