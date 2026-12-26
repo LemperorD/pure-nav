@@ -2,6 +2,15 @@ include(cmake/backends.cmake)
 # 目录按职责分层：backends 只放仿真引擎实现，bridge 放仿真与导航/自瞄的
 # 适配层，common 放多个后端共享的数据构造。公共入口仍在根目录
 # simulation.hpp，下游只通过 "simulation/..." 包含头文件。
+if(NOT TARGET pure_nav_sentry_protocol)
+    add_library(pure_nav_sentry_protocol STATIC
+        ../driver/serial_driver/src/sentry_protocol.cpp)
+    target_include_directories(pure_nav_sentry_protocol PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/../driver/serial_driver/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../driver/include)
+    target_link_libraries(pure_nav_sentry_protocol PUBLIC pure_nav_core pure_nav_shared_ring pure_nav_log)
+endif()
+
 add_library(pure_nav_simulation STATIC
     factory.cpp
     backends/gazebo_classic/gazebo_classic.cpp
@@ -12,10 +21,12 @@ add_library(pure_nav_simulation STATIC
     backends/gazebo_sim/terrain_truth.cpp
     backends/ignition/ignition_gazebo.cpp
     backends/mujoco/mujoco.cpp
+    bridge/motion_schedule.cpp
     bridge/navigation_frames.cpp
+    bridge/sentry_chassis_bridge.cpp
     bridge/stuck_recovery.cpp)
 target_include_directories(pure_nav_simulation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
-target_link_libraries(pure_nav_simulation PUBLIC pure_nav_core PRIVATE pure_nav_config)
+target_link_libraries(pure_nav_simulation PUBLIC pure_nav_core pure_nav_sentry_protocol PRIVATE pure_nav_config)
 target_compile_definitions(pure_nav_simulation PRIVATE
     PURE_NAV_SIMULATION_CONFIG="${PROJECT_SOURCE_DIR}/config/simulation.yaml")
 if(PURE_NAV_HAS_GAZEBO_CLASSIC)
@@ -37,6 +48,14 @@ if(PURE_NAV_BUILD_TESTS)
     target_include_directories(test_stuck_recovery PRIVATE ../test/test_common)
     target_link_libraries(test_stuck_recovery PRIVATE pure_nav_simulation)
     add_test(NAME simulation_stuck_recovery COMMAND test_stuck_recovery)
+    add_executable(test_motion_schedule test/test_motion_schedule.cpp)
+    target_include_directories(test_motion_schedule PRIVATE ../test/test_common)
+    target_link_libraries(test_motion_schedule PRIVATE pure_nav_simulation)
+    add_test(NAME simulation_motion_schedule COMMAND test_motion_schedule)
+    add_executable(test_sentry_chassis_bridge test/test_sentry_chassis_bridge.cpp)
+    target_include_directories(test_sentry_chassis_bridge PRIVATE ../test/test_common)
+    target_link_libraries(test_sentry_chassis_bridge PRIVATE pure_nav_simulation)
+    add_test(NAME simulation_sentry_chassis_bridge COMMAND test_sentry_chassis_bridge)
     add_executable(test_simulation test/test_simulation.cpp)
     target_include_directories(test_simulation PRIVATE ../test/test_common)
     target_link_libraries(test_simulation PRIVATE pure_nav_simulation)

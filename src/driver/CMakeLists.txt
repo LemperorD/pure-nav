@@ -9,12 +9,18 @@ target_link_libraries(pure_nav_driver_support INTERFACE pure_nav_core pure_nav_s
 
 add_subdirectory(livox_driver)
 add_subdirectory(hik_driver)
+add_library(pure_nav_sentry_protocol STATIC
+    serial_driver/src/sentry_protocol.cpp)
+target_include_directories(pure_nav_sentry_protocol PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/serial_driver/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(pure_nav_sentry_protocol PUBLIC pure_nav_core pure_nav_shared_ring pure_nav_log)
+
 add_library(pure_nav_serial_driver STATIC
     serial_driver/src/serial_driver.cpp
-    serial_driver/src/config.cpp
-    serial_driver/src/sentry_protocol.cpp)
+    serial_driver/src/config.cpp)
 target_include_directories(pure_nav_serial_driver PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/serial_driver/include)
-target_link_libraries(pure_nav_serial_driver PUBLIC pure_nav_driver_support PRIVATE pure_nav_config)
+target_link_libraries(pure_nav_serial_driver PUBLIC pure_nav_driver_support pure_nav_sentry_protocol PRIVATE pure_nav_config)
 
 add_library(pure_nav_driver INTERFACE)
 target_link_libraries(pure_nav_driver INTERFACE pure_nav_livox_driver pure_nav_serial_driver pure_nav_hik_driver)
