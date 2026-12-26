@@ -40,6 +40,9 @@ target_link_libraries(pure_nav_auto_aim PRIVATE ${OpenCV_LIBS})
 include(${PROJECT_SOURCE_DIR}/src/thirdparty/detector_runtimes.cmake)
 
 if(PURE_NAV_BUILD_TESTS)
+    add_executable(test_frame_timeline test/frame_timeline_test.cpp)
+    target_link_libraries(test_frame_timeline PRIVATE pure_nav_core)
+    add_test(NAME autoaim_frame_timeline COMMAND test_frame_timeline)
     add_executable(test_gimbal_control test/gimbal_control_test.cpp)
     target_include_directories(test_gimbal_control PRIVATE
         ${PROJECT_SOURCE_DIR}/src/test/test_common)

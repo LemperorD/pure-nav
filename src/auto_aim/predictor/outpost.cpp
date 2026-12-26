@@ -29,7 +29,9 @@ namespace pure::autoaim::predictor {
         throw std::invalid_argument("invalid outpost parameter");
       }
     }
-    if (options.radius_m > 1 || options.gate_yaw_rad >= kPi / 3
+    if (!std::isfinite(options.height_offset_std_m)
+        || options.height_offset_std_m < 0 || options.height_offset_std_m > 1
+        || options.radius_m > 1 || options.gate_yaw_rad >= kPi / 3
         || options.max_speed_rps > 100) {
       throw std::invalid_argument(
           "invalid outpost geometry or association gate");
@@ -49,10 +51,10 @@ namespace pure::autoaim::predictor {
     }
     state_ << value.position.x() + options_.radius_m * std::cos(value.yaw_rad),
         value.position.y() + options_.radius_m * std::sin(value.yaw_rad),
-        value.position.z(), value.yaw_rad, 0;
+        value.position.z(), value.yaw_rad, 0, 0, 0;
     covariance_.setZero();
     // 车心由单板位置与朝向共同推得，保留 P0 的交叉相关。
-    Eigen::Matrix<double, 5, 4> jacobian = Eigen::Matrix<double, 5, 4>::Zero();
+    Eigen::Matrix<double, 7, 4> jacobian = Eigen::Matrix<double, 7, 4>::Zero();
     jacobian.topLeftCorner<3, 3>().setIdentity();
     jacobian(0, 3) = -options_.radius_m * std::sin(value.yaw_rad);
     jacobian(1, 3) = options_.radius_m * std::cos(value.yaw_rad);
@@ -62,6 +64,9 @@ namespace pure::autoaim::predictor {
     noise(3, 3) = std::pow(options_.yaw_std_rad, 2);
     covariance_ = jacobian * noise * jacobian.transpose();
     covariance_(4, 4) = 100;
+    // 高差在一次建轨内固定。未见面由先验表达不确定性，等高模式方差恒为零。
+    covariance_.bottomRightCorner<2, 2>().diagonal().setConstant(
+        std::pow(options_.height_offset_std_m, 2));
     initialized_ = true;
     color_ = value.color_id;
     mask_ = 1;
@@ -75,7 +80,7 @@ namespace pure::autoaim::predictor {
     if (!std::isfinite(dt) || dt < 0 || dt > 60) {
       throw std::invalid_argument("invalid outpost dt");
     }
-    Eigen::Matrix<double, 5, 5> f = Eigen::Matrix<double, 5, 5>::Identity();
+    Eigen::Matrix<double, 7, 7> f = Eigen::Matrix<double, 7, 7>::Identity();
     f(3, 4) = dt;
     state_ = f * state_;
     state_[3] = wrap(state_[3]);
@@ -132,11 +137,7 @@ namespace pure::autoaim::predictor {
       const auto& value = observations[match.observation];
       const auto expected = armor(match.face);
       const double theta = expected[3];
-      Eigen::Matrix<double, 4, 5> h = Eigen::Matrix<double, 4, 5>::Zero();
-      h.topLeftCorner<3, 3>().setIdentity();
-      h(0, 3) = options_.radius_m * std::sin(theta);
-      h(1, 3) = -options_.radius_m * std::cos(theta);
-      h(3, 3) = 1;
+      const auto h = observationJacobian(match.face);
       Eigen::Matrix4d r = Eigen::Matrix4d::Identity()
                         * std::pow(options_.position_std_m, 2);
       r(3, 3) = std::pow(options_.yaw_std_rad, 2);
@@ -149,14 +150,14 @@ namespace pure::autoaim::predictor {
           || residual.dot(ldlt.solve(residual)) > 25) {
         continue;
       }
-      const Eigen::Matrix<double, 5, 4> k =
+      const Eigen::Matrix<double, 7, 4> k =
           covariance_ * h.transpose() * ldlt.solve(Eigen::Matrix4d::Identity());
       auto next = (state_ + k * residual).eval();
       if (!next.allFinite() || std::abs(next[4]) > options_.max_speed_rps) {
         continue;
       }
       next[3] = wrap(next[3]);
-      const auto a = (Eigen::Matrix<double, 5, 5>::Identity() - k * h).eval();
+      const auto a = (Eigen::Matrix<double, 7, 7>::Identity() - k * h).eval();
       covariance_ = a * covariance_ * a.transpose() + k * r * k.transpose();
       covariance_ = ((covariance_ + covariance_.transpose()) * .5).eval();
       state_ = next;
@@ -181,18 +182,31 @@ namespace pure::autoaim::predictor {
     }
     const double angle = state_[3] + state_[4] * dt + face * 2 * kPi / 3;
     return {state_[0] - options_.radius_m * std::cos(angle),
-            state_[1] - options_.radius_m * std::sin(angle), state_[2],
-            wrap(angle)};
+            state_[1] - options_.radius_m * std::sin(angle),
+            state_[2] + (face == 0 ? 0 : state_[4 + face]), wrap(angle)};
+  }
+  Eigen::Matrix<double, 4, 7> OutpostFilter::observationJacobian(
+      int face) const {
+    const double theta = armor(face)[3];
+    Eigen::Matrix<double, 4, 7> h = Eigen::Matrix<double, 4, 7>::Zero();
+    h.topLeftCorner<3, 3>().setIdentity();
+    h(0, 3) = options_.radius_m * std::sin(theta);
+    h(1, 3) = -options_.radius_m * std::cos(theta);
+    h(3, 3) = 1;
+    if (face != 0) {
+      h(2, 4 + face) = 1;
+    }
+    return h;
   }
   Eigen::Vector3d OutpostFilter::velocity(int face) const {
     const double angle = armor(face)[3];
     return {options_.radius_m * state_[4] * std::sin(angle),
             -options_.radius_m * state_[4] * std::cos(angle), 0};
   }
-  const Eigen::Matrix<double, 5, 1>& OutpostFilter::state() const noexcept {
+  const Eigen::Matrix<double, 7, 1>& OutpostFilter::state() const noexcept {
     return state_;
   }
-  const Eigen::Matrix<double, 5, 5>& OutpostFilter::covariance()
+  const Eigen::Matrix<double, 7, 7>& OutpostFilter::covariance()
       const noexcept {
     return covariance_;
   }

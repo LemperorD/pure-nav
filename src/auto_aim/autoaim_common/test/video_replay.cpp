@@ -18,6 +18,7 @@
 #include "autoaim_common/detector/neural_product.hpp"
 #include "autoaim_common/tracker.hpp"
 #include "config/yaml.hpp"
+#include "frame_timeline.hpp"
 
 namespace {
   using namespace pure::core;
@@ -25,7 +26,7 @@ namespace {
   using Clock = std::chrono::steady_clock;
 
   struct Options {
-    fs::path input, output{"run/20261130/replay"}, camera;
+    fs::path input, output{"run/20261130/replay"}, camera, frame_info;
     std::string detector{"onnxruntime"}, tracker{"vehicle_ekf"};
     int max_frames{0}, stride{1}, output_width{1280};
     double time_scale{1};
@@ -39,7 +40,7 @@ namespace {
         std::cout << "test_autoaim_video --input VIDEO_OR_DIR [--output DIR] "
                      "[--detector onnxruntime|openvino|cuda|CONFIG.yaml] "
                      "[--tracker vehicle_ekf|outpost|rune_small|rune_large] "
-                     "[--camera YAML] [--max-frames N] [--stride N] "
+                     "[--frame-info V4_TXT] [--camera YAML] [--max-frames N] [--stride N] "
                      "[--output-width N] [--time-scale FACTOR]\n"
                      "Without --camera, geometry is APPROXIMATE (fx=fy=width). "
                      "No solver, camera driver or actuator is started.\n";
@@ -57,6 +58,8 @@ namespace {
         result.detector = value;
       } else if (arg == "--tracker") {
         result.tracker = value;
+      } else if (arg == "--frame-info") {
+        result.frame_info = value;
       } else if (arg == "--camera") {
         result.camera = value;
       } else if (arg == "--max-frames") {
@@ -76,6 +79,9 @@ namespace {
         || !std::isfinite(result.time_scale) || result.time_scale <= 0
         || result.time_scale > 100) {
       throw std::invalid_argument("invalid replay options; see --help");
+    }
+    if (!result.frame_info.empty() && !fs::is_regular_file(result.input)) {
+      throw std::invalid_argument("--frame-info requires a single video");
     }
     return result;
   }
@@ -257,6 +263,26 @@ namespace {
     if (!std::isfinite(fps) || fps <= 0 || width <= 0 || height <= 0) {
       throw std::runtime_error("invalid video metadata");
     }
+    std::vector<pure::replay::FrameTime> timeline;
+    double preview_fps = fps / options.stride;
+    if (!options.frame_info.empty()) {
+      std::ifstream info(options.frame_info);
+      timeline = pure::replay::readTimeline(info);
+      // The MP4 preview is constant-rate. CSV retains exact sample times.
+      std::size_t count = 0;
+      double first = 0, last = 0;
+      for (std::size_t i = 0; i < timeline.size(); i += options.stride) {
+        if (timeline[i].accepted) {
+          last = timeline[i].elapsed;
+          if (!count++) {
+            first = last;
+          }
+        }
+      }
+      if (count > 1) {
+        preview_fps = (count - 1) / (last - first) / options.time_scale;
+      }
+    }
     auto factory = pure::autoaim::makeTrackerFactoryFor(options.tracker);
     auto product = factory->createTypedProduct();
     product->init();
@@ -267,13 +293,15 @@ namespace {
     csv << "frame,time_s,detect_valid,detections,tracking,track_id,detect_ms,"
            "track_ms,cx,cy,cz,omega,rA,rB,dh,geometry_ready,observed_mask,"
            "special_kind,special_cx,special_cy,special_cz,special_omega,"
-           "motion_ready,fit_rms_rad,predicted_x,predicted_y,predicted_z\n";
+           "motion_ready,fit_rms_rad,predicted_x,predicted_y,predicted_z,"
+           "outpost_mask,outpost_selected,z0_m,z1_m,z2_m,"
+           "z0_var_m2,z1_var_m2,z2_var_m2\n";
     const double scale = std::min(1.0, double(options.output_width) / width);
     const cv::Size size((cvRound(width * scale) / 2) * 2,
                         (cvRound(height * scale) / 2) * 2);
     cv::VideoWriter writer(stem.string() + "_debug.mp4",
                            cv::VideoWriter::fourcc('m', 'p', '4', 'v'),
-                           fps / options.stride, size);
+                           preview_fps, size);
     if (!writer.isOpened() || !csv) {
       throw std::runtime_error("cannot create replay outputs");
     }
@@ -285,13 +313,22 @@ namespace {
     cv::Mat source;
     while (capture.read(source)) {
       const int index = frame_number++;
-      if (index % options.stride) {
+      if (!timeline.empty() && timeline.size() <= std::size_t(index)) {
+        throw std::runtime_error("video longer than frame_info");
+      }
+      if (index % options.stride
+          || (!timeline.empty() && !timeline[index].accepted)) {
         continue;
+      }
+      const double seconds = options.time_scale
+          * (timeline.empty() ? index / fps : timeline[index].elapsed);
+      if (!std::isfinite(seconds) || seconds > 9e9) {
+        throw std::runtime_error("invalid replay time");
       }
       AutoAimInput input;
       input.image.header = {
           1000000000LL
-              + static_cast<Timestamp>(index / fps * options.time_scale * 1e9),
+              + static_cast<Timestamp>(seconds * 1e9),
           static_cast<std::uint64_t>(index + 1), 1, Frame::kCamera};
       input.image.width = width;
       input.image.height = height;
@@ -358,7 +395,7 @@ namespace {
            2);
       drawTarget(canvas, target, camera, scale);
       writer.write(canvas);
-      csv << index << ',' << index / fps * options.time_scale << ','
+      csv << index << ',' << std::setprecision(12) << seconds << ','
           << (detections.status == DataStatus::kValid) << ','
           << detections.detections.size() << ','
           << trackingName(target.tracking) << ',' << target.track_id << ','
@@ -393,14 +430,41 @@ namespace {
       } else {
         csv << ",,,,,,,,,,";
       }
+      if (target.outpost) {
+        const auto& model = *target.outpost;
+        csv << ',' << model.observed_face_mask << ',' << model.selected_face;
+        for (const auto& face : model.armors) {
+          csv << ',' << face.pose.position.z();
+        }
+        for (const auto& face : model.armors) {
+          csv << ',' << face.covariance(2, 2);
+        }
+      } else {
+        csv << ",,,,,,,,";
+      }
       csv << '\n';
       ++processed;
       if (options.max_frames && processed >= options.max_frames) {
         break;
       }
     }
+    if (!timeline.empty() && timeline.size() != std::size_t(frame_number)
+        && (!options.max_frames || processed < options.max_frames)) {
+      throw std::runtime_error("video shorter than frame_info");
+    }
     if (!processed) {
       throw std::runtime_error("video has no readable frames");
+    }
+    // 区分类别不匹配与跟踪器未收敛，保留用户显式选择的跟踪器。
+    const bool only_outpost = classes.size() == 1 && classes.count(6);
+    if (options.tracker == "vehicle_ekf" && only_outpost) {
+      std::cerr << "[TRACKER_CLASS_MISMATCH] " << path.filename()
+                << ": only class 6 observed; vehicle_ekf accepts 0..5. "
+                   "Use --tracker outpost for class 6.\n";
+    } else if (options.tracker == "outpost" && !classes.empty()
+               && !classes.count(6)) {
+      std::cerr << "[TRACKER_CLASS_MISMATCH] " << path.filename()
+                << ": outpost requires class 6; none observed.\n";
     }
     const double elapsed = milliseconds(begin) / 1000;
     summary << std::quoted(path.filename().string()) << ',' << width << ','
@@ -420,6 +484,9 @@ namespace {
                  }
                  return ids;
                }())
+            << "," << options.time_scale << "," << options.stride << ","
+            << std::quoted(options.detector) << ","
+            << (timeline.empty() ? "fps" : "frame_info_v4")
             << '\n';
     summary.flush();
     std::cout << path.filename() << " frames=" << processed
@@ -466,7 +533,7 @@ int main(int argc, char** argv) {
                "tracking_frames,predicting_frames,geometry_ready_frames,"
                "detect_p50_ms,detect_p95_ms,track_p50_ms,track_p95_ms,"
                "pipeline_fps,tracker,calibration,class_counts,time_scale,"
-               "stride,detector\n";
+               "stride,detector,time_source\n";
     for (const auto& path : videos) {
       replay(path, options, *detector, summary);
     }

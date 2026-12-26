@@ -41,6 +41,50 @@ namespace {
     o.color_id = 0;
     return o;
   }
+  void testStaggeredOutpost() {
+    for (double speed : {-2.5, 2.5}) {
+      for (int shift = 0; shift < 3; ++shift) {
+        const double levels[] = {.08, .31, .19};
+        auto sample = [&](double time, int face) {
+          auto o = outpostObservation(time, face, speed);
+          o.position.z() = levels[(face + shift) % 3]
+                         + .005 * std::sin(37 * time + face);
+          return o;
+        };
+        pred::OutpostFilter filter;
+        filter.initialize(sample(0, 0));
+        CHECK(filter.covariance()(5, 5) > .01);
+        for (int i = 1; i <= 360; ++i) {
+          filter.predict(1. / 60);
+          double time = i / 60.;
+          std::vector<pred::ArmorObservation> seen;
+          for (int f = 0; f < 3; ++f) {
+            auto o = sample(time, f);
+            if (std::cos(o.yaw_rad) > .15 && i % 13 != 0) {
+              seen.push_back(o);
+            }
+          }
+          filter.update(seen);
+        }
+        for (int f = 0; f < 3; ++f) {
+          CHECK_NEAR(filter.armor(f, .1).z(), levels[(f + shift) % 3], .005);
+        }
+        CHECK_NEAR(filter.state()[4], speed, .05);
+        CHECK(filter.covariance()(5, 5) < .001);
+        filter.clear();
+        filter.initialize(sample(0, 0));
+        CHECK(filter.state().tail<2>().isZero());
+      }
+    }
+    pred::OutpostOptions flat;
+    flat.height_offset_std_m = 0;
+    pred::OutpostFilter legacy(flat);
+    legacy.initialize(outpostObservation(0, 0, 0));
+    auto other = outpostObservation(0, 1, 0);
+    other.position.z() += .08;
+    CHECK(legacy.update({other}) == 1);
+    CHECK_NEAR(legacy.armor(0).z(), legacy.armor(1).z(), 1e-10);
+  }
   void testOutpost() {
     for (double speed : {-2.5, 2.5, 10.0, 0.0}) {
       pred::OutpostFilter filter;
@@ -72,7 +116,7 @@ namespace {
              - outpostObservation(449 / 60. + .12, 1, speed).position)
                 .norm()
             < .02);
-      const Eigen::SelfAdjointEigenSolver<Eigen::Matrix<double, 5, 5>> eigen(
+      const Eigen::SelfAdjointEigenSolver<Eigen::Matrix<double, 7, 7>> eigen(
           filter.covariance());
       CHECK(eigen.eigenvalues().minCoeff() > -1e-10);
       auto wrong = outpostObservation(449 / 60., 0, speed);
@@ -168,11 +212,13 @@ namespace {
     const Vec3d pixel = input.camera.intrinsics * optical / optical.z();
     return {pixel.x(), pixel.y()};
   }
-  DetectionFrame outpostFrame(const AutoAimInput& input, double time) {
+  DetectionFrame outpostFrame(const AutoAimInput& input, double time,
+                              int face = 0, double dz = 0) {
     DetectionFrame f;
     f.header = input.image.header;
     f.status = DataStatus::kValid;
-    const auto o = outpostObservation(time, 0, 2.5);
+    auto o = outpostObservation(time, face, 2.5);
+    o.position.z() += dz;
     const Vec3d normal(std::cos(o.yaw_rad), std::sin(o.yaw_rad), 0);
     const Vec3d right = normal.cross(Vec3d::UnitZ()),
                 down = normal.cross(right);
@@ -212,6 +258,39 @@ namespace {
     }
     f.detections.push_back(d);
     return f;
+  }
+  void testStaggeredProjection() {
+    auto product =
+        pure::autoaim::makeTrackerFactoryFor("outpost")->createTypedProduct();
+    product->init();
+    auto* tracker = dynamic_cast<ITracker*>(product.get());
+    const double dz[] = {0, .12, -.08};
+    unsigned observed = 0;
+    TargetState result;
+    for (int step = 0; step < 300; ++step) {
+      auto input = inputAt(step);
+      double time = step / 60.;
+      int face = 0;
+      for (int f = 1; f < 3; ++f) {
+        if (std::cos(outpostObservation(time, f, 2.5).yaw_rad)
+            > std::cos(outpostObservation(time, face, 2.5).yaw_rad)) {
+          face = f;
+        }
+      }
+      result = tracker->track(input, outpostFrame(input, time, face, dz[face]));
+      if (result.outpost) {
+        observed |= result.outpost->observed_face_mask;
+      }
+    }
+    CHECK(observed == 7);
+    CHECK(result.outpost.has_value());
+    const auto& state = *result.outpost;
+    CHECK_NEAR(state.center_position.z(), .2 + (.12 - .08) / 3, .01);
+    for (int f = 0; f < 3; ++f) {
+      CHECK_NEAR(state.armors[f].pose.position.z(), .2 + dz[f], .01);
+      CHECK_NEAR(state.predicted_positions[f].z(), .2 + dz[f], .01);
+      CHECK(state.armors[f].covariance(2, 2) > 0);
+    }
   }
   void testProducts() {
     for (const std::string name : {"outpost", "rune_small", "rune_large"}) {
@@ -469,6 +548,8 @@ namespace {
   }
 }  // namespace
 int main() {
+  pure_nav_test::run("outpost staggered projection", testStaggeredProjection);
+  pure_nav_test::run("outpost independent heights", testStaggeredOutpost);
   pure_nav_test::run("outpost 120deg association, speed and covariance",
                      testOutpost);
   pure_nav_test::run("rune phase, CW/CCW, blade changes and sinusoid",

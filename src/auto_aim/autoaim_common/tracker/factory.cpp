@@ -47,11 +47,15 @@ namespace pure::autoaim {
         }
         options.armor_size_m = detail::readVector2(root, "armor_size_m");
         const auto f = root["outpost"];
-        cfg::keys(f,
-                  {"radius_m", "position_std_m", "yaw_std_rad",
-                   "center_process_std", "angular_acceleration_std",
-                   "gate_distance_m", "gate_yaw_rad", "max_speed_rps"},
-                  "special tracker.outpost");
+        cfg::keys(
+            f,
+            {"radius_m", "position_std_m", "yaw_std_rad", "center_process_std",
+             "angular_acceleration_std", "gate_distance_m", "gate_yaw_rad",
+             "max_speed_rps", "height_offset_std_m"},
+            "special tracker.outpost");
+        options.outpost.height_offset_std_m =
+            f["height_offset_std_m"] ? cfg::number(f, "height_offset_std_m")
+                                     : 0.0;
         options.outpost.radius_m = cfg::number(f, "radius_m");
         options.outpost.position_std_m = cfg::number(f, "position_std_m");
         options.outpost.yaw_std_rad = cfg::number(f, "yaw_std_rad");
