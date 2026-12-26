@@ -25,3 +25,13 @@ if(PURE_NAV_BUILD_TESTS)
     add_test(NAME sentry_course COMMAND test_sentry_course)
     set_tests_properties(sentry_course PROPERTIES TIMEOUT 60)
 endif()
+
+# Qt 只承担窗口和文字，图像从 MuJoCo 的 EGL 帧缓冲读取。
+find_package(Qt5 QUIET COMPONENTS Widgets)
+find_package(OpenGL QUIET COMPONENTS EGL)
+if(TARGET Qt5::Widgets AND TARGET OpenGL::EGL)
+    add_executable(pure_nav_sentry workbench.cpp camera.cpp)
+    target_link_libraries(pure_nav_sentry PRIVATE pure_nav_sentry_course Qt5::Widgets OpenGL::EGL)
+else()
+    message(STATUS "Sentry viewer disabled: Qt5 Widgets or EGL unavailable")
+endif()
