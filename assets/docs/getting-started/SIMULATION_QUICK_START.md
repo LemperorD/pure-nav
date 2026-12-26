@@ -2,6 +2,47 @@
 
 第一次接触本仓库，建议先运行 **Gazebo Sim 8 / Harmonic 导航演示**。它可以在没有真实雷达、相机和底盘的条件下，观察环境表示、规划、底盘控制与 Web 调试。先明确引擎版本和输入来源，再解释运行结果。
 
+## 直接体验哨兵自旋、收拢过梁和点选导航
+
+从仓库根目录运行以下命令。左侧为 MuJoCo 跟车画面，右侧显示点云、规划路径、定位轨迹和关节状态。启动后自动巡航五个目标，依次走过两侧坡道和限高梁，最后回到起点。
+
+```bash
+bash scripts/autoBuild.sh project
+./bin/pure_nav_sentry
+```
+
+完整构建需要发现 MuJoCo C++ SDK（本次验证为 4.1.1）、Qt 5 Widgets 和 EGL。没有 Qt 或 EGL 时可运行下方的无窗口测试。构建时若有 `assets/simulation/models/mujoco_sentry_robot/360_asm.urdf`、配套 STL 和 NumPy，会在构建目录简化显示网格。缺少整套 CAD 或 NumPy 时改用几何体显示，碰撞模型保持一致。换模型后重新构建。中文界面建议安装 Noto Sans CJK。
+
+| 操作 | 效果 |
+|---|---|
+| 点击右侧地图 | 替换当前任务并用 A* 规划，墙体、膨胀区和场外目标会被拒绝 |
+| WASD、Q / E | 按地图方向平移、手动旋转，接管时取消自动任务 |
+| 空格或 Esc、P、R | 取消并制动、暂停或继续、复位重跑 |
+| 左侧拖动、滚轮、F、V | 旋转观察、缩放、恢复跟车、切换全场俯视 |
+| G、L | 切换导航自旋、切换雷达点云 |
+
+接近横梁时先停止自旋和移动，等折臂、俯仰和大 yaw 实际到位再低速放行。梁下取消、停车或反向选点时仍保持收拢。定位中断时制动，持续无法恢复可按 R 重置。
+
+### 无桌面导出和回归
+
+导出使用相同的物理步长和绘制代码。需要可用的 EGL 上下文，允许 Mesa 软件渲染。MP4 需要带 libx264 的 ffmpeg。文件路径须为新文件。
+
+```bash
+out=$(mktemp -d)
+./bin/pure_nav_sentry --snapshot "$out/passage.png" --seconds 8.6
+./bin/pure_nav_sentry --video "$out/sentry.mp4" --seconds 43 --record "$out/bag"
+printf '输出目录 %s\n' "$out"
+
+bash scripts/autoBuild.sh project --tests
+ctest --test-dir build -R '^sentry_(course|recording)$' --output-on-failure
+```
+
+### 这条链路验证什么
+
+- [训练场生成器](../../../scripts/simulation/prepareSentryArena.py)搭建 28 m × 15 m 的简化对称场地。底盘由受限力和扭矩驱动，四点低摩擦接触近似全向轮。折臂与俯仰关节执行联动，轮转角用于显示。场地和连杆均有简化，不能据此推断实车净空或电机负载。
+- [定位](../../../src/simulation/sentry/odometry.cpp)在已知出生位姿和场地先验上运行 Point-LIO，使用 10 Hz 瞬时射线和 500 Hz 同址 IMU。两次定位之间用模拟底盘速度积分。可加 `--truth` 对照真值定位，只有 Point-LIO 模式支持 `--record`。录包中的扫描按 5 Hz 抽样，细节见[调试记录](../guides/SLAM_DEBUGGING.md)。
+- [控制](../../../src/simulation/sentry/course.cpp)按 50 Hz 执行，规划栅格、横梁位置和净空由静态场地几何生成。地图点选使用仓库 A*，三维画面和地图共用一个进程。该入口独立于下文的 Gazebo、Web 和 MuJoCo 运动学演示，不启动实机驱动或 ROS。
+
 ## 第一步：选择引擎，核对当前能力
 
 Gazebo Classic、Ignition Gazebo 和 Gazebo Sim 不是本项目同一个可执行后端的三个别名。仓库分别编译对应 C++ SDK；YAML 中选择后端，并不会下载引擎或切换已链接的 SDK。
