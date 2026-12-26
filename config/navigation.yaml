@@ -16,21 +16,9 @@ algorithms:
   controller: omni_pid
   dynamic_obstacles: cluster_tracker  # cluster_tracker | m_detector，仅自主模式
 # 聚类动态障碍跟踪器参数（algorithms.dynamic_obstacles = cluster_tracker）。
-# 降低假航迹：新航迹需连续多帧速度一致才确认，墙体等大聚类不建航迹，
-# 失联航迹只短暂滑行后即停止输出。
-dynamic_tracker:
-  cluster_resolution_m: 0.25
-  min_speed_mps: 0.15
-  max_speed_mps: 5.0
-  association_gate_m: 0.8
-  measurement_noise_m: 0.12
-  process_noise_mps2: 0.5
-  prediction_valid_s: 2.5
-  max_coast_s: 0.3
-  max_lost_frames: 12
-  max_static_frames: 3
-  min_confirm_hits: 3
-  max_object_radius_m: 0.6
+# 默认参数集中在 perception/dynamic_tracker.yaml；旧配置仍可直接写内联
+# dynamic_tracker: 段（缺省 confirmation 时保持 current 三帧确认兼容行为）。
+dynamic_tracker_file: perception/dynamic_tracker.yaml
 # 应用调度频率；控制频率由控制模块自身配置提供。
 scheduling:
   decision_hz: 10

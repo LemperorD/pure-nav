@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <string>
 
+#include "backends/gazebo_sim/scenario_control.hpp"
 #include "factory/simulation_factory.hpp"
 
 namespace pure::simulation {
@@ -22,7 +23,8 @@ namespace pure::simulation {
     double width_m{.4};
     double height_m{.3};
     double max_yaw_rate_rps{
-        8.0};  ///< 仿真底盘最大角速度上限（含小陀螺），rad/s。
+        8.0};                 ///< 仿真底盘最大角速度上限（含小陀螺），rad/s。
+    ScenarioConfig scenario;  ///< 可选动态目标场景；默认关闭兼容旧配置。
   };
 
   using GazeboClassicConfig = SimulationConfig;

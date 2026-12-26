@@ -238,3 +238,14 @@ pure-nav 的导航与自瞄都有浏览器调试工作台，启动 `bin/pure_nav
 - 验证证据：
 - 遗留问题：
 ```
+
+
+### 2026-12-26 GPU 雷达动态步兵 E2 实验与 C_ego 近距回波定位
+
+- 场景 / 版本：pure-nav `main` `42f8cbb`（未提交工作区）；Gazebo Sim 8 + GPU MID360（`render_sensors: true`、`lidar_link: front_mid360`），自车 `mujoco_sentry_robot.sdf`，动态目标真实 `pb2025_infantry_robot.sdf`（去除传感器、保留完整几何，`ScenarioControl` 物理速度闭环，禁止逐帧 teleport）；实验产物见 `run/experiments/e2_dynamic_obstacle_20261226/`。
+- 现象：原 `run/rmuc_20261226` 的 20 Hz GPU 原始扫描中 `C_ego_c` 有 65 帧 0.1–1.0 m 近距回波（峰值 441），`C_ego_g` 始终为 0；E2 动态障碍实验需确认 GPU 雷达确实命中移动步兵并比较 L0/C0/C1/R0/R1/R2 六组确认模式。
+- 排查路径：先对比 `C_ego_c/g.sdf` 发现唯一差异是 `front_mid360` 父坐标系分别为 `chassis` 与 `gimbal_yaw`；核对 `visibility_mask=4294967293`（`0xfffffffd`，清除 bit 1）与自车 22 个 `visibility_flags=2` visual 的按位与为 0（自车正确隐藏），目标/场地 flags=1 可见；把 `gimbal_yaw` 相对 chassis 的 0.055 m z 偏移折算后两安装挂载高度均为 0.17505 m；最后用相同场景重新 GPU 采集 15 s，把近距回波投回世界系与 `models.csv` 蓝车包围盒比对，发现近距点位于横穿蓝车朝向自车一侧表面、到自车中心 XY 最小 0.956 m（非自车几何），且近距时段 9.8–14.0 s 正好是蓝车贴近自车而非 0–4 s 自旋段。
+- 根因：雷达相对底盘中心有 0.202 m XY 偏置。`C_ego_g` 的雷达在 `gimbal_yaw` 上由云台稳向保持世界 yaw≈0.10 rad；`C_ego_c` 随底盘旋转到 yaw≈1.62 rad，使雷达世界位置相对蓝车横穿路径偏移约 0.28 m，雷达到蓝车包围盒表面最小距离从 1.105 m（>1 m）变为 0.838 m（<1 m），恰好跨过 0.1–1.0 m 统计阈值。不是 `visibility_mask`/`visibility_flags` 或挂载高度 bug，无需修改掩码配置。
+- 修复或参数：E2 默认将 `config/perception/dynamic_tracker.yaml` 的 `confirmation` 设为 `window`（R0），`static_support.enabled=false`，`min_cluster_points: 6`，`config/navigation.yaml` 通过 `dynamic_tracker_file: perception/dynamic_tracker.yaml` 引用；旧内联 `dynamic_tracker` 配置缺省仍回退 `current` 保持兼容。GPU 扫描采集按 `source_sequence` 去重，离线同源重放 L0/C0/C1/R0/R1/R2。默认切换 window 后，既有 `gazebosim_navigation_recording` 回归在 rmul_2026 CPU 静态扫描中发现 3–4 点墙面边缘离散小簇被 R0/R2 两帧确认（C0 四帧未确认）；E2 动态步兵目标聚类最少 10 点（中位数 22–27），故新增 6 点聚类质量门限，重放同一 rmul 静态采集后 L0/C0/R0/R2 均 0 输出、回归通过。
+- 验证证据：`run/experiments/e2_dynamic_obstacle_20261226/` 下 `report.md`、`metrics.json`、`comparison.csv`、`e2c_diagnosis.json`；B1/B2/B3 评分窗 GPU 命中目标 125/125、125/125、150/150；A2/A3/A4 六算法静态 `FPR_frame=0.0000`、误检唯一 ID=0（A4 静止 RoboMaster GPU 命中 100/100 帧仍无误检）；R0/R2/C0 汇总 Recall 0.9734（L0 0.9787），R0 B1/B2 延迟 0.4 s、B3 0.6 s，P50/P95 耗时 0.061/0.075 ms；MDetector 组合 C1/R1 Recall 仅 0.378/0.404 且耗时 5–12 ms，未选默认。
+- 遗留问题：受控夹具中 L0 两帧确认的静态 FPR 亦为 0%，未复现足以越过 0.15 m/s 的静态质心漂移；R0 的静态鲁棒性目前由 `test_dynamic_tracker` 抖动/静态体素单测与 rmul_2026 静态扫描 6 点聚类门限覆盖。MDetector 在稀疏装甲点云下召回偏低，如需启用需单独做参数标定，不能直接替换默认聚类跟踪。

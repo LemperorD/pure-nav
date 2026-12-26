@@ -1779,6 +1779,85 @@ namespace pure::core {
     kUnreachable,
     kUnsafe
   };
+  /// @brief 局部规划早退的可观测拒绝原因，供诊断日志区分失败阶段。
+  enum class PlanRejectReason : std::uint8_t {
+    kNone,
+    kInvalidInput,
+    kInvalidRoute,
+    kTerrainGuardStart,
+    kTerrainGuard,
+    kVolumeGuardInput,
+    kVolumeGuardStart,
+    kVolumeGuardBounds,
+    kVolumeGuardOccupied,
+    kVolumeGuardUnknown,
+    kDynamicGuard,
+    kJpsFailed,
+    kGuideUnsafe,
+    kOptimizerFailed,
+    kTrajectoryKinematics,
+    kTrajectoryTerrain,
+    kTrajectoryVolume,
+    kTrajectoryDynamic,
+    kEmptyTrajectory
+  };
+  /// @brief 返回拒绝原因的稳定 ASCII 名称，用于 trace 日志和测试。
+  /// @param[in] reason 拒绝原因枚举。
+  /// @return 非空静态字符串。
+  inline const char* planRejectReasonName(PlanRejectReason reason) noexcept {
+    switch (reason) {
+      case PlanRejectReason::kNone:
+        return "none";
+      case PlanRejectReason::kInvalidInput:
+        return "invalid_input";
+      case PlanRejectReason::kInvalidRoute:
+        return "invalid_route";
+      case PlanRejectReason::kTerrainGuardStart:
+        return "terrain_guard_start";
+      case PlanRejectReason::kTerrainGuard:
+        return "terrain_guard";
+      case PlanRejectReason::kVolumeGuardInput:
+        return "volume_guard_input";
+      case PlanRejectReason::kVolumeGuardStart:
+        return "volume_guard_start";
+      case PlanRejectReason::kVolumeGuardBounds:
+        return "volume_guard_bounds";
+      case PlanRejectReason::kVolumeGuardOccupied:
+        return "volume_guard_occupied";
+      case PlanRejectReason::kVolumeGuardUnknown:
+        return "volume_guard_unknown";
+      case PlanRejectReason::kDynamicGuard:
+        return "dynamic_guard";
+      case PlanRejectReason::kJpsFailed:
+        return "jps_failed";
+      case PlanRejectReason::kGuideUnsafe:
+        return "guide_unsafe";
+      case PlanRejectReason::kOptimizerFailed:
+        return "optimizer_failed";
+      case PlanRejectReason::kTrajectoryKinematics:
+        return "trajectory_kinematics";
+      case PlanRejectReason::kTrajectoryTerrain:
+        return "trajectory_terrain";
+      case PlanRejectReason::kTrajectoryVolume:
+        return "trajectory_volume";
+      case PlanRejectReason::kTrajectoryDynamic:
+        return "trajectory_dynamic";
+      case PlanRejectReason::kEmptyTrajectory:
+        return "trajectory_empty";
+    }
+    return "unknown";
+  }
+  /// @brief 规划早退诊断：公开阶段原因、底层触发原因与位置/索引。
+  /// @note `position` 为拒绝检查点或失败地形格中心（m），`index` 为失败
+  ///       地形格/体素/障碍的线性下标，`sample_index` 为引导点或轨迹点下标。
+  ///       仅在 `PlanStatus` 非成功时写入。
+  struct PlanDiagnostic {
+    PlanRejectReason reason{PlanRejectReason::kNone};  ///< 阶段级拒绝原因。
+    PlanRejectReason detail{PlanRejectReason::kNone};  ///< 底层守卫/检查原因。
+    Vec3d position{Vec3d::Zero()};                     ///< 触发位置，m。
+    std::size_t index{0};         ///< 地形格、体素或障碍下标。
+    std::size_t sample_index{0};  ///< 引导点或轨迹点下标。
+  };
   /// @brief 平移执行方式，航向始终由当前控制周期的运动模式决定。
   enum class TranslationMode : std::uint8_t {
     kTrackTrajectory,  ///< 跟踪位置，速度仅为参考。
@@ -1797,6 +1876,7 @@ namespace pure::core {
     TranslationMode translation{TranslationMode::kTrackTrajectory};
     /// @brief 参考系中的实际任务终点（m），分段速度模式必填，区别于预测末点。
     std::optional<Vec3d> goal_position{};
+    PlanDiagnostic diagnostic{};  ///< 最近一次局部规划早退诊断。
   };
   /// @brief 地形输入，扫描已去畸变并变换到位姿参考系。
   struct TerrainInput {
@@ -2448,34 +2528,121 @@ namespace pure::perception {
 ```cpp
 #pragma once
 #include <Eigen/Core>
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
+#include <map>
+#include <unordered_map>
 #include <vector>
 
 #include "data/nav_ds.hpp"
 
 namespace pure::perception {
+  /// @brief 动态航迹确认策略。
+  enum class ConfirmationMode : std::uint8_t {
+    kLegacy,   ///< 旧版两帧差分确认，用于复现早期静态误检基线。
+    kCurrent,  ///< 当前三帧连续速度一致确认。
+    kWindow    ///< 候选航迹窗口回归、净位移与方向一致性确认。
+  };
+
+  /// @brief 候选航迹确认窗口内的单次聚类观测。
+  struct MotionObservation {
+    core::Timestamp stamp_ns{0};                         ///< 观测时刻，ns。
+    Eigen::Vector2d center_xy{Eigen::Vector2d::Zero()};  ///< 水平聚类质心，m。
+    double radius_m{0};          ///< 聚类包围球半径，m。
+    std::size_t point_count{0};  ///< 聚类点数。
+  };
+
+  /// @brief 候选航迹及其窗口运动证据缓存。
+  struct TrackCandidate {
+    std::deque<MotionObservation> observations;  ///< 按时间递增的观测序列。
+    int consecutive_hits{0};                     ///< 连续关联成功次数。
+    double displacement_m{0};                    ///< 净位移 D，m。
+    double direction_consistency{0};  ///< 方向一致性 C=D/max(L,eps)。
+    double regression_rms_m{0};       ///< 线性拟合残差 RMS，m。
+  };
+
+  /// @brief 滑窗运动证据评估结果。
+  struct MotionEvidence {
+    Eigen::Vector2d velocity_mps{
+        Eigen::Vector2d::Zero()};     ///< 最小二乘 XY 速度，m/s。
+    double duration_s{0};             ///< 观测首尾时间跨度，s。
+    double displacement_m{0};         ///< 累计净位移 D，m。
+    double path_length_m{0};          ///< 累计路径长度 L，m。
+    double direction_consistency{0};  ///< 方向一致性 C=D/max(L,eps)。
+    double regression_rms_m{0};       ///< 拟合残差 RMS，m。
+    bool confirmed{false};            ///< 是否同时满足全部确认门限。
+  };
+
+  /// @brief 可选历史稳定静态体素支持率参数，用于消融静态轮廓假航迹。
+  struct StaticSupportOptions {
+    bool enabled{false};            ///< 是否启用静态体素支持率抑制。
+    double resolution_m{0.10};      ///< 静态体素边长，m。
+    int min_observation_frames{5};  ///< 体素成为稳定静态体素所需帧数。
+    double min_duration_s{1.0};     ///< 稳定体素所需最短跨时，s。
+    double support_ratio{0.85};     ///< 抑制新生航迹的支持率阈值。
+    double local_radius_m{15.0};    ///< 参与背景统计的局部半径，m。
+  };
+
   /// @brief 基于点云聚类的动态障碍跟踪参数。
   struct DynamicTrackerOptions {
     double cluster_resolution_m{0.25};  ///< 聚类栅格边长，m。
-    double min_speed_mps{0.15};         ///< 低于该速度按静态环境处理，m/s。
-    double max_speed_mps{5.0};          ///< 单步速度上限，m/s。
-    double association_gate_m{0.8};     ///< 航迹关联的最大质心距离，m。
-    double measurement_noise_m{0.12};   ///< 质心量测噪声标准差，m。
-    double process_noise_mps2{0.5};     ///< 加速度过程噪声标准差，m/s²。
-    double prediction_valid_s{2.5};     ///< 最后一次观测后的预测期限，s。
+    double min_speed_mps{0.15};      ///< 水平速度低于该值按静态环境处理，m/s。
+    double max_speed_mps{5.0};       ///< 水平单步速度上限，m/s。
+    double association_gate_m{0.8};  ///< 航迹关联的最大质心距离，m。
+    double measurement_noise_m{0.12};  ///< 质心量测噪声标准差，m。
+    double process_noise_mps2{0.5};    ///< 加速度过程噪声标准差，m/s²。
+    double prediction_valid_s{2.5};    ///< 最后一次观测后的预测期限，s。
     double max_coast_s{0.3};   ///< 航迹丢失后继续输出的短暂滑行时长，s。
     int max_lost_frames{12};   ///< 连续未关联帧数上限。
     int max_static_frames{3};  ///< 已确认航迹低于速度门限的保留帧数。
-    int min_confirm_hits{3};   ///< 新航迹确认所需的最小连续一致观测次数。
+    int min_confirm_hits{3};   ///< 当前模式下新航迹确认所需连续一致次数。
     double max_object_radius_m{0.6};  ///< 聚类包围球半径上限，超过视为墙体。
+    int min_cluster_points{3};        ///< 聚类最少点数，过滤远端墙面离散小簇。
+    ConfirmationMode confirmation{
+        ConfirmationMode::kCurrent};       ///< 航迹确认策略；缺省保持旧行为。
+    double confirmation_window_s{0.8};     ///< 滑窗最长保留时间，s。
+    int confirmation_min_hits{3};          ///< 滑窗确认最少观测帧数。
+    double confirmation_min_span_s{0.18};  ///< 滑窗确认最短时间跨度，s。
+    double confirmation_min_displacement_m{0.09};  ///< 最小净位移，m。
+    double direction_consistency_min{0.75};        ///< 最小方向一致性。
+    double regression_rms_max_m{0.06};             ///< 最大线性拟合残差，m。
+    int max_candidate_count{256};                  ///< 候选航迹数量上限。
+    int max_candidate_observations{16};            ///< 单候选保留观测上限。
+    double max_frame_gap_s{0.5};          ///< 连续帧最大间隔，超过视为新流，s。
+    StaticSupportOptions static_support;  ///< 静态体素支持率消融参数。
   };
+
+  /// @brief 跟踪器诊断计数，供管线统计与实验归档。
+  struct DynamicTrackerStats {
+    std::uint64_t frames{0};                 ///< 已处理帧数。
+    std::uint64_t candidates_created{0};     ///< 新建候选数。
+    std::uint64_t candidates_confirmed{0};   ///< 候选转确认数。
+    std::uint64_t candidates_suppressed{0};  ///< 静态支持率抑制数。
+    std::uint64_t tracks_removed{0};         ///< 删除确认航迹数。
+    std::uint64_t resets{0};                 ///< 流中断重置次数。
+    std::size_t active_tracks{0};            ///< 当前确认航迹数。
+    std::size_t active_candidates{0};        ///< 当前候选航迹数。
+  };
+
+  /**
+   * @brief 评估候选航迹窗口内的 XY 运动证据。
+   * @param[in] candidate 候选航迹观测序列；时间必须严格递增且有限。
+   * @param[in] options 确认门限参数。
+   * @return 速度、净位移、方向一致性、拟合残差与确认结论。
+   * @note 非有限输入、时间回退或零时间跨度直接判为未确认。
+   */
+  MotionEvidence evaluateMotionEvidence(const TrackCandidate& candidate,
+                                        const DynamicTrackerOptions& options);
 
   /**
    * @brief 配准点云的动态目标聚类、航迹关联与常速度卡尔曼跟踪器。
    * @note 过滤地面、车体及过大的静态聚类，只输出出现帧间运动的目标。
    *       静态结构由地形和占据地图层负责；不提供语义识别、遮挡重识别或
-   *       多传感器融合。单实例由感知线程独占，定位会话切换时清空。
+   *       多传感器融合。确认模式可通过配置选择旧版两帧、当前三帧或滑窗
+   *       回归；候选航迹不输出给规划器，也不占用公开稳定 track_id。
+   *       单实例由感知线程独占，定位会话切换时清空。
    */
   class DynamicTracker {
   public:
@@ -2485,9 +2652,22 @@ namespace pure::perception {
     /// @brief 输入同帧世界系点云和底盘状态，返回带身份的常速度目标。
     std::vector<core::DynamicObstacle> update(const core::TerrainInput& input);
 
-    /// @brief 当前仍保留的航迹数量，供诊断和测试；不包含静态聚类。
+    /// @brief 清空航迹、候选与静态背景，保留参数。
+    void reset();
+
+    /// @brief 当前仍保留的确认航迹数量，供诊断和测试；不包含候选。
     std::size_t trackCount() const noexcept {
       return tracks_.size();
+    }
+
+    /// @brief 当前候选航迹数量；候选不会输出给规划器。
+    std::size_t candidateCount() const noexcept {
+      return candidates_.size();
+    }
+
+    /// @brief 返回累计诊断计数与当前活跃数量。
+    const DynamicTrackerStats& stats() const noexcept {
+      return stats_;
     }
 
   private:
@@ -2511,6 +2691,39 @@ namespace pure::perception {
           Eigen::Matrix<double, 6, 1>::Zero()};  ///< 最近观测时刻的后验状态。
     };
 
+    struct CandidateState {
+      TrackCandidate candidate;                        ///< 窗口观测与证据字段。
+      core::Vec3d last_position{core::Vec3d::Zero()};  ///< 最近三维质心。
+      double radius_m{0};                              ///< 最近聚类半径。
+      double static_support_ratio{0};                  ///< 最近静态体素支持率。
+      core::DataHeader observed_header;                ///< 最近观测消息身份。
+      core::Timestamp observed_stamp_ns{0};            ///< 最近观测时刻。
+    };
+
+    struct Detection {
+      core::DynamicObstacle object;     ///< 聚类检测结果。
+      std::vector<core::Vec3d> points;  ///< 聚类内有限三维点。
+      double static_support_ratio{0};   ///< 历史稳定静态体素支持率。
+    };
+
+    struct VoxelKeyHash {
+      std::size_t operator()(std::uint64_t key) const noexcept {
+        key ^= key >> 33;
+        key *= 0xff51afd7ed558ccdULL;
+        key ^= key >> 33;
+        return static_cast<std::size_t>(key);
+      }
+    };
+
+    struct VoxelInfo {
+      int frames{0};                      ///< 观测到的不同帧数。
+      core::Timestamp first_stamp_ns{0};  ///< 首次观测时刻。
+      core::Timestamp last_stamp_ns{0};   ///< 最近观测时刻。
+    };
+
+    static std::vector<Detection> cluster(const core::TerrainInput& input,
+                                          const DynamicTrackerOptions& options,
+                                          core::Timestamp valid_until_ns);
     void predict(Track& track, core::Timestamp stamp_ns);
     void updateWithMeasurement(Track& track,
                                const core::DynamicObstacle& measurement,
@@ -2518,12 +2731,32 @@ namespace pure::perception {
     std::vector<core::DynamicObstacle> output(core::Timestamp now) const;
     /// @brief 两次速度估计方向与大小是否一致，用于航迹确认的去抖。
     bool consistentVelocity(const core::Vec3d& a, const core::Vec3d& b) const;
+    /// @brief 执行旧版/当前模式的逐帧差分与航迹更新。
+    std::vector<core::DynamicObstacle> updateLegacyOrCurrent(
+        const core::TerrainInput& input, const core::DataHeader& header,
+        double dt, const std::vector<Detection>& detections,
+        core::Timestamp valid_until_ns);
+    /// @brief 执行滑窗候选状态机更新。
+    std::vector<core::DynamicObstacle> updateWindow(
+        const core::TerrainInput& input, const core::DataHeader& header,
+        double dt, const std::vector<Detection>& detections,
+        core::Timestamp valid_until_ns);
+    /// @brief 计算每个检测聚类的历史稳定静态体素支持率。
+    void computeStaticSupport(std::vector<Detection>& detections) const;
+    /// @brief 查询历史后再把本帧点写入静态体素地图。
+    void updateStaticVoxels(const core::TerrainInput& input);
+    /// @brief 当前体素是否已达到稳定静态条件。
+    bool isStableVoxel(const core::Vec3d& point) const;
+    std::uint64_t voxelKey(const core::Vec3d& point) const;
 
     DynamicTrackerOptions options_;
     core::DataHeader previous_header_;
     std::vector<core::DynamicObstacle> previous_clusters_;
     std::vector<core::DynamicObstacle> last_output_;
     std::vector<Track> tracks_;
+    std::vector<CandidateState> candidates_;
+    std::unordered_map<std::uint64_t, VoxelInfo, VoxelKeyHash> static_voxels_;
+    DynamicTrackerStats stats_;
     std::uint64_t next_track_id_{1};
   };
 }  // namespace pure::perception
@@ -2892,6 +3125,7 @@ namespace pure::app {
 #include "nav_common/decision/goal_command.hpp"
 #include "nav_common/runtime/livox_input.hpp"
 #include "nav_common/runtime/navigation_backend.hpp"
+#include "perception/terrain/dynamic_pipeline.hpp"
 #include "perception/terrain/dynamic_tracker.hpp"
 #include "recording/auto_recorder.hpp"
 
@@ -2929,11 +3163,12 @@ namespace pure::app {
     std::string controller_algorithm{"omni_pid"};    ///< 控制算法名。
     bool use_m_detector{false};  ///< 跟踪前启用 M-detector 遮挡分割。
     perception::DynamicTrackerOptions
-        dynamic_tracker_options;       ///< 聚类跟踪器参数，来自进程配置。
-    std::filesystem::path prior_map;   ///< 可选先验，自主模式必填。
-    std::filesystem::path output_map;  ///< 建图输出，禁止覆盖先验。
-    std::filesystem::path backend;     ///< 设备适配动态库路径。
-    bool use_livox{false};             ///< 内置实时 SLAM 输入。
+        dynamic_tracker_options;  ///< 聚类跟踪器参数，来自进程配置。
+    std::filesystem::path m_detector_config;  ///< 可选 M-detector 配置路径。
+    std::filesystem::path prior_map;          ///< 可选先验，自主模式必填。
+    std::filesystem::path output_map;         ///< 建图输出，禁止覆盖先验。
+    std::filesystem::path backend;            ///< 设备适配动态库路径。
+    bool use_livox{false};                    ///< 内置实时 SLAM 输入。
     LivoxInputConfig livox;
     std::vector<std::filesystem::path>
         scans;                             ///< 离线扫描文件，不与实时输入混用。
@@ -3032,8 +3267,7 @@ namespace pure::app {
     /// @brief 在已持有快照锁时构造一致的规划输入并检查任务有效性。
     bool planningInput(core::PlanningInput& input) const;
 
-    perception::DynamicTracker dynamic_tracker_;
-    std::unique_ptr<core::IMotionSegmentation> motion_segmentation_;
+    perception::DynamicPipeline dynamic_pipeline_;
     GoalMailbox goal_mailbox_;
     std::string goal_status_{"idle"};
     NavigationConfig config_;
@@ -3280,6 +3514,16 @@ namespace pure::app {
                                              const core::NavigationState& state,
                                              std::int64_t wall_ms,
                                              core::Timestamp now_ns);
+    /**
+     * @brief 读取并校验底盘运动模式请求（<snapshot>.motion.json），独立于目标。
+     * @param path 固定运动模式信箱路径，通常为 snapshot 路径加 .motion.json。
+     * @param state 当前定位，请求必须匹配其 session/frame。
+     * @param wall_ms 当前 Unix 毫秒。
+     * @return 有新合法切换请求时返回对应 ChassisMotion，否则返回 nullopt。
+     */
+    std::optional<core::ChassisMotion> pollMotion(
+        const std::filesystem::path& path, const core::NavigationState& state,
+        std::int64_t wall_ms);
     /** @brief 返回最近请求结果，供调试快照显示。 */
     const std::string& status() const noexcept {
       return status_;
@@ -3288,6 +3532,7 @@ namespace pure::app {
   private:
     std::int64_t minimum_issue_ms_;
     std::uint64_t last_id_{0};
+    std::uint64_t last_motion_id_{0};
     std::optional<core::NavigationGoal> active_;
     std::int64_t expires_ms_{0};
     std::string status_{"idle"};
@@ -3493,15 +3738,17 @@ namespace pure::core {
 #include <filesystem>
 #include <string>
 
+#include "backends/gazebo_sim/scenario_control.hpp"
 #include "factory/simulation_factory.hpp"
 
 namespace pure::simulation {
   /// @brief Gazebo 后端共用的同步仿真配置。
   struct SimulationConfig {
-    std::filesystem::path world;            ///< 解析后的世界 SDF 文件路径。
-    std::string model{"robot"};             ///< 被控制的模型名称。
-    double step_size_s{0.001};              ///< 物理步长，单位秒。
-    std::string backend{"gazebo_classic"};  ///< gazebo_classic、gazebosim 或 ignition。
+    std::filesystem::path world;  ///< 解析后的世界 SDF 文件路径。
+    std::string model{"robot"};   ///< 被控制的模型名称。
+    double step_size_s{0.001};    ///< 物理步长，单位秒。
+    std::string backend{
+        "gazebo_classic"};      ///< gazebo_classic、gazebosim 或 ignition。
     double base_height_m{.15};  ///< 模型原点到足底的垂直距离，单位 m。
     std::string chassis_link{
         "chassis"};              ///< 受控底盘 link 名，不隐式选取云台。
@@ -3510,6 +3757,9 @@ namespace pure::simulation {
     double length_m{.5};
     double width_m{.4};
     double height_m{.3};
+    double max_yaw_rate_rps{
+        8.0};                 ///< 仿真底盘最大角速度上限（含小陀螺），rad/s。
+    ScenarioConfig scenario;  ///< 可选动态目标场景；默认关闭兼容旧配置。
   };
 
   using GazeboClassicConfig = SimulationConfig;
@@ -3604,6 +3854,13 @@ namespace pure::simulation {
 #include "simulation/simulation.hpp"
 
 namespace pure::simulation {
+  /// @brief 单次雷达扫描的来源信息，用于识别重复 GPU 帧。
+  struct LidarScanMeta {
+    bool from_gpu{false};              ///< 是否来自渲染 GPU 雷达。
+    double source_time_s{0.0};         ///< 原始 Gazebo 消息时间戳，s。
+    std::uint64_t source_sequence{0};  ///< 接收回调递增序号，0 表示无。
+  };
+
   /// @brief 独立于导航状态的底盘/云台物理反馈，用于控制诊断。
   struct RobotControlState {
     std::vector<std::pair<std::string, core::Pose3D>>
@@ -3647,8 +3904,13 @@ namespace pure::simulation {
 
     /// @brief 设置独立云台相对角度目标，单位 rad；pitch 限制为模型关节范围。
     void setGimbal(double yaw_rad, double pitch_rad);
+    /// @brief 开启云台世界系航向保持（小陀螺时以 1 kHz 前馈反旋稳像）。
+    void setGimbalWorldYawHold(double world_yaw_rad, double pitch_rad,
+                               double max_joint_rate_rps = 12.0);
     /// @brief 返回底盘/云台最近物理反馈；初始化前抛 logic_error。
     RobotControlState controlState() const;
+    /// @brief 返回 ScenarioControl 记录的目标物理真值；未配置时为空。
+    std::vector<ActorTruth> actorTruth() const;
 
     /** @brief 最近的真实 Gazebo 相机帧；无渲染、无帧或超过 0.3 s 返回空。
      * @param header 主机时间和会话；输出采用 Camera 系并保留传感器帧序号。
@@ -3666,9 +3928,9 @@ namespace pure::simulation {
      * 的物理位姿，未指定时挂载在 base 上方 0.35 m。
      *       无滚动扫描畸变或随机噪声，仅仿真线程调用。
      */
-    core::PointCloudMap lidar(
-        const core::DataHeader& header,
-        core::PointCloudMap* nonstatic_returns = nullptr) const;
+    core::PointCloudMap lidar(const core::DataHeader& header,
+                              core::PointCloudMap* nonstatic_returns = nullptr,
+                              LidarScanMeta* meta = nullptr) const;
     /**
      * @brief 在场地碰撞包围盒内用竖直射线查询 0.2 m 地形真值。
      * @param header 主机时间、会话和 Map 参考系。
@@ -6384,8 +6646,16 @@ namespace pure::simulation {
     ~RobotControl() override;
     /// @brief 设置底盘坐标系平面速度，单位 m/s、rad/s。
     void velocity(const core::Vec3d& linear, const core::Vec3d& angular);
-    /// @brief 设置相对底盘的云台角度，单位 rad。
+    /// @brief 设置相对底盘的云台角度，单位 rad（退出世界航向保持模式）。
     void gimbal(double yaw_rad, double pitch_rad);
+    /**
+     * @brief 开启云台世界系航向保持（小陀螺时以 1 kHz 前馈反旋稳像）。
+     * @param[in] world_yaw_rad 期望云台在世界系中的绝对 yaw，rad。
+     * @param[in] pitch_rad 期望云台 pitch 关节角，rad。
+     * @param[in] max_joint_rate_rps 云台 yaw 关节角速度上限，rad/s。
+     */
+    void gimbalWorldYawHold(double world_yaw_rad, double pitch_rad,
+                            double max_joint_rate_rps = 12.0);
     /// @brief 物理底盘真值，原点在 chassis link。
     core::SimulationState truth() const;
     /// @brief 独立云台与施力反馈。

@@ -9,6 +9,7 @@
 #include <limits>
 #include <sdf/Box.hh>
 #include <sdf/Collision.hh>
+#include <sdf/Cylinder.hh>
 #include <sdf/Geometry.hh>
 #include <sdf/Link.hh>
 #include <sdf/Mesh.hh>
@@ -107,6 +108,26 @@ namespace pure::simulation {
             for (const auto& f : faces) {
               add(v[f[0]], v[f[1]], v[f[2]]);
             }
+          } else if (const auto* cylinder = geometry.CylinderShape()) {
+            // 静态夹具圆柱用分段三角网格近似，保证 CPU 真值射线和地形
+            // 采样能看到与 GPU 雷达一致的碰撞表面。
+            constexpr int kSegments = 32;
+            const double radius = cylinder->Radius();
+            const double half = cylinder->Length() * .5;
+            for (int k = 0; k < kSegments; ++k) {
+              const double a0 = 2.0 * std::acos(-1.0) * k / kSegments;
+              const double a1 = 2.0 * std::acos(-1.0) * (k + 1) / kSegments;
+              const gz::math::Vector3d p0(radius * std::cos(a0),
+                                          radius * std::sin(a0), -half);
+              const gz::math::Vector3d p1(radius * std::cos(a1),
+                                          radius * std::sin(a1), -half);
+              const gz::math::Vector3d q0(p0.X(), p0.Y(), half);
+              const gz::math::Vector3d q1(p1.X(), p1.Y(), half);
+              add(p0, p1, q1);
+              add(p0, q1, q0);
+              add({0, 0, half}, q1, q0);
+              add({0, 0, -half}, p0, p1);
+            }
           } else if (const auto* plane = geometry.PlaneShape()) {
             // Respect the finite plane extent and its normal, not just z=0.
             const auto n = plane->Normal().Normalized();
@@ -120,7 +141,7 @@ namespace pure::simulation {
             add(-u - v, u + v, -u + v);
           } else {
             throw std::runtime_error(
-                "static collision requires box, plane or mesh");
+                "static collision requires box, cylinder, plane or mesh");
           }
         }
       }

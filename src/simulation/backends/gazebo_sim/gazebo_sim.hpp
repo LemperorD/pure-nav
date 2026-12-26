@@ -7,6 +7,13 @@
 #include "simulation/simulation.hpp"
 
 namespace pure::simulation {
+  /// @brief 单次雷达扫描的来源信息，用于识别重复 GPU 帧。
+  struct LidarScanMeta {
+    bool from_gpu{false};              ///< 是否来自渲染 GPU 雷达。
+    double source_time_s{0.0};         ///< 原始 Gazebo 消息时间戳，s。
+    std::uint64_t source_sequence{0};  ///< 接收回调递增序号，0 表示无。
+  };
+
   /// @brief 独立于导航状态的底盘/云台物理反馈，用于控制诊断。
   struct RobotControlState {
     std::vector<std::pair<std::string, core::Pose3D>>
@@ -55,6 +62,8 @@ namespace pure::simulation {
                                double max_joint_rate_rps = 12.0);
     /// @brief 返回底盘/云台最近物理反馈；初始化前抛 logic_error。
     RobotControlState controlState() const;
+    /// @brief 返回 ScenarioControl 记录的目标物理真值；未配置时为空。
+    std::vector<ActorTruth> actorTruth() const;
 
     /** @brief 最近的真实 Gazebo 相机帧；无渲染、无帧或超过 0.3 s 返回空。
      * @param header 主机时间和会话；输出采用 Camera 系并保留传感器帧序号。
@@ -72,9 +81,9 @@ namespace pure::simulation {
      * 的物理位姿，未指定时挂载在 base 上方 0.35 m。
      *       无滚动扫描畸变或随机噪声，仅仿真线程调用。
      */
-    core::PointCloudMap lidar(
-        const core::DataHeader& header,
-        core::PointCloudMap* nonstatic_returns = nullptr) const;
+    core::PointCloudMap lidar(const core::DataHeader& header,
+                              core::PointCloudMap* nonstatic_returns = nullptr,
+                              LidarScanMeta* meta = nullptr) const;
     /**
      * @brief 在场地碰撞包围盒内用竖直射线查询 0.2 m 地形真值。
      * @param header 主机时间、会话和 Map 参考系。

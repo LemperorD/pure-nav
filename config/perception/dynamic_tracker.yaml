@@ -1,0 +1,42 @@
+# 动态障碍聚类跟踪器默认参数；由 navigation.dynamic_tracker_file 引用。
+# confirmation: legacy（旧两帧）| current（三帧连续速度一致）| window（滑窗回归）
+# E2 实测选择 window（R0）：静态 FPR/召回/位置速度误差与 current 持平，B1/B2
+# 首次检测延迟由 0.6 s 降至 0.4 s，均值/P95 耗时更低；static_support 消融未
+# 带来额外收益且增加约 4 倍耗时，默认保持关闭。
+version: 1
+confirmation: window
+
+cluster_resolution_m: 0.25
+min_speed_mps: 0.15
+max_speed_mps: 5.0
+association_gate_m: 0.8
+measurement_noise_m: 0.12
+process_noise_mps2: 0.5
+prediction_valid_s: 2.5
+max_coast_s: 0.3
+max_lost_frames: 12
+max_static_frames: 3
+min_confirm_hits: 3
+max_object_radius_m: 0.6
+# 过滤 rmul_2026 静态扫描中 3–4 点墙面边缘小簇（E2 动态目标聚类最少 10 点）。
+min_cluster_points: 6
+
+# window 确认模式参数（初始实验值，最终默认值由 E2 实测决定）。
+confirmation_window_s: 0.8
+confirmation_min_hits: 3
+confirmation_min_span_s: 0.18
+confirmation_min_displacement_m: 0.09
+direction_consistency_min: 0.75
+regression_rms_max_m: 0.06
+max_candidate_count: 256
+max_candidate_observations: 16
+max_frame_gap_s: 0.5
+
+# 历史稳定静态体素支持率抑制（R2 消融，默认关闭）。
+static_support:
+  enabled: false
+  resolution_m: 0.10
+  min_observation_frames: 5
+  min_duration_s: 1.0
+  support_ratio: 0.85
+  local_radius_m: 15.0

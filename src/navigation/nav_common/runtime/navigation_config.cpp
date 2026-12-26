@@ -4,6 +4,7 @@
 #include "config/yaml.hpp"
 #include "map_io.hpp"
 #include "nav_common/runtime/navigation_runtime.hpp"
+#include "perception/terrain/dynamic_pipeline.hpp"
 
 namespace pure::app {
   NavigationConfig loadNavigationConfig(const std::filesystem::path& path) {
@@ -13,7 +14,7 @@ namespace pure::app {
               {"version", "mode", "motion", "algorithms", "prior_map",
                "output_map", "backend", "scans", "scheduling", "debug_snapshot",
                "input", "occupancy_mapping", "web_goals", "frames",
-               "dynamic_tracker", "recording"},
+               "dynamic_tracker", "dynamic_tracker_file", "recording"},
               "navigation process");
     cfg::version(root);
 
@@ -73,27 +74,115 @@ namespace pure::app {
           "unknown dynamic obstacle segmentation algorithm");
     }
     c.use_m_detector = dynamic_obstacles == "m_detector";
+    if (root["dynamic_tracker_file"]) {
+      const auto file = cfg::resolve(
+          path, cfg::value<std::string>(root, "dynamic_tracker_file"));
+      if (file.empty()) {
+        throw std::invalid_argument("dynamic_tracker_file must not be empty");
+      }
+      c.dynamic_tracker_options = perception::loadDynamicTrackerOptions(file);
+    }
     if (const auto tracker = root["dynamic_tracker"]) {
-      cfg::keys(
-          tracker,
-          {"cluster_resolution_m", "min_speed_mps", "max_speed_mps",
-           "association_gate_m", "measurement_noise_m", "process_noise_mps2",
-           "prediction_valid_s", "max_coast_s", "max_lost_frames",
-           "max_static_frames", "min_confirm_hits", "max_object_radius_m"},
-          "navigation.dynamic_tracker");
+      cfg::keys(tracker,
+                {"confirmation",
+                 "cluster_resolution_m",
+                 "min_speed_mps",
+                 "max_speed_mps",
+                 "association_gate_m",
+                 "measurement_noise_m",
+                 "process_noise_mps2",
+                 "prediction_valid_s",
+                 "max_coast_s",
+                 "max_lost_frames",
+                 "max_static_frames",
+                 "min_confirm_hits",
+                 "max_object_radius_m",
+                 "min_cluster_points",
+                 "confirmation_window_s",
+                 "confirmation_min_hits",
+                 "confirmation_min_span_s",
+                 "confirmation_min_displacement_m",
+                 "direction_consistency_min",
+                 "regression_rms_max_m",
+                 "max_candidate_count",
+                 "max_candidate_observations",
+                 "max_frame_gap_s",
+                 "static_support"},
+                "navigation.dynamic_tracker");
       auto& t = c.dynamic_tracker_options;
-      t.cluster_resolution_m = tracker["cluster_resolution_m"].as<double>(.25);
-      t.min_speed_mps = tracker["min_speed_mps"].as<double>(.15);
-      t.max_speed_mps = tracker["max_speed_mps"].as<double>(5.0);
-      t.association_gate_m = tracker["association_gate_m"].as<double>(.8);
-      t.measurement_noise_m = tracker["measurement_noise_m"].as<double>(.12);
-      t.process_noise_mps2 = tracker["process_noise_mps2"].as<double>(.5);
-      t.prediction_valid_s = tracker["prediction_valid_s"].as<double>(2.5);
-      t.max_coast_s = tracker["max_coast_s"].as<double>(.3);
-      t.max_lost_frames = tracker["max_lost_frames"].as<int>(12);
-      t.max_static_frames = tracker["max_static_frames"].as<int>(3);
-      t.min_confirm_hits = tracker["min_confirm_hits"].as<int>(3);
-      t.max_object_radius_m = tracker["max_object_radius_m"].as<double>(.6);
+      if (tracker["confirmation"]) {
+        const auto confirmation = tracker["confirmation"].as<std::string>();
+        if (confirmation == "legacy") {
+          t.confirmation = perception::ConfirmationMode::kLegacy;
+        } else if (confirmation == "current") {
+          t.confirmation = perception::ConfirmationMode::kCurrent;
+        } else if (confirmation == "window") {
+          t.confirmation = perception::ConfirmationMode::kWindow;
+        } else {
+          throw std::invalid_argument(
+              "dynamic_tracker.confirmation must be legacy, current or "
+              "window");
+        }
+      }
+      t.cluster_resolution_m = tracker["cluster_resolution_m"].as<double>(
+          t.cluster_resolution_m);
+      t.min_speed_mps = tracker["min_speed_mps"].as<double>(t.min_speed_mps);
+      t.max_speed_mps = tracker["max_speed_mps"].as<double>(t.max_speed_mps);
+      t.association_gate_m = tracker["association_gate_m"].as<double>(
+          t.association_gate_m);
+      t.measurement_noise_m = tracker["measurement_noise_m"].as<double>(
+          t.measurement_noise_m);
+      t.process_noise_mps2 = tracker["process_noise_mps2"].as<double>(
+          t.process_noise_mps2);
+      t.prediction_valid_s = tracker["prediction_valid_s"].as<double>(
+          t.prediction_valid_s);
+      t.max_coast_s = tracker["max_coast_s"].as<double>(t.max_coast_s);
+      t.max_lost_frames = tracker["max_lost_frames"].as<int>(t.max_lost_frames);
+      t.max_static_frames = tracker["max_static_frames"].as<int>(
+          t.max_static_frames);
+      t.min_confirm_hits = tracker["min_confirm_hits"].as<int>(
+          t.min_confirm_hits);
+      t.max_object_radius_m = tracker["max_object_radius_m"].as<double>(
+          t.max_object_radius_m);
+      t.min_cluster_points = tracker["min_cluster_points"].as<int>(
+          t.min_cluster_points);
+      t.confirmation_window_s = tracker["confirmation_window_s"].as<double>(
+          t.confirmation_window_s);
+      t.confirmation_min_hits = tracker["confirmation_min_hits"].as<int>(
+          t.confirmation_min_hits);
+      t.confirmation_min_span_s = tracker["confirmation_min_span_s"].as<double>(
+          t.confirmation_min_span_s);
+      t.confirmation_min_displacement_m =
+          tracker["confirmation_min_displacement_m"].as<double>(
+              t.confirmation_min_displacement_m);
+      t.direction_consistency_min =
+          tracker["direction_consistency_min"].as<double>(
+              t.direction_consistency_min);
+      t.regression_rms_max_m = tracker["regression_rms_max_m"].as<double>(
+          t.regression_rms_max_m);
+      t.max_candidate_count = tracker["max_candidate_count"].as<int>(
+          t.max_candidate_count);
+      t.max_candidate_observations =
+          tracker["max_candidate_observations"].as<int>(
+              t.max_candidate_observations);
+      t.max_frame_gap_s = tracker["max_frame_gap_s"].as<double>(
+          t.max_frame_gap_s);
+      if (const auto support = tracker["static_support"]) {
+        cfg::keys(support,
+                  {"enabled", "resolution_m", "min_observation_frames",
+                   "min_duration_s", "support_ratio", "local_radius_m"},
+                  "navigation.dynamic_tracker.static_support");
+        auto& s = t.static_support;
+        s.enabled = support["enabled"].as<bool>(s.enabled);
+        s.resolution_m = support["resolution_m"].as<double>(s.resolution_m);
+        s.min_observation_frames = support["min_observation_frames"].as<int>(
+            s.min_observation_frames);
+        s.min_duration_s = support["min_duration_s"].as<double>(
+            s.min_duration_s);
+        s.support_ratio = support["support_ratio"].as<double>(s.support_ratio);
+        s.local_radius_m = support["local_radius_m"].as<double>(
+            s.local_radius_m);
+      }
       // 复用聚类跟踪器的构造校验，避免无效参数进入运行时。
       try {
         perception::DynamicTracker check(t);

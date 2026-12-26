@@ -4,9 +4,12 @@
 #include <chrono>
 #include <csignal>
 #include <filesystem>
+#include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <map>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <type_traits>
@@ -22,7 +25,7 @@
 #include "nav_common/runtime/navigation_recorder.hpp"
 #include "nav_common/terrain_guard.hpp"
 #include "perception/ROG-Map/rog_map.hpp"
-#include "perception/terrain/dynamic_tracker.hpp"
+#include "perception/terrain/dynamic_pipeline.hpp"
 #include "simulation/backends/gazebo_classic/gazebo_classic.hpp"
 #include "simulation/backends/gazebo_sim/gazebo_sim.hpp"
 #include "simulation/backends/mujoco/mujoco.hpp"
@@ -70,6 +73,157 @@ namespace {
       return result;
     }
   }
+  struct CaptureWriter {
+    std::filesystem::path directory;
+    std::ofstream frames;
+    std::ofstream truth;
+    std::size_t frame_index{0};
+
+    bool open(const std::filesystem::path& dir, const std::string& label,
+              const std::filesystem::path& config_path,
+              const pure::simulation::SimulationConfig& config,
+              double duration_s, const std::string& ego_pattern,
+              double ego_speed, double warmup_s) {
+      directory = dir;
+      std::error_code ec;
+      std::filesystem::create_directories(directory / "scans", ec);
+      if (ec) {
+        return false;
+      }
+      frames.open(directory / "frames.csv", std::ios::trunc);
+      truth.open(directory / "truth.csv", std::ios::trunc);
+      if (!frames || !truth) {
+        return false;
+      }
+      frames << "index,stamp_ns,sequence,session,scan_sequence,scan_session,"
+                "scan_header_stamp_ns,scan_end_ns,state_frame,scan_frame,"
+                "loc_state,sim_time_s,sx,sy,sz,sqw,sqx,sqy,sqz,px,py,pz,"
+                "pqw,pqx,pqy,pqz,vx,vy,vz,wx,wy,wz,robot_length,robot_width,"
+                "robot_height,robot_margin,point_count,scan_file,"
+                "gpu_source_sequence,gpu_source_time_s\n";
+      truth << "frame_index,actor_id,model_name,stamp_ns,sim_time_s,x,y,z,"
+               "qw,qx,qy,qz,vx,vy,vz,wx,wy,wz\n";
+      frames.flush();
+      truth.flush();
+      const auto escape = [](const std::string& value) {
+        std::string result;
+        for (const char c : value) {
+          if (c == '"' || c == '\\') {
+            result += '\\';
+          }
+          result += c;
+        }
+        return result;
+      };
+      std::ofstream manifest(directory / "manifest.json", std::ios::trunc);
+      manifest << "{\n"
+               << "  \"label\": \"" << escape(label) << "\",\n"
+               << "  \"config\": \"" << escape(config.world.string()) << "\",\n"
+               << "  \"provenance_config\": \"" << escape(config.world.string())
+               << "\",\n"
+               << "  \"model\": \"" << escape(config.model) << "\",\n"
+               << "  \"lidar_link\": \"" << escape(config.lidar_link) << "\",\n"
+               << "  \"render_sensors\": "
+               << (config.render_sensors ? "true" : "false") << ",\n"
+               << "  \"step_size_s\": " << config.step_size_s << ",\n"
+               << "  \"duration_s\": " << duration_s << ",\n"
+               << "  \"warmup_s\": " << warmup_s << ",\n"
+               << "  \"ego_pattern\": \"" << escape(ego_pattern) << "\",\n"
+               << "  \"ego_translate_speed_mps\": " << ego_speed << ",\n"
+               << "  \"scenario_enabled\": "
+               << (config.scenario.enabled ? "true" : "false") << ",\n"
+               << "  \"actors\": [";
+      for (std::size_t i = 0; i < config.scenario.actors.size(); ++i) {
+        if (i != 0) {
+          manifest << ",";
+        }
+        manifest << "{\"model\": \""
+                 << escape(config.scenario.actors[i].model_name) << "\"}";
+      }
+      manifest << "]\n}\n";
+      return true;
+    }
+
+    void writeFrame(const pure::core::TerrainInput& input,
+                    const pure::core::PointCloudMap& cloud,
+                    const std::vector<pure::simulation::ActorTruth>& actors,
+                    double sim_time_s,
+                    const pure::simulation::LidarScanMeta& meta) {
+      if (!frames || !truth) {
+        return;
+      }
+      const auto& state = input.state;
+      const auto& pose = state.pose;
+      const auto& sensor = input.sensor_pose;
+      const auto scan_name = "scans/"
+                           + (std::ostringstream()
+                              << std::setw(6) << std::setfill('0')
+                              << frame_index << ".bin")
+                                 .str();
+      std::ofstream scan_file(directory / scan_name, std::ios::binary);
+      if (!scan_file) {
+        return;
+      }
+      const std::uint32_t count = static_cast<std::uint32_t>(
+          cloud.points.size());
+      scan_file.write(reinterpret_cast<const char*>(&count), sizeof(count));
+      for (const auto& point : cloud.points) {
+        const float values[4] = {point.position.x(), point.position.y(),
+                                 point.position.z(), point.intensity};
+        scan_file.write(reinterpret_cast<const char*>(values), sizeof(values));
+      }
+      scan_file.close();
+      std::ostringstream row;
+      row << std::fixed << std::setprecision(9);
+      row << frame_index << ',' << state.header.stamp_ns << ','
+          << state.header.sequence << ',' << state.header.session << ','
+          << state.scan_sequence << ',' << state.scan_session << ','
+          << cloud.header.stamp_ns << ',' << cloud.end_ns << ','
+          << static_cast<int>(state.header.frame) << ','
+          << static_cast<int>(cloud.header.frame) << ','
+          << static_cast<int>(state.state) << ',' << sim_time_s << ','
+          << sensor.position.x() << ',' << sensor.position.y() << ','
+          << sensor.position.z() << ',' << sensor.orientation.w() << ','
+          << sensor.orientation.x() << ',' << sensor.orientation.y() << ','
+          << sensor.orientation.z() << ',' << pose.position.x() << ','
+          << pose.position.y() << ',' << pose.position.z() << ','
+          << pose.orientation.w() << ',' << pose.orientation.x() << ','
+          << pose.orientation.y() << ',' << pose.orientation.z() << ','
+          << state.linear_velocity.x() << ',' << state.linear_velocity.y()
+          << ',' << state.linear_velocity.z() << ','
+          << state.angular_velocity.x() << ',' << state.angular_velocity.y()
+          << ',' << state.angular_velocity.z() << ',' << input.robot.length_m
+          << ',' << input.robot.width_m << ',' << input.robot.height_m << ','
+          << input.robot.safety_margin_m << ',' << count << ',' << scan_name
+          << ',' << meta.source_sequence << ',' << meta.source_time_s << '\n';
+      frames << row.str();
+      frames.flush();
+      for (const auto& actor : actors) {
+        std::ostringstream trow;
+        trow << std::fixed << std::setprecision(9);
+        trow << frame_index << ',' << actor.actor_id << ',' << actor.model_name
+             << ',' << actor.stamp_ns << ',' << actor.simulation_time_s << ','
+             << actor.pose.position.x() << ',' << actor.pose.position.y() << ','
+             << actor.pose.position.z() << ',' << actor.pose.orientation.w()
+             << ',' << actor.pose.orientation.x() << ','
+             << actor.pose.orientation.y() << ',' << actor.pose.orientation.z()
+             << ',' << actor.linear_velocity.x() << ','
+             << actor.linear_velocity.y() << ',' << actor.linear_velocity.z()
+             << ',' << actor.angular_velocity.x() << ','
+             << actor.angular_velocity.y() << ',' << actor.angular_velocity.z()
+             << '\n';
+        truth << trow.str();
+      }
+      truth.flush();
+      ++frame_index;
+    }
+
+    void close() {
+      frames.close();
+      truth.close();
+    }
+  };
+
   template <class T>
   std::unique_ptr<T> create(const pure::core::INavigationFactory& factory) {
     auto product = factory.createTypedProduct();
@@ -94,6 +248,12 @@ int main(int argc, char** argv) {
     std::string controller_name = "mpc";
     std::string tracker_input = "full";
     std::string spin_schedule_spec;
+    std::string capture_directory, capture_label{"capture"};
+    std::string ego_pattern{"none"};
+    std::string dynamic_config_path;
+    double ego_speed = 0.08;
+    double capture_warmup_s = 0;
+    bool dynamic_m_detector = false;
     std::optional<double> max_yaw_rate_override;
     core::ChassisMotion motion;
     double duration = 0;
@@ -121,7 +281,10 @@ int main(int argc, char** argv) {
                "[--trace-poses] [--profile] [--check-config] "
                "[--record DIR] [--record-stationary-stop SECONDS] "
                "[--record-start-motion SECONDS] "
-               "[--record-event-hold SECONDS]\n";
+               "[--record-event-hold SECONDS] "
+               "[--capture DIR] [--capture-label NAME] [--capture-warmup S] "
+               "[--ego-pattern none|spin|translate_spin] [--ego-speed MPS] "
+               "[--dynamic-config FILE] [--dynamic-m-detector]\n";
         return 0;
       }
       if (arg == "--render-sensors") {
@@ -150,6 +313,10 @@ int main(int argc, char** argv) {
       }
       if (arg == "--require-arrival") {
         require_arrival = true;
+        continue;
+      }
+      if (arg == "--dynamic-m-detector") {
+        dynamic_m_detector = true;
         continue;
       }
       if (++i == argc) {
@@ -208,6 +375,18 @@ int main(int argc, char** argv) {
         record_options.start_motion_s = std::stod(argv[i]);
       } else if (arg == "--record-event-hold") {
         record_options.event_hold_s = std::stod(argv[i]);
+      } else if (arg == "--capture") {
+        capture_directory = argv[i];
+      } else if (arg == "--capture-label") {
+        capture_label = argv[i];
+      } else if (arg == "--capture-warmup") {
+        capture_warmup_s = std::stod(argv[i]);
+      } else if (arg == "--ego-pattern") {
+        ego_pattern = argv[i];
+      } else if (arg == "--ego-speed") {
+        ego_speed = std::stod(argv[i]);
+      } else if (arg == "--dynamic-config") {
+        dynamic_config_path = argv[i];
       } else {
         throw std::invalid_argument("unknown option: " + arg);
       }
@@ -221,6 +400,15 @@ int main(int argc, char** argv) {
     }
     if (!autoaim_snapshot.empty() && autoaim_config.empty()) {
       throw std::invalid_argument("autoaim-snapshot requires autoaim-config");
+    }
+    if (ego_pattern != "none" && ego_pattern != "spin"
+        && ego_pattern != "translate_spin") {
+      throw std::invalid_argument(
+          "--ego-pattern must be none, spin or translate_spin");
+    }
+    if (!std::isfinite(ego_speed) || ego_speed < 0
+        || !std::isfinite(capture_warmup_s) || capture_warmup_s < 0) {
+      throw std::invalid_argument("invalid ego speed or capture warmup");
     }
     common::recording::validateOptions(record_options);
     auto motion_schedule = simulation::MotionSchedule::parse(
@@ -308,11 +496,16 @@ int main(int argc, char** argv) {
     }
     auto product = simulation::makeFactory(sim_config)->createTypedProduct();
     auto& simulation = *product;
+    auto* gz_sim = dynamic_cast<simulation::GazeboSim*>(product.get());
     core::PointCloudMap nonstatic_returns;
-    auto scan = [&](const core::DataHeader& h) {
+    auto scan = [&](const core::DataHeader& h,
+                    simulation::LidarScanMeta* meta = nullptr) {
+      if (meta) {
+        *meta = {};
+      }
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
-      if (auto* sim = dynamic_cast<simulation::GazeboSim*>(product.get())) {
-        return sim->lidar(h, &nonstatic_returns);
+      if (gz_sim) {
+        return gz_sim->lidar(h, &nonstatic_returns, meta);
       }
 #endif
 #ifdef PURE_NAV_HAS_MUJOCO
@@ -381,7 +574,28 @@ int main(int argc, char** argv) {
                        + getpid() % 1000;
     core::NavigationState state;
     core::TerrainMap terrain;
-    perception::DynamicTracker dynamic_tracker;
+    perception::DynamicPipelineOptions pipeline_options;
+    if (dynamic_config_path.empty()) {
+      pipeline_options.tracker = perception::loadDynamicTrackerOptions(
+          PURE_NAV_DYNAMIC_TRACKER_CONFIG);
+    } else {
+      pipeline_options.tracker = perception::loadDynamicTrackerOptions(
+          dynamic_config_path);
+    }
+    if (dynamic_m_detector) {
+      pipeline_options.segmentation =
+          perception::MotionSegmentationMode::kMDetector;
+    }
+    perception::DynamicPipeline dynamic_pipeline(pipeline_options);
+    CaptureWriter capture;
+    bool capture_enabled = !capture_directory.empty();
+    if (capture_enabled
+        && !capture.open(capture_directory, capture_label, config, sim_config,
+                         duration, ego_pattern, ego_speed, capture_warmup_s)) {
+      throw std::runtime_error("cannot create capture directory/files");
+    }
+    bool have_last_gpu_sequence = false;
+    std::uint64_t last_gpu_sequence = 0;
     std::shared_ptr<const core::GridMap2D> surface;
     core::PointCloudMap cloud, esdf;
     core::Trajectory global, local;
@@ -423,7 +637,6 @@ int main(int argc, char** argv) {
                         1.0 - 2.0 * (q.y() * q.y() + q.z() * q.z()));
     };
     const double hold_world_yaw = quatYaw(initial_pose.orientation);
-    auto* gz_sim = dynamic_cast<simulation::GazeboSim*>(product.get());
     bool world_yaw_hold_active = false;
     if (gz_sim) {
 #ifdef PURE_NAV_SIM_AUTOAIM
@@ -481,8 +694,13 @@ int main(int argc, char** argv) {
         surface = timed(profile, profile_stages, "surface_snapshot", [&] {
           return std::make_shared<const core::GridMap2D>(terrain.surface);
         });
+        simulation::LidarScanMeta lidar_meta;
         cloud = timed(profile, profile_stages, "lidar_scan",
-                      [&] { return scan(state.header); });
+                      [&] { return scan(state.header, &lidar_meta); });
+        const bool duplicate_gpu_scan = capture_enabled && lidar_meta.from_gpu
+                                     && have_last_gpu_sequence
+                                     && lidar_meta.source_sequence
+                                            == last_gpu_sequence;
         core::TerrainInput input;
         input.state = state;
         input.robot = robot;
@@ -496,16 +714,18 @@ int main(int argc, char** argv) {
         input.sensor_pose = truth.pose;
         input.sensor_pose.position += truth.pose.orientation
                                     * core::Vec3d(0, 0, .35);
-        if (auto* sim = dynamic_cast<simulation::GazeboSim*>(product.get())) {
-          for (const auto& frame : sim->controlState().frames) {
+        if (gz_sim) {
+          for (const auto& frame : gz_sim->controlState().frames) {
             if (frame.first == "lidar") {
               input.sensor_pose = frame.second;
             }
           }
         }
-        terrain.dynamic_obstacles = timed(
-            profile, profile_stages, "dynamic_tracker",
-            [&] { return dynamic_tracker.update(input); });
+        if (!duplicate_gpu_scan) {
+          terrain.dynamic_obstacles = timed(
+              profile, profile_stages, "dynamic_pipeline",
+              [&] { return dynamic_pipeline.update(input); });
+        }
         if (cloud.complete && !cloud.points.empty()) {
           if (nonstatic_returns.complete) {
             input.registered_scan = cloud;
@@ -542,6 +762,47 @@ int main(int argc, char** argv) {
           recorder->recordTerrain(terrain, state);
           recorder->recordGoal(goal);
         }
+        if (capture_enabled && !duplicate_gpu_scan && cloud.complete
+            && !cloud.points.empty()) {
+          std::vector<simulation::ActorTruth> actor_truth;
+          if (gz_sim) {
+            actor_truth = gz_sim->actorTruth();
+          }
+          capture.writeFrame(input, cloud, actor_truth, truth.time_s,
+                             lidar_meta);
+          if (lidar_meta.from_gpu && lidar_meta.source_sequence != 0) {
+            have_last_gpu_sequence = true;
+            last_gpu_sequence = lidar_meta.source_sequence;
+          }
+        }
+      }
+      if (ego_pattern != "none") {
+        core::Vec3d linear = core::Vec3d::Zero();
+        core::Vec3d angular = core::Vec3d::Zero();
+        if (ego_pattern == "translate_spin") {
+          const core::Vec3d world_velocity(ego_speed, 0, 0);
+          linear = truth.pose.orientation.conjugate() * world_velocity;
+          linear.z() = 0;
+        }
+        if (motion.mode == core::ChassisMotionMode::kSpin) {
+          angular.z() = motion.spin_rate_rps;
+        }
+        last_commanded_yaw_rate = angular.z();
+        max_measured_yaw_rate = std::max(max_measured_yaw_rate,
+                                         std::abs(state.angular_velocity.z()));
+        simulation.setVelocity(linear, angular);
+        previous_tracking_speed = linear.head<2>().norm();
+        ++tick;
+        timed(profile, profile_stages, "physics", [&] {
+          for (int i = 0; i < 20; ++i) {
+            simulation.step();
+          }
+        });
+        if (!fast) {
+          std::this_thread::sleep_until(start
+                                        + std::chrono::milliseconds(tick * 20));
+        }
+        continue;
       }
       auto recovery_update = timed(
           profile, profile_stages, "stuck_recovery", [&] {
@@ -773,6 +1034,8 @@ int main(int argc, char** argv) {
     if (recorder) {
       recorder->close();
     }
+    const std::size_t captured_frames = capture.frame_index;
+    capture.close();
     // Publish a terminal non-tracking frame so a closed simulation cannot
     // accept further goals during the HTTP service's stale-data grace period.
     state.header.stamp_ns =
@@ -807,6 +1070,7 @@ int main(int argc, char** argv) {
     std::cout
         << ",\"valid_commands\":" << valid_commands << ",\"displacement_m\":"
         << (final.pose.position - initial_pose.position).head<2>().norm()
+        << ",\"captured_frames\":" << captured_frames
         << ",\"goal_distance_m\":" << distance
         << ",\"arrived\":" << (arrived ? "true" : "false")
         << ",\"motion_mode\":\""

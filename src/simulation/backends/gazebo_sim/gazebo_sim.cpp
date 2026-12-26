@@ -5,6 +5,7 @@
 #include <mutex>
 
 #include "robot_control.hpp"
+#include "scenario_control.hpp"
 #include "scene_ray.hpp"
 #include "simulation/common/volume_truth.hpp"
 #include "terrain_truth.hpp"
@@ -40,10 +41,12 @@ namespace pure::simulation {
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
     std::unique_ptr<SceneRay> ray;
     std::shared_ptr<RobotControl> bridge;
+    std::shared_ptr<ScenarioControl> scenario;
     std::unique_ptr<gz::sim::Server> server;
     struct ScanInbox {
       std::mutex mutex;
       std::shared_ptr<const gz::msgs::LaserScan> latest;
+      std::uint64_t sequence{0};
     };
     std::shared_ptr<ScanInbox> scan_inbox = std::make_shared<ScanInbox>();
     struct ImageInbox {
@@ -74,6 +77,7 @@ namespace pure::simulation {
     impl_->initialized = false;
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
     impl_->sensor_node.reset();
+    impl_->scenario.reset();
     impl_->server.reset();
     impl_->scan_inbox = std::make_shared<Impl::ScanInbox>();
     impl_->image_inbox = std::make_shared<Impl::ImageInbox>();
@@ -132,6 +136,7 @@ namespace pure::simulation {
             auto message = std::make_shared<gz::msgs::LaserScan>(scan);
             std::lock_guard<std::mutex> lock(inbox->mutex);
             inbox->latest = std::move(message);
+            ++inbox->sequence;
           });
     }
     if (impl_->config.render_sensors) {
@@ -161,8 +166,20 @@ namespace pure::simulation {
     cfg.SetUpdateRate(1e9);
     impl_->server = std::make_unique<gz::sim::Server>(cfg);
     impl_->bridge = std::make_shared<RobotControl>(impl_->config);
-    if (!impl_->server->AddSystem(impl_->bridge).value_or(false)
-        || !impl_->server->Run(true, 1, false)) {
+    if (!impl_->server->AddSystem(impl_->bridge).value_or(false)) {
+      throw std::runtime_error("Gazebo Sim bridge initialization failed");
+    }
+    if (impl_->config.scenario.enabled) {
+      impl_->scenario = std::make_shared<ScenarioControl>(
+          impl_->config.scenario);
+      auto system = std::static_pointer_cast<gz::sim::System>(
+          impl_->scenario->systemHandle());
+      if (!system || !impl_->server->AddSystem(system).value_or(false)) {
+        throw std::runtime_error(
+            "Gazebo Sim scenario control initialization failed");
+      }
+    }
+    if (!impl_->server->Run(true, 1, false)) {
       throw std::runtime_error("Gazebo Sim initialization failed");
     }
     if (!impl_->bridge->ready()) {
@@ -239,6 +256,13 @@ namespace pure::simulation {
     return {};
 #endif
   }
+  std::vector<ActorTruth> GazeboSim::actorTruth() const {
+    (void)state();
+    if (!impl_->scenario) {
+      return {};
+    }
+    return impl_->scenario->truth();
+  }
   core::SimulationState GazeboSim::state() const {
     if (!impl_->initialized) {
       throw std::logic_error("simulation is not initialized");
@@ -260,9 +284,9 @@ namespace pure::simulation {
 #endif
     return state();
   }
-  core::PointCloudMap GazeboSim::lidar(
-      const core::DataHeader& header,
-      core::PointCloudMap* nonstatic_returns) const {
+  core::PointCloudMap GazeboSim::lidar(const core::DataHeader& header,
+                                       core::PointCloudMap* nonstatic_returns,
+                                       LidarScanMeta* meta) const {
     (void)state();
     if (header.frame != core::Frame::kMap) {
       throw std::invalid_argument("simulation scan requires Map");
@@ -271,6 +295,9 @@ namespace pure::simulation {
     scan.header = header;
     scan.end_ns = header.stamp_ns;
     scan.complete = true;
+    if (meta) {
+      *meta = {};
+    }
     if (nonstatic_returns) {
       nonstatic_returns->header = header;
       nonstatic_returns->end_ns = header.stamp_ns;
@@ -280,9 +307,11 @@ namespace pure::simulation {
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
     if (impl_->config.render_sensors && !impl_->config.lidar_link.empty()) {
       std::shared_ptr<const gz::msgs::LaserScan> message;
+      std::uint64_t sequence = 0;
       {
         std::lock_guard<std::mutex> lock(impl_->scan_inbox->mutex);
         message = impl_->scan_inbox->latest;
+        sequence = impl_->scan_inbox->sequence;
       }
       // Rendering callbacks are asynchronous. Never replace a missing or stale
       // GPU scan with synthetic rays while claiming to use the real MID360.
@@ -302,6 +331,11 @@ namespace pure::simulation {
       const auto sensor = impl_->bridge->sensorPoseAt(time);
       if (!sensor) {
         return scan;
+      }
+      if (meta) {
+        meta->from_gpu = true;
+        meta->source_time_s = time;
+        meta->source_sequence = sequence;
       }
       return projectLidarScan(m, *sensor, header);
     }

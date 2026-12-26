@@ -9,6 +9,7 @@
 #include "nav_common/decision/goal_command.hpp"
 #include "nav_common/runtime/livox_input.hpp"
 #include "nav_common/runtime/navigation_backend.hpp"
+#include "perception/terrain/dynamic_pipeline.hpp"
 #include "perception/terrain/dynamic_tracker.hpp"
 #include "recording/auto_recorder.hpp"
 
@@ -46,11 +47,12 @@ namespace pure::app {
     std::string controller_algorithm{"omni_pid"};    ///< 控制算法名。
     bool use_m_detector{false};  ///< 跟踪前启用 M-detector 遮挡分割。
     perception::DynamicTrackerOptions
-        dynamic_tracker_options;       ///< 聚类跟踪器参数，来自进程配置。
-    std::filesystem::path prior_map;   ///< 可选先验，自主模式必填。
-    std::filesystem::path output_map;  ///< 建图输出，禁止覆盖先验。
-    std::filesystem::path backend;     ///< 设备适配动态库路径。
-    bool use_livox{false};             ///< 内置实时 SLAM 输入。
+        dynamic_tracker_options;  ///< 聚类跟踪器参数，来自进程配置。
+    std::filesystem::path m_detector_config;  ///< 可选 M-detector 配置路径。
+    std::filesystem::path prior_map;          ///< 可选先验，自主模式必填。
+    std::filesystem::path output_map;         ///< 建图输出，禁止覆盖先验。
+    std::filesystem::path backend;            ///< 设备适配动态库路径。
+    bool use_livox{false};                    ///< 内置实时 SLAM 输入。
     LivoxInputConfig livox;
     std::vector<std::filesystem::path>
         scans;                             ///< 离线扫描文件，不与实时输入混用。
@@ -149,8 +151,7 @@ namespace pure::app {
     /// @brief 在已持有快照锁时构造一致的规划输入并检查任务有效性。
     bool planningInput(core::PlanningInput& input) const;
 
-    perception::DynamicTracker dynamic_tracker_;
-    std::unique_ptr<core::IMotionSegmentation> motion_segmentation_;
+    perception::DynamicPipeline dynamic_pipeline_;
     GoalMailbox goal_mailbox_;
     std::string goal_status_{"idle"};
     NavigationConfig config_;

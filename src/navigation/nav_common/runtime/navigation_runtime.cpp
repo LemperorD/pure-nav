@@ -4,7 +4,6 @@
 #include <chrono>
 #include <utility>
 
-#include "perception/M-detector/m_detector.hpp"
 #include "perception/ROG-Map/rog_map.hpp"
 
 namespace pure::app {
@@ -28,10 +27,23 @@ namespace pure::app {
     }
   }  // namespace
 
+  namespace {
+    perception::DynamicPipelineOptions makePipelineOptions(
+        const NavigationConfig& config) {
+      perception::DynamicPipelineOptions options;
+      options.segmentation = config.use_m_detector
+                               ? perception::MotionSegmentationMode::kMDetector
+                               : perception::MotionSegmentationMode::kNone;
+      options.tracker = config.dynamic_tracker_options;
+      options.m_detector_config = config.m_detector_config;
+      return options;
+    }
+  }  // namespace
+
   NavigationRuntime::NavigationRuntime(NavigationConfig config,
                                        const core::INavigationFactory& factory,
                                        AutonomousModules modules)
-      : dynamic_tracker_(config.dynamic_tracker_options),
+      : dynamic_pipeline_(makePipelineOptions(config)),
         config_(std::move(config)),
         modules_(std::move(modules)) {
     if ((!config_.mapping && !config_.autonomous)
@@ -56,10 +68,6 @@ namespace pure::app {
     }
     if (config_.occupancy_mapping) {
       occupancy_mapper_ = std::make_unique<perception::RogMap>();
-    }
-    if (config_.autonomous && config_.use_m_detector
-        && !modules_.track_obstacles) {
-      motion_segmentation_ = std::make_unique<perception::MDetector>();
     }
     auto product = factory.createTypedProduct();
     auto* slam = dynamic_cast<core::ISlam*>(product.get());
@@ -237,11 +245,7 @@ namespace pure::app {
       // A localization interruption invalidates the accumulated evidence even
       // when the estimator reuses its session id after recovery. Rebuild with
       // the same configured options rather than dropping back to defaults.
-      dynamic_tracker_ = perception::DynamicTracker(
-          config_.dynamic_tracker_options);
-      if (motion_segmentation_) {
-        motion_segmentation_->init();
-      }
+      dynamic_pipeline_.reset();
       if (occupancy_mapper_) {
         occupancy_mapper_->init();
       }
@@ -249,15 +253,8 @@ namespace pure::app {
     }
     if (modules_.track_obstacles) {
       terrain.dynamic_obstacles = modules_.track_obstacles(terrain_input);
-    } else if (motion_segmentation_) {
-      auto moving = motion_segmentation_->movingPoints(terrain_input);
-      core::TerrainInput tracking_input;
-      tracking_input.state = state;
-      tracking_input.robot = modules_.robot;
-      tracking_input.registered_scan = std::move(moving);
-      terrain.dynamic_obstacles = dynamic_tracker_.update(tracking_input);
     } else {
-      terrain.dynamic_obstacles = dynamic_tracker_.update(terrain_input);
+      terrain.dynamic_obstacles = dynamic_pipeline_.update(terrain_input);
     }
     core::PointCloudMap esdf;
     if (occupancy_mapper_) {

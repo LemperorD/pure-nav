@@ -12,7 +12,42 @@ namespace pure::simulation {
     return PURE_NAV_SIMULATION_CONFIG;
   }
 
+  namespace {
+    ScenarioMotion parseScenarioMotion(const std::string& value) {
+      if (value == "stationary") {
+        return ScenarioMotion::kStationary;
+      }
+      if (value == "linear_ping_pong") {
+        return ScenarioMotion::kLinearPingPong;
+      }
+      if (value == "sinusoidal_crossing") {
+        return ScenarioMotion::kSinusoidalCrossing;
+      }
+      if (value == "circular") {
+        return ScenarioMotion::kCircular;
+      }
+      if (value == "stop_and_go") {
+        return ScenarioMotion::kStopAndGo;
+      }
+      throw std::invalid_argument("unknown scenario motion: " + value);
+    }
+    Eigen::Vector3d readVec3(const YAML::Node& node, const char* name,
+                             const Eigen::Vector3d& fallback) {
+      if (!node[name]) {
+        return fallback;
+      }
+      const auto value = node[name];
+      if (!value.IsSequence() || value.size() != 3) {
+        throw std::invalid_argument(std::string(name)
+                                    + " must be a 3-element sequence");
+      }
+      return {value[0].as<double>(), value[1].as<double>(),
+              value[2].as<double>()};
+    }
+  }  // namespace
+
   void validateConfig(const GazeboClassicConfig& config) {
+    validateScenarioConfig(config.scenario);
     if (config.backend != "gazebo_classic" && config.backend != "gazebosim"
         && config.backend != "ignition" && config.backend != "mujoco") {
       throw std::invalid_argument("unsupported simulation backend");
@@ -55,7 +90,7 @@ namespace pure::simulation {
     cfg::keys(root,
               {"version", "backend", "world", "model", "step_size_s",
                "base_height_m", "lidar_link", "chassis_link", "render_sensors",
-               "navigation_envelope", "max_yaw_rate_rps"},
+               "navigation_envelope", "max_yaw_rate_rps", "scenario"},
               "simulation");
     cfg::version(root);
     const auto backend = cfg::value<std::string>(root, "backend");
@@ -89,6 +124,44 @@ namespace pure::simulation {
     }
     if (root["max_yaw_rate_rps"]) {
       config.max_yaw_rate_rps = cfg::number(root, "max_yaw_rate_rps");
+    }
+    if (const auto scenario = root["scenario"]) {
+      cfg::keys(scenario, {"enabled", "actors"}, "simulation.scenario");
+      config.scenario.enabled = scenario["enabled"].as<bool>(false);
+      if (const auto actors = scenario["actors"]) {
+        if (!actors.IsSequence()) {
+          throw std::invalid_argument(
+              "simulation.scenario.actors must be a sequence");
+        }
+        for (const auto& node : actors) {
+          cfg::keys(
+              node,
+              {"model", "chassis_link", "motion", "center_m", "amplitude_m",
+               "angular_frequency_radps", "phase_rad", "max_speed_mps",
+               "heading_rad", "linear_speed_mps", "stop_duration_s"},
+              "simulation.scenario.actors[]");
+          ScenarioActorConfig actor;
+          actor.model_name = node["model"].as<std::string>(actor.model_name);
+          actor.chassis_link = node["chassis_link"].as<std::string>(
+              actor.chassis_link);
+          actor.motion = parseScenarioMotion(
+              node["motion"].as<std::string>("stationary"));
+          actor.center_m = readVec3(node, "center_m", actor.center_m);
+          actor.amplitude_m = node["amplitude_m"].as<double>(actor.amplitude_m);
+          actor.angular_frequency_radps =
+              node["angular_frequency_radps"].as<double>(
+                  actor.angular_frequency_radps);
+          actor.phase_rad = node["phase_rad"].as<double>(actor.phase_rad);
+          actor.max_speed_mps = node["max_speed_mps"].as<double>(
+              actor.max_speed_mps);
+          actor.heading_rad = node["heading_rad"].as<double>(actor.heading_rad);
+          actor.linear_speed_mps = node["linear_speed_mps"].as<double>(
+              actor.linear_speed_mps);
+          actor.stop_duration_s = node["stop_duration_s"].as<double>(
+              actor.stop_duration_s);
+          config.scenario.actors.push_back(std::move(actor));
+        }
+      }
     }
     validateConfig(config);
     return config;

@@ -17,6 +17,7 @@ add_library(pure_nav_simulation STATIC
     backends/gazebo_sim/gazebo_sim.cpp
     backends/gazebo_sim/lidar_projection.cpp
     backends/gazebo_sim/robot_control.cpp
+    backends/gazebo_sim/scenario_control.cpp
     backends/gazebo_sim/scene_ray.cpp
     backends/gazebo_sim/terrain_truth.cpp
     backends/ignition/ignition_gazebo.cpp
@@ -92,6 +93,11 @@ if(PURE_NAV_HAS_GAZEBO_SIM AND PURE_NAV_BUILD_TESTS)
     set_tests_properties(gazebosim_contracts PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
 endif()
 if(PURE_NAV_HAS_GAZEBO_SIM AND PURE_NAV_BUILD_TESTS)
+    add_executable(test_scenario_control test/test_scenario_control.cpp)
+    target_include_directories(test_scenario_control PRIVATE ../test/test_common)
+    target_link_libraries(test_scenario_control PRIVATE pure_nav_simulation gz-sim8::gz-sim8)
+    add_test(NAME simulation_scenario_control COMMAND test_scenario_control)
+    set_tests_properties(simulation_scenario_control PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
     add_executable(test_scene_ray test/test_scene_ray.cpp)
     target_include_directories(test_scene_ray PRIVATE ../test/test_common)
     target_link_libraries(test_scene_ray PRIVATE pure_nav_simulation gz-sim8::gz-sim8)

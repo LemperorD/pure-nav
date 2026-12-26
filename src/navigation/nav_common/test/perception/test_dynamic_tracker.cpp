@@ -159,6 +159,167 @@ namespace {
     }
   }
 
+  void evaluatesWindowEvidence() {
+    using namespace pure::perception;
+    DynamicTrackerOptions options;
+    options.confirmation = ConfirmationMode::kWindow;
+    TrackCandidate candidate;
+    for (int i = 0; i < 4; ++i) {
+      MotionObservation observation;
+      observation.stamp_ns = 1000000000LL + i * 200000000LL;
+      observation.center_xy = Eigen::Vector2d(2.0 + 0.1 * i, 1.0);
+      observation.point_count = 5;
+      candidate.observations.push_back(observation);
+    }
+    const auto straight = evaluateMotionEvidence(candidate, options);
+    require(straight.confirmed, "straight window motion not confirmed");
+    require(std::abs(straight.velocity_mps.x() - 0.5) < 1e-6,
+            "window LS velocity mismatch");
+    require(std::abs(straight.displacement_m - 0.3) < 1e-6
+                && straight.direction_consistency > 0.99
+                && straight.regression_rms_m < 1e-6,
+            "window displacement/consistency/RMS mismatch");
+
+    // 往复抖动虽然存在单步位移，但方向和拟合残差不应通过窗口确认。
+    TrackCandidate jitter;
+    const Eigen::Vector2d zigzag[] = {
+        { 2.0, 1.0},
+        {2.08, 1.0},
+        { 2.0, 1.0},
+        {2.08, 1.0}
+    };
+    for (int i = 0; i < 4; ++i) {
+      MotionObservation observation;
+      observation.stamp_ns = 1000000000LL + i * 200000000LL;
+      observation.center_xy = zigzag[i];
+      jitter.observations.push_back(observation);
+    }
+    require(!evaluateMotionEvidence(jitter, options).confirmed,
+            "jitter confirmed as window motion");
+
+    TrackCandidate regressed = candidate;
+    regressed.observations[2].stamp_ns = regressed.observations[1].stamp_ns;
+    require(!evaluateMotionEvidence(regressed, options).confirmed,
+            "non-monotonic window times accepted");
+
+    // 0.2 m/s 慢速目标在更长的 5 帧窗口内达到净位移门限。
+    TrackCandidate slow;
+    for (int i = 0; i < 5; ++i) {
+      MotionObservation observation;
+      observation.stamp_ns = 1000000000LL + i * 200000000LL;
+      observation.center_xy = Eigen::Vector2d(2.0 + 0.04 * i, 1.0);
+      slow.observations.push_back(observation);
+    }
+    require(evaluateMotionEvidence(slow, options).confirmed,
+            "slow 0.2 m/s target rejected by window evidence");
+  }
+
+  void legacyAndWindowConfirmationModes() {
+    using namespace pure::perception;
+    auto fixtureInput = fixture();
+    auto append = [&](TerrainInput& input, double x) {
+      for (int i = 0; i < 5; ++i) {
+        LidarPoint point;
+        point.position = {float(x + i * .01), 1.f, .4f};
+        input.registered_scan.points.push_back(point);
+      }
+    };
+
+    DynamicTrackerOptions legacy_options;
+    legacy_options.confirmation = ConfirmationMode::kLegacy;
+    DynamicTracker legacy(legacy_options);
+    auto legacy_input = fixtureInput;
+    for (int tick = 0; tick < 2; ++tick) {
+      syncHeader(legacy_input, 1000000000LL + tick * 200000000LL);
+      append(legacy_input, 2. + tick * .1);
+      const auto output = legacy.update(legacy_input);
+      if (tick == 0) {
+        require(output.empty(), "legacy confirmed on one frame");
+      } else {
+        require(output.size() == 1 && output[0].track_id == 1,
+                "legacy two-frame confirmation failed");
+      }
+    }
+
+    DynamicTrackerOptions window_options;
+    window_options.confirmation = ConfirmationMode::kWindow;
+    window_options.confirmation_window_s = 1.0;
+    DynamicTracker window(window_options);
+    auto window_input = fixtureInput;
+    // 两个点簇的抖动候选不输出，也不占用公开 track_id。
+    for (int tick = 0; tick < 8; ++tick) {
+      syncHeader(window_input, 1000000000LL + tick * 200000000LL);
+      append(window_input, tick % 2 == 0 ? 2.0 : 2.07);
+      const auto output = window.update(window_input);
+      require(output.empty(), "window output unconfirmed candidate");
+      require(window.trackCount() == 0, "candidate counted as confirmed track");
+    }
+    require(window.candidateCount() > 0, "jitter candidate disappeared");
+    // 新的匀速目标通过窗口证据后应获得第一个公开 ID。
+    bool confirmed = false;
+    for (int tick = 8; tick < 13; ++tick) {
+      syncHeader(window_input, 1000000000LL + tick * 200000000LL);
+      append(window_input, 4.0 + (tick - 8) * .12);
+      const auto output = window.update(window_input);
+      if (!output.empty()) {
+        require(output[0].track_id == 1, "candidate consumed public track id");
+        require(output[0].confirmed, "window output not confirmed");
+        confirmed = true;
+        break;
+      }
+    }
+    require(confirmed, "straight window target never confirmed");
+  }
+
+  void staticSupportSuppressesStableClutter() {
+    using namespace pure::perception;
+    DynamicTrackerOptions base;
+    base.confirmation = ConfirmationMode::kWindow;
+    base.confirmation_window_s = 1.0;
+    base.static_support.enabled = true;
+    base.static_support.resolution_m = 0.20;
+    base.static_support.min_observation_frames = 3;
+    base.static_support.min_duration_s = 0.2;
+    base.static_support.support_ratio = 0.85;
+
+    auto run = [&](bool enable_support) {
+      auto options = base;
+      options.static_support.enabled = enable_support;
+      DynamicTracker tracker(options);
+      auto input = fixture();
+      auto appendShift = [&](double shift) {
+        for (int i = 0; i < 5; ++i) {
+          LidarPoint point;
+          point.position = {float(3.0 + i * .01 + shift), 1.f, .4f};
+          input.registered_scan.points.push_back(point);
+        }
+      };
+      bool output_nonempty = false;
+      // 先建立稳定静态体素背景。
+      for (int tick = 0; tick < 5; ++tick) {
+        syncHeader(input, 1000000000LL + tick * 200000000LL);
+        appendShift(0.0);
+        (void)tracker.update(input);
+      }
+      // 质心缓慢漂移但完全落在已稳定静态体素内。
+      for (int tick = 5; tick < 9; ++tick) {
+        syncHeader(input, 1000000000LL + tick * 200000000LL);
+        appendShift((tick - 4) * .0375);
+        if (!tracker.update(input).empty()) {
+          output_nonempty = true;
+        }
+      }
+      return std::make_pair(output_nonempty, tracker.stats());
+    };
+    const auto disabled = run(false);
+    const auto enabled = run(true);
+    require(disabled.first, "moving clutter not tracked without ablation");
+    require(!enabled.first,
+            "stable static voxel support failed to suppress clutter");
+    require(enabled.second.candidates_suppressed > 0,
+            "static support suppression counter not incremented");
+  }
+
   void buildsTimeIndexedPrediction() {
     const Timestamp now = 1000000000LL;
     DynamicObstacle obstacle;
@@ -222,6 +383,9 @@ int main() {
     dropsStoppedTarget();
     suppressesOversizedClusters();
     suppressesVerticalDrift();
+    evaluatesWindowEvidence();
+    legacyAndWindowConfirmationModes();
+    staticSupportSuppressesStableClutter();
     buildsTimeIndexedPrediction();
     std::cout << "dynamic tracker velocity, identities, suppression, "
                  "prediction and session reset passed\n";

@@ -27,6 +27,14 @@ if(TARGET pure_nav_slam)
         PURE_NAV_NAVIGATION_CONFIG="${PROJECT_SOURCE_DIR}/config/navigation.yaml")
 endif()
 
+if(TARGET pure_nav_perception)
+    add_executable(pure_nav_dynamic_replay dynamic_replay.cpp)
+    target_link_libraries(pure_nav_dynamic_replay PRIVATE pure_nav_perception pure_nav_config Threads::Threads)
+    target_compile_definitions(pure_nav_dynamic_replay PRIVATE
+        PURE_NAV_DYNAMIC_TRACKER_CONFIG="${PROJECT_SOURCE_DIR}/config/perception/dynamic_tracker.yaml")
+    pure_nav_set_executable_output_directory(pure_nav_dynamic_replay tools)
+endif()
+
 if(TARGET pure_nav_simulation)
     if(PURE_NAV_HAS_GAZEBO_SIM)
         add_executable(pure_nav_sim_robot sim_robot.cpp)
@@ -52,7 +60,8 @@ if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav
         pure_nav_planner pure_nav_runtime pure_nav_ui_snapshot Threads::Threads)
     target_compile_definitions(pure_nav_sim_navigation PRIVATE
         PURE_NAV_SIM_NAVIGATION_CONFIG="${PROJECT_SOURCE_DIR}/config/simulation.yaml"
-        PURE_NAV_SIM_SNAPSHOT="${PROJECT_SOURCE_DIR}/run/navigation.json")
+        PURE_NAV_SIM_SNAPSHOT="${PROJECT_SOURCE_DIR}/run/navigation.json"
+        PURE_NAV_DYNAMIC_TRACKER_CONFIG="${PROJECT_SOURCE_DIR}/config/perception/dynamic_tracker.yaml")
     if(TARGET pure_nav_sim_autoaim)
         target_link_libraries(pure_nav_sim_navigation PRIVATE pure_nav_sim_autoaim)
         target_compile_definitions(pure_nav_sim_navigation PRIVATE PURE_NAV_SIM_AUTOAIM=1)
