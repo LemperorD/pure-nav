@@ -7,6 +7,7 @@
 #include <memory>
 #include <vector>
 
+#include "odometry.hpp"
 namespace pure::simulation::sentry {
   using Point = Eigen::Vector2d;
   /// @brief 由场地射线生成的栅格，坐标原点在场地中心，单位 m。
@@ -36,7 +37,12 @@ namespace pure::simulation::sentry {
 
   public:
     /// @brief 加载构建生成的 MJCF，模型不完整或分配失败时抛异常。
-    Course();
+    /// @param[in] use_lio 使用 Point-LIO 反馈。关闭时用真值作为对照。
+    explicit Course(bool use_lio = true);
+    /// @brief 在巡航首次推进前开启 Point-LIO 调试录包。
+    void record(const std::filesystem::path& directory);
+    /// @brief 完成 MCAP 文件并校验录包状态。
+    void finishRecording();
     /// @brief 重置仿真，默认开始两条限高通道的巡航。
     void reset(bool demo = true);
     /// @brief 用地图目标代替当前任务，拒绝非法目标并停车。
@@ -45,8 +51,6 @@ namespace pure::simulation::sentry {
     void cancel();
     /// @brief 推进 20 ms，非零手动输入覆盖导航，速度为地图系 m/s。
     void advance(Point manual = Point::Zero(), double turn = 0);
-    /// @brief 使用当前雷达 site 的世界变换取得模拟扫描。
-    void scan();
     /// @brief 当前底盘世界系位置。
     Point position() const;
     /// @brief 当前底盘世界系平移速度，m/s。
@@ -65,6 +69,11 @@ namespace pure::simulation::sentry {
     }
 
     const Field field;
+    const bool estimating;  ///< 是否采用 Point-LIO。
+    bool tracking{};        ///< 最近一次定位是否处于跟踪状态。
+    Point estimate{Point::Zero()};
+    double residual{}, worst{};  ///< 估计位置与真值的当前及最大平面误差，m。
+    int estimates{};
     const std::array<Point, 5> stops{
         {{-7.25, 6.4},
          {7.35, 6.4},
@@ -80,8 +89,12 @@ namespace pure::simulation::sentry {
     double sensor_heading{}, travelled{}, min_gap{}, max_rate{};
 
   private:
+    Odometry lio_;
+    int ticks_{};
+    core::Vec3d mount_{};
     void drive(Point velocity, double spin_rate);
     void measureClearance();
+    void scan();
     Point track();
     bool setRoute(Point target);
     void posture(Point& velocity, double& spin_rate);

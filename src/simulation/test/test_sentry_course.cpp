@@ -5,7 +5,7 @@ namespace {
   using namespace pure::simulation::sentry;
 
   void roundTrip() {
-    Course sim;
+    Course sim(false);
     CHECK(sim.touring);
     CHECK(!sim.field.free({-8.3, 4.15}));
     CHECK(!sim.field.free({14.1, 0}));
@@ -24,7 +24,6 @@ namespace {
         CHECK(sim.fold() > .96);
       }
       if (i % 25 == 0) {
-        sim.scan();
         CHECK(sim.points.size() > 1000);
         for (const auto& point : sim.points) {
           CHECK(point.allFinite());
@@ -47,8 +46,37 @@ namespace {
     CHECK((sim.position() - sim.stops.back()).norm() < .1);
   }
 
+  void lioTrial() {
+    Course sim(true);
+    for (int i = 0; i < 2400 && !sim.arrived; i++) {
+      sim.advance();
+      if (i % 5 == 4) {
+        CHECK(sim.tracking);
+        CHECK(!sim.points.empty());
+      }
+    }
+    std::cout << "LIO t=" << sim.data()->time << " frames=" << sim.estimates
+              << " distance=" << sim.travelled << " peak_error=" << sim.worst
+              << " contacts=" << sim.contacts << " crossings=" << sim.crossings
+              << " clearance=" << sim.min_gap << " reached=" << sim.reached
+              << " goal_error=" << (sim.position() - sim.stops.back()).norm()
+              << '\n';
+    CHECK(sim.arrived);
+    CHECK(sim.reached == 5);
+    CHECK(sim.crossings == 2);
+    CHECK(sim.contacts == 0);
+    CHECK(sim.min_gap > .01 && sim.min_gap < .08);
+    CHECK(sim.estimates > 350 && sim.worst > 0 && sim.worst < .08);
+    CHECK((sim.position() - sim.stops.back()).norm() < .12);
+    sim.reset();
+    CHECK(sim.estimates == 0 && sim.points.empty());
+    for (int i = 0; i < 5; ++i) {
+      sim.advance();
+    }
+    CHECK(sim.tracking && sim.estimates == 1);
+  }
   void intervention() {
-    Course sim;
+    Course sim(false);
     for (int i = 0; i < 700 && sim.position().x() < -.06; ++i) {
       sim.advance();
     }
@@ -81,5 +109,6 @@ namespace {
 int main() {
   pure_nav_test::run("sentry round trip", roundTrip);
   pure_nav_test::run("sentry intervention", intervention);
+  pure_nav_test::run("sentry pointlio", lioTrial);
   return pure_nav_test::summary();
 }

@@ -65,9 +65,10 @@ def arena(world):
             for edge in (-1, 1):
                 box(lane, (sign*2, edge*.78, .202), (4, .042, .004),
                     color if sign == 1 else (RED if side == 1 else BLUE), 4)
-                box(lane, (0, edge*.8, .37), (.29, .13, .34), INK)
             for i in range(4):
                 box(lane, (sign*(1.4+.17*i), 0, .202), (.055, .66, .004), WALL, 4)
+        for edge in (-1, 1):
+            box(lane, (0, edge*.8, .37), (.29, .13, .34), INK)
         box(lane, (0, 0, .505), (.28, 1.72, .08), STEEL, 2,
             name='north_gate' if side == 1 else 'south_gate')
         for i in range(-6, 7):
@@ -119,6 +120,8 @@ def compact_mesh(source, directory):
     records['f1'] = points[faces[keep]]
     records['f0'] = normals[keep] / length[keep, None]
     out = directory / source.name
+    if out.resolve() == source.resolve():
+        raise ValueError('generated files must be outside the CAD source directory')
     with out.open('wb') as stream:
         stream.write(struct.pack('<80sI', b'pure-nav visual', len(records)))
         records.tofile(stream)
@@ -179,6 +182,9 @@ def sentry(root, world, cad, directory):
     lidar = ET.SubElement(yaw, 'body', pos='.08480694 -.18320106 .12005212')
     visual(lidar, 'MID360', INK)
     ET.SubElement(lidar, 'site', name='lidar', size='.006', rgba='0 0 0 0')
+    sensor = ET.SubElement(root, 'sensor')
+    ET.SubElement(sensor, 'accelerometer', site='lidar')
+    ET.SubElement(sensor, 'gyro', site='lidar')
     base = ET.SubElement(yaw, 'body', pos='.05782073 0 .059')
     visual(base, 'yaw_link1', STEEL)
     # Parallel linkage from 360_asm.urdf. A single driven fold hinge carries

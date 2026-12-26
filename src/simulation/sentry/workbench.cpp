@@ -47,6 +47,9 @@ namespace pure::simulation::sentry {
       return {local.x(), -local.y()};
     }
     QString status(const Course& sim) {
+      if (sim.estimating && !sim.tracking) {
+        return sim.estimates ? "定位中断 · 制动" : "定位初始化";
+      }
       if (sim.rejected) {
         return "目标不可达";
       }
@@ -147,7 +150,7 @@ namespace pure::simulation::sentry {
           p.drawEllipse(screen(sim.stops[i]), 4, 4);
         }
       }
-      const QPointF car = screen(sim.position());
+      const QPointF car = screen(sim.estimate);
       p.setPen(QPen(white, 2));
       p.setBrush(ink);
       p.drawEllipse(car, 8, 8);
@@ -205,7 +208,15 @@ namespace pure::simulation::sentry {
                          : sim.arrived        ? "任务完成"
                                               : "等待指令";
       label(p, 796, 49, "导航监视", 25, white, true);
-      label(p, 1151, 46, "A*    /    仿真真值定位", 16, muted);
+      label(
+          p, 1020, 46,
+          sim.estimating
+              ? "A*   /   Point-LIO   ·   "
+                    + (sim.tracking
+                           ? "定位误差 " + number(100 * sim.residual, 1) + " cm"
+                           : QString("等待定位"))
+              : QString("A*   /   仿真真值定位"),
+          16, muted);
       label(p, 796, 88, "点击地图下发目标", 15, muted);
       label(p, 1180, 88, task, 16, green, true);
       drawMap(p, sim, map, cloud);
@@ -238,7 +249,7 @@ namespace pure::simulation::sentry {
             muted);
       label(p, 797, 607,
             QString("X   %1 m      Y   %2 m")
-                .arg(number(sim.position().x()), number(sim.position().y())),
+                .arg(number(sim.estimate.x()), number(sim.estimate.y())),
             15, muted);
       label(p, 1050, 607, QString("回波   %1").arg(sim.points.size()), 15, sky);
       label(p, 1190, 607, QString("障碍接触    %1").arg(sim.contacts), 15,
@@ -253,11 +264,11 @@ namespace pure::simulation::sentry {
 
     class Workbench final : public QWidget {
     public:
-      Workbench() : camera_(sim_), map_(floorPlan(sim_.field)) {
+      explicit Workbench(bool use_lio)
+          : sim_(use_lio), camera_(sim_), map_(floorPlan(sim_.field)) {
         setWindowTitle("Pure Nav  /  RMUC 2027 哨兵仿真");
         resize(kWidth, kHeight);
         setMinimumSize(912, 480);
-        sim_.scan();
         connect(&timer_, &QTimer::timeout, this, [this] { tick(); });
         elapsed_.start();
         timer_.start(16);
@@ -271,7 +282,7 @@ namespace pure::simulation::sentry {
       QElapsedTimer elapsed_;
       QSet<int> keys_;
       QPoint drag_;
-      int pending_ms_{}, tick_{};
+      int pending_ms_{};
       bool paused_{}, cloud_{true};
 
       void tick() {
@@ -291,9 +302,6 @@ namespace pure::simulation::sentry {
           sim_.advance(input.normalized() * 1.5, turn * 3.);
           camera_.advance();
           pending_ms_ -= 20;
-          if (++tick_ % 5 == 0) {
-            sim_.scan();
-          }
         }
         update();
       }
@@ -316,8 +324,7 @@ namespace pure::simulation::sentry {
           case Qt::Key_R:
             keys_.clear();
             sim_.reset();
-            sim_.scan();
-            tick_ = pending_ms_ = 0;
+            pending_ms_ = 0;
             camera_.follow();
             paused_ = false;
             break;
@@ -395,8 +402,10 @@ namespace pure::simulation::sentry {
       }
     };
 
-    void exportRun(const QString& path, double seconds, bool photo) {
-      Course sim;
+    void exportRun(const QString& path, double seconds, bool photo,
+                   bool use_lio, const QString& record) {
+      Course sim(use_lio);
+      sim.record(record.toStdString());
       Camera camera(sim);
       const QImage map = floorPlan(sim.field);
       QProcess encoder;
@@ -420,9 +429,7 @@ namespace pure::simulation::sentry {
           sim.advance();
           camera.advance();
         }
-        if (i % 5 == 0) {
-          sim.scan();
-        }
+
         if (photo ? i != ticks : (i % 2 != 0 || i == ticks)) {
           continue;
         }
@@ -453,6 +460,10 @@ namespace pure::simulation::sentry {
           throw std::runtime_error("video encoding failed");
         }
       }
+      sim.finishRecording();
+      std::cout << "lio_frames=" << sim.estimates
+                << " max_error_m=" << sim.worst << " gap_m=" << sim.min_gap
+                << " ";
       std::cout << "t=" << sim.data()->time << " distance_m=" << sim.travelled
                 << " reached=" << sim.reached << " crossings=" << sim.crossings
                 << " contacts=" << sim.contacts
@@ -480,10 +491,13 @@ int main(int argc, char** argv) {
   args.addOption({"video", "以 25 fps 导出巡航录像", "mp4"});
   args.addOption({"snapshot", "保存指定时刻的画面", "png"});
   args.addOption({"seconds", "仿真秒数，范围 0.04 至 300", "seconds", "43"});
+  args.addOption({"truth", "用真值定位做对照，默认使用 Point-LIO"});
+  args.addOption({"record", "导出时同步保存 Point-LIO 调试 MCAP", "dir"});
   args.process(app);
+  const bool use_lio = !args.isSet("truth");
   try {
     if (!args.positionalArguments().isEmpty()
-        || (args.isSet("seconds") && !exporting)) {
+        || ((args.isSet("seconds") || args.isSet("record")) && !exporting)) {
       throw std::invalid_argument("请用 --help 查看启动参数");
     }
     if (args.isSet("snapshot") || args.isSet("video")) {
@@ -495,10 +509,11 @@ int main(int argc, char** argv) {
           || seconds < .04 || seconds > 300) {
         throw std::invalid_argument("请指定单个新输出文件及有效时长");
       }
-      exportRun(path, seconds, photo);
+      exportRun(QFileInfo(path).absoluteFilePath(), seconds, photo, use_lio,
+                args.value("record"));
       return 0;
     }
-    Workbench window;
+    Workbench window(use_lio);
     window.show();
     return app.exec();
   } catch (const std::exception& e) {

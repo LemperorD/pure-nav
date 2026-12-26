@@ -137,10 +137,11 @@ namespace pure::simulation::sentry {
     return result;
   }
 
-  Course::Course()
+  Course::Course(bool use_lio)
       : model_(load(), mj_deleteModel),
         data_(initialize(model_.get()), mj_deleteData),
-        field(model(), data()) {
+        field(model(), data()),
+        estimating(use_lio) {
     auto id = [&](mjtObj type, const char* name) {
       int i = mj_name2id(model(), type, name);
       if (i < 0) {
@@ -172,7 +173,17 @@ namespace pure::simulation::sentry {
   double Course::fold() const {
     return std::clamp(1 + data()->qpos[fold_] / kExtended, 0., 1.);
   }
+  void Course::record(const std::filesystem::path& directory) {
+    if (!directory.empty() && (!estimating || ticks_)) {
+      throw std::logic_error("MCAP requires a new Point-LIO run");
+    }
+    lio_.record(directory);
+  }
+  void Course::finishRecording() {
+    lio_.finish();
+  }
   void Course::reset(bool demo) {
+    finishRecording();
     auto* d = data();
     mj_resetData(model(), d);
     d->qpos[fold_] = -kExtended;
@@ -189,6 +200,17 @@ namespace pure::simulation::sentry {
     cancel();
     trail = {position()};
     points.clear();
+    ticks_ = estimates = 0;
+    tracking = false;
+    estimate = position();
+    worst = residual = 0;
+    if (estimating) {
+      // 雷达和 IMU 固连于大 yaw。零位时两者与底盘同向，偏移含转轴高度。
+      mount_ = Eigen::Map<const core::Vec3d>(d->site_xpos + 3 * lidar_)
+             - Eigen::Map<const core::Vec3d>(d->qpos);
+      lio_.reset(model(), d, lidar_);
+    }
+    scan();
     if (demo) {
       touring = setRoute(stops[0]);
     }
@@ -198,7 +220,7 @@ namespace pure::simulation::sentry {
     route.clear();
   }
   bool Course::setRoute(Point target) {
-    route = field.plan(position(), target);
+    route = field.plan(estimate, target);
     rejected = route.empty();
     return !rejected;
   }
@@ -210,7 +232,7 @@ namespace pure::simulation::sentry {
     if (route.empty()) {
       return Point::Zero();
     }
-    Point p = position();
+    Point p = estimate;
     const double distance = (route.back() - p).norm();
     if (distance < .09 && velocity().norm() < .23) {
       ++reached;
@@ -244,8 +266,8 @@ namespace pure::simulation::sentry {
     double x = 100;
     for (int id : field.beams) {
       const double* g = data()->geom_xpos + 3 * id;
-      if (std::abs(position().y() - g[1]) < 1.4) {
-        x = position().x() - g[0];
+      if (std::abs(estimate.y() - g[1]) < 1.4) {
+        x = estimate.x() - g[0];
       }
     }
     const double dx = std::abs(x);
@@ -312,6 +334,12 @@ namespace pure::simulation::sentry {
       d->ctrl[1] = -lift_;
       d->ctrl[2] = lift_;
       mj_step(m, d);
+      // implicitfast 留下本次积分所用的传感器读数。LioSlam::advance 用
+      // 右端样本传播刚结束的区间，故用步末时间标记，不能被下一次
+      // mj_forward 覆盖。这里按区间零阶保持建模。
+      if (estimating) {
+        lio_.sample(d);
+      }
       max_rate = std::max(max_rate, std::abs(d->qvel[5]));
       for (int j = 0; j < d->ncon; ++j) {
         const auto& c = d->contact[j];
@@ -373,23 +401,39 @@ namespace pure::simulation::sentry {
       cancel();
     }
     manual_active = drive_manually;
-    Point v = manual_active ? manual : track();
+    Point v = Point::Zero();
+    if (!estimating || tracking) {
+      v = manual_active ? manual : track();
+    }
     double w = manual_active
                  ? turn
                  : (spin && (!route.empty() || arrived) ? kSpin : 0.);
+    if (estimating && !tracking) {
+      w = 0;
+    }
     posture(v, w);
     // 预测停车点，防止手动命令或切换目标后惯性冲过边界。
-    if (!field.clear(p, p + v * .10)) {
+    if (!field.clear(estimate, estimate + v * .10)) {
       v.setZero();
       if (!route.empty()) {
         setRoute(route.back());
       }
     }
+    const auto before = velocity();
     drive(v, w);
     measureClearance();
+    // 10 Hz 定位帧之间用模拟底盘速度短时积分，控制环不读取真值位置。
+    if (estimating) {
+      estimate += (before + velocity()) * (.5 * kDt);
+    } else {
+      estimate = position();
+    }
+    if (++ticks_ % 5 == 0) {
+      scan();
+    }
     travelled += (position() - p).norm();
-    if ((position() - trail.back()).norm() > .065) {
-      trail.push_back(position());
+    if ((estimate - trail.back()).norm() > .065) {
+      trail.push_back(estimate);
       if (trail.size() > 1800) {
         trail.erase(trail.begin(), trail.begin() + 200);
       }
@@ -400,27 +444,59 @@ namespace pure::simulation::sentry {
     const auto* origin = d->site_xpos + 3 * lidar_;
     const auto* rot = d->site_xmat + 9 * lidar_;
     constexpr int cols = 360, rows = 12;
+    // 射线以传感器系生成。世界系方向只用于求交，估计器仅收到量距与局部方向。
+    static const auto beams = [] {
+      std::array<core::Vec3d, cols * rows> rays;
+      for (int r = 0; r < rows; ++r) {
+        const double el = (-24. + r * 4.) * kPi / 180;
+        for (int i = 0; i < cols; ++i) {
+          const double a = i * 2 * kPi / cols;
+          rays[r * cols + i] = {std::cos(el) * std::cos(a),
+                                std::cos(el) * std::sin(a), std::sin(el)};
+        }
+      }
+      return rays;
+    }();
     std::array<double, 3 * cols * rows> directions;
     std::array<double, cols * rows> distances;
-    for (int r = 0; r < rows; ++r) {
-      double el = (-24. + r * 4.) * kPi / 180;
-      for (int i = 0; i < cols; ++i) {
-        double a = i * 2 * kPi / cols;
-        const double local[3] = {std::cos(el) * std::cos(a),
-                                 std::cos(el) * std::sin(a), std::sin(el)};
-        mju_mulMatVec3(directions.data() + 3 * (r * cols + i), rot, local);
-      }
+    for (size_t i = 0; i < beams.size(); ++i) {
+      mju_mulMatVec3(directions.data() + 3 * i, rot, beams[i].data());
     }
     mj_multiRay(model(), data(), origin, directions.data(), kWorld, true, -1,
                 nullptr, distances.data(), nullptr, cols * rows, 20.);
     points.clear();
+    std::vector<core::LidarPoint> hits;
+    hits.reserve(beams.size());
     for (size_t i = 0; i < distances.size(); ++i) {
       if (distances[i] > .3 && distances[i] < 20.) {
-        points.push_back(Eigen::Map<const Eigen::Vector3d>(origin)
-                         + distances[i]
-                               * Eigen::Map<const Eigen::Vector3d>(
-                                   directions.data() + 3 * i));
+        core::LidarPoint hit;
+        hit.position = (distances[i] * beams[i]).cast<float>();
+        hits.push_back(hit);
       }
+    }
+    core::Pose3D sensor;
+    if (estimating) {
+      if (!ticks_) {
+        return;
+      }
+      auto state = lio_.update(hits);
+      tracking = state.state == core::LocalizationState::kTracking;
+      if (!tracking) {
+        return;
+      }
+      sensor = state.pose;
+      estimate = (sensor.position - sensor.orientation * mount_).head<2>();
+      residual = (position() - estimate).norm();
+      worst = std::max(worst, residual);
+      ++estimates;
+    } else {
+      sensor.position = Eigen::Map<const core::Vec3d>(origin);
+      sensor.orientation =
+          Eigen::Map<const Eigen::Matrix<double, 3, 3, Eigen::RowMajor>>(rot);
+    }
+    for (const auto& hit : hits) {
+      points.push_back(sensor.position
+                       + sensor.orientation * hit.position.cast<double>());
     }
   }
 }  // namespace pure::simulation::sentry

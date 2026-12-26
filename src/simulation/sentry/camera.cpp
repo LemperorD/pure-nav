@@ -17,7 +17,7 @@ namespace pure::simulation::sentry {
     mjrContext renderer{};
     mjvOption options{};
     mjvCamera camera{};
-    double last_time{};
+    double last_time{}, side_angle{};
     explicit Impl(Course& source) : scene(source) {
       mjv_defaultScene(&view);
       mjr_defaultContext(&renderer);
@@ -88,6 +88,8 @@ namespace pure::simulation::sentry {
   }
   Camera::~Camera() = default;
   void Camera::follow() {
+    impl_->last_time = impl_->scene.data()->time;
+    impl_->side_angle = 0;
     automatic = true;
     overhead = false;
     distance = 3.8;
@@ -100,7 +102,9 @@ namespace pure::simulation::sentry {
     const auto v = sim.velocity();
     double dt = std::clamp(sim.data()->time - ctx.last_time, 0., .2);
     ctx.last_time = sim.data()->time;
-    // 跟踪平移速度而非自旋底盘方向。过梁时保持观察方向，避免反复切镜。
+    // 跟踪平移速度，折叠时平滑转向侧面，能同时看到关节和横梁。
+    const double target = automatic && sim.phase != Phase::kSpin ? 58. : 0.;
+    ctx.side_angle += std::clamp(target - ctx.side_angle, -52 * dt, 52 * dt);
     if (automatic && v.norm() > .3 && sim.phase != Phase::kBraking) {
       double angle = std::atan2(v.y(), v.x()) * 180 / std::acos(-1.);
       azimuth += std::clamp(std::remainder(angle - azimuth, 360.) * dt * 3.5,
@@ -112,7 +116,7 @@ namespace pure::simulation::sentry {
     auto& cam = ctx.camera;
     auto& sim = ctx.scene;
     const auto p = sim.position();
-    cam.azimuth = overhead ? 90. : azimuth;
+    cam.azimuth = overhead ? 90. : azimuth + ctx.side_angle;
     cam.elevation = overhead ? -89.9 : elevation;
     cam.distance = overhead ? 33. : distance;
     cam.lookat[0] = overhead ? 0 : p.x();

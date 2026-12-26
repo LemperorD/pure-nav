@@ -13,8 +13,8 @@ endif()
 add_custom_command(OUTPUT "${scene}"
     COMMAND ${Python3_EXECUTABLE} "${generator}" "${scene}" ${options}
     DEPENDS "${generator}" ${meshes} VERBATIM)
-add_library(pure_nav_sentry_course STATIC course.cpp "${scene}")
-target_link_libraries(pure_nav_sentry_course PUBLIC mujoco::mujoco pure_nav_planner)
+add_library(pure_nav_sentry_course STATIC course.cpp odometry.cpp "${scene}")
+target_link_libraries(pure_nav_sentry_course PUBLIC mujoco::mujoco pure_nav_planner pure_nav_runtime PRIVATE pure_nav_slam)
 target_include_directories(pure_nav_sentry_course PUBLIC "${PROJECT_SOURCE_DIR}/src")
 target_compile_definitions(pure_nav_sentry_course PRIVATE PURE_NAV_SENTRY_SCENE="${scene}")
 
