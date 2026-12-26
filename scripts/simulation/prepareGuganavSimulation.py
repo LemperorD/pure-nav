@@ -15,8 +15,9 @@ from prepareGuganavVisuals import visual_uri
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / 'assets/simulation'
 ROBOTS = ROOT / 'assets/simulation/robots'
-ROBOT_NAMES = ('simulation_robot', 'pb2025_infantry_robot',
-               'pb2025_sentry_robot', 'buaa2026_sentry_robot')
+GUGANAV_ROBOTS = ('simulation_robot', 'pb2025_infantry_robot',
+                  'pb2025_sentry_robot', 'buaa2026_sentry_robot')
+ROBOT_NAMES = GUGANAV_ROBOTS + ('mujoco_sentry_robot',)
 WORLD_NAMES = tuple(sorted(p.stem.removesuffix('_world') for p in (ASSETS / 'worlds').glob('*_world.sdf')))
 
 
@@ -33,7 +34,7 @@ def save_xml(root, path):
 
 def expand_robots():
     from xmacro.xmacro4sdf import XMLMacro4sdf
-    for name in ROBOT_NAMES:
+    for name in GUGANAV_ROBOTS:
         macro = XMLMacro4sdf()
         macro.parse_uri_fn = lambda uri: str(ASSETS / 'models' / uri.removeprefix('model://'))
         macro.set_xml_file(str(ASSETS / 'robots' / f'{name}.sdf.xmacro'))
