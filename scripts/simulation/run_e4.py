@@ -63,7 +63,7 @@ def prepare_scene(root: Path, mount: str, scene: str, world_name: str,
     scene_dir = root / 'scenes' / mount / scene
     scene_dir.mkdir(parents=True, exist_ok=True)
     config = prepare.prepare(
-        world_name, 'simulation_robot', 'red',
+        world_name, 'lidar_chassis_robot', 'red',
         scene_dir / f'{scene}.yaml', lidar_mount=mount)
     if slope:
         write_slope_ramp(config.with_suffix('.sdf'))

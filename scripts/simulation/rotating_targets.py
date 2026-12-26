@@ -222,6 +222,13 @@ def build_outpost_model(team: str = 'blue', name: str = 'pn_outpost',
         height = float(height_offsets[i])
         x = radius * math.cos(angle)
         y = radius * math.sin(angle)
+        # Connect the three tiers to the rotating hub, including the vertical
+        # offset of each target. A bare fixed joint has no rendered geometry.
+        span = math.hypot(radius, height)
+        _box_visual(rotor, f'arm_{i}',
+                    (x / 2, y / 2, height / 2, 0,
+                     -math.atan2(height, radius), angle),
+                    (span, 0.038, 0.035), dark)
         joint = ET.SubElement(model, 'joint',
                               name=f'armor_{i}_joint', type='fixed')
         _pose(joint, (x, y, height - 0.0625, 0, 0, angle),
@@ -407,6 +414,9 @@ def build_rune_model(team: str = 'blue', name: str = 'pn_rune',
             'emissive': '0.45 0.18 0.02 1',
             'specular': '0.03 0.02 0.01 1',
         }
+        # A structural spar behind each LED strip rotates with the blade.
+        _box_visual(blade, f'blade_{i}_spar', (-0.016, 0, -0.36, 0, 0, 0),
+                    (0.024, 0.055, 0.63), dark)
         for bead in range(7):
             z_pos = -0.52 + bead * 0.055
             _box_visual(blade, f'blade_{i}_spoke_{state}_{bead}',

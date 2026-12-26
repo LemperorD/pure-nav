@@ -62,23 +62,14 @@ src/simulation/
 
 ## 机器人、场地与安装关系
 
-四种整车都引用 `rm25_example_robot` 宏，通过 RMUA19 底盘/轮子网格、云台、RM21
-装甲/裁判模块和传感器组合而成；PB/BUAA 名称主要对应安装参数，并非四套独立 CAD。
-资源里还有 RM22 裁判模块、弹丸等辅助模型，不是额外的导航机器人。
+赛场通过 [arena.yaml](../../config/simulation/arena.yaml) 配置两台车，默认一红三蓝。两台车均使用原生四面装甲和灯条网格，按实例设置红蓝材质。四轴关节测试使用独立的盒体夹具。
 
-| 整车 | chassis / yaw / pitch 高度参数（m） | 实例化的传感器 |
+| 车型 | MID360 安装 | 地形约束 |
 | --- | --- | --- |
-| simulation_robot | 0.076 / 0.1376 / 0.16 | A2、MID360+IMU、相机、底盘/云台 IMU |
-| pb2025_infantry_robot | 0.1 / 0.054 / 0.263 | 相机、底盘/云台 IMU；未实例化 MID360 |
-| pb2025_sentry_robot | 0.077 / 0.026 / 0.355 | MID360+IMU、相机、底盘/云台 IMU |
-| buaa2026_sentry_robot | 0.079 / 0.054 / 0.355 | MID360+IMU、相机、底盘/云台 IMU |
+| lidar_chassis_robot | chassis | 常态车高包络 0.60 m，不能低头 |
+| lidar_bigyaw_robot | 大 Yaw | 常态 0.55 m，低头到位后 0.40 m |
 
-世界共九个：RMUL 2024–2027、RMUC 2024–2026、room_207、empty。
-**RMUL 2025 是带 JPG 贴图的 DAE**；其余有场地的世界使用 STL 加 SDF 材质。
-RMUL 2024 还包含 0.001 缩放和 link 旋转，不能按原顶点的坐标直接取景或射线查询。
-empty 是原平面世界。本项目生成一台受控车，`--team red|blue` 选择原出生点；统一启动默认另加一台自瞄目标车，
-不包含原两车裁判系统。默认红方出生点为 `(-4.8, 3.5, 0.55)`、yaw=0，
-蓝方为 `(4.8, -3.5, 0.55)`、yaw=3.14；empty 使用本项目补充的 `(0,0,0.2)`。
+均另留 0.10 m 余量。这些是仿真实验参数。多车赛场已配置 RMUL 2026。其他世界可用 `--single` 和 `--team red|blue` 选择原出生点。详见[快速上手](../../assets/docs/getting-started/SIMULATION_QUICK_START.md)。
 
 ## 材质异常：证据、修正与残余差异
 
@@ -194,7 +185,7 @@ MID360 相对 chassis 的平移为 `(0.225, 0, 0.107)` m，RPY 为
 显式指定 `canonical_link=chassis`，将 chassis 高度写为 link 语义位姿；原始模型不修改。
 
 底盘控制和反馈都明确绑定 `chassis_link: chassis`，导航位姿读取该 link；足底高度
-由 `base_height_m` 扣除，simulation_robot 为 0.076 m。速度输入为底盘系 vx/vy/wz，
+由 `base_height_m` 扣除，lidar_chassis_robot 为 0.079 m。速度输入为底盘系 vx/vy/wz，
 拒绝 z 速度与 roll/pitch 角速度。
 
 仿真落地稳定后，`NavigationFrames` 用已知世界位姿初始化 Odom 的车辆位姿，
@@ -245,7 +236,7 @@ bash scripts/autoBuild.sh project -D PURE_NAV_WITH_GAZEBO_SIM=ON
 bash scripts/autoBuild.sh project --tests
 bash scripts/runSimulation.sh --world rmul_2026 --gui
 # 可切换整车及原出生点
-bash scripts/runSimulation.sh --world rmuc_2025 --robot pb2025_sentry_robot --team blue --gui
+bash scripts/runSimulation.sh --single --world rmuc_2025 --robot lidar_chassis_robot --team blue --gui
 ```
 
 Web 访问 [本机调试页面](http://127.0.0.1:8080)，选点按钮自动切到俯视。
@@ -299,12 +290,12 @@ Fortress 与其他后端的 SDF 依赖不兼容：显式开启 Fortress 时跳�
 无需第二台机器人或真实设备后端。导航仍控制底盘；自瞄仅控制独立云台关节。
 8080 提供导航工作台及导航参数，8081 提供自瞄工作台及自瞄参数。
 `Ctrl+C`、任一服务退出或端口冲突都会统一回收子进程。
-`PURE_NAV_SIM_RUN_DIR` 可指定独立运行目录，默认 `run/`，其中两个快照与导航信箱保持配套。
+`PURE_NAV_SIM_RUN_DIR` 可指定独立运行目录，默认输出在 `run/match/`，其中两个快照与导航信箱保持配套。
 
 ```bash
 bash scripts/runSimulation.sh --world rmul_2026
 # 自瞄工作台 http://127.0.0.1:8081
-# 仅运行导航（自瞄参数页仍可访问）
+# 仅运行导航
 bash scripts/runSimulation.sh --no-autoaim
 ```
 
@@ -429,9 +420,9 @@ ctest --test-dir build/ignition -R '^ignition_gazebo_contracts$' --output-on-fai
 ## 双车真实相机调试与 RMUC
 
 ```bash
-bash scripts/runSimulation.sh --world rmuc_2026 --gui
+bash scripts/runSimulation.sh --single --world rmuc_2026 --gui
 # 无 GUI 的 Ogre2/EGL 渲染也可用：
-bash scripts/runSimulation.sh --world rmuc_2025 --render-sensors
+bash scripts/runSimulation.sh --single --world rmuc_2025 --render-sensors
 # 空场景便于单独调试自瞄；目标车距离可调（默认 1.2 m）：
 bash scripts/runSimulation.sh --world empty --gui --target-distance 3
 ```
@@ -502,7 +493,7 @@ bin/pure_nav_sim_navigation --config config/simulation/mujoco.yaml \
   --goal -3.8 3.5 --duration 10 --fast --require-arrival
 # 重新生成 MJCF（不同场地/出生点）
 python3 scripts/simulation/sdf2mjcf.py \
-  --robot assets/simulation/robots/simulation_robot.sdf \
+  --robot assets/simulation/robots/lidar_chassis_robot.sdf \
   --field assets/simulation/models/rmul_2026/model.sdf \
   --spawn "-4.8 3.5 0.55 0 0 0" \
   --output assets/simulation/mujoco/rmul_2026.xml

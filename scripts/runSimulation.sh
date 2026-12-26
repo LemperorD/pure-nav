@@ -2,10 +2,10 @@
 # Gazebo Sim + native navigation + Web, with unified child cleanup.
 # 场景参数：config/simulation.yaml；自瞄场景：config/simulation/autoaim.yaml；
 # 完整参数索引：config/README.md。
-export QT_QPA_PLATFORM=xcb
+if [[ -n "${DISPLAY:-}" ]]; then export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-xcb}"; fi
 set -Eeuo pipefail
 SIM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SIM_GUI=0
+SIM_GUI=1
 SIM_AUTOAIM=1
 SIM_VIRTUAL_CAMERA=0
 SIM_SELECTION=()
@@ -14,13 +14,21 @@ SIM_CONFIG="$SIM_ROOT/config/simulation.yaml"
 SIM_CUSTOM_CONFIG=0
 SIM_WORLD=rmul_2026
 SIM_RUN_DIR="${PURE_NAV_SIM_RUN_DIR:-$SIM_ROOT/run}"
+# 默认入口为双车型赛场。旧场景参数继续走单车生成器。
+if [[ "${1:-}" == "--single" ]]; then
+  shift
+elif [[ " $* " != *" --config "* && " $* " != *" --team "* && " $* " != *" --target-distance "* && " $* " != *" --virtual-camera "* ]]; then
+  source "$SIM_ROOT/scripts/simulation/guganavResources.sh"
+  python3 -B "$SIM_ROOT/scripts/simulation/prepareGuganavVisuals.py"
+  exec python3 -Bs "$SIM_ROOT/scripts/simulation/arena.py" "$@"
+fi
 while (( $# )); do
   case "$1" in
     -h|--help)
       cat <<'EOF'
 用法：bash scripts/runSimulation.sh [选项] [导航参数]
   --world NAME         场地（默认 rmul_2026）
-  --robot NAME         整车模型（默认 simulation_robot）
+  --robot NAME         整车模型（默认 lidar_chassis_robot）
   --team red|blue      出生方（默认 red）
   --target-distance M 自瞄目标车距离（默认 1.2 m）
   --config FILE       改用已有仿真配置，与以上资源选项互斥
@@ -33,6 +41,7 @@ while (( $# )); do
 EOF
       exit 0 ;;
     --no-autoaim) SIM_AUTOAIM=0; shift ;;
+    --no-gui) SIM_GUI=0; shift ;;
     --gui) SIM_GUI=1; shift ;;
     --virtual-camera) SIM_VIRTUAL_CAMERA=1; shift ;;
     --world|--robot|--team|--target-distance)
@@ -45,6 +54,10 @@ EOF
     *) SIM_NAV_ARGS+=("$1"); shift ;;
   esac
 done
+if (( SIM_GUI )) && [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
+  echo '无桌面显示，跳过 Gazebo GUI。' >&2
+  SIM_GUI=0
+fi
 if (( SIM_CUSTOM_CONFIG && ${#SIM_SELECTION[@]} )); then
   echo '--config 不能与 --world/--robot/--team/--target-distance 同时使用' >&2
   exit 1

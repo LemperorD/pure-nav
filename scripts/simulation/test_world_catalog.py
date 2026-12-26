@@ -24,6 +24,16 @@ EXPECTED = {
 
 
 def main():
+    robots = ROOT / 'assets/simulation/robots'
+    assert {p.stem for p in robots.glob('*.sdf')} == {
+        'lidar_chassis_robot', 'lidar_bigyaw_robot'}
+    for path in robots.glob('*.sdf'):
+        model = ET.parse(path).find('model')
+        for i in range(4):
+            armor = model.find(f"link[@name='armor_{i}']")
+            bars = [v for v in armor.findall('visual') if 'light_bar' in v.get('name', '')]
+            assert [v.get('name') for v in bars] == ['light_bar_visual'], (path, i)
+            assert bars[0].findtext('geometry/mesh/uri').endswith('/small_armor_light_bar.dae')
     specs = world_catalog.discover_worlds(ROOT)
     assert set(specs) == EXPECTED, sorted(specs)
     assert len(specs) == 13
@@ -61,7 +71,7 @@ def main():
         for name in sorted(specs):
             for team in ('red', 'blue'):
                 output = prepare.prepare(
-                    name, 'simulation_robot', team,
+                    name, 'lidar_chassis_robot', team,
                     directory / f'{name}_{team}.yaml')
                 config = yaml.safe_load(output.read_text())
                 assert config['backend'] == 'gazebosim'
@@ -90,7 +100,7 @@ def main():
                                   ) is None
 
         official = prepare.prepare(
-            'rmuc2027_official', 'simulation_robot', 'red',
+            'rmuc2027_official', 'lidar_chassis_robot', 'red',
             directory / 'official_outpost.yaml', outpost=True, rune=True)
         world = ET.parse(official.with_suffix('.sdf')).getroot().find('world')
         names = {model.get('name') for model in world.findall('model')}
@@ -103,7 +113,7 @@ def main():
         assert len(config['rotors']) == 3
 
         explicit = prepare.prepare(
-            'empty', 'simulation_robot', 'blue',
+            'empty', 'lidar_chassis_robot', 'blue',
             directory / 'calibration.yaml', target_robot=True,
             calibration_plate=True)
         world = ET.parse(explicit.with_suffix('.sdf')).getroot().find('world')
@@ -121,7 +131,7 @@ def main():
 
         # Default target robot has no calibration plate.
         plain = prepare.prepare(
-            'empty', 'simulation_robot', 'red',
+            'empty', 'lidar_chassis_robot', 'red',
             directory / 'plain_target.yaml', target_robot=True)
         world = ET.parse(plain.with_suffix('.sdf')).getroot().find('world')
         assert world.find(".//visual[@name='autoaim_calibration_armor']"

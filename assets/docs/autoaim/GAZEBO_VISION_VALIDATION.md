@@ -10,9 +10,9 @@
 
 ### 2.1 高饱和自发光装甲板与官方数字贴纸（`armor_materials.py`）
 
-**[源码事实]** `scripts/simulation/armor_materials.py` 以幂等实例级变换统一处理 `rm21_armor_module` / `rm22_armor_module` 与 5 款机器人模型（`simulation_robot`、`pb2025_infantry_robot`、`pb2025_sentry_robot`、`buaa2026_sentry_robot`、`mujoco_sentry_robot`）：
+当前 `scripts/simulation/armor_materials.py` 为 `lidar_chassis_robot` 与 `lidar_bigyaw_robot` 的原生灯条按实例设置材质。历史 E3 的灯条加宽实验不适用于当前模型。
 
-- **自发光灯条材质**：红方 `emissive = (1.0, 0.035, 0.025)`，蓝方 `emissive = (0.025, 0.18, 1.0)`（并对蓝方 Ogre2/sRGB `ambient/diffuse` 进行色域校正，使 14 mm 真实宽度灯条在 1.5–5.0 m 下保持稳定蓝通道响应）；
+- 两车每块装甲只保留一份 `small_armor_light_bar.dae`。红方自发光 RGB 为 (1.0, 0.035, 0.025)，蓝方为 (0.025, 0.18, 1.0)。
 - **官方贴纸纹理校验**：自动解析并验证 `small_num1..5`、`large_num{1,3,4,5}`、`large_sentry`、`small_outpost`、`small_base`/`large_base`，避免引用仓库中不存在的 `large_num2.png`；
 - **默认移除假蓝块**：真实视觉模式自动删除 `autoaim_calibration_armor`，仅在显式 `--calibration-plate` 时保留以兼容历史契约测试。
 

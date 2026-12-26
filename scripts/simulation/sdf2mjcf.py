@@ -12,7 +12,7 @@
 
 用法示例：
   python3 scripts/simulation/sdf2mjcf.py \
-      --robot assets/simulation/robots/simulation_robot.sdf \
+      --robot assets/simulation/robots/lidar_chassis_robot.sdf \
       --field assets/simulation/models/rmul_2026/model.sdf \
       --spawn "-4.8 3.5 0.55 0 0 0" \
       --output assets/simulation/mujoco/rmul_2026.xml

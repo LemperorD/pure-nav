@@ -307,7 +307,7 @@ def run_autoaim(output_root, timeout, duration=10.0):
     for old in frames_dir.glob('frame_*.jpg'):
         old.unlink()
     # 渲染相机自瞄需要目标车与渲染传感器，场景与 runSimulation.sh 默认一致。
-    aim_config = prepare('rmul_2026', 'simulation_robot', 'red',
+    aim_config = prepare('rmul_2026', 'lidar_chassis_robot', 'red',
                          run_dir / 'simulation.yaml', render_sensors=True,
                          target_robot=True)
     command = [

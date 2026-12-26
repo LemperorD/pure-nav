@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <mutex>
+#include <random>
 #include <stdexcept>
 #include <utility>
 
@@ -26,6 +27,7 @@ namespace pure::simulation {
         case ScenarioMotion::kStationary:
         case ScenarioMotion::kLinearPingPong:
         case ScenarioMotion::kSinusoidalCrossing:
+        case ScenarioMotion::kRandomPatrol:
         case ScenarioMotion::kCircular:
         case ScenarioMotion::kStopAndGo:
           return true;
@@ -125,6 +127,30 @@ namespace pure::simulation {
         setpoint.position = {x0, y0 + amplitude * std::sin(theta), z0};
         setpoint.velocity.y() = amplitude * config.angular_frequency_radps
                               * std::cos(theta);
+        return setpoint;
+      }
+      case ScenarioMotion::kRandomPatrol: {
+        // 每段仅由相位和段号决定，变更仿真步长或重放不会改变随机航点。
+        // smoothstep 的最大导数为 1.5，最长弦为 2R。
+        const double period = 3.0 * amplitude / config.max_speed_mps;
+        const double segment = std::max(time_s, 0.0) / period;
+        const double u = segment - std::floor(segment);
+        const auto waypoint = [&](double index) -> Eigen::Vector3d {
+          const auto seed = static_cast<unsigned>(
+              std::abs(std::remainder(config.phase_rad, kTwoPi)) * 1e8);
+          std::minstd_rand rng(seed
+                               + static_cast<unsigned>(std::fmod(index, 1e8))
+                                     * 2654435761U);
+          const double angle = kTwoPi * rng() / rng.max();
+          const double radius =
+              amplitude * std::sqrt(static_cast<double>(rng()) / rng.max());
+          return {radius * std::cos(angle), radius * std::sin(angle), 0.0};
+        };
+        const auto a = waypoint(std::floor(segment));
+        const auto b = waypoint(std::floor(segment) + 1.0);
+        setpoint.position = config.center_m + a
+                          + u * u * (3.0 - 2.0 * u) * (b - a);
+        setpoint.velocity = 6.0 * u * (1.0 - u) / period * (b - a);
         return setpoint;
       }
       case ScenarioMotion::kCircular: {

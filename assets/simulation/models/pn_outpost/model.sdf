@@ -91,10 +91,49 @@
           </cylinder>
         </geometry>
         <material>
-          <ambient>0.02 0.09 0.30 1</ambient>
-          <diffuse>0.05 0.45 0.75 1</diffuse>
-          <specular>0.02 0.03 0.08 1</specular>
+          <ambient>0.05 0.35 0.85 1</ambient>
+          <diffuse>0.08 0.75 1.0 1</diffuse>
+          <specular>0.04 0.08 0.15 1</specular>
           <emissive>0.025 0.18 1.0 1</emissive>
+        </material>
+      </visual>
+      <visual name="arm_0">
+        <pose>0.138 0 0 0 -0 0</pose>
+        <geometry>
+          <box>
+            <size>0.276 0.038 0.035</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+      <visual name="arm_1">
+        <pose>-0.069 0.119511506 0 0 -0 2.0943951</pose>
+        <geometry>
+          <box>
+            <size>0.276 0.038 0.035</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
+        </material>
+      </visual>
+      <visual name="arm_2">
+        <pose>-0.069 -0.119511506 0 0 -0 4.1887902</pose>
+        <geometry>
+          <box>
+            <size>0.276 0.038 0.035</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.08 0.08 0.08 1</ambient>
+          <diffuse>0.035 0.035 0.035 1</diffuse>
+          <specular>0.25 0.25 0.25 1</specular>
         </material>
       </visual>
     </link>
@@ -165,9 +204,9 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>0.02 0.09 0.30 1</ambient>
-          <diffuse>0.05 0.45 0.75 1</diffuse>
-          <specular>0.02 0.03 0.08 1</specular>
+          <ambient>0.05 0.35 0.85 1</ambient>
+          <diffuse>0.08 0.75 1.0 1</diffuse>
+          <specular>0.04 0.08 0.15 1</specular>
           <emissive>0.025 0.18 1.0 1</emissive>
         </material>
       </visual>
@@ -251,9 +290,9 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>0.02 0.09 0.30 1</ambient>
-          <diffuse>0.05 0.45 0.75 1</diffuse>
-          <specular>0.02 0.03 0.08 1</specular>
+          <ambient>0.05 0.35 0.85 1</ambient>
+          <diffuse>0.08 0.75 1.0 1</diffuse>
+          <specular>0.04 0.08 0.15 1</specular>
           <emissive>0.025 0.18 1.0 1</emissive>
         </material>
       </visual>
@@ -337,9 +376,9 @@
           </mesh>
         </geometry>
         <material>
-          <ambient>0.02 0.09 0.30 1</ambient>
-          <diffuse>0.05 0.45 0.75 1</diffuse>
-          <specular>0.02 0.03 0.08 1</specular>
+          <ambient>0.05 0.35 0.85 1</ambient>
+          <diffuse>0.08 0.75 1.0 1</diffuse>
+          <specular>0.04 0.08 0.15 1</specular>
           <emissive>0.025 0.18 1.0 1</emissive>
         </material>
       </visual>

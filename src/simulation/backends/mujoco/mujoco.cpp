@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <mutex>
 #include <string>
 #include <utility>
 
@@ -90,6 +91,12 @@ namespace pure::simulation {
       mj_deleteModel(impl_->m);
       impl_->m = nullptr;
     }
+#ifdef PURE_NAV_STL_PLUGIN
+    // MuJoCo 3.6 的 wheel 单独提供 STL 解码器，多个仿真实例共享一次注册。
+    static std::once_flag stl_decoder;
+    std::call_once(stl_decoder,
+                   [] { mj_loadPluginLibrary(PURE_NAV_STL_PLUGIN); });
+#endif
     char error[1024] = {0};
     impl_->m = mj_loadXML(impl_->config.world.string().c_str(), nullptr, error,
                           sizeof(error));

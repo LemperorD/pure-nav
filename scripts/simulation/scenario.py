@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generate controlled E2 dynamic-obstacle Gazebo scenes.
 
-Scenes use the real sentry CAD model (mujoco_sentry_robot.sdf) as ego and the
-real pb2025 infantry robot as the physically driven target. GPU lidar is enabled
+Scenes use the real sentry CAD model (lidar_bigyaw_robot.sdf) as ego and the
+lidar_chassis_robot as the physically driven target. GPU lidar is enabled
 (render_sensors: true) and all target/fixture visuals are visible to the lidar
 mask while ego self visuals keep visibility_flags=2.
 """
@@ -226,7 +226,7 @@ def initial_target_pose(target):
 
 
 def prepare_ego():
-    model = ET.parse(ROBOTS / 'mujoco_sentry_robot.sdf').getroot().find('model')
+    model = ET.parse(ROBOTS / 'lidar_bigyaw_robot.sdf').getroot().find('model')
     assert model is not None
     model = copy.deepcopy(model)
     model.set('name', EGO_MODEL)
@@ -250,7 +250,7 @@ def prepare_ego():
 
 
 def prepare_target(target_cfg):
-    model = ET.parse(ROBOTS / 'pb2025_infantry_robot.sdf').getroot().find(
+    model = ET.parse(ROBOTS / 'lidar_chassis_robot.sdf').getroot().find(
         'model')
     assert model is not None
     model = copy.deepcopy(model)

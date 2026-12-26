@@ -278,7 +278,7 @@ def run_world_smoke(output_root, reports):
             if world == 'rmuc2027_official':
                 extra['outpost'] = True
             config = prepare.prepare(
-                world, 'simulation_robot', team,
+                world, 'lidar_chassis_robot', team,
                 case_dir / 'simulation.yaml', render_sensors=True, **extra)
             config_data = yaml.safe_load(config.read_text())
             sdf = config.with_suffix('.sdf')
@@ -335,7 +335,7 @@ def run_vehicle(output_root, reports):
             log_dir = logs / case
             log_dir.mkdir(parents=True, exist_ok=True)
             config = prepare.prepare(
-                'empty', 'simulation_robot', player,
+                'empty', 'lidar_chassis_robot', player,
                 case_dir / 'simulation.yaml', render_sensors=True,
                 target_robot=True, target_distance=distance)
             spawn = prepare._spawn_for('empty', player)
@@ -436,7 +436,7 @@ def run_outpost(output_root, reports):
             log_dir = logs / case
             log_dir.mkdir(parents=True, exist_ok=True)
             config = prepare.prepare(
-                'empty', 'simulation_robot', 'red',
+                'empty', 'lidar_chassis_robot', 'red',
                 case_dir / 'simulation.yaml', render_sensors=True,
                 outpost=True, outpost_height_mode=height_mode,
                 outpost_team='blue', outpost_direction=direction,
@@ -575,7 +575,7 @@ def run_rune(output_root, reports):
         log_dir = logs / case
         log_dir.mkdir(parents=True, exist_ok=True)
         config = prepare.prepare(
-            'empty', 'simulation_robot', 'red',
+            'empty', 'lidar_chassis_robot', 'red',
             case_dir / 'simulation.yaml', render_sensors=True,
             rune=True, rune_team='blue',
             rune_anchor=[4.5, 0.0, 0.88, 0.0, 0.0, math.pi],

@@ -299,8 +299,10 @@
     {
       "path": "models/rm21_armor_module/rm21_armor_module.def.xmacro",
       "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm21_armor_module/rm21_armor_module.def.xmacro",
-      "sha256": "76ada05a40569bb097374f36c4ce2545da985edc438ce66cc26bafdb74811071",
-      "size": 10100
+      "sha256": "fe53bfcef3df811054fac45bc2972dc23436c04628c35f3ee7bb0c37ed75c4c8",
+      "size": 10244,
+      "source_sha256": "76ada05a40569bb097374f36c4ce2545da985edc438ce66cc26bafdb74811071",
+      "source_size": 10100
     },
     {
       "path": "models/rm21_armor_module/thumbnails/rm21_armor_module.png",
@@ -515,8 +517,10 @@
     {
       "path": "models/rm22_armor_module/rm22_armor_module.def.xmacro",
       "source": "src/guga_sim/rmoss_gz_resources/resource/models/rm22_armor_module/rm22_armor_module.def.xmacro",
-      "sha256": "19b937c8b95c2d9adbb7a8b11a3b03527b217f17f9ad7d6c1840258ea1e97f48",
-      "size": 11447
+      "sha256": "9be6f45f8acce59676c602e8825ebc68f818075144af2d8e30857699ec9bd129",
+      "size": 11644,
+      "source_sha256": "19b937c8b95c2d9adbb7a8b11a3b03527b217f17f9ad7d6c1840258ea1e97f48",
+      "source_size": 11447
     },
     {
       "path": "models/rm22_armor_module/thumbnails/rm22_armor_module.png",
@@ -801,28 +805,12 @@
       "size": 2944
     },
     {
-      "path": "robots/buaa2026_sentry_robot.sdf.xmacro",
+      "path": "robots/lidar_chassis_robot.sdf.xmacro",
       "source": "src/guga_description/resource/xmacro/buaa2026_sentry_robot.sdf.xmacro",
-      "sha256": "14cf3ad5f4b4ebe0956143e0f8fb1b0efa73bd5e855aabda170c9b9b016295c1",
-      "size": 4528
-    },
-    {
-      "path": "robots/pb2025_infantry_robot.sdf.xmacro",
-      "source": "src/guga_description/resource/xmacro/pb2025_infantry_robot.sdf.xmacro",
-      "sha256": "0cc2e9d792600a46c7138ba9867ae2ca41631a839da7d7c4e3680c49db9698d7",
-      "size": 4044
-    },
-    {
-      "path": "robots/pb2025_sentry_robot.sdf.xmacro",
-      "source": "src/guga_description/resource/xmacro/pb2025_sentry_robot.sdf.xmacro",
-      "sha256": "e06c01b8487c4cb64a25d01eb04d3f518a42373f5ab456fe940dbc823b7659cc",
-      "size": 4212
-    },
-    {
-      "path": "robots/simulation_robot.sdf.xmacro",
-      "source": "src/guga_description/resource/xmacro/simulation_robot.sdf.xmacro",
-      "sha256": "c812e6b555791bb740953a52db3d22ebb1a604e8e2f448781132885bef20701b",
-      "size": 4373
+      "sha256": "6add5fb5e93551df035c820aa7ca4d5c6d6ae46abdfdc53e29d55f79558517f0",
+      "size": 4527,
+      "source_sha256": "14cf3ad5f4b4ebe0956143e0f8fb1b0efa73bd5e855aabda170c9b9b016295c1",
+      "source_size": 4528
     },
     {
       "path": "worlds/empty_world.sdf",

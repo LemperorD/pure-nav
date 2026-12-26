@@ -1,11 +1,12 @@
 # 仿真静态资源目录
 
 仿真资源统一按用途放在 `assets/simulation/`，不再设置 `guganav/` 中间目录。
-入口脚本在 `scripts/`，默认仿真入口为 `config/simulation.yaml`，后端与自瞄参数集中在 `config/simulation/`：
+入口脚本在 `scripts/`，默认赛场配置为 `config/simulation/arena.yaml`，后端与自瞄参数集中在 `config/simulation/`：
 
 | 配置文件 | 用途 |
 | --- | --- |
-| `../simulation.yaml` | 默认 Gazebo Sim 场景，供启动脚本和主进程使用 |
+| `arena.yaml` | 双车型赛场、后端、可视化与地图 |
+| `../simulation.yaml` | 二进制直接启动的 Gazebo Sim 场景 |
 | `autoaim.yaml` | 理想虚拟相机自瞄闭环的基础目标运动与遮断参数 |
 | `autoaim_visual.yaml` | 通过 `extends` 在基础场景上加入 1 s 视觉遮挡 |
 | `autoaim_lidar.yaml` | 通过 `extends` 在视觉基准上启用模拟雷达动态航迹 |
@@ -20,7 +21,7 @@
 | --- | --- | --- |
 | `models/` | 场地、机器人、传感器、裁判模块的网格、贴图及模型定义 | 保持模型内部相对路径和原始字节 |
 | `worlds/` | 原始场景及本项目适配场景 | `*_world.sdf` 为生成器输入，`rmul_2026.sdf` 为默认适配场景；另含 `ignition.sdf`、`default.world` |
-| `robots/` | 四种整车的 xmacro 源文件和展开 SDF | `*.sdf.xmacro` 为输入，`*.sdf` 由场景准备脚本展开 |
+| `robots/` | BUAA 2026 和大 Yaw 两种整车 SDF | BUAA 保留 xmacro，大 Yaw 由 `prepareMujocoSentryRobot.py` 生成 |
 | `maps/` | PGM + YAML 二维地图 | `image` 路径相对 YAML 文件；`origin` 使用仿真 Map=World 坐标 |
 | `pointclouds/` | 五份点云的无损 gzip 归档及本地解压文件 | 归档纳入版本管理，解压后的 PCD 忽略 |
 | `gui/` | 当前 GUI 配置和原 Fortress 配置 | 启动加载 `gui.config`；`fortress.config` 保留作参考 |
@@ -41,7 +42,7 @@
 `model://` 原模型从 `models/` 解析，`model://pure_nav_visuals/` 从 `cache/` 解析。
 运行 `source scripts/simulation/guganavResources.sh` 可设置资源搜索路径，已有环境路径会保留。
 脚本名和 `GUGANAV_ASSET_ROOT` 环境变量保留兼容，其中根路径现在指向 `assets/simulation/`。
-场景生成器的临时世界和配置仍输出到 `run/guganav/`，不写入静态资源目录。
+赛场输出到 `run/match/`，其中 `rmul_2026_world.pcd` 由场地 STL 在世界系采样。旧入口 `--single` 输出到 `run/guganav/`。
 
 自定义配置若引用旧的 `assets/guganav/` 或 `assets/simulation/guganav/`，
 应改为 `assets/simulation/`；旧 GUI 参考文件改为 `gui/fortress.config`。

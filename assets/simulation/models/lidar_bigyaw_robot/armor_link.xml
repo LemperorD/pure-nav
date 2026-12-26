@@ -1,0 +1,78 @@
+<?xml version='1.0' encoding='utf-8'?>
+<link name="armor_0">
+  <pose relative_to="armor_0_joint">0 0 0 0 0 0</pose>
+  <inertial>
+    <pose>0 0 0.0625 0 0 0</pose>
+    <mass>0.1</mass>
+    <inertia>
+      <ixx>0.0003065083333333333</ixx>
+      <ixy>0</ixy>
+      <ixz>0</ixz>
+      <iyy>0.0001421774166666667</iyy>
+      <iyz>0</iyz>
+      <izz>0.0001670190833333333</izz>
+    </inertia>
+  </inertial>
+  <visual name="visual">
+    <geometry>
+      <mesh>
+        <uri>model://rm21_armor_module/meshes/small_armor.dae</uri>
+      </mesh>
+    </geometry>
+    <material>
+      <ambient>0.08 0.08 0.08 1</ambient>
+      <diffuse>0.035 0.035 0.035 1</diffuse>
+      <specular>0.25 0.25 0.25 1</specular>
+    </material>
+    <visibility_flags>2</visibility_flags>
+  </visual>
+  <visual name="target_visual">
+    <geometry>
+      <mesh>
+        <uri>model://rm21_armor_module/meshes/small_armor_target.dae</uri>
+      </mesh>
+    </geometry>
+    <material>
+      <ambient>0.08 0.08 0.08 1</ambient>
+      <diffuse>0.035 0.035 0.035 1</diffuse>
+      <specular>0.25 0.25 0.25 1</specular>
+    </material>
+    <visibility_flags>2</visibility_flags>
+  </visual>
+  <visual name="light_bar_visual">
+    <geometry>
+      <mesh>
+        <uri>model://rm21_armor_module/meshes/small_armor_light_bar.dae</uri>
+      </mesh>
+    </geometry>
+    <material>
+      <ambient>0.30 0.01 0.01 1</ambient>
+      <diffuse>0.85 0.025 0.015 1</diffuse>
+      <emissive>1.0 0.035 0.025 1</emissive>
+      <specular>0.08 0.02 0.02 1</specular>
+    </material>
+    <visibility_flags>2</visibility_flags>
+  </visual>
+  <visual name="sticker_visual">
+    <pose>0.014 0 0.0625 1.5708 0 1.5708</pose>
+    <geometry>
+      <plane>
+        <normal>0 0 1</normal>
+        <size>0.130 0.120</size>
+      </plane>
+    </geometry>
+    <material>
+      <ambient>0.65 0.65 0.65 1</ambient>
+      <diffuse>0.85 0.85 0.85 1</diffuse>
+      <specular>0.08 0.08 0.08 1</specular>
+      <pbr>
+        <metal>
+          <albedo_map>model://rm21_armor_module/materials/textures/small_num3.png</albedo_map>
+          <metalness>0</metalness>
+          <roughness>1</roughness>
+        </metal>
+      </pbr>
+    </material>
+    <visibility_flags>2</visibility_flags>
+  </visual>
+</link>

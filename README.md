@@ -41,9 +41,9 @@ bin/pure_nav_sim_navigation --check-config
 bash scripts/runSimulation.sh --world rmul_2026
 ```
 
-检查输出应包含 `backend=gazebosim` 和 `available=1`。启动后打开[导航工作台](http://127.0.0.1:8080)或[自瞄工作台](http://127.0.0.1:8081)，按 `Ctrl+C` 结束。只看导航可加 `--no-autoaim`，打开三维场景窗口可加 `--gui`。
+检查输出应包含 `backend=gazebosim` 和 `available=1`。启动后打开[导航工作台](http://127.0.0.1:8080)或[自瞄工作台](http://127.0.0.1:8081)，按 `Ctrl+C` 结束。只看导航可加 `--no-autoaim`，三维场景窗口默认开启，可用 `--no-gui` 关闭。车型、后端和蓝车巡逻区见 [arena.yaml](config/simulation/arena.yaml)。
 
-> **注意验证边界：** 默认仿真演示使用物理真值位姿和真值地形，自瞄使用理想虚拟相机。它适合验证规划、控制、坐标链和调试工作台，不能替代实车 LIO 漂移、雷达时间同步和真实相机标定。更换场地/机器人见[仿真资源](assets/docs/guides/SIMULATION_ASSETS.md)，MuJoCo 运动学后端见[仿真模块](src/simulation/README.md)。
+> **注意验证边界：** 默认仿真演示使用物理真值位姿和真值地形，自瞄使用 Gazebo 渲染相机观察三台随机巡逻的蓝车。它适合验证规划、控制、坐标链和调试工作台，不能替代实车 LIO 漂移、雷达时间同步和真实相机标定。更换场地/机器人见[仿真资源](assets/docs/guides/SIMULATION_ASSETS.md)，MuJoCo 运动学后端见[仿真模块](src/simulation/README.md)。
 
 ### 2. 实车运行（MID360 + Point-LIO 遥控建图起步）
 

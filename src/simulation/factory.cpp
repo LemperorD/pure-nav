@@ -23,6 +23,9 @@ namespace pure::simulation {
       if (value == "sinusoidal_crossing") {
         return ScenarioMotion::kSinusoidalCrossing;
       }
+      if (value == "random_patrol") {
+        return ScenarioMotion::kRandomPatrol;
+      }
       if (value == "circular") {
         return ScenarioMotion::kCircular;
       }

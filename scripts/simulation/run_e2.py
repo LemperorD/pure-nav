@@ -330,8 +330,8 @@ def write_report(output, manifest, scene_results, aggregate):
                  '未提交）')
     lines.append(f'- GPU：{manifest.get("gpu", "unknown")}')
     lines.append('- 统一条件：`step_size_s=0.001`，`render_sensors=true`，'
-                 '`lidar_link=front_mid360`，真实 `mujoco_sentry_robot` 自车 + '
-                 '真实 `pb2025_infantry_robot` 动态目标（无传感器、保留完整几何）。')
+                 '`lidar_link=front_mid360`，真实 `lidar_bigyaw_robot` 自车 + '
+                 '真实 `lidar_chassis_robot` 动态目标（无传感器、保留完整几何）。')
     lines.append('- 配对输入：每场景只采集一次原始 GPU 雷达扫描，六组算法'
                  '（L0/C0/C1/R0/R1/R2）在同一份输入流上离线重放。')
     lines.append('')

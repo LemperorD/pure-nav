@@ -8,7 +8,7 @@ Gazebo Classic、Ignition Gazebo 和 Gazebo Sim 不是本项目同一个可执�
 
 | 路线 | 本项目使用的 SDK / CMake 开关 | 配置与当前用途 |
 |---|---|---|
-| **首次导航演示：Harmonic** | Gazebo Sim 8，`PURE_NAV_WITH_GAZEBO_SIM=ON` | `backend: gazebosim`；`config/simulation.yaml` 默认 RMUL 2026；可运行现有导航、Web、GUI 与渲染雷达链路 |
+| **首次导航演示：Harmonic** | Gazebo Sim 8，`PURE_NAV_WITH_GAZEBO_SIM=ON` | `backend: gazebosim`；`config/simulation/arena.yaml` 默认 RMUL 2026；可运行现有导航、Web、GUI 与渲染雷达链路 |
 | **独立同步后端：Fortress** | Ignition Gazebo 6，`PURE_NAV_WITH_IGNITION_GAZEBO=ON` | `backend: ignition`；`config/simulation/ignition.yaml`；当前验证同步步进、刚体速度与真值反馈 |
 | **已有兼容路线：Classic** | Gazebo Classic 11，`PURE_NAV_WITH_GAZEBO_CLASSIC=ON` | `backend: gazebo_classic`；`config/simulation/classic.yaml`；保留已有后端，不是 `runSimulation.sh` 的默认路线 |
 | **运动学验证：MuJoCo** | `PURE_NAV_WITH_MUJOCO=ON` | [simulation/mujoco.yaml](../../../config/simulation/mujoco.yaml) 使用速度注入和真值扫描，适合导航运动学验证。见[后端说明](../../../src/simulation/README.md#mujoco-运动学导航后端) |
@@ -49,50 +49,40 @@ bin/pure_nav_sim_navigation --check-config
 
 脚本使用默认 `build/` 与 `bin/`，并清除独立构建模式。配置检查结果中的 `backend=gazebosim; available=1` 表示已编译对应 SDK；静态配置通过仍不保证实际世界、渲染驱动或端口可用。若 CMake 找不到 `gz-sim8`，应补齐对应开发库，不能通过将 YAML 改成 `ignition` 解决。
 
-## 第四步：先跑无 GUI 导航，再开启渲染
+## 第四步　选择车型、运行赛场与录像
+
+[赛场配置](../../../config/simulation/arena.yaml) 默认使用 Gazebo、RMUL 2026、一台红车和三台随机巡逻的蓝色底盘雷达车。蓝车的活动范围和速度受各自巡逻区限制。用 `--seed` 更换轨迹，用 `--blue-count 0` 至 `3` 调整数量。命令行覆盖配置文件。
+
+| 红车 | 雷达父坐标系 | 限高门实验 |
+| --- | --- | --- |
+| `lidar_chassis_robot`（默认） | 底盘 | 常态禁止穿越，拒绝低头指令 |
+| `lidar_bigyaw_robot` | 大 Yaw | `--duck` 保持低头，收到俯仰到位反馈后使用低姿态包络 |
 
 ```bash
-bash scripts/runSimulation.sh --world rmul_2026
+bash scripts/runSimulation.sh
+bash scripts/runSimulation.sh --vehicle lidar_bigyaw_robot --no-gui
+# 在新目录内录制同一场景的车载相机和第三人称俯视相机
+bash scripts/runSimulation.sh --no-gui --no-web --duration 11 --fast --video-dir run/demo
+# 单车限高对照，去掉 --duck 可测常态
+bash scripts/runSimulation.sh --vehicle lidar_bigyaw_robot --gate --duck --blue-count 0 --no-autoaim --duration 10 --no-web --no-gui --fast
 ```
 
-打开 [本机 Web 调试页](http://127.0.0.1:8080)，观察机器人、地图和状态；切到目标选择后，在已显示且可通行的位置选择一个近距离目标，检查规划轨迹和车辆是否跟随。脚本启动一个 C++ 进程运行 Gazebo 物理、导航和自瞄，再启动一个 Python 进程监听两个 Web 端口。按 `Ctrl+C` 统一结束子进程。
+三维窗口默认开启，无显示器时自动跳过。关闭窗口渲染选项后，视觉和录像仍需 Ogre2/EGL。打开[导航工作台](http://127.0.0.1:8080)和[自瞄工作台](http://127.0.0.1:8081)查看状态。可用 `--goal X Y` 指定目标、`--no-autoaim` 关闭自瞄、`--no-web` 关闭工作台。按 Ctrl+C 退出。旧场景用 `bash scripts/runSimulation.sh --single --world rmuc_2025 --team blue`。旧入口的 `--virtual-camera` 用于理想相机对照。
 
-同时打开 [自瞄工作台](http://127.0.0.1:8081) 查看检测框、预测轨迹和云台反馈。
-自瞄默认启用 Gazebo 渲染相机（需要无头 EGL），检测场景中的实体目标车；在
-[自瞄参数页](http://127.0.0.1:8081/parameters) 选择“自瞄虚拟相机仿真”可退回
-理想虚拟相机，此时画面中的蓝色矩形为目标，场地 GUI 不创建该目标实体。可用
-`bash scripts/runSimulation.sh --virtual-camera` 显式退回虚拟相机，或设置
-`dropout_duration_s` 验证丢失恢复，修改后重启仿真。
-仅需导航时使用 `bash scripts/runSimulation.sh --no-autoaim`，此时只监听导航端口。自瞄端口可通过
-`PURE_NAV_SIM_AUTOAIM_PORT` 修改，默认 8081，必须与导航端口不同。
-详见[联合仿真能力与限制](../../../src/simulation/README.md#导航与自瞄联合仿真)。
+默认导航使用真值位姿与地形，起点 (0.48, -3.15)，目标 (0.48, -0.85)。`--prepare-only` 只生成场景和配置。默认目录 `run/match/` 内的 `arena.yaml` 记录世界文件、世界系静态点云和二维栅格路径。生成时检查点云与栅格边界以及起终点自由空间。栅格用于工作台底图，点云供后续定位实验，均不含动态车辆。限高门是可选的世界碰撞体。
 
-确认基础链路后，再运行：
+生成器需要系统 Python 的 NumPy、PyYAML、Pillow。录像另需 gz.transport13、gz.msgs10 和 ffmpeg。录像目录内含 `first_person.mp4`、`third_person.mp4`、`poses.csv`、`navigation.log` 及开启视觉时的 `vision.jsonl`。两路视频按共同仿真时间戳采样，包含物理稳定阶段。复跑请换新目录。
+
+### MuJoCo 运动学导航
+
+车型和引擎独立选择。MuJoCo 支持两款车的底盘运动学与零位雷达安装参数，使用同一静态场地，仅验证红车导航。关节低头、多车、机关旋转、渲染与录像使用 Gazebo。若没有已安装的 MuJoCo C SDK，可从 Linux 官方 wheel 提取到项目构建目录。
 
 ```bash
-bash scripts/runSimulation.sh --world rmul_2026 --gui
-# 更换场地、整车和出生方
-bash scripts/runSimulation.sh --world rmuc_2025 \
-  --robot pb2025_sentry_robot --team blue --gui
+python3 -m pip download --only-binary=:all: --no-deps mujoco==3.6.0 -d run/arena/sdk
+python3 scripts/simulation/installMujocoWheel.py run/arena/sdk/mujoco-3.6.0-*.whl
+bash scripts/autoBuild.sh project -D PURE_NAV_WITH_MUJOCO=ON
+bash scripts/runSimulation.sh --backend mujoco --vehicle lidar_bigyaw_robot --no-web --fast --duration 11
 ```
-
-`--gui` 连接同一个仿真实例的场景，并自动启用渲染传感器。它需要可用的 Harmonic `gz sim -g` 和 Ogre2 环境。不同模型的传感器并不相同；例如 PB 步兵没有实例化 MID360，不能把切换整车理解为仅更换外观。模型与原安装关系见[仿真模块说明](../../../src/simulation/README.md)。
-
-首次验收应记录：选用的世界、机器人、出生方、是否开启渲染、控制器，以及起点和目标。观察坐标是否对齐、轨迹是否绕障、停车是否稳定；不要只以“程序没有退出”作为通过标准。
-
-### 不使用 Web 的定时实验
-
-脚本面向实时交互，不接受 `--fast`。有界加速实验直接调用二进制，并使用独立快照路径：
-
-```bash
-bin/pure_nav_sim_navigation --config config/simulation.yaml \
-  --duration 10 --fast --snapshot /tmp/pure-nav-sim-check.json
-```
-
-该命令只运行一个有界实验，不会自动创建 Web 页面或给出新目标。固定目标实验可使用 `--goal X Y`，目标必须依据所选场地确认，不能把其他场地的坐标直接复制过来。
-需要试 MINCO 局部优化时追加 `--planner grid_esdf_minco_opt`。
-
-要保存过程或比较耗时，按[录包与性能采样](../guides/RECORDING_AND_PROFILING.md)运行带固定目标的示例。要验证虚拟相机丢失目标后的行为，可对照[纯视觉与雷达辅助实验](../research/AUTOAIM_LIDAR_ASSIST_20261217.md)。
 
 ## 第五步：如需 Fortress，单独构建同步后端
 

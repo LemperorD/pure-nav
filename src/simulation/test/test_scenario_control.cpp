@@ -42,6 +42,17 @@ namespace {
     config.actors.push_back(moving);
     validateScenarioConfig(config);
 
+    auto patrol = moving;
+    patrol.motion = ScenarioMotion::kRandomPatrol;
+    for (int i = 0; i < 500; ++i) {
+      const auto pose = evaluateScenarioMotion(patrol, i * 0.1);
+      check((pose.position - patrol.center_m).norm() <= patrol.amplitude_m,
+            "random patrol left disk");
+      check(pose.velocity.norm() <= patrol.max_speed_mps, "patrol overspeed");
+      check(pose.position == evaluateScenarioMotion(patrol, i * 0.1).position,
+            "random patrol must replay deterministically");
+    }
+
     ScenarioActorConfig invalid = moving;
     invalid.amplitude_m = 0.0;
     ScenarioConfig bad;

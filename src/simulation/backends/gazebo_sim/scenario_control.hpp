@@ -12,13 +12,14 @@ namespace pure::simulation {
     kStationary,          ///< 静止在中心点。
     kLinearPingPong,      ///< 沿 X 轴等速往返。
     kSinusoidalCrossing,  ///< 沿 Y 轴正弦横穿。
+    kRandomPatrol,        ///< 在给定半径内随机选点，按相位种子可复现。
     kCircular,            ///< XY 平面圆周运动且车头沿切线。
     kStopAndGo            ///< 沿 Y 轴低速往返，端点停车。
   };
 
   /// @brief 单个动态目标模型的物理闭环控制与真值记录配置。
   struct ScenarioActorConfig {
-    std::string model_name{"pb2025_infantry_robot"};     ///< 世界中的模型名。
+    std::string model_name{"lidar_chassis_robot"};     ///< 世界中的模型名。
     std::string chassis_link{"chassis"};                 ///< 受控底盘 link 名。
     ScenarioMotion motion{ScenarioMotion::kStationary};  ///< 目标轨迹。
     Eigen::Vector3d center_m{5.0, 0.0, 0.0};  ///< 轨迹中心世界坐标，m。

@@ -120,7 +120,7 @@ if(PURE_NAV_HAS_GAZEBO_SIM AND PURE_NAV_BUILD_TESTS)
     target_include_directories(test_four_axis_simulation PRIVATE ../test/test_common)
     target_link_libraries(test_four_axis_simulation PRIVATE pure_nav_simulation gz-sim8::gz-sim8)
     target_compile_definitions(test_four_axis_simulation PRIVATE
-        PURE_NAV_FOUR_AXIS_SDF="${PROJECT_SOURCE_DIR}/assets/simulation/robots/sentry_four_axis.sdf")
+        PURE_NAV_FOUR_AXIS_SDF="${PROJECT_SOURCE_DIR}/assets/simulation/fixtures/sentry_four_axis.sdf")
     add_test(NAME simulation_four_axis_feedback COMMAND test_four_axis_simulation)
     set_tests_properties(simulation_four_axis_feedback PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
         ENVIRONMENT "GZ_PARTITION=pure_nav_four_axis_test")

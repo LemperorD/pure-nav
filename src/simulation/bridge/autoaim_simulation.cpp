@@ -359,6 +359,8 @@ namespace pure::simulation {
     std::size_t valid{0};
     std::optional<std::uint64_t> last_image_sequence;
     bool have_processed_frame{false};
+    std::optional<double> camera_world_yaw;
+    double camera_pitch{0};
     std::size_t low_brightness_streak{0};
     bool low_brightness_warned{false};
     bool startup_timeout_logged{false};
@@ -1017,8 +1019,28 @@ namespace pure::simulation {
     if (p.solution.status == core::DataStatus::kValid
         && p.solution.valid_until_ns > header.stamp_ns) {
       // 解算 pitch 为仰角；Gazebo +Y 关节正向是低头。
-      p.sim.setGimbal(p.solution.yaw_rad, -p.solution.pitch_rad);
+      if (p.vision_mode) {
+        // 同一曝光帧只转换一次。重复帧期间保持世界视轴，避免叠加底盘自旋。
+        if (!skip_inference || !p.camera_world_yaw) {
+          const auto forward = truth.pose.orientation * core::Vec3d::UnitX();
+          p.camera_world_yaw = std::atan2(forward.y(), forward.x())
+                             + p.solution.yaw_rad;
+          p.camera_pitch = -p.solution.pitch_rad;
+        }
+        p.sim.setGimbalWorldYawHold(*p.camera_world_yaw, p.camera_pitch, 12.0);
+      } else {
+        p.sim.setGimbal(p.solution.yaw_rad, -p.solution.pitch_rad);
+      }
       ++p.valid;
+    } else if (p.vision_mode) {
+      // 目标丢失时仅保持观察方向，不延长解算有效期。
+      if (!p.camera_world_yaw) {
+        const auto forward = truth.pose.orientation * core::Vec3d::UnitX();
+        p.camera_world_yaw = std::atan2(forward.y(), forward.x())
+                           + feedback.gimbal_yaw_rad;
+        p.camera_pitch = feedback.gimbal_pitch_rad;
+      }
+      p.sim.setGimbalWorldYawHold(*p.camera_world_yaw, p.camera_pitch, 12.0);
     } else {
       p.sim.setGimbal(feedback.gimbal_yaw_rad, feedback.gimbal_pitch_rad);
     }

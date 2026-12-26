@@ -138,39 +138,6 @@ def _set_material(visual: ET.Element, values: dict[str, str],
         material.append(child)
 
 
-def _ensure_light_bar_augment(link: ET.Element, material_values: dict[str, str]) -> None:
-    """Add wider team-coloured light bars matching real armor LED width.
-
-    The original small_armor_light_bar mesh renders only ~4 mm wide strips;
-    armor_v8's colour head then tends to classify blue armor as white,
-    especially at 1.5-3 m.  Widening the emissive side bars to ~14 mm keeps
-    the exact required emissive colours and makes colour classification robust.
-    """
-    template = link.find("visual[@name='light_bar_visual']")
-    flags = '2'
-    if template is not None:
-        flag_text = template.findtext('visibility_flags')
-        if flag_text:
-            flags = flag_text.strip()
-    for side, y_center in (('left', -0.059), ('right', 0.059)):
-        name = f'team_light_bar_augment_{side}'
-        existing = [v for v in link.findall('visual') if v.get('name') == name]
-        if existing:
-            visual = existing[0]
-            for extra in existing[1:]:
-                link.remove(extra)
-        else:
-            visual = ET.SubElement(link, 'visual', name=name)
-        for child in list(visual):
-            visual.remove(child)
-        ET.SubElement(visual, 'pose').text = f'0.020 {y_center} 0.0625 0 0 0'
-        geometry = ET.SubElement(visual, 'geometry')
-        box = ET.SubElement(geometry, 'box')
-        ET.SubElement(box, 'size').text = '0.010 0.014 0.058'
-        _set_material(visual, material_values)
-        ET.SubElement(visual, 'visibility_flags').text = flags
-
-
 def _link_armor_size(link_name: str, visuals: list[ET.Element]) -> str:
     if 'large' in link_name.lower():
         return 'large'
@@ -244,10 +211,6 @@ def apply_team(model: ET.Element, team: str, role: str = 'infantry',
                 continue
             if is_armor_link and name in ('visual', 'target_visual', ''):
                 _set_material(visual, DARK_ARMOR_MATERIAL)
-        if is_armor_link and any(
-                'light_bar' in visual.get('name', '').lower()
-                for visual in visuals):
-            _ensure_light_bar_augment(link, material_values)
 
     # Some simplified robot models place armor visuals directly on the chassis
     # link with names such as armor_light_bar or sticker_visual.  The loop

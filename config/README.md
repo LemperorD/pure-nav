@@ -13,7 +13,7 @@
 | `bin/pure_nav_navigation_process` | `config/navigation.yaml` | 算法名选择 `config/slam/`、规划/控制模块和感知模块的内部参数；`input.driver_config` 指向 `config/driver/livox.yaml` |
 | `bin/pure_nav_auto_aim_process` | `config/autoaim.yaml` | 检测、预测和云台算法的内部参数在 `src/auto_aim/`；设备后端由动态库提供 |
 | `bin/pure_nav_ui_process` | `config/ui.yaml` | Web/Pangolin 开关、端口和快照位置 |
-| `bash scripts/runSimulation.sh` | `config/simulation.yaml` | 默认 Gazebo Sim 场景；自瞄场景为 `config/simulation/autoaim.yaml`；场景生成结果在 `run/guganav/` |
+| `bash scripts/runSimulation.sh` | `config/simulation/arena.yaml` | 车型、后端、GUI、场地与随机巡逻。默认 Gazebo Sim，渲染视觉使用 `config/simulation/vision_rendered.yaml`。输出在 `run/match/` |
 | `bin/pure_nav_sim_navigation --config FILE` 或 `bin/tools/pure_nav_simulation_cli --config FILE` | 传入的场景 YAML | `config/simulation.yaml`、`config/simulation/{classic,ignition,mujoco}.yaml`；自瞄闭环另传 `--autoaim-config` |
 
 默认 `config/driver.yaml` 只启用海康相机。导航进程的 MID360 输入由
@@ -54,7 +54,7 @@
 - `config/simulation/autoaim_visual.yaml` 通过 `extends: autoaim.yaml` 只声明视觉
   遮挡差异；`autoaim_lidar.yaml` 再通过 `extends: autoaim_visual.yaml` 只声明
   雷达辅助差异。三个文件共享同一套目标运动基准。
-- `bash scripts/runSimulation.sh --world/--robot/--team` 生成
+- `bash scripts/runSimulation.sh --single --world/--robot/--team` 生成
   `run/guganav/simulation.yaml` 和对应 SDF；该生成文件不要在仓库配置中手改。
 
 配置文件支持同目录继承：

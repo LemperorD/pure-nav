@@ -17,7 +17,7 @@
     <xmacro_define_value name="gimbal_pitch_height" value="0.355" />
 
     <!--pb2025_sentry_robot model-->
-    <model name="buaa2026_sentry_robot">
+    <model name="lidar_chassis_robot">
 
         <pose>0 0 0.15 0 0 0</pose>
         <xmacro_block name="rm25_example_robot" sticker_type="${global_armor_sticker_type}" chassis_height="${chassis_height}" gimbal_yaw_height="${gimbal_yaw_height}" gimbal_pitch_height="${gimbal_pitch_height}"/>

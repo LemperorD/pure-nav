@@ -32,7 +32,7 @@ def pgm_size(path):
 
 with tempfile.TemporaryDirectory(prefix='pure-nav-guganav-') as directory:
     directory = Path(directory)
-    default = prepare.prepare('rmul_2026', 'simulation_robot', 'red', directory / 'sim.yaml')
+    default = prepare.prepare('rmul_2026', 'lidar_chassis_robot', 'red', directory / 'sim.yaml')
     assert default.with_suffix('.sdf').read_bytes() == (ROOT / 'assets/simulation/worlds/rmul_2026.sdf').read_bytes()
     # Check all combinations and both team spawn choices without launching ROS.
     for world in prepare.WORLD_NAMES:
@@ -49,19 +49,19 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-guganav-') as directory:
                 assert model.find("link[@name='base_footprint']") is None
                 assert model.find("frame[@name='base_footprint']") is not None
                 assert all(p.get('name', '').startswith('gz::sim::') for p in sdf.findall('.//plugin'))
-    target_config=prepare.prepare('rmuc_2026','simulation_robot','red',directory/'target.yaml',False,True)
+    target_config=prepare.prepare('rmuc_2026','lidar_chassis_robot','red',directory/'target.yaml',False,True)
     target=ET.parse(target_config.with_suffix('.sdf')).getroot().find("world/model[@name='autoaim_target_robot']")
     assert target is not None and target.find('static').text=='false'
     assert target.find('.//sensor') is None
     assert target.find(".//visual[@name='autoaim_calibration_armor']") is None
     assert all(v.findtext('visibility_flags','1')=='1' for v in target.findall('.//visual'))
-    plate_config=prepare.prepare('rmuc_2026','simulation_robot','red',directory/'target_plate.yaml',False,True,calibration_plate=True)
+    plate_config=prepare.prepare('rmuc_2026','lidar_chassis_robot','red',directory/'target_plate.yaml',False,True,calibration_plate=True)
     plate_target=ET.parse(plate_config.with_suffix('.sdf')).getroot().find("world/model[@name='autoaim_target_robot']")
     assert plate_target.find(".//visual[@name='autoaim_calibration_armor']") is not None
     # Each world plus all alternative robots, including a rotated blue spawn.
-    cases = [(world, 'simulation_robot', 'red') for world in prepare.WORLD_NAMES]
+    cases = [(world, 'lidar_chassis_robot', 'red') for world in prepare.WORLD_NAMES]
     cases += [('rmul_2026', robot, 'red') for robot in prepare.ROBOT_NAMES[1:]]
-    cases += [('rmul_2026', 'simulation_robot', 'blue')]
+    cases += [('rmul_2026', 'lidar_chassis_robot', 'blue')]
     for world, robot, team in cases:
         path = prepare.prepare(world, robot, team, directory / 'sim.yaml')
         snapshot = directory / 'snapshot.json'

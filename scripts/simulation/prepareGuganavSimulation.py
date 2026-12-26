@@ -27,11 +27,8 @@ import world_catalog
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / 'assets/simulation'
 ROBOTS = ROOT / 'assets/simulation/robots'
-GUGANAV_ROBOTS = ('simulation_robot', 'pb2025_infantry_robot',
-                  'pb2025_sentry_robot', 'buaa2026_sentry_robot')
-ROBOT_NAMES = GUGANAV_ROBOTS + ('mujoco_sentry_robot',)
-FOUR_AXIS_ROBOT = 'sentry_four_axis'
-ROBOT_NAMES = ROBOT_NAMES + (FOUR_AXIS_ROBOT,)
+GUGANAV_ROBOTS = ('lidar_chassis_robot',)
+ROBOT_NAMES = GUGANAV_ROBOTS + ('lidar_bigyaw_robot',)
 WORLD_SPECS = world_catalog.discover_worlds(ROOT)
 WORLD_NAMES = tuple(sorted(WORLD_SPECS))
 
@@ -153,7 +150,7 @@ def _model_frames(model):
             ref = pose.get('relative_to') if pose is not None else None
             if ref is None:
                 if tag == 'joint':
-                    ref = element.findtext('parent')
+                    ref = element.findtext('child')
                 elif tag == 'frame':
                     ref = element.get('attached_to')
             nodes[name] = {
@@ -173,12 +170,7 @@ def _model_frames(model):
             raise ValueError(f'unknown SDF frame reference: {name}')
         node = nodes[name]
         ref = node['ref']
-        if ref is None and node['tag'] == 'link':
-            # Fallback to parent joint whose child link matches name.
-            for element in model.findall('joint'):
-                if element.findtext('child') == name:
-                    ref = element.get('name')
-                    break
+        # SDF link poses default to model coordinates, joints to child coordinates.
         base = resolve(ref) if ref else _identity()
         result = _matmul(base, node['matrix'])
         cache[name] = result
@@ -351,6 +343,7 @@ def _vehicle_frames_yaml(robot, lidar_mount):
     optical_link_name = 'front_industrial_camera_optical_frame' \
         if robot.find("link[@name='front_industrial_camera_optical_frame']") \
         is not None else None
+    camera_link_name = camera_link_name or optical_link_name
     pitch_from_camera = (
         _matmul(_rigid_inverse(relative(pitch_link)),
                 relative(camera_link_name))
@@ -524,10 +517,12 @@ def prepare(world_name, robot_name, team, output, render_sensors=False,
             rune_direction=1, rune_amplitude=0.9, rune_frequency=1.9,
             rune_phase=0.0, rune_blade_states=None,
             target_model=None, outpost_anchor=None, rune_anchor=None,
-            lidar_mount='chassis'):
+            lidar_mount=None):
     '''Generate a normalized world/config pair. Returns output YAML path.'''
     if team not in ('red', 'blue'):
         raise ValueError('team must be red or blue')
+    if lidar_mount is None:
+        lidar_mount = 'gimbal' if robot_name == 'lidar_bigyaw_robot' else 'chassis'
     if lidar_mount not in ('chassis', 'gimbal'):
         raise ValueError('lidar_mount must be chassis or gimbal')
     opponent = 'blue' if team == 'red' else 'red'
@@ -674,7 +669,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--world', choices=WORLD_NAMES, default='rmul_2026')
     parser.add_argument('--robot', choices=ROBOT_NAMES,
-                        default='simulation_robot')
+                        default='lidar_chassis_robot')
     parser.add_argument('--target-robot-model', choices=ROBOT_NAMES)
     parser.add_argument('--team', choices=('red', 'blue'), default='red')
     parser.add_argument('--output', type=Path,
@@ -682,7 +677,7 @@ def main():
     parser.add_argument('--expand-robots', action='store_true')
     parser.add_argument('--render-sensors', action='store_true')
     parser.add_argument('--lidar-mount', choices=('chassis', 'gimbal'),
-                        default='chassis')
+                        default=None)
     parser.add_argument('--target-robot', action='store_true')
     parser.add_argument('--target-distance', type=float, default=1.2)
     parser.add_argument('--calibration-plate', action='store_true',

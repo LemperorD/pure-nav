@@ -28,15 +28,6 @@
         </geometry>
         <visibility_flags>2</visibility_flags>
       </visual>
-      <visual name="armor_light_bar">
-        <pose>0.2 0 0.06 0 0 0</pose>
-        <geometry>
-          <box>
-            <size>0.01 0.135 0.055</size>
-          </box>
-        </geometry>
-        <visibility_flags>2</visibility_flags>
-      </visual>
       <collision name="chassis_collision">
         <geometry>
           <box>

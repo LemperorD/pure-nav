@@ -22,7 +22,7 @@ def close(a, b, eps=1e-6):
 def main():
     with tempfile.TemporaryDirectory(prefix='pure-nav-mount-frames-') as tmp:
         directory = Path(tmp)
-        for robot in ('simulation_robot', 'sentry_four_axis'):
+        for robot in ('lidar_chassis_robot', 'lidar_bigyaw_robot'):
             for mount in ('chassis', 'gimbal'):
                 config_path = prepare.prepare(
                     'empty', robot, 'red',
@@ -35,6 +35,8 @@ def main():
                 assert frames['version'] == 1
                 assert frames['monitor_only'] is False
                 assert frames['active_mount'] == mount
+                assert close(frames['extrinsics']['camera_from_optical']['orientation_xyzw'],
+                             [-0.5, 0.5, -0.5, 0.5])
                 assert frames['mounts']['chassis']['parent'] == 'chassis'
                 assert frames['mounts']['gimbal']['parent'] in (
                     'gimbal_yaw', 'gimbal_big_yaw')
@@ -48,10 +50,11 @@ def main():
                     continue
                 assert close(
                     frames['extrinsics']['imu_from_lidar']['position_m'],
-                    [-0.011, -0.02329, 0.04412])
+                    [-0.011, -0.02329, 0.04412] if robot == 'lidar_chassis_robot' else [0, 0, 0])
                 sensors = {s.get('name') for s in lidar_link.findall('sensor')}
                 assert {'front_mid360_imu', 'front_mid360_lidar'} <= sensors
-                joint = model.find("joint[@name='front_livox_joint']")
+                joint = next(j for j in model.findall('joint')
+                             if j.findtext('child') == 'front_mid360')
                 assert joint is not None
                 expected_parent = 'chassis' if mount == 'chassis' else (
                     'gimbal_yaw'
@@ -59,30 +62,24 @@ def main():
                     else 'gimbal_big_yaw')
                 assert joint.findtext('parent') == expected_parent
                 assert joint.find('pose').get('relative_to') == expected_parent
-                if robot == 'simulation_robot':
+                if robot == 'lidar_chassis_robot':
                     assert close(
                         frames['joints']['yaw_big']['parent_from_axis'][
-                            'position_m'], [0.0, 0.0, 0.1376])
+                            'position_m'], [0.0, 0.0, 0.054])
                     assert close(
                         frames['joints']['pitch']['parent_from_axis'][
-                            'position_m'], [0.0, 0.0, 0.16])
+                            'position_m'], [0.0, 0.0, 0.355])
                     chassis_xyz = frames['mounts']['chassis']['xyz_m']
                     gimbal_xyz = frames['mounts']['gimbal']['xyz_m']
                     assert close([a - b for a, b in
                                   zip(chassis_xyz, gimbal_xyz)],
-                                 [0.0, 0.0, 0.1376], 1e-5)
+                                 [0.0, 0.0, 0.054], 1e-5)
                     # Gimbal mount keeps the same physical nominal pose at q=0.
                     assert close(frames['mounts']['chassis']['wxyz'],
                                  frames['mounts']['gimbal']['wxyz'])
                 else:
-                    assert frames['axes']['roll']['axis'] == [1.0, 0.0, 0.0]
-                    assert frames['axes']['yaw_small']['axis'] == [0.0, 0.0, 1.0]
-                    assert close(
-                        frames['joints']['roll']['parent_from_axis'][
-                            'position_m'], [0.0, 0.0, 0.02])
-                    assert close(
-                        frames['joints']['yaw_small']['parent_from_axis'][
-                            'position_m'], [0.01, 0.0, 0.03])
+                    assert close(frames['joints']['yaw_big']['parent_from_axis'][
+                        'position_m'], [0.0, 0.0, 0.055])
     print('lidar mount frames: chassis/gimbal SDF and vehicle_frames consistent')
     return 0
 
