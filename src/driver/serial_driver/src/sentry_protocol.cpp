@@ -42,6 +42,10 @@ namespace pure::driver {
     return crc;
   }
 
+  const std::array<std::uint8_t, 256>& sentryCrc8Table() noexcept {
+    return kCrc8Table;
+  }
+
   bool verifySentryCrc8(const std::uint8_t* frame, std::size_t size) noexcept {
     if (!frame || size < 2u) {
       return false;
@@ -66,11 +70,10 @@ namespace pure::driver {
     return message;
   }
 
-  void fillSentryChassisVelocity(const core::ChassisCommand& command,
-                                 core::Timestamp now_ns, double big_yaw_ccw_rad,
-                                 const SentryFrameCalibration& calibration,
-                                 SentrySendPacket& packet,
-                                 SentryChassisControl chassis_control) noexcept {
+  void fillSentryChassisVelocity(
+      const core::ChassisCommand& command, core::Timestamp now_ns,
+      double big_yaw_ccw_rad, const SentryFrameCalibration& calibration,
+      SentrySendPacket& packet, SentryChassisControl chassis_control) noexcept {
     packet.chassis_controllable = static_cast<std::uint8_t>(chassis_control);
 
     const bool valid = command.status == core::DataStatus::kValid
@@ -87,7 +90,8 @@ namespace pure::driver {
 
     // pure-nav 的 ChassisCommand 位于底盘 FLU（+x 前、+y 左、+z 逆时针）。
     // 电控 Board 2 在 v_cloud_convertto_chassis() 中会把上位机下发的速度从
-    // 云台（大 Yaw）FLU 旋转到底盘 FRD，因此此处先将底盘 FLU 逆旋转到大 Yaw FLU。
+    // 云台（大 Yaw）FLU 旋转到底盘 FRD，因此此处先将底盘 FLU 逆旋转到大 Yaw
+    // FLU。
     double vx_cloud = command.linear_velocity.x();
     double vy_cloud = command.linear_velocity.y();
     if (calibration.rotate_chassis_to_cloud) {
@@ -110,13 +114,14 @@ namespace pure::driver {
           vy_cloud * calibration.vy_sign * calibration.linear_velocity_scale);
     }
 
-    packet.displacement_target_velocity_yaw =
-        static_cast<float>(command.yaw_rate_rps * calibration.wz_sign
-                           * calibration.yaw_rate_scale);
+    packet.displacement_target_velocity_yaw = static_cast<float>(
+        command.yaw_rate_rps * calibration.wz_sign
+        * calibration.yaw_rate_scale);
   }
 
-  double extractBigYawCcwRad(const SentryReceivePacket& packet,
-                             const SentryFrameCalibration& calibration) noexcept {
+  double extractBigYawCcwRad(
+      const SentryReceivePacket& packet,
+      const SentryFrameCalibration& calibration) noexcept {
     return calibration.yaw_big_sign
          * (packet.yaw_big_position - calibration.yaw_big_zero_rad);
   }
@@ -128,24 +133,21 @@ namespace pure::driver {
     state.header = header;
 
     const double yaw_big = extractBigYawCcwRad(packet, calibration);
-    const double yaw_small =
-        calibration.yaw_small_sign
-        * (static_cast<double>(packet.yaw_small_position)
-           - calibration.yaw_small_zero_rad);
-    const double pitch =
-        calibration.pitch_sign
-        * (static_cast<double>(packet.pitch_position)
-           - calibration.pitch_zero_rad);
-    const double roll =
-        calibration.roll_sign
-        * (static_cast<double>(packet.roll_position)
-           - calibration.roll_zero_rad);
+    const double yaw_small = calibration.yaw_small_sign
+                           * (static_cast<double>(packet.yaw_small_position)
+                              - calibration.yaw_small_zero_rad);
+    const double pitch = calibration.pitch_sign
+                       * (static_cast<double>(packet.pitch_position)
+                          - calibration.pitch_zero_rad);
+    const double roll = calibration.roll_sign
+                      * (static_cast<double>(packet.roll_position)
+                         - calibration.roll_zero_rad);
     const double yaw_rate =
         calibration.yaw_big_sign * static_cast<double>(packet.yaw_big_velocity)
         + calibration.yaw_small_sign
               * static_cast<double>(packet.yaw_small_velocity);
-    const double pitch_rate =
-        calibration.pitch_sign * static_cast<double>(packet.pitch_velocity);
+    const double pitch_rate = calibration.pitch_sign
+                            * static_cast<double>(packet.pitch_velocity);
 
     if (!std::isfinite(yaw_big) || !std::isfinite(yaw_small)
         || !std::isfinite(pitch) || !std::isfinite(roll)
@@ -175,20 +177,20 @@ namespace pure::driver {
                     && std::isfinite(solution.pitch_rate_rps);
     if (!valid) {
       packet.fire = 0u;
-      packet.yaw_small_mode =
-          static_cast<std::uint8_t>(SentryAxisMode::kTorqueOnly);
+      packet.yaw_small_mode = static_cast<std::uint8_t>(
+          SentryAxisMode::kTorqueOnly);
       packet.yaw_small_torque = 0.0f;
-      packet.pitch_mode =
-          static_cast<std::uint8_t>(SentryAxisMode::kTorqueOnly);
+      packet.pitch_mode = static_cast<std::uint8_t>(
+          SentryAxisMode::kTorqueOnly);
       packet.pitch_torque = 0.0f;
       return;
     }
 
     packet.fire = solution.fire_authorized ? 1u : 0u;
-    packet.yaw_small_mode =
-        static_cast<std::uint8_t>(SentryAxisMode::kTorquePlusPid);
-    packet.pitch_mode =
-        static_cast<std::uint8_t>(SentryAxisMode::kTorquePlusPid);
+    packet.yaw_small_mode = static_cast<std::uint8_t>(
+        SentryAxisMode::kTorquePlusPid);
+    packet.pitch_mode = static_cast<std::uint8_t>(
+        SentryAxisMode::kTorquePlusPid);
 
     packet.yaw_small_target_position = static_cast<float>(
         calibration.yaw_small_zero_rad
@@ -198,9 +200,10 @@ namespace pure::driver {
     packet.yaw_small_torque = 0.0f;
 
     packet.pitch_target_position = static_cast<float>(
-        calibration.pitch_zero_rad + calibration.pitch_sign * solution.pitch_rad);
-    packet.pitch_target_velocity =
-        static_cast<float>(calibration.pitch_sign * solution.pitch_rate_rps);
+        calibration.pitch_zero_rad
+        + calibration.pitch_sign * solution.pitch_rad);
+    packet.pitch_target_velocity = static_cast<float>(
+        calibration.pitch_sign * solution.pitch_rate_rps);
     packet.pitch_torque = 0.0f;
   }
 
@@ -212,8 +215,9 @@ namespace pure::driver {
     }
     buffer_.insert(buffer_.end(), data, data + size);
     if (buffer_.size() > kMaxBufferBytes) {
-      buffer_.erase(buffer_.begin(),
-                    buffer_.end() - static_cast<std::ptrdiff_t>(kMaxBufferBytes));
+      buffer_.erase(
+          buffer_.begin(),
+          buffer_.end() - static_cast<std::ptrdiff_t>(kMaxBufferBytes));
     }
 
     std::size_t extracted = 0u;
@@ -259,8 +263,8 @@ namespace pure::driver {
 
   std::size_t SentryFrameParser::feed(
       const SerialMessage& message, std::vector<SentryReceivePacket>& packets) {
-    const std::size_t count =
-        std::min<std::size_t>(message.size, message.bytes.size());
+    const std::size_t count = std::min<std::size_t>(message.size,
+                                                    message.bytes.size());
     return feed(message.bytes.data(), count, packets);
   }
 

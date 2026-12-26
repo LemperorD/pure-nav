@@ -1,0 +1,107 @@
+# 统一整车坐标系与电控反馈标定（实车默认配置）。
+# 当前 Board 1 0x11F 缺少 AutoAimFlag / Total_Or_Partial_Flag，且 Board 2
+# 全自动分支 big_yaw_coordinate_* 未赋值，因此实车默认 monitor_only: true，
+# 在电控安全合同确认前只做坐标维护与监测，禁止下发底盘速度命令。
+# 仿真实验脚本会按实际 SDF 外参生成同构临时配置并显式设置 monitor_only。
+version: 1
+monitor_only: true
+
+# 反馈历史与采样时间阈值（ms）。
+history:
+  duration_ms: 2000
+  max_gap_ms: 20
+  max_age_ms: 30
+  max_wait_ms: 10
+
+# v5 协议无 MCU 采样时间戳，仅能记录接收时刻、估计传输延迟和不确定度。
+clock:
+  rx_delay_ms: 0
+  uncertainty_ms: 5
+  calibrated: false
+
+# 下行命令坐标变换与安全门限；量纲/符号仅在旧固件分支确认后调整。
+command:
+  profile: si_cloud
+  rotate_chassis_to_cloud: true
+  linear_velocity_scale: 1.0
+  yaw_rate_scale: 1.0
+  vx_sign: 1
+  vy_sign: 1
+  wz_sign: 1
+  max_angle_error_rad: 0.03
+
+# 四轴零位、方向符号与旋转轴（轴坐标系表达）。
+axes:
+  yaw_big:
+    sign: 1
+    zero_rad: 0.0
+    axis: [0, 0, 1]
+  roll:
+    sign: 1
+    zero_rad: 0.0
+    axis: [1, 0, 0]
+  yaw_small:
+    sign: 1
+    zero_rad: 0.0
+    axis: [0, 0, 1]
+  pitch:
+    sign: 1
+    zero_rad: 0.0
+    axis: [0, 1, 0]
+
+# 关节轴与子连杆固定外参（position_m + orientation_xyzw）。
+joints:
+  yaw_big:
+    parent_from_axis:
+      position_m: [0.0, 0.0, 0.0]
+      orientation_xyzw: [0.0, 0.0, 0.0, 1.0]
+    rotor_from_child:
+      position_m: [0.0, 0.0, 0.0]
+      orientation_xyzw: [0.0, 0.0, 0.0, 1.0]
+  roll:
+    parent_from_axis:
+      position_m: [0.0, 0.0, 0.0]
+      orientation_xyzw: [0.0, 0.0, 0.0, 1.0]
+    rotor_from_child:
+      position_m: [0.0, 0.0, 0.0]
+      orientation_xyzw: [0.0, 0.0, 0.0, 1.0]
+  yaw_small:
+    parent_from_axis:
+      position_m: [0.0, 0.0, 0.0]
+      orientation_xyzw: [0.0, 0.0, 0.0, 1.0]
+    rotor_from_child:
+      position_m: [0.0, 0.0, 0.0]
+      orientation_xyzw: [0.0, 0.0, 0.0, 1.0]
+  pitch:
+    parent_from_axis:
+      position_m: [0.0, 0.0, 0.0]
+      orientation_xyzw: [0.0, 0.0, 0.0, 1.0]
+    rotor_from_child:
+      position_m: [0.0, 0.0, 0.0]
+      orientation_xyzw: [0.0, 0.0, 0.0, 1.0]
+
+# 雷达/IMU 挂载：parent 指定父坐标系，xyz_m/wxyz 为父系到 LIO IMU 的外参。
+mounts:
+  chassis:
+    parent: chassis
+    xyz_m: [0.0, 0.0, 0.0]
+    wxyz: [1.0, 0.0, 0.0, 0.0]
+  gimbal:
+    parent: gimbal_big_yaw
+    xyz_m: [0.0, 0.0, 0.0]
+    wxyz: [1.0, 0.0, 0.0, 0.0]
+
+# 固定外参（均用 position_m + orientation_xyzw，w 最后）。
+extrinsics:
+  imu_from_lidar:
+    position_m: [0.0, 0.0, 0.0]
+    orientation_xyzw: [0.0, 0.0, 0.0, 1.0]
+  pitch_from_camera:
+    position_m: [0.0, 0.0, 0.0]
+    orientation_xyzw: [0.0, 0.0, 0.0, 1.0]
+  camera_from_optical:
+    position_m: [0.0, 0.0, 0.0]
+    orientation_xyzw: [0.0, 0.0, 0.0, 1.0]
+  base_from_chassis_imu:
+    position_m: [0.0, 0.0, 0.0]
+    orientation_xyzw: [0.0, 0.0, 0.0, 1.0]

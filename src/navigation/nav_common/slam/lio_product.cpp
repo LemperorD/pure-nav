@@ -56,6 +56,8 @@ namespace pure::slam {
     std::unique_ptr<detail::ScanIndex> index;
     std::map<Key, LidarPoint> voxels;
     std::vector<std::pair<Timestamp, Pose3D>> history;
+    PointPlaneMatchStats match_stats;
+    std::vector<double> match_residuals;
 
     Impl(detail::FilterCreator creator, detail::ScanIndexCreator make_index,
          detail::UpdatePolicy p, Config c)
@@ -87,6 +89,8 @@ namespace pure::slam {
       state = {};
       previous = {};
       history.clear();
+      match_stats = {};
+      match_residuals.clear();
       voxels.clear();
       cloud = {};
       cloud.header.frame = Frame::kMap;
@@ -259,6 +263,10 @@ namespace pure::slam {
       if (rows.size() < required) {
         return {};
       }
+      match_stats.matched_points += rows.size();
+      for (const double error : errors) {
+        match_residuals.push_back(std::abs(error));
+      }
       detail::Observation o;
       o.h.resize(rows.size(), 6);
       o.residual.resize(rows.size());
@@ -323,6 +331,9 @@ namespace pure::slam {
       }
       history.clear();
       history.emplace_back(time, filter->pose());
+      match_stats = {};
+      match_residuals.clear();
+      match_stats.total_points = input.scan.points.size();
       std::vector<LidarPoint> ordered = input.scan.points;
       std::stable_sort(ordered.begin(), ordered.end(),
                        [](const auto& a, const auto& b) {
@@ -401,6 +412,21 @@ namespace pure::slam {
                               : LocalizationState::kDegraded;
       state.valid_until_ns = matched ? input.scan.end_ns + config.validity_ns
                                      : input.scan.end_ns;
+      match_stats.matched = matched;
+      if (!match_residuals.empty()) {
+        double sum_squared = 0.0;
+        for (const double value : match_residuals) {
+          sum_squared += value * value;
+        }
+        match_stats.residual_rms_m = std::sqrt(sum_squared
+                                               / match_residuals.size());
+        std::vector<double> sorted = match_residuals;
+        std::sort(sorted.begin(), sorted.end());
+        const auto percentile_index = std::min<std::size_t>(
+            sorted.size() - 1,
+            static_cast<std::size_t>(std::ceil(sorted.size() * 0.95)) - 1);
+        match_stats.residual_p95_m = sorted[percentile_index];
+      }
       if (!validPose(state.pose) || !state.linear_velocity.allFinite()) {
         state.state = LocalizationState::kLost;
         state.valid_until_ns = input.scan.end_ns;
@@ -515,5 +541,8 @@ namespace pure::slam {
     }
     impl_->process(input);
     return impl_->cloud;
+  }
+  PointPlaneMatchStats LioSlam::lastMatchStats() const {
+    return impl_->match_stats;
   }
 }  // namespace pure::slam

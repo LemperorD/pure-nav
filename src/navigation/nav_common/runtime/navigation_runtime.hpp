@@ -14,6 +14,12 @@
 #include "recording/auto_recorder.hpp"
 
 namespace pure::app {
+  /// @brief 整车坐标反馈来源；旧配置缺省保持 backend 行为。
+  enum class FrameSource : std::uint8_t {
+    kBackend,   ///< 由外部设备后端提供 tracking_from_base。
+    kSentryV5,  ///< 真实串口 v5 上行反馈。
+    kSimMcu,    ///< 仿真 SimMcu 统一电控反馈。
+  };
 
   /// @brief 有界调试快照；坐标系和时间分别保留在各消息头中。
   struct NavigationDebugSnapshot {
@@ -38,6 +44,8 @@ namespace pure::app {
     bool explicit_mount{
         false};  ///< 是否显式配置安装位置；旧后端直接返回底盘状态。
     LidarMount lidar_mount{LidarMount::kChassis};  ///< 雷达安装位置。
+    std::filesystem::path vehicle_file;            ///< 可选整车标定 YAML 路径。
+    FrameSource frame_source{FrameSource::kBackend};  ///< 坐标反馈来源。
     bool web_goals{false};                   ///< 自主模式允许 Web 覆盖任务。
     bool occupancy_mapping{true};            ///< 启用 ROG-Map 局部占据建图。
     bool mapping{true};                      ///< 启用建图及退出保存。

@@ -68,9 +68,8 @@ int main(int argc, char** argv) {
       } else if (option == "--baud") {
         std::size_t used = 0;
         const auto rate = std::stoul(value, &used);
-        if (used != value.size()
-            || (rate != 9600 && rate != 19200 && rate != 38400 && rate != 57600
-                && rate != 115200 && rate != 230400)) {
+        if (used != value.size() || rate > 0xFFFFFFFFul
+            || !pure::driver::isValidSerialBaud(static_cast<unsigned>(rate))) {
           throw std::invalid_argument("unsupported serial baud");
         }
         config.serial.baud = static_cast<unsigned>(rate);

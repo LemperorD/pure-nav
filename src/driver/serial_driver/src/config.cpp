@@ -1,6 +1,15 @@
 #include "config/yaml.hpp"
 #include "serial_driver.hpp"
 namespace pure::driver {
+  bool isValidSerialBaud(unsigned baud) noexcept {
+    for (const unsigned allowed : kSupportedSerialBaudRates) {
+      if (baud == allowed) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   std::filesystem::path defaultSerialConfigPath() {
     return common::config::moduleFile(PURE_NAV_SERIAL_CONFIG_DIR,
                                       "serial.yaml");
@@ -14,9 +23,7 @@ namespace pure::driver {
     SerialConfig c;
     c.device = cfg::value<std::string>(root, "device");
     const auto baud = cfg::value<int>(root, "baud");
-    if (baud != 9600 && baud != 19200 && baud != 38400 && baud != 57600
-        && baud != 115200 && baud != 230400 && baud != 460800
-        && baud != 921600) {
+    if (baud <= 0 || !isValidSerialBaud(static_cast<unsigned>(baud))) {
       throw std::invalid_argument("unsupported serial baud");
     }
     c.baud = static_cast<unsigned>(baud);

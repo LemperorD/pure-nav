@@ -4,11 +4,12 @@ include(cmake/backends.cmake)
 # simulation.hpp，下游只通过 "simulation/..." 包含头文件。
 if(NOT TARGET pure_nav_sentry_protocol)
     add_library(pure_nav_sentry_protocol STATIC
-        ../driver/serial_driver/src/sentry_protocol.cpp)
+        ../driver/serial_driver/src/sentry_protocol.cpp
+        ../driver/serial_driver/src/sentry_feedback.cpp)
     target_include_directories(pure_nav_sentry_protocol PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/../driver/serial_driver/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../driver/include)
-    target_link_libraries(pure_nav_sentry_protocol PUBLIC pure_nav_core pure_nav_shared_ring pure_nav_log)
+    target_link_libraries(pure_nav_sentry_protocol PUBLIC pure_nav_core pure_nav_shared_ring pure_nav_log pure_nav_geometry)
 endif()
 
 add_library(pure_nav_simulation STATIC
@@ -26,6 +27,7 @@ add_library(pure_nav_simulation STATIC
     bridge/motion_schedule.cpp
     bridge/navigation_frames.cpp
     bridge/sentry_chassis_bridge.cpp
+    bridge/sim_mcu.cpp
     bridge/stuck_recovery.cpp)
 target_include_directories(pure_nav_simulation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(pure_nav_simulation PUBLIC pure_nav_core pure_nav_sentry_protocol PRIVATE pure_nav_config)
@@ -58,6 +60,10 @@ if(PURE_NAV_BUILD_TESTS)
     target_include_directories(test_sentry_chassis_bridge PRIVATE ../test/test_common)
     target_link_libraries(test_sentry_chassis_bridge PRIVATE pure_nav_simulation)
     add_test(NAME simulation_sentry_chassis_bridge COMMAND test_sentry_chassis_bridge)
+    add_executable(test_sim_mcu test/test_sim_mcu.cpp)
+    target_include_directories(test_sim_mcu PRIVATE ../test/test_common)
+    target_link_libraries(test_sim_mcu PRIVATE pure_nav_simulation)
+    add_test(NAME simulation_sim_mcu COMMAND test_sim_mcu)
     add_executable(test_simulation test/test_simulation.cpp)
     target_include_directories(test_simulation PRIVATE ../test/test_common)
     target_link_libraries(test_simulation PRIVATE pure_nav_simulation)
@@ -110,6 +116,14 @@ if(PURE_NAV_HAS_GAZEBO_SIM AND PURE_NAV_BUILD_TESTS)
     target_compile_definitions(test_scene_ray PRIVATE PURE_NAV_HAS_GAZEBO_SIM=1
         PURE_NAV_RAY_MESH="${PROJECT_SOURCE_DIR}/assets/simulation/fixtures/square.stl")
     add_test(NAME simulation_mesh_rays COMMAND test_scene_ray)
+    add_executable(test_four_axis_simulation test/test_four_axis_simulation.cpp)
+    target_include_directories(test_four_axis_simulation PRIVATE ../test/test_common)
+    target_link_libraries(test_four_axis_simulation PRIVATE pure_nav_simulation gz-sim8::gz-sim8)
+    target_compile_definitions(test_four_axis_simulation PRIVATE
+        PURE_NAV_FOUR_AXIS_SDF="${PROJECT_SOURCE_DIR}/assets/simulation/robots/sentry_four_axis.sdf")
+    add_test(NAME simulation_four_axis_feedback COMMAND test_four_axis_simulation)
+    set_tests_properties(simulation_four_axis_feedback PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE
+        ENVIRONMENT "GZ_PARTITION=pure_nav_four_axis_test")
 endif()
 if(PURE_NAV_HAS_GAZEBO_SIM)
     # Manual rendering diagnostic is built by the normal project build.
@@ -128,6 +142,9 @@ if(PURE_NAV_BUILD_TESTS)
     add_test(NAME simulation_world_catalog COMMAND ${Python3_EXECUTABLE}
         ${PROJECT_SOURCE_DIR}/scripts/simulation/test_world_catalog.py)
     set_tests_properties(simulation_world_catalog PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
+    add_test(NAME simulation_lidar_mount_frames COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/test/test_lidar_mount_frames.py)
+    set_tests_properties(simulation_lidar_mount_frames PROPERTIES TIMEOUT 60)
 endif()
 
 if(PURE_NAV_HAS_IGNITION_GAZEBO)

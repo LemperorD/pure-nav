@@ -29,6 +29,8 @@ namespace pure::core {
     bool complete{false};            ///< 是否确认扫描完整。
     std::vector<LidarPoint> points;  ///< 本进程拥有的点数组。
   };
+  /// @brief 原始激光雷达扫描点云的兼容别名。
+  using LidarScan = PointCloudMap;
   /// @brief 惯性测量，序列按时间严格递增。
   struct ImuSample {
     DataHeader header;                      ///< 测量时间和传感器坐标系。

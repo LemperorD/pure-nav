@@ -2,6 +2,10 @@
 # LIO 始终跟踪雷达 IMU；自主导航通过外参/关节反馈恢复底盘状态。
 frames:
   lidar_mount: chassis
+  # 可选整流标定与反馈来源：backend | sentry_v5 | sim_mcu。
+  # 旧配置只写 lidar_mount 时保持原有的 backend 行为。
+  vehicle_file: vehicle_frames.yaml
+  source: backend
 
 mode: mapping
 motion: remote

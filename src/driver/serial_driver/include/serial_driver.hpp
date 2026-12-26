@@ -1,35 +1,49 @@
 #pragma once
 
 #include <array>
-#include <filesystem>
 #include <atomic>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
 
-#include "factory/driver_factory.hpp"
 #include "driver_frequency.hpp"
+#include "factory/driver_factory.hpp"
 #include "shared_ring_buffer.hpp"
 
 namespace pure::driver {
+  /// @brief 允许配置的串口标准波特率白名单。
+  inline constexpr std::array<unsigned, 8> kSupportedSerialBaudRates = {
+      9600u, 19200u, 38400u, 57600u, 115200u, 230400u, 460800u, 921600u};
+
+  /**
+   * @brief 检查波特率是否在统一的串口白名单中。
+   * @param[in] baud 待检查的波特率。
+   * @return 属于支持列表时返回 true。
+   * @note CLI `--baud` 与 serial.yaml 解析共用该函数，避免两处支持范围不一致。
+   */
+  bool isValidSerialBaud(unsigned baud) noexcept;
+
   /// @brief 串口字节块；一次读取不保证是完整协议帧，时间为主机单调时钟 ns。
   struct SerialMessage {
-    std::uint64_t timestampNs{0};  ///< 接收或发送提交时间。
-    std::uint32_t size{0};         ///< 有效字节数，最大 1024。
+    std::uint64_t timestampNs{0};            ///< 接收或发送提交时间。
+    std::uint32_t size{0};                   ///< 有效字节数，最大 1024。
     std::array<std::uint8_t, 1024> bytes{};  ///< 原始字节。
   };
   /// @brief Linux 原始串口与共享内存通道配置。
   struct SerialConfig {
     std::string device{"/dev/ttyUSB0"};  ///< 串口设备。
     unsigned baud{
-        115200};  ///< 支持 9600、19200、38400、57600、115200、230400、460800、921600。
+        115200};  ///< 支持
+                  ///< 9600、19200、38400、57600、115200、230400、460800、921600。
     std::string shmName{"/pure_nav_serial"};  ///< 接收环名称；发送环追加 _tx。
     std::size_t capacity{256};                ///< 每个环的消息槽数。
   };
   std::filesystem::path defaultSerialConfigPath();
-  SerialConfig loadSerialConfig(const std::filesystem::path& path = defaultSerialConfigPath());
+  SerialConfig loadSerialConfig(
+      const std::filesystem::path& path = defaultSerialConfigPath());
 
   /// @brief 原始 8N1 串口产品，工作线程负责接收和共享内存发送请求。
   class SerialDriver final : public core::IDriver {

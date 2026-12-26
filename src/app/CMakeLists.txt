@@ -58,6 +58,10 @@ if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav
     add_executable(pure_nav_sim_navigation sim_navigation.cpp)
     target_link_libraries(pure_nav_sim_navigation PRIVATE pure_nav_simulation pure_nav_controller
         pure_nav_planner pure_nav_runtime pure_nav_ui_snapshot Threads::Threads)
+    if(TARGET pure_nav_slam)
+        target_link_libraries(pure_nav_sim_navigation PRIVATE pure_nav_slam)
+        target_compile_definitions(pure_nav_sim_navigation PRIVATE PURE_NAV_SIM_LIO=1)
+    endif()
     target_compile_definitions(pure_nav_sim_navigation PRIVATE
         PURE_NAV_SIM_NAVIGATION_CONFIG="${PROJECT_SOURCE_DIR}/config/simulation.yaml"
         PURE_NAV_SIM_SNAPSHOT="${PROJECT_SOURCE_DIR}/run/navigation.json"

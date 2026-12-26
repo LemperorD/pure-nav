@@ -21,6 +21,9 @@ namespace pure::simulation {
         "chassis"};              ///< 受控底盘 link 名，不隐式选取云台。
     bool render_sensors{false};  ///< 启用 GPU 雷达/相机，需要 Ogre2 渲染环境。
     std::string lidar_link;  ///< Gazebo Sim 扫描原点 link；空时使用虚拟挂载。
+    std::string lidar_mount{"chassis"};  ///< 雷达物理挂载：chassis | gimbal。
+    std::filesystem::path
+        vehicle_frames;  ///< 可选 SDF 一致的整车标定 YAML 路径。
     double length_m{.5};
     double width_m{.4};
     double height_m{.3};

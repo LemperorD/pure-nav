@@ -12,16 +12,39 @@ namespace pure::simulation {
     bool from_gpu{false};              ///< 是否来自渲染 GPU 雷达。
     double source_time_s{0.0};         ///< 原始 Gazebo 消息时间戳，s。
     std::uint64_t source_sequence{0};  ///< 接收回调递增序号，0 表示无。
+    bool instantaneous_scan{true};     ///< 是否为瞬时快照扫描。
+    double subscan_time_bias_s{0.0};   ///< 子扫描合成时间偏置，s；瞬时为 0。
+    bool local_frame{false};           ///< 输出点云是否位于雷达局部坐标系。
   };
 
   /// @brief 独立于导航状态的底盘/云台物理反馈，用于控制诊断。
   struct RobotControlState {
     std::vector<std::pair<std::string, core::Pose3D>>
-        frames;                  ///< 实际物理坐标及投影/参考坐标的世界位姿。
-    std::string chassis_link;    ///< 实际受控 link 名。
-    std::string canonical_link;  ///< 模型 canonical link 名，仅用于诊断。
-    double gimbal_yaw_rad{0};    ///< 云台相对底盘的 yaw 关节角，rad。
-    double gimbal_pitch_rad{0};  ///< 云台 pitch 关节角，rad。
+        frames;                    ///< 实际物理坐标及投影/参考坐标的世界位姿。
+    std::string chassis_link;      ///< 实际受控 link 名。
+    std::string canonical_link;    ///< 模型 canonical link 名，仅用于诊断。
+    double gimbal_yaw_rad{0};      ///< 云台相对底盘的 yaw 关节角，rad。
+    double gimbal_pitch_rad{0};    ///< 云台 pitch 关节角，rad。
+    double gimbal_yaw_vel_rps{0};  ///< 大 Yaw 关节角速度，rad/s。
+    double gimbal_pitch_vel_rps{0};      ///< Pitch 关节角速度，rad/s。
+    double gimbal_roll_rad{0};           ///< Roll 关节角，rad（四轴夹具）。
+    double gimbal_roll_vel_rps{0};       ///< Roll 关节角速度，rad/s。
+    double gimbal_small_yaw_rad{0};      ///< 小 Yaw 关节角，rad（四轴夹具）。
+    double gimbal_small_yaw_vel_rps{0};  ///< 小 Yaw 关节角速度，rad/s。
+    bool has_roll{false};                ///< 模型存在 Roll 关节。
+    bool has_small_yaw{false};           ///< 模型存在小 Yaw 关节。
+    core::Pose3D lidar_imu_pose;  ///< front_mid360_imu 世界位姿（含安装偏移）。
+    core::Vec3d lidar_imu_linear_velocity{
+        core::Vec3d::Zero()};  ///< 雷达 IMU 原点世界线速度，m/s。
+    core::Vec3d lidar_imu_angular_velocity{
+        core::Vec3d::Zero()};  ///< 雷达 IMU 世界角速度，rad/s。
+    core::Quaterniond lidar_imu_orientation{
+        core::Quaterniond::Identity()};  ///< 雷达刚体 IMU 世界姿态。
+    core::Quaterniond chassis_imu_orientation{
+        core::Quaterniond::Identity()};  ///< 底盘 IMU 世界姿态。
+    core::Vec3d chassis_imu_angular_velocity{
+        core::Vec3d::Zero()};   ///< 底盘 IMU 角速度（IMU 系），rad/s。
+    bool has_lidar_imu{false};  ///< 存在可用的 front_mid360 刚体 IMU。
     core::Vec3d chassis_force{core::Vec3d::Zero()};  ///< 底盘坐标系驱动力，N。
     double chassis_torque_nm{0};  ///< 底盘 yaw 驱动力矩，N·m。
   };
@@ -62,6 +85,27 @@ namespace pure::simulation {
                                double max_joint_rate_rps = 12.0);
     /// @brief 返回底盘/云台最近物理反馈；初始化前抛 logic_error。
     RobotControlState controlState() const;
+    /// @brief 按传感器键读取仿真 IMU
+    /// 样本（lidar_imu/chassis_imu），按时间递增。
+    /// @param[in] sensor_key "lidar_imu"（别名 front_mid360_imu）或
+    /// "chassis_imu"。
+    /// @return 最近约 2 s 的 IMU 样本副本；未知键返回空。
+    std::vector<core::ImuSample> imuSamples(
+        const std::string& sensor_key = "lidar_imu") const;
+    /**
+     * @brief 输出雷达局部坐标系原始扫描，不使用世界真值投影点云。
+     * @param[in] header 应用层采样时间与会话；输出 header.frame 固定为 kLidar。
+     * @param[out] meta 可选扫描来源与瞬时/局部系诊断。
+     * @return 完整本地扫描；GPU 帧缺失/过期或参数非法时返回空。
+     * @note GPU 路径直接把 LaserScan 球坐标转为雷达局部笛卡尔点；CPU 回退
+     *       通过静态 SDF
+     * 射线求交后在雷达局部系按方向×距离输出，不泄露世界位姿。
+     */
+    std::optional<core::LidarScan> rawScan(const core::DataHeader& header,
+                                           LidarScanMeta* meta = nullptr) const;
+    /// @brief 设置四轴测试夹具四关节目标角，rad；不存在的轴忽略。
+    void setFourAxisGimbal(double big_yaw_rad, double roll_rad,
+                           double small_yaw_rad, double pitch_rad);
     /// @brief 返回 ScenarioControl 记录的目标物理真值；未配置时为空。
     std::vector<ActorTruth> actorTruth() const;
     /// @brief 返回物理旋转关节的理论/实测角度、速度及子链路位姿。

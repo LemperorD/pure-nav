@@ -10,11 +10,12 @@ target_link_libraries(pure_nav_driver_support INTERFACE pure_nav_core pure_nav_s
 add_subdirectory(livox_driver)
 add_subdirectory(hik_driver)
 add_library(pure_nav_sentry_protocol STATIC
-    serial_driver/src/sentry_protocol.cpp)
+    serial_driver/src/sentry_protocol.cpp
+    serial_driver/src/sentry_feedback.cpp)
 target_include_directories(pure_nav_sentry_protocol PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/serial_driver/include
     ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(pure_nav_sentry_protocol PUBLIC pure_nav_core pure_nav_shared_ring pure_nav_log)
+target_link_libraries(pure_nav_sentry_protocol PUBLIC pure_nav_core pure_nav_shared_ring pure_nav_log pure_nav_geometry)
 
 add_library(pure_nav_serial_driver STATIC
     serial_driver/src/serial_driver.cpp
@@ -37,6 +38,10 @@ if(PURE_NAV_BUILD_TESTS)
     target_include_directories(test_sentry_protocol PRIVATE ../test/test_common)
     target_link_libraries(test_sentry_protocol PRIVATE pure_nav_serial_driver)
     add_test(NAME sentry_protocol COMMAND test_sentry_protocol)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME sentry_vectors COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../test/test_driver/sentry_vectors.py
+        --check --binary $<TARGET_FILE:test_sentry_protocol>)
     add_executable(test_driver_contracts ../test/test_driver/test_driver_contracts.cpp)
     target_include_directories(test_driver_contracts PRIVATE ../test/test_common)
     target_link_libraries(test_driver_contracts PRIVATE pure_nav_driver util)

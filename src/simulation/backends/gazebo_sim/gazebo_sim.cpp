@@ -42,6 +42,7 @@ namespace pure::simulation {
     GazeboSimConfig config;
     bool active = false, initialized = false;
     double camera_horizontal_fov_rad{1.047};
+    core::Pose3D lidar_imu_from_link;
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
     std::unique_ptr<SceneRay> ray;
     std::shared_ptr<RobotControl> bridge;
@@ -135,6 +136,27 @@ namespace pure::simulation {
         }
       }
     }
+    if (!impl_->config.lidar_link.empty()) {
+      if (const auto* lidar_link = model->LinkByName(
+              impl_->config.lidar_link)) {
+        for (uint64_t sensor_index = 0;
+             sensor_index < lidar_link->SensorCount(); ++sensor_index) {
+          const auto* sensor = lidar_link->SensorByIndex(sensor_index);
+          if (!sensor) {
+            continue;
+          }
+          if (sensor->Type() == sdf::SensorType::IMU
+              || sensor->Name() == "front_mid360_imu") {
+            const auto& pose = sensor->RawPose();
+            impl_->lidar_imu_from_link.position = {
+                pose.Pos().X(), pose.Pos().Y(), pose.Pos().Z()};
+            impl_->lidar_imu_from_link.orientation = core::Quaterniond(
+                pose.Rot().W(), pose.Rot().X(), pose.Rot().Y(), pose.Rot().Z());
+            break;
+          }
+        }
+      }
+    }
     gz::sim::ServerConfig cfg;
     // Keep sensors in the model even for CPU-only runs. Rendering is optional
     // and controlled explicitly, so CI does not silently create an OpenGL GPU.
@@ -191,7 +213,8 @@ namespace pure::simulation {
     }
     cfg.SetUpdateRate(1e9);
     impl_->server = std::make_unique<gz::sim::Server>(cfg);
-    impl_->bridge = std::make_shared<RobotControl>(impl_->config);
+    impl_->bridge = std::make_shared<RobotControl>(impl_->config,
+                                                   impl_->lidar_imu_from_link);
     if (!impl_->server->AddSystem(impl_->bridge).value_or(false)) {
       throw std::runtime_error("Gazebo Sim bridge initialization failed");
     }
@@ -271,6 +294,18 @@ namespace pure::simulation {
     impl_->bridge->gimbal(yaw_rad, pitch_rad);
 #endif
   }
+  void GazeboSim::setFourAxisGimbal(double big_yaw_rad, double roll_rad,
+                                    double small_yaw_rad, double pitch_rad) {
+    (void)state();
+    if (!std::isfinite(big_yaw_rad) || !std::isfinite(roll_rad)
+        || !std::isfinite(small_yaw_rad) || !std::isfinite(pitch_rad)) {
+      throw std::invalid_argument("four-axis gimbal target must be finite");
+    }
+#ifdef PURE_NAV_HAS_GAZEBO_SIM
+    impl_->bridge->gimbalFourAxis(big_yaw_rad, roll_rad, small_yaw_rad,
+                                  pitch_rad);
+#endif
+  }
   void GazeboSim::setGimbalWorldYawHold(double world_yaw_rad, double pitch_rad,
                                         double max_joint_rate_rps) {
     (void)state();
@@ -288,6 +323,16 @@ namespace pure::simulation {
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
     return impl_->bridge->feedback();
 #else
+    return {};
+#endif
+  }
+  std::vector<core::ImuSample> GazeboSim::imuSamples(
+      const std::string& sensor_key) const {
+    (void)state();
+#ifdef PURE_NAV_HAS_GAZEBO_SIM
+    return impl_->bridge->imuSamples(sensor_key);
+#else
+    (void)sensor_key;
     return {};
 #endif
   }
@@ -420,6 +465,141 @@ namespace pure::simulation {
     }
 #endif
     return scan;
+  }
+
+  std::optional<core::LidarScan> GazeboSim::rawScan(
+      const core::DataHeader& header, LidarScanMeta* meta) const {
+    (void)state();
+    if (meta) {
+      *meta = {};
+    }
+#ifdef PURE_NAV_HAS_GAZEBO_SIM
+    core::PointCloudMap scan;
+    scan.header = header;
+    scan.header.frame = core::Frame::kLidar;
+    scan.end_ns = header.stamp_ns;
+    scan.complete = false;
+    if (impl_->config.render_sensors && !impl_->config.lidar_link.empty()) {
+      std::shared_ptr<const gz::msgs::LaserScan> message;
+      std::uint64_t sequence = 0;
+      {
+        std::lock_guard<std::mutex> lock(impl_->scan_inbox->mutex);
+        message = impl_->scan_inbox->latest;
+        sequence = impl_->scan_inbox->sequence;
+      }
+      if (!message) {
+        return std::nullopt;
+      }
+      const auto& m = *message;
+      const double time = m.header().stamp().sec()
+                        + m.header().stamp().nsec() * 1e-9;
+      if (time > state().time_s + .01 || state().time_s - time > .3) {
+        return std::nullopt;
+      }
+      const auto count = static_cast<std::uint64_t>(m.count())
+                       * m.vertical_count();
+      if (count == 0 || count > 1000000
+          || count != static_cast<std::uint64_t>(m.ranges_size())
+          || !std::isfinite(m.angle_min()) || !std::isfinite(m.angle_step())
+          || !std::isfinite(m.vertical_angle_min())
+          || !std::isfinite(m.vertical_angle_step())
+          || !std::isfinite(m.range_min()) || !std::isfinite(m.range_max())
+          || m.range_min() < 0 || m.range_max() <= m.range_min()) {
+        return std::nullopt;
+      }
+      scan.points.reserve(count);
+      for (uint32_t row = 0; row < m.vertical_count(); ++row) {
+        const double elevation = m.vertical_angle_min()
+                               + row * m.vertical_angle_step();
+        for (uint32_t col = 0; col < m.count(); ++col) {
+          const auto index = row * m.count() + col;
+          const double range = m.ranges(index);
+          if (!std::isfinite(range) || range < m.range_min()
+              || range >= m.range_max()) {
+            continue;
+          }
+          const double angle = m.angle_min() + col * m.angle_step();
+          core::LidarPoint point;
+          point.position = {
+              static_cast<float>(range * std::cos(elevation) * std::cos(angle)),
+              static_cast<float>(range * std::cos(elevation) * std::sin(angle)),
+              static_cast<float>(range * std::sin(elevation))};
+          point.intensity = index < static_cast<uint32_t>(m.intensities_size())
+                              ? static_cast<float>(m.intensities(index))
+                              : 1.f;
+          point.offset_ns = 0;
+          scan.points.push_back(point);
+        }
+      }
+      scan.complete = true;
+      if (meta) {
+        meta->from_gpu = true;
+        meta->source_time_s = time;
+        meta->source_sequence = sequence;
+        meta->instantaneous_scan = true;
+        meta->subscan_time_bias_s = 0.0;
+        meta->local_frame = true;
+      }
+      return scan;
+    }
+
+    // CPU 回退：只把射线求交距离与雷达局部方向相乘后输出，不将世界位姿或
+    // 世界系点坐标写入扫描。
+    const auto sensor = impl_->bridge->sensorPose();
+    const auto& q = sensor.orientation;
+    const auto& p = sensor.position;
+    const gz::math::Pose3d pose({p.x(), p.y(), p.z()},
+                                {q.w(), q.x(), q.y(), q.z()});
+    const auto origin = pose.Pos();
+    constexpr double pi = 3.14159265358979323846;
+    constexpr double min_range = 0.1;
+    constexpr double max_range = 40.0;
+    constexpr int rows = 32;
+    constexpr int cols = 360;
+    const double min_elevation = -0.12217304764;
+    const double max_elevation = 0.90757121104;
+    scan.points.reserve(static_cast<std::size_t>(rows)
+                        * static_cast<std::size_t>(cols));
+    for (int row = 0; row < rows; ++row) {
+      const double elevation =
+          min_elevation + (max_elevation - min_elevation) * row / (rows - 1);
+      for (int col = 0; col < cols; ++col) {
+        const double angle = col * 2.0 * pi / cols;
+        const gz::math::Vector3d local_direction(
+            std::cos(elevation) * std::cos(angle),
+            std::cos(elevation) * std::sin(angle), std::sin(elevation));
+        const auto world_direction = pose.Rot().RotateVector(local_direction);
+        impl_->ray->SetPoints(origin, origin + max_range * world_direction);
+        double distance = max_range;
+        std::string entity;
+        impl_->ray->GetIntersection(distance, entity);
+        if (entity.empty() || distance < min_range || distance >= max_range
+            || entity.find(impl_->config.model + "::") == 0) {
+          continue;
+        }
+        core::LidarPoint point;
+        point.position = {static_cast<float>(distance * local_direction.X()),
+                          static_cast<float>(distance * local_direction.Y()),
+                          static_cast<float>(distance * local_direction.Z())};
+        point.intensity = 1.f;
+        point.offset_ns = 0;
+        scan.points.push_back(point);
+      }
+    }
+    scan.complete = true;
+    if (meta) {
+      meta->from_gpu = false;
+      meta->source_time_s = state().time_s;
+      meta->source_sequence = 0;
+      meta->instantaneous_scan = true;
+      meta->subscan_time_bias_s = 0.0;
+      meta->local_frame = true;
+    }
+    return scan;
+#else
+    (void)header;
+    return std::nullopt;
+#endif
   }
 
   bool GazeboSim::rendersSensors() const noexcept {

@@ -11,7 +11,8 @@
 
 namespace pure::driver {
 
-  /// @brief 2027 哨兵电控串口协议常量（对应 Board 1 Protocol_UpperComputer v0.6 / v5）。
+  /// @brief 2027 哨兵电控串口协议常量（对应 Board 1 Protocol_UpperComputer v0.6
+  /// / v5）。
   inline constexpr std::uint8_t kSentryFrameHeader1 = 0x42u;
   inline constexpr std::uint8_t kSentryFrameHeader2 = 0x52u;
   inline constexpr std::uint8_t kSentryProtocolVersion = 0x05u;
@@ -191,8 +192,8 @@ namespace pure::driver {
   /**
    * @brief 上位机 FLU 坐标系与电控协议间的标定映射参数。
    * @note 协议约定上位机下发云台（大 Yaw）FLU 速度（+x 前、+y 左、+z 逆时针），
-   *       Board 1 在 Total_AutoAim 取负一次、Board 2 在 Set_Chassis_Speed 再取负
-   *       一次，净符号为 +1；Board 2 随后按 Angle_ChassisToCloud（顺时针为正）
+   *       Board 1 在 Total_AutoAim 取负一次、Board 2 在 Set_Chassis_Speed
+   * 再取负 一次，净符号为 +1；Board 2 随后按 Angle_ChassisToCloud（顺时针为正）
    *       转到底盘 FRD 系。若底盘板仍使用 mm/s 与 vw/300 的旧量纲，可将
    *       linear_velocity_scale 设为 1000.0、yaw_rate_scale 设为 300.0。
    */
@@ -200,16 +201,18 @@ namespace pure::driver {
     bool rotate_chassis_to_cloud{
         true};  ///< 是否将底盘系 FLU 速度旋转到大 Yaw 云台系 FLU。
     double linear_velocity_scale{
-        1.0};  ///< 线速度缩放系数（协议 SI 为 1.0；若下板按 mm/s 解算则为 1000.0）。
-    double yaw_rate_scale{
-        1.0};  ///< 角速度缩放系数（协议 SI 为 1.0；若下板除以 300 则为 300.0）。
-    double vx_sign{1.0};  ///< x 速度方向符号（+1 或 -1）。
-    double vy_sign{1.0};  ///< y 速度方向符号（+1 或 -1）。
-    double wz_sign{1.0};  ///< z 角速度方向符号（+1 或 -1）。
+        1.0};  ///< 线速度缩放系数（协议 SI 为 1.0；若下板按 mm/s 解算则为
+               ///< 1000.0）。
+    double yaw_rate_scale{1.0};  ///< 角速度缩放系数（协议 SI 为 1.0；若下板除以
+                                 ///< 300 则为 300.0）。
+    double vx_sign{1.0};         ///< x 速度方向符号（+1 或 -1）。
+    double vy_sign{1.0};         ///< y 速度方向符号（+1 或 -1）。
+    double wz_sign{1.0};         ///< z 角速度方向符号（+1 或 -1）。
 
-    double yaw_big_sign{1.0};      ///< 大 Yaw 电机正方向到 FLU 逆时针的符号。
-    double yaw_big_zero_rad{0.0};  ///< 大 Yaw 对齐底盘 +X（前）时的电机读数，rad。
-    double yaw_small_sign{1.0};    ///< 小 Yaw 电机正方向到 FLU 逆时针的符号。
+    double yaw_big_sign{1.0};  ///< 大 Yaw 电机正方向到 FLU 逆时针的符号。
+    double yaw_big_zero_rad{
+        0.0};  ///< 大 Yaw 对齐底盘 +X（前）时的电机读数，rad。
+    double yaw_small_sign{1.0};      ///< 小 Yaw 电机正方向到 FLU 逆时针的符号。
     double yaw_small_zero_rad{0.0};  ///< 小 Yaw 零位偏置，rad。
     double pitch_sign{1.0};          ///< Pitch 电机正方向到右手系的符号。
     double pitch_zero_rad{0.0};      ///< Pitch 零位偏置，rad。
@@ -224,6 +227,12 @@ namespace pure::driver {
    * @return 计算得到的 CRC8 值。
    */
   std::uint8_t sentryCrc8(const std::uint8_t* data, std::size_t size) noexcept;
+
+  /**
+   * @brief 返回 DJI CRC8 的 256 项反射查表。
+   * @return 固定长度查表常量引用，供独立向量测试逐字节核对。
+   */
+  const std::array<std::uint8_t, 256>& sentryCrc8Table() noexcept;
 
   /**
    * @brief 校验带末尾 CRC8 字节的完整协议帧。
@@ -266,8 +275,9 @@ namespace pure::driver {
    * @param[in] calibration 标定参数。
    * @return 逆时针为正的大 Yaw 夹角，rad。
    */
-  double extractBigYawCcwRad(const SentryReceivePacket& packet,
-                             const SentryFrameCalibration& calibration) noexcept;
+  double extractBigYawCcwRad(
+      const SentryReceivePacket& packet,
+      const SentryFrameCalibration& calibration) noexcept;
 
   /**
    * @brief 将 MCU 上行反馈包转换为 pure-nav 右手系云台状态。

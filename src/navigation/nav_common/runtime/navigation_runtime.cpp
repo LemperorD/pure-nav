@@ -4,6 +4,7 @@
 #include <chrono>
 #include <utility>
 
+#include "nav_common/runtime/vehicle_adapter.hpp"
 #include "perception/ROG-Map/rog_map.hpp"
 
 namespace pure::app {
@@ -124,25 +125,7 @@ namespace pure::app {
     if (config_.explicit_mount && modules_.tracking_from_base) {
       const auto t = modules_.tracking_from_base(state.header.stamp_ns,
                                                  config_.lidar_mount);
-      const double norm = t.pose.orientation.norm();
-      if (t.stamp_ns != state.header.stamp_ns || t.valid_until_ns < t.stamp_ns
-          || !t.pose.position.allFinite() || !std::isfinite(norm)
-          || std::abs(norm - 1.) > 1e-6 || !t.linear_velocity.allFinite()
-          || !t.angular_velocity.allFinite()) {
-        state.state = core::LocalizationState::kLost;
-        state.valid_until_ns = state.header.stamp_ns;
-      } else {
-        state.tracked_frame = core::Frame::kBase;
-        const auto rotation = state.pose.orientation;
-        state.linear_velocity += rotation
-                               * (state.angular_velocity.cross(t.pose.position)
-                                  + t.linear_velocity);
-        state.pose.position += rotation * t.pose.position;
-        state.pose.orientation = rotation * t.pose.orientation;
-        state.angular_velocity = t.pose.orientation.conjugate()
-                               * (state.angular_velocity + t.angular_velocity);
-        state.valid_until_ns = std::min(state.valid_until_ns, t.valid_until_ns);
-      }
+      (void)applyTrackingFromBase(state, t);
     }
 
     std::shared_ptr<const core::GridMap3D> occupancy;

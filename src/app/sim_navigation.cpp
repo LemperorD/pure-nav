@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <csignal>
 #include <filesystem>
 #include <fstream>
@@ -9,6 +10,7 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <random>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -23,15 +25,22 @@
 #include "nav_common/decision/goal_command.hpp"
 #include "nav_common/planner.hpp"
 #include "nav_common/runtime/navigation_recorder.hpp"
+#include "nav_common/runtime/vehicle_adapter.hpp"
 #include "nav_common/terrain_guard.hpp"
+#ifdef PURE_NAV_SIM_LIO
+#include "nav_common/slam.hpp"
+#include "nav_common/slam/lio_product.hpp"
+#endif
 #include "perception/ROG-Map/rog_map.hpp"
 #include "perception/terrain/dynamic_pipeline.hpp"
+#include "sentry_feedback.hpp"
 #include "simulation/backends/gazebo_classic/gazebo_classic.hpp"
 #include "simulation/backends/gazebo_sim/gazebo_sim.hpp"
 #include "simulation/backends/mujoco/mujoco.hpp"
 #include "simulation/bridge/motion_schedule.hpp"
 #include "simulation/bridge/navigation_frames.hpp"
 #include "simulation/bridge/sentry_chassis_bridge.hpp"
+#include "simulation/bridge/sim_mcu.hpp"
 #include "simulation/bridge/stuck_recovery.hpp"
 
 namespace {
@@ -236,6 +245,28 @@ namespace {
     result->init();
     return result;
   }
+
+  const char* mountName(pure::app::LidarMount mount) {
+    return mount == pure::app::LidarMount::kChassis ? "chassis" : "gimbal";
+  }
+
+  const char* switchStateName(pure::app::MountSwitchState state) {
+    switch (state) {
+      case pure::app::MountSwitchState::kReady:
+        return "ready";
+      case pure::app::MountSwitchState::kStopping:
+        return "stopping";
+      case pure::app::MountSwitchState::kValidating:
+        return "validating";
+      case pure::app::MountSwitchState::kReinitializing:
+        return "reinitializing";
+      case pure::app::MountSwitchState::kWaitingForTracking:
+        return "waiting_for_tracking";
+      case pure::app::MountSwitchState::kFailed:
+        return "failed";
+    }
+    return "unknown";
+  }
 }  // namespace
 int main(int argc, char** argv) {
   using namespace pure;
@@ -251,8 +282,28 @@ int main(int argc, char** argv) {
     std::string capture_directory, capture_label{"capture"};
     std::string ego_pattern{"none"};
     std::string dynamic_config_path;
+    std::string localization_mode{"truth"};
+    std::string mcu_profile{"si_contract"};
+    std::string mount_log_path;
+    std::string gimbal_mode{"hold"};
+    double mcu_delay_ms = 0.0, mcu_jitter_ms = 0.0;
+    double mcu_drop_rate = 0.0, mcu_reorder_rate = 0.0;
+    double mcu_zero_bias_deg = 0.0, mcu_disconnect_at_s = -1.0;
+    double mcu_uncertainty_ms = 5.0;
+    double mount_switch_at_s = -1.0;
+    double ego_stop_at_s = -1.0;
+    double lio_scan_period_ms = 50.0;
+    double lio_imu_history_ms = 500.0;
+    double scan_time_bias_ms = 0.0;
+    int lio_point_stride = 1;
+    double gimbal_sweep_amplitude_rad = 0.6;
+    double gimbal_sweep_frequency_hz = 0.25;
+    double lidar_noise_m = 0.0;
+    std::uint64_t seed = 20261226;
+    bool drive_from_mcu = false;
     double ego_speed = 0.08;
     double capture_warmup_s = 0;
+    double ego_radius_m = 1.2;
     bool dynamic_m_detector = false;
     std::optional<double> max_yaw_rate_override;
     core::ChassisMotion motion;
@@ -332,6 +383,10 @@ int main(int argc, char** argv) {
         dynamic_m_detector = true;
         continue;
       }
+      if (arg == "--drive-from-mcu") {
+        drive_from_mcu = true;
+        continue;
+      }
       if (++i == argc) {
         throw std::invalid_argument("missing argument: " + arg);
       }
@@ -400,8 +455,52 @@ int main(int argc, char** argv) {
         ego_pattern = argv[i];
       } else if (arg == "--ego-speed") {
         ego_speed = std::stod(argv[i]);
+      } else if (arg == "--ego-radius") {
+        ego_radius_m = std::stod(argv[i]);
       } else if (arg == "--dynamic-config") {
         dynamic_config_path = argv[i];
+      } else if (arg == "--localization") {
+        localization_mode = argv[i];
+      } else if (arg == "--mcu-profile") {
+        mcu_profile = argv[i];
+      } else if (arg == "--mcu-delay-ms") {
+        mcu_delay_ms = std::stod(argv[i]);
+      } else if (arg == "--mcu-jitter-ms") {
+        mcu_jitter_ms = std::stod(argv[i]);
+      } else if (arg == "--mcu-drop-rate") {
+        mcu_drop_rate = std::stod(argv[i]);
+      } else if (arg == "--mcu-reorder-rate") {
+        mcu_reorder_rate = std::stod(argv[i]);
+      } else if (arg == "--mcu-zero-bias-deg") {
+        mcu_zero_bias_deg = std::stod(argv[i]);
+      } else if (arg == "--mcu-disconnect-at-s") {
+        mcu_disconnect_at_s = std::stod(argv[i]);
+      } else if (arg == "--mcu-uncertainty-ms") {
+        mcu_uncertainty_ms = std::stod(argv[i]);
+      } else if (arg == "--mount-log") {
+        mount_log_path = argv[i];
+      } else if (arg == "--mount-switch-at-s") {
+        mount_switch_at_s = std::stod(argv[i]);
+      } else if (arg == "--ego-stop-at-s") {
+        ego_stop_at_s = std::stod(argv[i]);
+      } else if (arg == "--lio-scan-period-ms") {
+        lio_scan_period_ms = std::stod(argv[i]);
+      } else if (arg == "--lio-point-stride") {
+        lio_point_stride = std::stoi(argv[i]);
+      } else if (arg == "--lio-imu-history-ms") {
+        lio_imu_history_ms = std::stod(argv[i]);
+      } else if (arg == "--scan-time-bias-ms") {
+        scan_time_bias_ms = std::stod(argv[i]);
+      } else if (arg == "--gimbal-mode") {
+        gimbal_mode = argv[i];
+      } else if (arg == "--gimbal-sweep-amplitude") {
+        gimbal_sweep_amplitude_rad = std::stod(argv[i]);
+      } else if (arg == "--gimbal-sweep-frequency-hz") {
+        gimbal_sweep_frequency_hz = std::stod(argv[i]);
+      } else if (arg == "--lidar-noise-m") {
+        lidar_noise_m = std::stod(argv[i]);
+      } else if (arg == "--seed") {
+        seed = std::stoull(argv[i]);
       } else {
         throw std::invalid_argument("unknown option: " + arg);
       }
@@ -420,13 +519,55 @@ int main(int argc, char** argv) {
       throw std::invalid_argument("autoaim-snapshot requires autoaim-config");
     }
     if (ego_pattern != "none" && ego_pattern != "spin"
-        && ego_pattern != "translate_spin") {
+        && ego_pattern != "translate_spin" && ego_pattern != "straight"
+        && ego_pattern != "circle") {
       throw std::invalid_argument(
-          "--ego-pattern must be none, spin or translate_spin");
+          "--ego-pattern must be none, spin, translate_spin, straight or "
+          "circle");
     }
     if (!std::isfinite(ego_speed) || ego_speed < 0
         || !std::isfinite(capture_warmup_s) || capture_warmup_s < 0) {
       throw std::invalid_argument("invalid ego speed or capture warmup");
+    }
+    if (!std::isfinite(ego_radius_m) || ego_radius_m <= 0.0) {
+      throw std::invalid_argument("--ego-radius must be positive finite");
+    }
+    if (localization_mode != "truth" && localization_mode != "imu_fixture"
+        && localization_mode != "lio") {
+      throw std::invalid_argument(
+          "--localization must be truth, imu_fixture or lio");
+    }
+    if (mcu_profile != "si_contract" && mcu_profile != "firmware_snapshot") {
+      throw std::invalid_argument(
+          "--mcu-profile must be si_contract or firmware_snapshot");
+    }
+    if (gimbal_mode != "hold" && gimbal_mode != "sweep"
+        && gimbal_mode != "fixed") {
+      throw std::invalid_argument("--gimbal-mode must be hold, sweep or fixed");
+    }
+    for (const double value :
+         {mcu_delay_ms, mcu_jitter_ms, mcu_drop_rate, mcu_reorder_rate,
+          mcu_zero_bias_deg, mcu_uncertainty_ms, lio_scan_period_ms,
+          lio_imu_history_ms, scan_time_bias_ms, gimbal_sweep_amplitude_rad,
+          gimbal_sweep_frequency_hz, lidar_noise_m}) {
+      if (!std::isfinite(value)) {
+        throw std::invalid_argument("non-finite numeric option");
+      }
+    }
+    if (mcu_delay_ms < 0 || mcu_jitter_ms < 0 || mcu_drop_rate < 0
+        || mcu_drop_rate > 1 || mcu_reorder_rate < 0 || mcu_reorder_rate > 1
+        || mcu_uncertainty_ms < 0 || lio_scan_period_ms <= 0
+        || lio_imu_history_ms <= 0 || lio_point_stride <= 0 || lidar_noise_m < 0
+        || scan_time_bias_ms < 0 || scan_time_bias_ms >= lio_scan_period_ms) {
+      throw std::invalid_argument("invalid fault injection parameters");
+    }
+    if (mcu_disconnect_at_s < -1 || mount_switch_at_s < -1
+        || ego_stop_at_s < -1) {
+      throw std::invalid_argument("invalid timed option");
+    }
+    if (localization_mode != "truth" && ego_pattern == "none") {
+      ego_pattern = "straight";
+      ego_speed = 0.0;
     }
     common::recording::validateOptions(record_options);
     auto motion_schedule = simulation::MotionSchedule::parse(
@@ -435,6 +576,26 @@ int main(int argc, char** argv) {
       autoaim_snapshot = snapshot.parent_path() / "autoaim.json";
     }
     auto sim_config = simulation::loadConfig(config);
+    if (localization_mode != "truth" && sim_config.backend != "gazebosim") {
+      throw std::invalid_argument(
+          "--localization imu_fixture/lio requires Gazebo Sim backend");
+    }
+#ifndef PURE_NAV_SIM_LIO
+    if (localization_mode == "lio") {
+      throw std::invalid_argument(
+          "--localization lio requires pure_nav_slam in this build");
+    }
+#endif
+    common::VehicleCalibration vehicle_calibration;
+    if (localization_mode != "truth") {
+      if (sim_config.vehicle_frames.empty()) {
+        throw std::invalid_argument(
+            "--localization imu_fixture/lio requires "
+            "simulation.vehicle_frames");
+      }
+      vehicle_calibration = app::loadVehicleCalibration(
+          sim_config.vehicle_frames);
+    }
 #ifdef PURE_NAV_SIM_AUTOAIM
     simulation::AutoAimSimulationConfig aim_config;
     if (!autoaim_config.empty()) {
@@ -566,6 +727,139 @@ int main(int argc, char** argv) {
     }
     simulation::NavigationFrames navigation_frames(sim_config.base_height_m);
     navigation_frames.initialize(simulation.state());
+    const bool custom_localization = localization_mode != "truth";
+    app::LidarMount active_mount = sim_config.lidar_mount == "gimbal"
+                                     ? app::LidarMount::kGimbal
+                                     : app::LidarMount::kChassis;
+    std::shared_ptr<common::VehicleFrameState> feedback_frames;
+    std::unique_ptr<app::VehicleAdapter> feedback_adapter;
+    std::unique_ptr<simulation::SimMcu> sim_mcu;
+    driver::SentryFrameParser feedback_parser;
+    driver::FeedbackDecodeStats feedback_decode_stats;
+    driver::SentryFrameCalibration sentry_frame_cal{};
+    std::unique_ptr<app::MountCoordinator> mount_coordinator;
+    std::uint64_t frame_session = 1;
+    std::uint64_t feedback_sequence = 0;
+    std::uint64_t scan_sequence = 0;
+    std::ofstream mount_log;
+    bool mcu_disconnected = false;
+    bool mount_switch_requested = false;
+    std::string last_switch_state{"ready"};
+    bool last_switch_changed = false;
+    bool last_switch_cancel = false;
+    bool last_switch_reset = false;
+    bool last_feedback_received = false;
+    std::int64_t last_feedback_sample_ns = -1;
+    bool last_scan_processed = false;
+    bool last_scan_accepted = false;
+    std::size_t last_scan_points = 0;
+    bool last_scan_from_gpu = false;
+    bool last_scan_instantaneous = true;
+    double last_scan_subscan_bias_s = 0.0;
+    double last_lio_residual_rms = 0.0;
+    double last_lio_residual_p95 = 0.0;
+    std::size_t last_lio_matched = 0;
+    std::size_t last_lio_total = 0;
+    bool last_lio_valid = false;
+    std::uint64_t lio_imu_total = 0;
+    std::uint64_t lio_imu_saturated = 0;
+    std::int64_t lio_last_imu_stamp = -1;
+    core::Pose3D lio_world_from_imu;
+    bool have_lio_world = false;
+    core::NavigationState localized_state;
+    bool localized_have_state = false;
+#ifdef PURE_NAV_SIM_LIO
+    std::unique_ptr<core::ISlam> lio_slam;
+    pure::slam::PointPlaneMatchStats last_lio_stats;
+#endif
+    if (custom_localization) {
+      if (!gz_sim) {
+        throw std::invalid_argument(
+            "--localization imu_fixture/lio requires Gazebo Sim");
+      }
+      vehicle_calibration.active_mount = active_mount
+                                              == app::LidarMount::kGimbal
+                                           ? common::MountKind::kGimbal
+                                           : common::MountKind::kChassis;
+      feedback_frames = std::make_shared<common::VehicleFrameState>(
+          vehicle_calibration);
+      feedback_frames->reset(frame_session);
+      feedback_adapter = std::make_unique<app::VehicleAdapter>(
+          feedback_frames, vehicle_calibration);
+      feedback_adapter->setMount(active_mount);
+      simulation::SimMcuConfig mcu_config;
+      mcu_config.profile = mcu_profile;
+      mcu_config.delay_ms = mcu_delay_ms;
+      mcu_config.jitter_ms = mcu_jitter_ms;
+      mcu_config.drop_probability = mcu_drop_rate;
+      mcu_config.reorder_probability = mcu_reorder_rate;
+      mcu_config.yaw_big_zero_bias_deg = mcu_zero_bias_deg;
+      mcu_config.seed = seed;
+      const auto initial_control = gz_sim->controlState();
+      mcu_config.four_axis = initial_control.has_roll
+                          && initial_control.has_small_yaw;
+      sim_mcu = std::make_unique<simulation::SimMcu>(mcu_config);
+      mount_coordinator = std::make_unique<app::MountCoordinator>(
+          app::MountSwitchConfig{}, active_mount);
+#ifdef PURE_NAV_SIM_LIO
+      if (localization_mode == "lio") {
+        auto lio_factory = pure::slam::makeFactoryFor(
+            "pointlio", core::ISlam::SlamMode::kMapping, {});
+        auto lio_product = lio_factory->createTypedProduct();
+        auto* lio_ptr = dynamic_cast<core::ISlam*>(lio_product.get());
+        if (!lio_ptr) {
+          throw std::logic_error("SLAM factory returned wrong product");
+        }
+        lio_product.release();
+        lio_slam.reset(lio_ptr);
+        lio_slam->init();
+      }
+#endif
+      if (!mount_log_path.empty()) {
+        mount_log.open(mount_log_path, std::ios::trunc);
+        if (!mount_log) {
+          throw std::runtime_error("cannot open mount log: " + mount_log_path);
+        }
+      }
+    }
+    auto ingestMcuAt = [&](core::Timestamp sim_ns) {
+      if (!custom_localization || !sim_mcu || !feedback_frames || !gz_sim) {
+        return;
+      }
+      const auto control = gz_sim->controlState();
+      simulation::JointReadback joints;
+      joints.yaw_big = {control.gimbal_yaw_rad, control.gimbal_yaw_vel_rps};
+      joints.roll = {control.gimbal_roll_rad, control.gimbal_roll_vel_rps};
+      joints.yaw_small = {control.gimbal_small_yaw_rad,
+                          control.gimbal_small_yaw_vel_rps};
+      joints.pitch = {control.gimbal_pitch_rad, control.gimbal_pitch_vel_rps};
+      simulation::ImuReadback imu;
+      imu.orientation = control.chassis_imu_orientation;
+      imu.angular_velocity = control.chassis_imu_angular_velocity;
+      sim_mcu->observe(joints, imu, sim_ns);
+      while (const auto message = sim_mcu->nextUplink()) {
+        const auto receive_ns = static_cast<std::int64_t>(message->timestampNs);
+        const auto sample_ns = sim_mcu->lastUplinkSampleNs();
+        driver::ReceiveMeta meta;
+        meta.receive_ns = receive_ns;
+        meta.transport_delay_ns = receive_ns - sample_ns;
+        meta.uncertainty_ns = vehicle_calibration.uncertainty_ns;
+        meta.session = frame_session;
+        meta.sequence = ++feedback_sequence;
+        std::vector<driver::SentryReceivePacket> packets;
+        feedback_parser.feed(*message, packets);
+        for (const auto& packet : packets) {
+          const auto feedback = driver::decodeFeedback(
+              packet, meta, sentry_frame_cal, &feedback_decode_stats);
+          if (!feedback) {
+            continue;
+          }
+          (void)feedback_frames->ingest(*feedback);
+          last_feedback_received = true;
+          last_feedback_sample_ns = feedback->sample_ns;
+        }
+      }
+    };
     std::unique_ptr<app::NavigationRecorder> recorder;
     if (!record_options.directory.empty()) {
       recorder = std::make_unique<app::NavigationRecorder>(record_options);
@@ -674,13 +968,14 @@ int main(int argc, char** argv) {
     std::size_t local_calls = 0;
     std::size_t arrival_tick = 0;
     const auto initial_pose = simulation.state().pose;
+    const double run_start_time_s = simulation.state().time_s;
     const auto quatYaw = [](const core::Quaterniond& q) {
       return std::atan2(2.0 * (q.w() * q.z() + q.x() * q.y()),
                         1.0 - 2.0 * (q.y() * q.y() + q.z() * q.z()));
     };
     const double hold_world_yaw = quatYaw(initial_pose.orientation);
     bool world_yaw_hold_active = false;
-    if (gz_sim) {
+    if (gz_sim && gimbal_mode == "hold") {
 #ifdef PURE_NAV_SIM_AUTOAIM
       if (!autoaim) {
         gz_sim->setGimbalWorldYawHold(
@@ -693,6 +988,21 @@ int main(int argc, char** argv) {
       world_yaw_hold_active = true;
 #endif
     }
+    auto updateGimbalMode = [&](double sim_time_s) {
+      if (!gz_sim || gimbal_mode == "hold") {
+        return;
+      }
+      if (gimbal_mode == "sweep") {
+        const double angle = gimbal_sweep_amplitude_rad
+                           * std::sin(2.0 * 3.14159265358979323846
+                                      * gimbal_sweep_frequency_hz * sim_time_s);
+        gz_sim->setGimbal(angle, 0.0);
+      } else if (gimbal_mode == "fixed") {
+        gz_sim->setGimbal(0.0, 0.0);
+      }
+    };
+    std::mt19937_64 lidar_rng(seed);
+    std::normal_distribution<double> lidar_range_noise(0.0, lidar_noise_m);
     simulation::SentryChassisBridge sentry_bridge;
     double max_measured_yaw_rate = 0.0;
     double max_gimbal_world_yaw_drift = 0.0;
@@ -709,16 +1019,275 @@ int main(int argc, char** argv) {
     const auto total_ticks = static_cast<std::size_t>(duration / .02);
     while (!stopping && (duration == 0 || tick < total_ticks)) {
       const auto truth = simulation.state();
+      const double elapsed_s = truth.time_s - run_start_time_s;
       path_length += (truth.pose.position - previous_position).head<2>().norm();
       previous_position = truth.pose.position;
       // 控制与规划统一使用确定性 20 ms 逻辑时钟，避免实时调度抖动误触发
       // 控制器历史复位并打断小陀螺角加速度斜坡。
-      const auto now = clock_origin
-                     + static_cast<core::Timestamp>(tick) * 20000000;
+      const core::Timestamp now =
+          custom_localization
+              ? static_cast<core::Timestamp>(std::llround(truth.time_s * 1e9))
+              : clock_origin + static_cast<core::Timestamp>(tick) * 20000000;
       motion_schedule.advance(tick * 0.02, motion);
-      const auto odom = navigation_frames.odometry(
-          truth, {now, tick + 1, session, core::Frame::kOdom});
-      state = navigation_frames.mapState(odom);
+      if (custom_localization) {
+        if (!mcu_disconnected && mcu_disconnect_at_s >= 0
+            && elapsed_s >= mcu_disconnect_at_s) {
+          sim_mcu->setConnected(false);
+          mcu_disconnected = true;
+        }
+        ingestMcuAt(now);
+        last_scan_processed = false;
+        last_scan_accepted = false;
+        last_scan_points = 0;
+        last_scan_from_gpu = false;
+        last_scan_instantaneous = true;
+        last_scan_subscan_bias_s = 0.0;
+        last_lio_valid = false;
+        const auto control = gz_sim->controlState();
+        if (localization_mode == "imu_fixture") {
+          core::NavigationState imu_state;
+          imu_state.header = {now, static_cast<std::uint64_t>(tick + 1),
+                              frame_session, core::Frame::kMap};
+          imu_state.scan_sequence = tick + 1;
+          imu_state.scan_session = frame_session;
+          imu_state.pose = control.lidar_imu_pose;
+          imu_state.pose.orientation.normalize();
+          imu_state.linear_velocity = control.lidar_imu_linear_velocity;
+          imu_state.angular_velocity =
+              imu_state.pose.orientation.toRotationMatrix().transpose()
+              * control.lidar_imu_angular_velocity;
+          imu_state.tracked_frame = core::Frame::kImu;
+          imu_state.state = core::LocalizationState::kTracking;
+          imu_state.valid_until_ns = now + 100000000;
+          const auto tracking = feedback_adapter->trackingFromBase(
+              now, active_mount);
+          const bool applied = app::applyTrackingFromBase(imu_state, tracking);
+          imu_state.state = applied ? core::LocalizationState::kTracking
+                                    : core::LocalizationState::kLost;
+          state = imu_state;
+          localized_state = state;
+          localized_have_state = true;
+          last_scan_processed = true;
+          last_scan_accepted = applied;
+          last_lio_valid = applied;
+          last_lio_total = 0;
+          last_lio_matched = 0;
+          last_lio_residual_rms = 0.0;
+          last_lio_residual_p95 = 0.0;
+        } else {
+          const int period_ticks = std::max(
+              1, static_cast<int>(std::lround(lio_scan_period_ms / 20.0)));
+          if (tick % period_ticks == 0) {
+            last_scan_processed = true;
+            if (!have_lio_world) {
+              lio_world_from_imu = control.lidar_imu_pose;
+              lio_world_from_imu.orientation.normalize();
+              have_lio_world = true;
+            }
+            const std::int64_t bias_ns = static_cast<std::int64_t>(
+                std::llround(scan_time_bias_ms * 1e6));
+            core::DataHeader scan_header{now - bias_ns, ++scan_sequence,
+                                         frame_session, core::Frame::kLidar};
+            simulation::LidarScanMeta scan_meta;
+            auto raw = gz_sim->rawScan(scan_header, &scan_meta);
+            last_scan_from_gpu = scan_meta.from_gpu;
+            last_scan_instantaneous = scan_meta.instantaneous_scan;
+            last_scan_subscan_bias_s = scan_meta.subscan_time_bias_s;
+            if (raw && raw->complete && !raw->points.empty()) {
+              if (lidar_noise_m > 0.0) {
+                for (auto& point : raw->points) {
+                  const Eigen::Vector3d local_point(point.position.x(),
+                                                    point.position.y(),
+                                                    point.position.z());
+                  const double range = local_point.norm();
+                  if (range <= 1e-6) {
+                    continue;
+                  }
+                  const double noisy_range = range
+                                           + lidar_range_noise(lidar_rng);
+                  if (noisy_range > 0.05) {
+                    const Eigen::Vector3d noisy = local_point
+                                                * (noisy_range / range);
+                    point.position = {static_cast<float>(noisy.x()),
+                                      static_cast<float>(noisy.y()),
+                                      static_cast<float>(noisy.z())};
+                  }
+                }
+              }
+              if (lio_point_stride > 1) {
+                std::vector<core::LidarPoint> sampled;
+                sampled.reserve((raw->points.size()
+                                 + static_cast<std::size_t>(lio_point_stride)
+                                 - 1)
+                                / static_cast<std::size_t>(lio_point_stride));
+                for (std::size_t index = 0; index < raw->points.size();
+                     index += static_cast<std::size_t>(lio_point_stride)) {
+                  sampled.push_back(raw->points[index]);
+                }
+                raw->points = std::move(sampled);
+              }
+              last_scan_points = raw->points.size();
+              const auto all_imu = gz_sim->imuSamples("lidar_imu");
+              std::vector<core::ImuSample> imu;
+              const std::int64_t min_stamp =
+                  now
+                  - static_cast<std::int64_t>(
+                      std::llround(lio_imu_history_ms * 1e6));
+              for (const auto& sample : all_imu) {
+                if (sample.header.stamp_ns > now
+                    || sample.header.stamp_ns < min_stamp) {
+                  continue;
+                }
+                imu.push_back(sample);
+                if (sample.header.stamp_ns > lio_last_imu_stamp) {
+                  ++lio_imu_total;
+                  if (sample.angular_velocity.norm() > 35.0
+                      || sample.acceleration.norm() > 29.41995) {
+                    ++lio_imu_saturated;
+                  }
+                  lio_last_imu_stamp = sample.header.stamp_ns;
+                }
+              }
+              if (imu.size() >= 2) {
+                core::LocalizationInput lio_input;
+                lio_input.scan = *raw;
+                lio_input.imu = std::move(imu);
+                const auto lio_state = lio_slam->localize(lio_input);
+                core::NavigationState imu_world = lio_state;
+                const Eigen::Matrix3d rotation_wm =
+                    lio_world_from_imu.orientation.toRotationMatrix();
+                imu_world.pose.position = lio_world_from_imu.position
+                                        + rotation_wm * lio_state.pose.position;
+                imu_world.pose.orientation = lio_world_from_imu.orientation
+                                           * lio_state.pose.orientation;
+                imu_world.pose.orientation.normalize();
+                imu_world.linear_velocity = rotation_wm
+                                          * lio_state.linear_velocity;
+                imu_world.angular_velocity = lio_state.angular_velocity;
+                imu_world.header.frame = core::Frame::kMap;
+                imu_world.header.session = frame_session;
+                imu_world.tracked_frame = core::Frame::kImu;
+                imu_world.valid_until_ns = lio_state.valid_until_ns;
+                const auto tracking = feedback_adapter->trackingFromBase(
+                    imu_world.header.stamp_ns, active_mount);
+                const bool applied = app::applyTrackingFromBase(imu_world,
+                                                                tracking);
+                if (!applied) {
+                  imu_world.state = core::LocalizationState::kLost;
+                }
+                state = imu_world;
+                localized_state = state;
+                localized_have_state = true;
+                last_scan_accepted = true;
+                last_lio_valid = applied
+                              && state.state
+                                     == core::LocalizationState::kTracking;
+#ifdef PURE_NAV_SIM_LIO
+                if (auto* lio_typed = dynamic_cast<pure::slam::LioSlam*>(
+                        lio_slam.get())) {
+                  last_lio_stats = lio_typed->lastMatchStats();
+                  last_lio_total = last_lio_stats.total_points;
+                  last_lio_matched = last_lio_stats.matched_points;
+                  last_lio_residual_rms = last_lio_stats.residual_rms_m;
+                  last_lio_residual_p95 = last_lio_stats.residual_p95_m;
+                }
+#else
+                last_lio_total = 0;
+                last_lio_matched = 0;
+                last_lio_residual_rms = 0.0;
+                last_lio_residual_p95 = 0.0;
+#endif
+              } else {
+                core::NavigationState lost;
+                lost.header = {scan_header.stamp_ns, scan_header.sequence,
+                               frame_session, core::Frame::kMap};
+                lost.state = core::LocalizationState::kLost;
+                lost.valid_until_ns = scan_header.stamp_ns;
+                state = lost;
+                localized_state = state;
+                localized_have_state = true;
+                last_lio_total = 0;
+                last_lio_matched = 0;
+                last_lio_residual_rms = 0.0;
+                last_lio_residual_p95 = 0.0;
+              }
+            } else {
+              core::NavigationState lost;
+              lost.header = {scan_header.stamp_ns, scan_header.sequence,
+                             frame_session, core::Frame::kMap};
+              lost.state = core::LocalizationState::kLost;
+              lost.valid_until_ns = scan_header.stamp_ns;
+              state = lost;
+              localized_state = state;
+              localized_have_state = true;
+              last_lio_total = 0;
+              last_lio_matched = 0;
+              last_lio_residual_rms = 0.0;
+              last_lio_residual_p95 = 0.0;
+            }
+          } else if (localized_have_state) {
+            state = localized_state;
+          }
+        }
+        if (mount_coordinator) {
+          if (mount_switch_at_s >= 0 && !mount_switch_requested
+              && elapsed_s >= mount_switch_at_s) {
+            const auto target_mount = active_mount == app::LidarMount::kChassis
+                                        ? app::LidarMount::kGimbal
+                                        : app::LidarMount::kChassis;
+            const auto res = mount_coordinator->request(target_mount, 1);
+            mount_switch_requested = true;
+            last_switch_state = switchStateName(res.state);
+            last_switch_changed = res.changed;
+            last_switch_cancel = res.cancel_command;
+            last_switch_reset = res.reset_history;
+          }
+          if (mount_coordinator->state() != app::MountSwitchState::kReady) {
+            const double linear_speed = truth.linear_velocity.head<2>().norm();
+            const double angular_speed = truth.angular_velocity.norm();
+            const bool tracking_valid =
+                localized_have_state
+                && state.state == core::LocalizationState::kTracking;
+            const auto res = mount_coordinator->update(
+                now, linear_speed, angular_speed, true, tracking_valid);
+            last_switch_state = switchStateName(res.state);
+            last_switch_changed = res.changed;
+            last_switch_cancel = res.cancel_command;
+            last_switch_reset = res.reset_history;
+            if (res.reset_history) {
+              active_mount = mount_coordinator->activeMount();
+              feedback_adapter->setMount(active_mount);
+              frame_session = mount_coordinator->session() + 1;
+              feedback_frames->reset(frame_session);
+              feedback_parser.reset();
+              feedback_decode_stats = {};
+              feedback_sequence = 0;
+              scan_sequence = 0;
+              lio_last_imu_stamp = -1;
+#ifdef PURE_NAV_SIM_LIO
+              if (lio_slam) {
+                lio_slam->init();
+              }
+#endif
+              have_lio_world = false;
+              localized_have_state = false;
+              state.state = core::LocalizationState::kLost;
+              state.valid_until_ns = now;
+              state.header.stamp_ns = now;
+              state.header.session = frame_session;
+            }
+          } else {
+            last_switch_state = "ready";
+            last_switch_changed = false;
+            last_switch_cancel = false;
+            last_switch_reset = false;
+          }
+        }
+      } else {
+        const auto odom = navigation_frames.odometry(
+            truth, {now, tick + 1, session, core::Frame::kOdom});
+        state = navigation_frames.mapState(odom);
+      }
 #ifdef PURE_NAV_SIM_AUTOAIM
       if (autoaim) {
         timed(profile, profile_stages, "autoaim",
@@ -730,7 +1299,7 @@ int main(int argc, char** argv) {
       if (recorder) {
         recorder->recordState(state);
       }
-      if (tick % 10 == 0) {
+      if (tick % 10 == 0 && (!custom_localization || capture_enabled)) {
         terrain = timed(profile, profile_stages, "terrain_truth",
                         [&] { return terrainTruth(state.header); });
         surface = timed(profile, profile_stages, "surface_snapshot", [&] {
@@ -821,23 +1390,241 @@ int main(int argc, char** argv) {
       if (ego_pattern != "none") {
         core::Vec3d linear = core::Vec3d::Zero();
         core::Vec3d angular = core::Vec3d::Zero();
-        if (ego_pattern == "translate_spin") {
+        if (ego_pattern == "circle") {
+          const double initial_yaw = quatYaw(initial_pose.orientation);
+          const Eigen::Vector2d left(-std::sin(initial_yaw),
+                                     std::cos(initial_yaw));
+          const Eigen::Vector2d center = initial_pose.position.head<2>()
+                                       + left * ego_radius_m;
+          Eigen::Vector2d relative = truth.pose.position.head<2>() - center;
+          if (relative.norm() < 1e-6) {
+            relative = initial_pose.position.head<2>() - center;
+          }
+          Eigen::Vector2d tangent(-relative.y(), relative.x());
+          if (tangent.norm() > 1e-9) {
+            tangent.normalize();
+          }
+          const core::Vec3d world_velocity(ego_speed * tangent.x(),
+                                           ego_speed * tangent.y(), 0.0);
+          linear = truth.pose.orientation.conjugate() * world_velocity;
+          linear.z() = 0.0;
+          angular.z() = ego_speed / ego_radius_m;
+        } else if (ego_pattern == "translate_spin"
+                   || ego_pattern == "straight") {
           const core::Vec3d world_velocity(ego_speed, 0, 0);
           linear = truth.pose.orientation.conjugate() * world_velocity;
           linear.z() = 0;
         }
-        if (motion.mode == core::ChassisMotionMode::kSpin) {
+        if (ego_pattern != "straight"
+            && motion.mode == core::ChassisMotionMode::kSpin) {
           angular.z() = motion.spin_rate_rps;
+        }
+        if (ego_stop_at_s >= 0 && elapsed_s >= ego_stop_at_s) {
+          linear.setZero();
+          angular.setZero();
+        }
+        updateGimbalMode(elapsed_s);
+        bool diag_allowed = false;
+        bool diag_downlink = false;
+        bool diag_decoded_valid = false;
+        double packet_vx = 0.0, packet_vy = 0.0, packet_yaw = 0.0;
+        double decoded_vx = 0.0, decoded_vy = 0.0, decoded_yaw = 0.0;
+        const double desired_vx = linear.x();
+        const double desired_vy = linear.y();
+        const double desired_yaw = angular.z();
+        bool diag_board1_auto_aim = false;
+        bool diag_board1_total = false;
+        bool diag_full_auto_branch = false;
+        bool diag_fallback_branch = false;
+        double diag_linear_scale = 1.0;
+        double diag_yaw_scale = 1.0;
+        if (custom_localization) {
+          core::ChassisCommand diagnostic;
+          diagnostic.status = core::DataStatus::kValid;
+          diagnostic.header.frame = core::Frame::kBase;
+          diagnostic.header.stamp_ns = now;
+          diagnostic.valid_until_ns = now + 100000000;
+          diagnostic.linear_velocity = linear;
+          diagnostic.yaw_rate_rps = angular.z();
+          driver::SentrySendPacket packet{};
+          diag_allowed = feedback_adapter->fillChassisCommand(diagnostic, now,
+                                                              packet);
+          if (mcu_disconnected) {
+            diag_allowed = false;
+            packet.displacement_target_velocity_x = 0.0f;
+            packet.displacement_target_velocity_y = 0.0f;
+            packet.displacement_target_velocity_yaw = 0.0f;
+          }
+          packet_vx = packet.displacement_target_velocity_x;
+          packet_vy = packet.displacement_target_velocity_y;
+          packet_yaw = packet.displacement_target_velocity_yaw;
+          auto downlink = driver::encodeSentryDownlink(
+              packet, static_cast<std::uint64_t>(now));
+          diag_downlink = sim_mcu->accept(downlink, now);
+          const auto& decoded = sim_mcu->lastCommand();
+          diag_decoded_valid = diag_downlink && decoded.valid;
+          decoded_vx = decoded.linear.x();
+          decoded_vy = decoded.linear.y();
+          decoded_yaw = decoded.yaw_rate_rps;
+          diag_board1_auto_aim = decoded.board1_auto_aim_flag;
+          diag_board1_total = decoded.board1_total_or_partial_flag;
+          diag_full_auto_branch = decoded.board2_full_auto_branch;
+          diag_fallback_branch = decoded.fallback_branch_used;
+          diag_linear_scale = decoded.linear_scale_applied;
+          diag_yaw_scale = decoded.yaw_rate_scale_applied;
+          if (drive_from_mcu) {
+            if (diag_decoded_valid) {
+              linear = decoded.linear;
+              angular = {0.0, 0.0, decoded.yaw_rate_rps};
+            } else {
+              linear.setZero();
+              angular.setZero();
+            }
+          }
         }
         last_commanded_yaw_rate = angular.z();
         max_measured_yaw_rate = std::max(max_measured_yaw_rate,
                                          std::abs(state.angular_velocity.z()));
+        if (gz_sim && world_yaw_hold_active) {
+          const double chassis_yaw = quatYaw(truth.pose.orientation);
+          const double gimbal_world_yaw = chassis_yaw
+                                        + gz_sim->controlState().gimbal_yaw_rad;
+          const double drift = std::abs(std::remainder(
+              gimbal_world_yaw - hold_world_yaw, 2.0 * std::acos(-1.0)));
+          max_gimbal_world_yaw_drift = std::max(max_gimbal_world_yaw_drift,
+                                                drift);
+        }
+        if (mount_log && mount_log.is_open()) {
+          const auto& truth_orientation = truth.pose.orientation;
+          const Eigen::Vector3d truth_body_omega = truth_orientation.conjugate()
+                                                 * truth.angular_velocity;
+          const auto& state_pose = state.pose;
+          const auto feedback_age_ms =
+              last_feedback_received
+                  ? static_cast<double>(now - last_feedback_sample_ns) * 1e-6
+                  : -1.0;
+          mount_log
+              << std::setprecision(12) << "{\"sim_time_s\":" << truth.time_s
+              << ",\"elapsed_s\":" << elapsed_s
+              << ",\"stamp_ns\":" << state.header.stamp_ns
+              << ",\"now_ns\":" << now << ",\"localization\":\""
+              << localization_mode << "\""
+              << ",\"mount\":\"" << mountName(active_mount) << "\""
+              << ",\"session\":" << frame_session
+              << ",\"loc_state\":" << static_cast<int>(state.state)
+              << ",\"tracking_valid\":"
+              << (state.state == core::LocalizationState::kTracking ? "true"
+                                                                    : "false")
+              << ",\"scan_processed\":"
+              << (last_scan_processed ? "true" : "false")
+              << ",\"scan_accepted\":"
+              << (last_scan_accepted ? "true" : "false")
+              << ",\"scan_points\":" << last_scan_points
+              << ",\"scan_from_gpu\":"
+              << (last_scan_from_gpu ? "true" : "false")
+              << ",\"scan_instantaneous\":"
+              << (last_scan_instantaneous ? "true" : "false")
+              << ",\"scan_subscan_bias_s\":" << last_scan_subscan_bias_s
+              << ",\"truth\":{\"x\":" << truth.pose.position.x()
+              << ",\"y\":" << truth.pose.position.y()
+              << ",\"z\":" << truth.pose.position.z()
+              << ",\"qw\":" << truth_orientation.w()
+              << ",\"qx\":" << truth_orientation.x()
+              << ",\"qy\":" << truth_orientation.y()
+              << ",\"qz\":" << truth_orientation.z()
+              << ",\"vx\":" << truth.linear_velocity.x()
+              << ",\"vy\":" << truth.linear_velocity.y()
+              << ",\"vz\":" << truth.linear_velocity.z()
+              << ",\"wx\":" << truth.angular_velocity.x()
+              << ",\"wy\":" << truth.angular_velocity.y()
+              << ",\"wz\":" << truth.angular_velocity.z()
+              << ",\"wbx\":" << truth_body_omega.x()
+              << ",\"wby\":" << truth_body_omega.y()
+              << ",\"wbz\":" << truth_body_omega.z()
+              << "},\"state\":{\"x\":" << state_pose.position.x()
+              << ",\"y\":" << state_pose.position.y()
+              << ",\"z\":" << state_pose.position.z()
+              << ",\"qw\":" << state_pose.orientation.w()
+              << ",\"qx\":" << state_pose.orientation.x()
+              << ",\"qy\":" << state_pose.orientation.y()
+              << ",\"qz\":" << state_pose.orientation.z()
+              << ",\"vx\":" << state.linear_velocity.x()
+              << ",\"vy\":" << state.linear_velocity.y()
+              << ",\"vz\":" << state.linear_velocity.z()
+              << ",\"wx\":" << state.angular_velocity.x()
+              << ",\"wy\":" << state.angular_velocity.y()
+              << ",\"wz\":" << state.angular_velocity.z()
+              << "},\"mcu\":{\"history_size\":"
+              << (feedback_frames ? feedback_frames->historySize() : 0)
+              << ",\"mark_dropped_frames\":"
+              << (feedback_frames ? feedback_frames->droppedFrames() : 0)
+              << ",\"uplink_frames\":"
+              << (sim_mcu ? sim_mcu->stats().uplink_frames : 0)
+              << ",\"dropped_frames\":"
+              << (sim_mcu ? sim_mcu->stats().dropped_frames : 0)
+              << ",\"reordered_frames\":"
+              << (sim_mcu ? sim_mcu->stats().reordered_frames : 0)
+              << ",\"delivered_frames\":"
+              << (sim_mcu ? sim_mcu->stats().delivered_frames : 0)
+              << ",\"downlink_accepted\":"
+              << (sim_mcu ? sim_mcu->stats().downlink_accepted : 0)
+              << ",\"downlink_crc_errors\":"
+              << (sim_mcu ? sim_mcu->stats().downlink_crc_errors : 0)
+              << ",\"decode_invalid\":" << feedback_decode_stats.invalid_packets
+              << ",\"feedback_age_ms\":" << feedback_age_ms
+              << "},\"command\":{\"allowed\":"
+              << (diag_allowed ? "true" : "false")
+              << ",\"downlink_ok\":" << (diag_downlink ? "true" : "false")
+              << ",\"decoded_valid\":"
+              << (diag_decoded_valid ? "true" : "false")
+              << ",\"packet_vx\":" << packet_vx
+              << ",\"packet_vy\":" << packet_vy
+              << ",\"packet_yaw\":" << packet_yaw
+              << ",\"desired_vx\":" << desired_vx
+              << ",\"desired_vy\":" << desired_vy
+              << ",\"desired_yaw\":" << desired_yaw
+              << ",\"decoded_vx\":" << decoded_vx
+              << ",\"decoded_vy\":" << decoded_vy
+              << ",\"decoded_yaw\":" << decoded_yaw
+              << ",\"board1_auto_aim_flag\":"
+              << (diag_board1_auto_aim ? "true" : "false")
+              << ",\"board1_total_flag\":"
+              << (diag_board1_total ? "true" : "false")
+              << ",\"full_auto_branch\":"
+              << (diag_full_auto_branch ? "true" : "false")
+              << ",\"fallback_branch\":"
+              << (diag_fallback_branch ? "true" : "false")
+              << ",\"linear_scale\":" << diag_linear_scale
+              << ",\"yaw_scale\":" << diag_yaw_scale
+              << ",\"drive_from_mcu\":" << (drive_from_mcu ? "true" : "false")
+              << "},\"lio\":{\"matched\":" << last_lio_matched
+              << ",\"total\":" << last_lio_total
+              << ",\"residual_rms\":" << last_lio_residual_rms
+              << ",\"residual_p95\":" << last_lio_residual_p95
+              << ",\"valid\":" << (last_lio_valid ? "true" : "false")
+              << ",\"imu_samples\":" << lio_imu_total
+              << ",\"imu_saturated\":" << lio_imu_saturated
+              << "},\"switch\":{\"state\":\"" << last_switch_state
+              << "\",\"requested\":"
+              << (mount_switch_requested ? "true" : "false")
+              << ",\"changed\":" << (last_switch_changed ? "true" : "false")
+              << ",\"cancel_command\":"
+              << (last_switch_cancel ? "true" : "false")
+              << ",\"reset_history\":" << (last_switch_reset ? "true" : "false")
+              << "}}\n";
+        }
         simulation.setVelocity(linear, angular);
         previous_tracking_speed = linear.head<2>().norm();
         ++tick;
         timed(profile, profile_stages, "physics", [&] {
           for (int i = 0; i < 20; ++i) {
             simulation.step();
+            if (custom_localization) {
+              const auto next_state = simulation.state();
+              const auto step_ns = static_cast<core::Timestamp>(
+                  std::llround(next_state.time_s * 1e9));
+              ingestMcuAt(step_ns);
+            }
           }
         });
         if (!fast) {
@@ -1064,6 +1851,9 @@ int main(int argc, char** argv) {
     simulation.setVelocity(core::Vec3d::Zero(), core::Vec3d::Zero());
     simulation.step();
     const auto final = simulation.state();
+    if (mount_log.is_open()) {
+      mount_log.close();
+    }
 #ifdef PURE_NAV_SIM_AUTOAIM
     if (autoaim) {
       autoaim->stop(
@@ -1122,6 +1912,20 @@ int main(int argc, char** argv) {
         << ",\"gimbal_world_yaw_drift_rad\":" << max_gimbal_world_yaw_drift
         << ",\"sentry_protocol_frames\":" << sentry_bridge.frames()
         << ",\"sentry_protocol_crc_errors\":" << sentry_bridge.crcErrors()
+        << ",\"localization\":\"" << localization_mode << "\""
+        << ",\"lidar_mount\":\"" << mountName(active_mount) << "\""
+        << ",\"mcu_profile\":\"" << mcu_profile << "\""
+        << ",\"mcu_delay_ms\":" << mcu_delay_ms
+        << ",\"mcu_jitter_ms\":" << mcu_jitter_ms
+        << ",\"mcu_drop_rate\":" << mcu_drop_rate
+        << ",\"mcu_zero_bias_deg\":" << mcu_zero_bias_deg
+        << ",\"lio_scan_period_ms\":" << lio_scan_period_ms
+        << ",\"lio_point_stride\":" << lio_point_stride
+        << ",\"lio_imu_samples\":" << lio_imu_total
+        << ",\"lio_imu_saturated\":" << lio_imu_saturated
+        << ",\"lidar_noise_m\":" << lidar_noise_m
+        << ",\"scan_time_bias_ms\":" << scan_time_bias_ms
+        << ",\"seed\":" << seed << ",\"mount_log\":\"" << mount_log_path << "\""
         << ",\"position\":[" << final.pose.position.x() << ','
         << final.pose.position.y() << ',' << final.pose.position.z() << ']';
 #ifdef PURE_NAV_SIM_AUTOAIM

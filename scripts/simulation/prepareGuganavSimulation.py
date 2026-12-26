@@ -30,6 +30,8 @@ ROBOTS = ROOT / 'assets/simulation/robots'
 GUGANAV_ROBOTS = ('simulation_robot', 'pb2025_infantry_robot',
                   'pb2025_sentry_robot', 'buaa2026_sentry_robot')
 ROBOT_NAMES = GUGANAV_ROBOTS + ('mujoco_sentry_robot',)
+FOUR_AXIS_ROBOT = 'sentry_four_axis'
+ROBOT_NAMES = ROBOT_NAMES + (FOUR_AXIS_ROBOT,)
 WORLD_SPECS = world_catalog.discover_worlds(ROOT)
 WORLD_NAMES = tuple(sorted(WORLD_SPECS))
 
@@ -47,6 +49,353 @@ def save_xml(root, path):
 
 def _role(robot_name: str) -> str:
     return 'sentry' if 'sentry' in robot_name else 'infantry'
+
+
+def _identity():
+    return [[1.0 if i == j else 0.0 for j in range(4)] for i in range(4)]
+
+
+def _matmul(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(4)) for j in range(4)]
+            for i in range(4)]
+
+
+def _rigid_inverse(m):
+    rt = [[m[j][i] for j in range(3)] for i in range(3)]
+    inv = _identity()
+    for i in range(3):
+        for j in range(3):
+            inv[i][j] = rt[i][j]
+        inv[i][3] = -(rt[i][0] * m[0][3] + rt[i][1] * m[1][3]
+                      + rt[i][2] * m[2][3])
+    return inv
+
+
+def _axis_rotation(axis, angle):
+    c, s = math.cos(angle), math.sin(angle)
+    if axis == 'x':
+        return [[1, 0, 0, 0], [0, c, -s, 0], [0, s, c, 0], [0, 0, 0, 1]]
+    if axis == 'y':
+        return [[c, 0, s, 0], [0, 1, 0, 0], [-s, 0, c, 0], [0, 0, 0, 1]]
+    return [[c, -s, 0, 0], [s, c, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
+
+
+def _pose_to_matrix(text):
+    values = [float(v) for v in (text or '0 0 0 0 0 0').split()]
+    if len(values) < 6:
+        values = values + [0.0] * (6 - len(values))
+    x, y, z, roll, pitch, yaw = values[:6]
+    matrix = _matmul(_axis_rotation('z', yaw),
+                     _matmul(_axis_rotation('y', pitch),
+                             _axis_rotation('x', roll)))
+    matrix[0][3], matrix[1][3], matrix[2][3] = x, y, z
+    return matrix
+
+
+def _matrix_to_pose_text(matrix):
+    r = matrix
+    pitch = math.asin(max(-1.0, min(1.0, -r[2][0])))
+    if abs(math.cos(pitch)) > 1e-8:
+        roll = math.atan2(r[2][1], r[2][2])
+        yaw = math.atan2(r[1][0], r[0][0])
+    else:
+        roll = 0.0
+        yaw = math.atan2(-r[0][1], r[1][1])
+    return ' '.join(f'{v:.12g}' for v in
+                    (r[0][3], r[1][3], r[2][3], roll, pitch, yaw))
+
+
+def _matrix_to_quaternion(matrix):
+    r = matrix
+    trace = r[0][0] + r[1][1] + r[2][2]
+    if trace > 0.0:
+        s = math.sqrt(trace + 1.0) * 2.0
+        w = 0.25 * s
+        x = (r[2][1] - r[1][2]) / s
+        y = (r[0][2] - r[2][0]) / s
+        z = (r[1][0] - r[0][1]) / s
+    elif r[0][0] > r[1][1] and r[0][0] > r[2][2]:
+        s = math.sqrt(1.0 + r[0][0] - r[1][1] - r[2][2]) * 2.0
+        w = (r[2][1] - r[1][2]) / s
+        x = 0.25 * s
+        y = (r[0][1] + r[1][0]) / s
+        z = (r[0][2] + r[2][0]) / s
+    elif r[1][1] > r[2][2]:
+        s = math.sqrt(1.0 + r[1][1] - r[0][0] - r[2][2]) * 2.0
+        w = (r[0][2] - r[2][0]) / s
+        x = (r[0][1] + r[1][0]) / s
+        y = 0.25 * s
+        z = (r[1][2] + r[2][1]) / s
+    else:
+        s = math.sqrt(1.0 + r[2][2] - r[0][0] - r[1][1]) * 2.0
+        w = (r[1][0] - r[0][1]) / s
+        x = (r[0][2] + r[2][0]) / s
+        y = (r[1][2] + r[2][1]) / s
+        z = 0.25 * s
+    norm = math.sqrt(x * x + y * y + z * z + w * w)
+    return [x / norm, y / norm, z / norm, w / norm]
+
+
+def _pose_yaml(matrix):
+    q = _matrix_to_quaternion(matrix)
+    return {
+        'position_m': [matrix[0][3], matrix[1][3], matrix[2][3]],
+        'orientation_xyzw': q,
+    }
+
+
+def _model_frames(model):
+    nodes = {}
+    for tag in ('link', 'joint', 'frame'):
+        for element in model.findall(tag):
+            name = element.get('name')
+            pose = element.find('pose')
+            ref = pose.get('relative_to') if pose is not None else None
+            if ref is None:
+                if tag == 'joint':
+                    ref = element.findtext('parent')
+                elif tag == 'frame':
+                    ref = element.get('attached_to')
+            nodes[name] = {
+                'tag': tag,
+                'matrix': _pose_to_matrix(pose.text if pose is not None
+                                          else None),
+                'ref': ref,
+            }
+    cache = {}
+
+    def resolve(name):
+        if name in cache:
+            return cache[name]
+        if name in (None, '__model__', 'world'):
+            return _identity()
+        if name not in nodes:
+            raise ValueError(f'unknown SDF frame reference: {name}')
+        node = nodes[name]
+        ref = node['ref']
+        if ref is None and node['tag'] == 'link':
+            # Fallback to parent joint whose child link matches name.
+            for element in model.findall('joint'):
+                if element.findtext('child') == name:
+                    ref = element.get('name')
+                    break
+        base = resolve(ref) if ref else _identity()
+        result = _matmul(base, node['matrix'])
+        cache[name] = result
+        return result
+
+    return resolve
+
+
+def _sensor_pose_matrix(link, sensor_name):
+    if link is None:
+        return _identity()
+    for sensor in link.findall('sensor'):
+        if sensor.get('name') == sensor_name:
+            pose = sensor.find('pose')
+            return _pose_to_matrix(pose.text if pose is not None else None)
+    return _identity()
+
+
+def _joint_spec(joint):
+    pose = joint.find('pose')
+    axis = joint.findtext('axis/xyz') or '0 0 1'
+    return {
+        'name': joint.get('name'),
+        'parent': joint.findtext('parent'),
+        'child': joint.findtext('child'),
+        'pose': _pose_to_matrix(pose.text if pose is not None else None),
+        'axis': [float(v) for v in axis.split()],
+    }
+
+
+def _configure_lidar_mount(robot, lidar_mount):
+    lidar_link = robot.find("link[@name='front_mid360']")
+    joint = None
+    for candidate in robot.findall('joint'):
+        if (candidate.get('name') == 'front_livox_joint'
+                or candidate.findtext('child') == 'front_mid360'):
+            joint = candidate
+            break
+    if lidar_link is None or joint is None:
+        return
+    joint_pose = joint.find('pose')
+    if (lidar_mount == 'chassis' and joint.findtext('parent') == 'chassis'
+            and joint_pose is not None
+            and joint_pose.get('relative_to') == 'chassis'):
+        # Preserve byte-identical default world output for already chassis-mounted
+        # checked-in robots.
+        return
+    gimbal_link = 'gimbal_yaw' if robot.find("link[@name='gimbal_yaw']") \
+        is not None else ('gimbal_big_yaw'
+                          if robot.find("link[@name='gimbal_big_yaw']")
+                          is not None else None)
+    if lidar_mount == 'gimbal' and gimbal_link is None:
+        raise ValueError('robot has no gimbal_yaw/gimbal_big_yaw link')
+    resolve = _model_frames(robot)
+    chassis_inv = _rigid_inverse(resolve('chassis'))
+    base_from_lidar = _matmul(chassis_inv, resolve('front_mid360'))
+    base_from_gimbal = (_matmul(chassis_inv, resolve(gimbal_link))
+                        if gimbal_link is not None else _identity())
+    parent = 'chassis' if lidar_mount == 'chassis' else gimbal_link
+    target_from_lidar = base_from_lidar if lidar_mount == 'chassis' else \
+        _matmul(_rigid_inverse(base_from_gimbal), base_from_lidar)
+    joint.find('parent').text = parent
+    pose = joint.find('pose')
+    if pose is None:
+        pose = ET.SubElement(joint, 'pose')
+    pose.text = _matrix_to_pose_text(target_from_lidar)
+    pose.set('relative_to', parent)
+    # The lidar link itself stays rigidly attached at the joint origin.
+    link_pose = lidar_link.find('pose')
+    if link_pose is None:
+        link_pose = ET.SubElement(lidar_link, 'pose')
+    link_pose.text = '0 0 0 0 0 0'
+    link_pose.set('relative_to', joint.get('name'))
+
+
+def _vehicle_frames_yaml(robot, lidar_mount):
+    resolve = _model_frames(robot)
+    chassis_inv = _rigid_inverse(resolve('chassis'))
+
+    def relative(name):
+        if name is None or robot.find(f"link[@name='{name}']") is None:
+            return _identity()
+        return _matmul(chassis_inv, resolve(name))
+
+    joint_by_name = {joint.get('name'): joint
+                     for joint in robot.findall('joint')}
+
+    def first_joint(names):
+        for name in names:
+            if name in joint_by_name:
+                return joint_by_name[name]
+        return None
+
+    yaw_joint = first_joint(('gimbal_yaw_joint', 'gimbal_big_yaw_joint'))
+    roll_joint = first_joint(('gimbal_roll_joint',))
+    small_joint = first_joint(('gimbal_small_yaw_joint',))
+    pitch_joint = first_joint(('gimbal_pitch_joint',))
+
+    def empty_joint(axis):
+        return {
+            'parent_from_axis': _pose_yaml(_identity()),
+            'rotor_from_child': _pose_yaml(_identity()),
+        }
+
+    axes = {}
+    joints = {}
+    for key, joint, default_axis, parent_fallback in (
+            ('yaw_big', yaw_joint, [0, 0, 1], 'chassis'),
+            ('roll', roll_joint, [1, 0, 0], 'gimbal_yaw'),
+            ('yaw_small', small_joint, [0, 0, 1], 'gimbal_roll'),
+            ('pitch', pitch_joint, [0, 1, 0], 'gimbal_small_yaw')):
+        if joint is None:
+            axes[key] = {'sign': 1, 'zero_rad': 0.0, 'axis': default_axis}
+            joints[key] = empty_joint(default_axis)
+            continue
+        spec = _joint_spec(joint)
+        parent_name = spec['parent'] or parent_fallback
+        parent_matrix = relative(parent_name)
+        joint_matrix = _matmul(chassis_inv, resolve(spec['name']))
+        child_matrix = relative(spec['child'])
+        axis = spec['axis']
+        norm = math.sqrt(sum(v * v for v in axis))
+        axis = [v / norm for v in axis]
+        axes[key] = {'sign': 1, 'zero_rad': 0.0, 'axis': axis}
+        joints[key] = {
+            'parent_from_axis': _pose_yaml(
+                _matmul(_rigid_inverse(parent_matrix), joint_matrix)),
+            'rotor_from_child': _pose_yaml(
+                _matmul(_rigid_inverse(joint_matrix), child_matrix)),
+        }
+
+    lidar_link = robot.find("link[@name='front_mid360']")
+    imu_from_link = _sensor_pose_matrix(lidar_link, 'front_mid360_imu')
+    if lidar_link is not None:
+        base_from_lidar = relative('front_mid360')
+        base_from_imu = _matmul(base_from_lidar, imu_from_link)
+        imu_from_lidar = _rigid_inverse(imu_from_link)
+    else:
+        base_from_imu = _identity()
+        imu_from_lidar = _identity()
+    gimbal_link = 'gimbal_yaw' if robot.find("link[@name='gimbal_yaw']") \
+        is not None else ('gimbal_big_yaw'
+                          if robot.find("link[@name='gimbal_big_yaw']")
+                          is not None else 'gimbal_big_yaw')
+    gimbal_mount = (base_from_imu if gimbal_link == 'chassis' else
+                    _matmul(_rigid_inverse(relative(gimbal_link)),
+                            base_from_imu))
+    mounts = {
+        'chassis': {
+            'parent': 'chassis',
+            'xyz_m': _pose_yaml(base_from_imu)['position_m'],
+            'wxyz': [_pose_yaml(base_from_imu)['orientation_xyzw'][3]]
+                    + _pose_yaml(base_from_imu)['orientation_xyzw'][:3],
+        },
+        'gimbal': {
+            'parent': gimbal_link,
+            'xyz_m': _pose_yaml(gimbal_mount)['position_m'],
+            'wxyz': [_pose_yaml(gimbal_mount)['orientation_xyzw'][3]]
+                    + _pose_yaml(gimbal_mount)['orientation_xyzw'][:3],
+        },
+    }
+
+    pitch_link = None
+    if pitch_joint is not None:
+        pitch_link = pitch_joint.findtext('child')
+    camera_link_name = 'front_industrial_camera' \
+        if robot.find("link[@name='front_industrial_camera']") is not None \
+        else ('camera' if robot.find("link[@name='camera']") is not None
+              else None)
+    optical_link_name = 'front_industrial_camera_optical_frame' \
+        if robot.find("link[@name='front_industrial_camera_optical_frame']") \
+        is not None else None
+    pitch_from_camera = (
+        _matmul(_rigid_inverse(relative(pitch_link)),
+                relative(camera_link_name))
+        if pitch_link and camera_link_name else _identity())
+    camera_from_optical = (
+        _matmul(_rigid_inverse(relative(camera_link_name)),
+                relative(optical_link_name))
+        if camera_link_name and optical_link_name else _identity())
+    chassis_link = robot.find("link[@name='chassis']")
+    base_from_chassis_imu = _sensor_pose_matrix(chassis_link, 'chassis_imu')
+    return {
+        'version': 1,
+        'monitor_only': False,
+        'active_mount': lidar_mount,
+        'history': {
+            'duration_ms': 2000,
+            'max_gap_ms': 20,
+            'max_age_ms': 30,
+            'max_wait_ms': 10,
+        },
+        'clock': {
+            'rx_delay_ms': 0,
+            'uncertainty_ms': 5,
+            'calibrated': False,
+        },
+        'command': {
+            'profile': 'si_cloud',
+            'rotate_chassis_to_cloud': True,
+            'linear_velocity_scale': 1.0,
+            'yaw_rate_scale': 1.0,
+            'vx_sign': 1,
+            'vy_sign': 1,
+            'wz_sign': 1,
+            'max_angle_error_rad': 0.03,
+        },
+        'axes': axes,
+        'joints': joints,
+        'mounts': mounts,
+        'extrinsics': {
+            'imu_from_lidar': _pose_yaml(imu_from_lidar),
+            'pitch_from_camera': _pose_yaml(pitch_from_camera),
+            'camera_from_optical': _pose_yaml(camera_from_optical),
+            'base_from_chassis_imu': _pose_yaml(base_from_chassis_imu),
+        },
+    }
 
 
 def expand_robots():
@@ -174,10 +523,13 @@ def prepare(world_name, robot_name, team, output, render_sensors=False,
             outpost_direction=1, rune_mode='small', rune_team=None,
             rune_direction=1, rune_amplitude=0.9, rune_frequency=1.9,
             rune_phase=0.0, rune_blade_states=None,
-            target_model=None, outpost_anchor=None, rune_anchor=None):
+            target_model=None, outpost_anchor=None, rune_anchor=None,
+            lidar_mount='chassis'):
     '''Generate a normalized world/config pair. Returns output YAML path.'''
     if team not in ('red', 'blue'):
         raise ValueError('team must be red or blue')
+    if lidar_mount not in ('chassis', 'gimbal'):
+        raise ValueError('lidar_mount must be chassis or gimbal')
     opponent = 'blue' if team == 'red' else 'red'
     if world_name not in WORLD_SPECS:
         raise ValueError(f'unknown world: {world_name}')
@@ -211,10 +563,17 @@ def prepare(world_name, robot_name, team, output, render_sensors=False,
         elif sensor.get('name') == 'front_mid360_imu':
             ET.SubElement(sensor, 'topic').text = \
                 f"/model/{spawn['name']}/mid360/imu"
+    _configure_lidar_mount(robot, lidar_mount)
     remove_calibration_plate(robot)
     apply_team(robot, team, _role(robot_name), number=3, asset_root=ASSETS)
     validate_sticker_references(robot, ASSETS)
     world.append(robot)
+    vehicle_frames_path = output.with_name('vehicle_frames.yaml')
+    vehicle_frames_path.parent.mkdir(parents=True, exist_ok=True)
+    vehicle_frames_path.write_text(
+        '# Generated by prepareGuganavSimulation.py; SDF-consistent extrinsics.\n'
+        + yaml.safe_dump(_vehicle_frames_yaml(robot, lidar_mount),
+                         sort_keys=False, allow_unicode=True))
 
     rotors = []
     if target_robot:
@@ -300,7 +659,9 @@ def prepare(world_name, robot_name, team, output, render_sensors=False,
                   model=spawn['name'], step_size_s=.001,
                   base_height_m=float(
                       robot.find("link[@name='chassis']/pose").text.split()[2]),
-                  chassis_link='chassis', render_sensors=render_sensors)
+                  chassis_link='chassis', render_sensors=render_sensors,
+                  lidar_mount=lidar_mount,
+                  vehicle_frames=vehicle_frames_path.name)
     if robot.find("link[@name='front_mid360']") is not None:
         config['lidar_link'] = 'front_mid360'
     if rotors:
@@ -320,6 +681,8 @@ def main():
                         default=ROOT / 'run/guganav/simulation.yaml')
     parser.add_argument('--expand-robots', action='store_true')
     parser.add_argument('--render-sensors', action='store_true')
+    parser.add_argument('--lidar-mount', choices=('chassis', 'gimbal'),
+                        default='chassis')
     parser.add_argument('--target-robot', action='store_true')
     parser.add_argument('--target-distance', type=float, default=1.2)
     parser.add_argument('--calibration-plate', action='store_true',
@@ -358,7 +721,8 @@ def main():
         rune_direction=args.rune_direction,
         rune_amplitude=args.rune_amplitude,
         rune_frequency=args.rune_frequency, rune_phase=args.rune_phase,
-        target_model=args.target_robot_model))
+        target_model=args.target_robot_model,
+        lidar_mount=args.lidar_mount))
 
 
 if __name__ == '__main__':

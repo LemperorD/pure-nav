@@ -116,7 +116,8 @@ namespace pure::simulation {
     cfg::keys(root,
               {"version", "backend", "world", "model", "step_size_s",
                "base_height_m", "lidar_link", "chassis_link", "render_sensors",
-               "navigation_envelope", "max_yaw_rate_rps", "scenario", "rotors"},
+               "navigation_envelope", "max_yaw_rate_rps", "scenario", "rotors",
+               "lidar_mount", "vehicle_frames"},
               "simulation");
     cfg::version(root);
     const auto backend = cfg::value<std::string>(root, "backend");
@@ -141,6 +142,22 @@ namespace pure::simulation {
     }
     if (root["lidar_link"]) {
       config.lidar_link = cfg::value<std::string>(root, "lidar_link");
+    }
+    if (root["lidar_mount"]) {
+      config.lidar_mount = cfg::value<std::string>(root, "lidar_mount");
+      if (config.lidar_mount != "chassis" && config.lidar_mount != "gimbal") {
+        throw std::invalid_argument(
+            "simulation.lidar_mount must be chassis or gimbal");
+      }
+    }
+    if (root["vehicle_frames"]) {
+      config.vehicle_frames = cfg::resolve(
+          path, cfg::value<std::string>(root, "vehicle_frames"));
+      if (config.vehicle_frames.empty()
+          || !std::filesystem::is_regular_file(config.vehicle_frames)) {
+        throw std::invalid_argument(
+            "simulation.vehicle_frames must exist and be a file");
+      }
     }
     if (root["chassis_link"]) {
       config.chassis_link = cfg::value<std::string>(root, "chassis_link");

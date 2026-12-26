@@ -20,15 +20,56 @@ namespace pure::app {
 
     NavigationConfig c;
     if (const auto frames = root["frames"]) {
-      cfg::keys(frames, {"lidar_mount"}, "navigation.frames");
-      const auto mount = cfg::value<std::string>(frames, "lidar_mount");
-      if (mount != "chassis" && mount != "gimbal") {
-        throw std::invalid_argument(
-            "frames.lidar_mount must be chassis or gimbal");
+      cfg::keys(frames, {"lidar_mount", "vehicle_file", "source"},
+                "navigation.frames");
+      if (const auto mount_node = frames["lidar_mount"]) {
+        if (!mount_node.IsScalar()) {
+          throw std::invalid_argument(
+              "frames.lidar_mount must be chassis or gimbal");
+        }
+        const auto mount = mount_node.as<std::string>();
+        if (mount != "chassis" && mount != "gimbal") {
+          throw std::invalid_argument(
+              "frames.lidar_mount must be chassis or gimbal");
+        }
+        c.explicit_mount = true;
+        c.lidar_mount = mount == "chassis" ? LidarMount::kChassis
+                                           : LidarMount::kGimbal;
       }
-      c.explicit_mount = true;
-      c.lidar_mount = mount == "chassis" ? LidarMount::kChassis
-                                         : LidarMount::kGimbal;
+      if (const auto source_node = frames["source"]) {
+        if (!source_node.IsScalar()) {
+          throw std::invalid_argument(
+              "frames.source must be backend, sentry_v5 or sim_mcu");
+        }
+        const auto source = source_node.as<std::string>();
+        if (source == "backend") {
+          c.frame_source = FrameSource::kBackend;
+        } else if (source == "sentry_v5") {
+          c.frame_source = FrameSource::kSentryV5;
+        } else if (source == "sim_mcu") {
+          c.frame_source = FrameSource::kSimMcu;
+        } else {
+          throw std::invalid_argument(
+              "frames.source must be backend, sentry_v5 or sim_mcu");
+        }
+        c.explicit_mount = true;
+      }
+      if (const auto vehicle_node = frames["vehicle_file"]) {
+        if (!vehicle_node.IsScalar()) {
+          throw std::invalid_argument("frames.vehicle_file must be a path");
+        }
+        c.vehicle_file = cfg::resolve(path, vehicle_node.as<std::string>());
+        if (c.vehicle_file.empty()
+            || !std::filesystem::is_regular_file(c.vehicle_file)) {
+          throw std::invalid_argument(
+              "frames.vehicle_file must exist and be a regular file");
+        }
+        c.explicit_mount = true;
+      }
+      if (c.frame_source != FrameSource::kBackend && c.vehicle_file.empty()) {
+        throw std::invalid_argument(
+            "frames.source sentry_v5/sim_mcu requires frames.vehicle_file");
+      }
     }
     c.web_goals = root["web_goals"].as<bool>(false);
     c.occupancy_mapping = root["occupancy_mapping"].as<bool>(true);
