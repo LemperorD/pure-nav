@@ -10,6 +10,7 @@ target_compile_definitions(pure_nav_slam PRIVATE
 add_subdirectory("${PURE_NAV_SLAM_ALGORITHM_ROOT}/Super-LIO" superlio)
 add_subdirectory("${PURE_NAV_SLAM_ALGORITHM_ROOT}/Point-LIO-new" pointlio_new)
 add_subdirectory("${PURE_NAV_SLAM_ALGORITHM_ROOT}/faster-lio" fasterlio)
+add_subdirectory("${PURE_NAV_SLAM_ALGORITHM_ROOT}/fastlio" fastlio)
 target_link_libraries(pure_nav_slam PRIVATE pure_nav_superlio pure_nav_pointlio pure_nav_fasterlio)
 
 add_executable(pure_nav_slam_cli slam_cli.cpp)
