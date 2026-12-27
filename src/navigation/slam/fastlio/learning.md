@@ -1288,3 +1288,32 @@ cov.template block<3, 2>(12, 21) = grav_matrix;
 ```
 
 这里的 `cov` 是过程模型的雅可比。行对应三维速度变化率，列对应二维重力误差。这个 **3×2** 的块回答的就是「重力方向估偏了一点，会让预测的三个加速度分量分别偏多少？」
+
+## 第四轮 · 用户
+
+也就是说imu前向传播使用误差传播的24维度，lidar观测修正残差使用23维度
+
+## 助手 · 进度
+
+我会对照原版 `predict()` 和激光雷达更新代码，把 24 维、23 维和观测残差各自对应的变量标出来，也把这轮问答记进 `learning.md`。
+
+## 助手 · 回复
+
+差一点。**24 维是 IMU 预测时的过程模型输出，23 维是预测和更新共用的误差状态。LiDAR 残差有多少维，取决于这一轮有多少个有效点面匹配。**
+
+**IMU 预测时，同时做两件事。**
+
+- 推进状态估计。[`x_.oplus(f_, dt)`](../FAST_LIO/include/IKFoM_toolkit/esekfom/esekfom.hpp#L287) 接收 24 维的 `f_`。它描述状态怎么随时间变化。
+- 传播估计的不确定性。误差状态仍是 23 维，协方差 P 是 23×23。看[第 365 行](../FAST_LIO/include/IKFoM_toolkit/esekfom/esekfom.hpp#L365)，球面部分正好把雅可比的 3 行转换成 2 行。
+
+**LiDAR 更新时，先算残差，再求修正量。**
+
+假设这一轮有 500 个有效点面匹配。每个点贡献一个带符号的点到平面距离，因此有 **500 个残差**。滤波器综合这 500 个残差和预测的不确定性，求出 **23 个状态修正分量**，最后调用 [`x_.boxplus(dx_)`](../FAST_LIO/include/IKFoM_toolkit/esekfom/esekfom.hpp#L1817)。
+
+最直接的证据在 [laserMapping.cpp 第 721 行](../FAST_LIO/src/laserMapping.cpp#L721)。
+
+```cpp
+ekfom_data.h.resize(effct_feat_num);
+```
+
+如果下一轮只剩 300 个有效匹配，残差就变成 300 维，状态修正量依然是 23 维。
