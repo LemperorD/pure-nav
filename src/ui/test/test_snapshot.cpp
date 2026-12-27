@@ -122,6 +122,15 @@ int main() {
     extras.accepts_goals = true;
     extras.goal.task_id = 42;
     extras.goal_status = "accepted";
+    extras.dynamic_obstacles.push_back(obstacle);
+    extras.dynamic_source = "hybrid";
+    extras.m_detector_points.header = {30, 7, 1, pure::core::Frame::kMap};
+    extras.m_detector_points.points.push_back(distance);
+    extras.robot_length_m = 0.65;
+    extras.robot_width_m = 0.58;
+    extras.robot_height_m = 0.52;
+    extras.events.push_back(
+        {1735230000123LL, "INFO", "planner", "global route ready (len=4.2m)"});
     pure::ui::writeDebugSnapshot(path, state, {}, {}, {}, extras);
     const auto scan_snapshot = YAML::LoadFile(path.string())["scan"];
     if (scan_snapshot["sequence"].as<unsigned>() != 7
@@ -142,6 +151,17 @@ int main() {
         || !data["accepts_goals"].as<bool>()
         || data["goal"]["task_id"].as<int>() != 42) {
       throw std::runtime_error("invalid occupancy or goal snapshot");
+    }
+    if (data["dynamic_obstacles"].size() != 1
+        || data["dynamic_obstacles"][0]["id"].as<int>() != 3
+        || data["dynamic_obstacles"][0]["source"].as<std::string>() != "hybrid"
+        || data["m_detector_points"]["points"].size() != 1
+        || std::abs(data["robot_footprint"]["length_m"].as<double>() - 0.65)
+               > 1e-8
+        || data["events"].size() != 1
+        || data["events"][0]["component"].as<std::string>() != "planner") {
+      throw std::runtime_error(
+          "invalid dynamic obstacles, m_detector_points or events snapshot");
     }
     std::filesystem::remove_all(directory);
     return 0;

@@ -59,6 +59,26 @@ namespace pure::ui {
       out << "]}";
     }
 
+    void escapedString(std::ostream& out, const std::string& text) {
+      out << '"';
+      for (unsigned char c : text) {
+        if (c == '"' || c == '\\') {
+          out << '\\' << static_cast<char>(c);
+        } else if (c == '\n') {
+          out << "\\n";
+        } else if (c == '\r') {
+          out << "\\r";
+        } else if (c == '\t') {
+          out << "\\t";
+        } else if (c < 32 || c == 127) {
+          out << ' ';
+        } else {
+          out << static_cast<char>(c);
+        }
+      }
+      out << '"';
+    }
+
     void cloud(std::ostream& out, const core::PointCloudMap& value) {
       out << '{';
       header(out, value.header);
@@ -254,6 +274,50 @@ namespace pure::ui {
       out << ',';
       number(out, rotation.w());
       out << "]}";
+    }
+    out << "],\"dynamic_obstacles\":[";
+    const std::size_t obs_limit = std::min<std::size_t>(
+        extras.dynamic_obstacles.size(), 128);
+    for (std::size_t i = 0; i < obs_limit; ++i) {
+      const auto& obs = extras.dynamic_obstacles[i];
+      if (i) {
+        out << ',';
+      }
+      out << "{\"id\":" << obs.track_id << ",\"position\":";
+      vector(out, obs.position);
+      out << ",\"velocity\":";
+      vector(out, obs.velocity);
+      out << ",\"radius_m\":";
+      number(out, obs.radius_m);
+      out << ",\"confirmed\":" << (obs.confirmed ? "true" : "false")
+          << ",\"source\":";
+      escapedString(out, extras.dynamic_source);
+      out << '}';
+    }
+    out << "],\"m_detector_points\":";
+    cloud(out, extras.m_detector_points);
+    out << ",\"robot_footprint\":{\"length_m\":";
+    number(out, extras.robot_length_m);
+    out << ",\"width_m\":";
+    number(out, extras.robot_width_m);
+    out << ",\"height_m\":";
+    number(out, extras.robot_height_m);
+    out << "},\"events\":[";
+    const std::size_t ev_start = extras.events.size() > 64
+                                   ? extras.events.size() - 64
+                                   : 0;
+    for (std::size_t i = ev_start; i < extras.events.size(); ++i) {
+      const auto& ev = extras.events[i];
+      if (i > ev_start) {
+        out << ',';
+      }
+      out << "{\"timestamp_ms\":" << ev.timestamp_ms << ",\"level\":";
+      escapedString(out, ev.level);
+      out << ",\"component\":";
+      escapedString(out, ev.component);
+      out << ",\"message\":";
+      escapedString(out, ev.message);
+      out << '}';
     }
     out << "]}\n";
     const auto payload = out.str();

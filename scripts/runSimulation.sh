@@ -6,6 +6,7 @@ if [[ -n "${DISPLAY:-}" ]]; then export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-xcb}
 set -Eeuo pipefail
 SIM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SIM_GUI=1
+SIM_RVIZ=0
 SIM_AUTOAIM=1
 SIM_VIRTUAL_CAMERA=0
 SIM_SELECTION=()
@@ -34,6 +35,7 @@ while (( $# )); do
   --config FILE       改用已有仿真配置，与以上资源选项互斥
   --no-autoaim        只运行导航工作台
   --gui               打开 Gazebo GUI 和渲染传感器
+  --rviz              同时启动本地 Qt5/OpenGL RViz 风格 3D 调试窗口 (bin/pure_nav_rviz)
   --virtual-camera    自瞄退回理想虚拟相机，不启用 Gazebo 渲染相机
   --spin-rate RAD_S   移动任务中持续自转，非零 rad/s，正值逆时针，默认普通模式
 导航参数如 --goal X Y、--duration SECONDS、--planner 和 --controller。
@@ -43,6 +45,8 @@ EOF
     --no-autoaim) SIM_AUTOAIM=0; shift ;;
     --no-gui) SIM_GUI=0; shift ;;
     --gui) SIM_GUI=1; shift ;;
+    --rviz) SIM_RVIZ=1; shift ;;
+    --no-rviz) SIM_RVIZ=0; shift ;;
     --virtual-camera) SIM_VIRTUAL_CAMERA=1; shift ;;
     --world|--robot|--team|--target-distance)
       [[ $# -ge 2 ]] || { echo "$1 缺少参数" >&2; exit 1; }
@@ -123,6 +127,10 @@ python3 "$SIM_ROOT/src/ui/web/server.py" "${SIM_PRIOR_ARGS[@]}" "${SIM_WEB_ARGS[
 SIM_CHILDREN+=("$!")
 if (( SIM_GUI )); then
   gz sim -g --gui-config "$SIM_ROOT/assets/simulation/gui/gui.config" &
+  SIM_CHILDREN+=("$!")
+fi
+if (( SIM_RVIZ )) && [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && [[ -x "$SIM_ROOT/bin/pure_nav_rviz" ]]; then
+  "$SIM_ROOT/bin/pure_nav_rviz" --snapshot "$SIM_RUN_DIR/navigation.json" &
   SIM_CHILDREN+=("$!")
 fi
 # 自瞄默认走 Gazebo 渲染相机；启动后若数秒内仍无相机帧，提示回退虚拟相机。

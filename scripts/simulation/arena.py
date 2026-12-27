@@ -326,6 +326,7 @@ def main():
     parser.add_argument('--blue-count', type=int)
     parser.add_argument('--seed', type=int)
     parser.add_argument('--gui', action=argparse.BooleanOptionalAction, default=None)
+    parser.add_argument('--rviz', action=argparse.BooleanOptionalAction, default=False)
     parser.add_argument('--gate', action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument('--duck', action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument('--no-autoaim', action='store_true')
@@ -385,6 +386,9 @@ def main():
         if gui:
             children.append(subprocess.Popen(['gz', 'sim', '-g', '--gui-config',
                                               str(ASSETS/'gui/gui.config')]))
+        rviz_bin = ROOT/'bin/pure_nav_rviz'
+        if args.rviz and (os.getenv('DISPLAY') or os.getenv('WAYLAND_DISPLAY')) and rviz_bin.is_file():
+            children.append(subprocess.Popen([str(rviz_bin), '--snapshot', str(directory/'navigation.json')]))
         with (directory/'navigation.log').open('w') as log:
             process = subprocess.Popen(cmd+nav, stdout=log)
             children.append(process)

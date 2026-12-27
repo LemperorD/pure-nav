@@ -11,6 +11,14 @@ namespace pure::ui {
     std::string name;   ///< ASCII 坐标系名。
     core::Pose3D pose;  ///< 相对快照参考系的完整刚体位姿，m。
   };
+  /** @brief 模块运行结果事件，供 Web 与本地 RViz 日志栏实时展示。 */
+  struct DebugEvent {
+    std::int64_t timestamp_ms{0};  ///< Unix 毫秒时间戳。
+    std::string level{"INFO"};     ///< 日志等级文本。
+    std::string component;         ///< 所属模块名。
+    std::string message;           ///< 操作执行结果说明。
+  };
+
   /** @brief 可选导航调试层；占据快照只序列化至多 20000 个已占据体素。 */
   struct SnapshotExtras {
     std::shared_ptr<const core::GridMap3D> occupancy;  ///< 只读三维占据。
@@ -21,6 +29,14 @@ namespace pure::ui {
     core::PointCloudMap esdf;  ///< ROG-Map 水平切片，intensity 为有符号距离 m。
     std::vector<DebugFrame> frames;  ///< 已知变换，不伪造缺失坐标系。
     core::PointCloudMap scan{};      ///< 当前配准扫描，已抽样。
+    std::vector<core::DynamicObstacle>
+        dynamic_obstacles{};                  ///< 已确认的动态障碍物航迹。
+    core::PointCloudMap m_detector_points{};  ///< M-Detector 运动前景点云。
+    std::string dynamic_source{"cluster_tracker"};  ///< 动态障碍管线模式。
+    double robot_length_m{0.62};                    ///< 车体包络长度，m。
+    double robot_width_m{0.62};                     ///< 车体包络宽度，m。
+    double robot_height_m{0.48};                    ///< 车体包络高度，m。
+    std::vector<DebugEvent> events{};               ///< 近期模块运行结果事件。
   };
   /**
    * @brief 原子发布版本 1 JSON 调试快照；失败抛异常且保留旧文件。
