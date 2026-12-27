@@ -82,8 +82,8 @@ point 1 0 0 20 5000000
 逐点时间、降级、先验、会话、非法输入和 Point-LIO IMU 饱和轴处理。
 
 Point-LIO 的 IKFoM 是上游 Point-LIO 的定制 fork（含 2h/3h 观测和输出模型 IMU
-更新接口），暂未并入 Fast-LIO2 的共享 IKFoM。
-Faster-LIO 与 Fast-LIO2 共用 `Fast-LIO2/include/ikfom`；共享实现使用
+更新接口），仍通过编译宏与公共 IKFoM 隔离。
+Faster-LIO 与 Fast-LIO2 共用 [IKFoM](../../slam/common/ikfom/)；共享实现使用
 `ikfom` 与 `ikfom::manifold` 命名空间，旧副本已移除。
 
 ## 配置入口

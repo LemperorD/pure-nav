@@ -1,7 +1,3 @@
-# Fast-LIO2 的 IKFoM 头文件由上层 pure_nav_ikfom 目标统一暴露。
-find_package(Eigen3 REQUIRED)
-find_package(Boost REQUIRED)
-
 # 核心内核库（无 ROS 依赖）：包含 ikd-Tree、预处理、惯导去畸变与建图核心。
 find_package(Threads REQUIRED)
 find_package(OpenMP REQUIRED COMPONENTS CXX)
@@ -11,7 +7,9 @@ add_library(pure_nav_fastlio STATIC
     src/preprocess.cpp
     src/IMU_Processing.cpp
     src/laserMapping.cpp)
-target_include_directories(pure_nav_fastlio PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_include_directories(pure_nav_fastlio PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set_source_files_properties(src/laserMapping.cpp src/IMU_Processing.cpp
     PROPERTIES COMPILE_OPTIONS "-O1;-g0")
 target_link_libraries(pure_nav_fastlio PUBLIC

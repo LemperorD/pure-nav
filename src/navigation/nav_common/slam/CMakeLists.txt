@@ -1,14 +1,7 @@
 find_package(PCL REQUIRED COMPONENTS common)
-find_package(OpenMP REQUIRED COMPONENTS CXX)
-find_package(Eigen3 REQUIRED)
-find_package(Boost REQUIRED)
 get_filename_component(PURE_NAV_SLAM_ALGORITHM_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../slam" ABSOLUTE)
 get_filename_component(PURE_NAV_NAV_COMMON_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
-add_library(pure_nav_ikfom INTERFACE)
-target_include_directories(pure_nav_ikfom INTERFACE
-    ${PURE_NAV_SLAM_ALGORITHM_ROOT}/Fast-LIO2/include)
-target_link_libraries(pure_nav_ikfom INTERFACE
-    Eigen3::Eigen Boost::headers OpenMP::OpenMP_CXX)
+add_subdirectory("${PURE_NAV_SLAM_ALGORITHM_ROOT}/common/ikfom" ikfom)
 add_library(pure_nav_slam STATIC lio_product.cpp factory.cpp parameters.cpp)
 target_include_directories(pure_nav_slam PUBLIC ${PURE_NAV_NAV_COMMON_ROOT}/.. ${PURE_NAV_NAV_COMMON_ROOT})
 target_include_directories(pure_nav_slam SYSTEM PRIVATE ${PCL_INCLUDE_DIRS})
