@@ -1,9 +1,6 @@
-# 单独暴露 Fast-LIO2 流形与滤波器头文件，并通过内联命名空间避免与其他 SLAM 实现发生 ODR 冲突。
+# Fast-LIO2 的 IKFoM 头文件由上层 pure_nav_ikfom 目标统一暴露。
 find_package(Eigen3 REQUIRED)
 find_package(Boost REQUIRED)
-add_library(pure_nav_fastlio_mtk INTERFACE)
-target_include_directories(pure_nav_fastlio_mtk INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(pure_nav_fastlio_mtk INTERFACE Eigen3::Eigen Boost::headers)
 
 # 核心内核库（无 ROS 依赖）：包含 ikd-Tree、预处理、惯导去畸变与建图核心。
 find_package(Threads REQUIRED)
@@ -18,7 +15,7 @@ target_include_directories(pure_nav_fastlio PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/s
 set_source_files_properties(src/laserMapping.cpp src/IMU_Processing.cpp
     PROPERTIES COMPILE_OPTIONS "-O1;-g0")
 target_link_libraries(pure_nav_fastlio PUBLIC
-    pure_nav_fastlio_mtk
+    pure_nav_ikfom
     Threads::Threads
     OpenMP::OpenMP_CXX
     ${PCL_LIBRARIES})
@@ -38,9 +35,9 @@ set_source_files_properties(native/filter.cpp
     PROPERTIES COMPILE_OPTIONS "-O1;-g0")
 
 if(PURE_NAV_BUILD_TESTS)
-    add_executable(test_fastlio_mtk test/manifold_test.cpp)
-    target_link_libraries(test_fastlio_mtk PRIVATE pure_nav_fastlio_mtk)
-    add_test(NAME fastlio_mtk COMMAND test_fastlio_mtk)
+    add_executable(test_fastlio_manifold test/manifold_test.cpp)
+    target_link_libraries(test_fastlio_manifold PRIVATE pure_nav_ikfom)
+    add_test(NAME fastlio_manifold COMMAND test_fastlio_manifold)
 
     foreach(part IN ITEMS filter map pipeline)
         add_executable(test_fastlio_${part} test/${part}_test.cpp)

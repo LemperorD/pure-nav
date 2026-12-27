@@ -14,12 +14,11 @@
 #include "../manifold_toolkit/build_manifold.hpp"
 #include "../manifold_toolkit/manifold_type/S2.hpp"
 #include "../manifold_toolkit/manifold_type/SOn.hpp"
-#include "../manifold_toolkit/manifold_type/vect.hpp"
+#include "../manifold_toolkit/manifold_type/Vector.hpp"
 #include "../manifold_toolkit/start_index.hpp"
 #include "util.hpp"
 
-namespace esekfom {
-  inline namespace fastlio2_ikfom {
+namespace ikfom {
 
   using namespace Eigen;
 
@@ -27,7 +26,7 @@ namespace esekfom {
    * @brief 固定维度观测。一次回调同时填入实测值、雅可比和噪声协方差。
    */
   template <typename S, typename M, int measurement_noise_dof = M::DOF>
-  struct share_datastruct {
+  struct ShareData {
     bool valid;
     bool converge;
     M z;
@@ -42,7 +41,7 @@ namespace esekfom {
    * @brief 动态观测共享区。FAST-LIO2 每次迭代按有效点面匹配数 N 调整行数。
    */
   template <typename T>
-  struct dyn_share_datastruct {
+  struct DynamicShareData {
     // 匹配不足时回调清除 valid。converge 为真时建图回调重新搜索邻点。
     bool valid;
     bool converge;
@@ -59,7 +58,7 @@ namespace esekfom {
    * @brief 运行时选择观测流形，共享其雅可比与噪声，观测值由调用者传入。
    */
   template <typename T>
-  struct dyn_runtime_share_datastruct {
+  struct RuntimeShareData {
     bool valid;
     bool converge;
 
@@ -77,8 +76,8 @@ namespace esekfom {
    */
   template <typename state, int process_noise_dof, typename input = state,
             typename measurement = state, int measurement_noise_dof = 0>
-  class esekf {
-    typedef esekf self;
+  class IteratedEkf {
+    typedef IteratedEkf self;
     enum { n = state::DOF, m = state::DIM, l = measurement::DOF };
 
   public:
@@ -99,12 +98,12 @@ namespace esekfom {
         processnoisecovariance;
     typedef measurement measurementModel(state&, bool&);
     typedef measurement measurementModel_share(
-        state&, share_datastruct<state, measurement, measurement_noise_dof>&);
+        state&, ShareData<state, measurement, measurement_noise_dof>&);
     typedef Eigen::Matrix<scalar_type, Eigen::Dynamic, 1> measurementModel_dyn(
         state&, bool&);
 
     typedef void measurementModel_dyn_share(state&,
-                                            dyn_share_datastruct<scalar_type>&);
+                                            DynamicShareData<scalar_type>&);
     typedef Eigen::Matrix<scalar_type, l, n> measurementMatrix1(state&, bool&);
     typedef Eigen::Matrix<scalar_type, Eigen::Dynamic, n>
     measurementMatrix1_dyn(state&, bool&);
@@ -121,14 +120,13 @@ namespace esekfom {
     /**
      * @brief 保存初值和先验协方差。使用前须调用与观测类型匹配的初始化函数。
      */
-    esekf(const state& x = state(), const cov& P = cov::Identity())
-        : x_(x), P_(P) {
+    IteratedEkf(const state& initial_state = state(),
+                const cov& initial_covariance = cov::Identity())
+        : state_(initial_state), covariance_(initial_covariance) {
 #ifdef USE_sparse
       SparseMatrix<scalar_type> ref(n, n);
       ref.setIdentity();
-      l_ = ref;
-      f_x_2 = ref;
-      f_x_1 = ref;
+      state_transition_sparse_ = ref;
 #endif
     };
 
@@ -151,9 +149,9 @@ namespace esekfom {
         limit[i] = limit_vector[i];
       }
 
-      x_.build_S2_state();
-      x_.build_SO3_state();
-      x_.build_vect_state();
+      state_.build_S2_state();
+      state_.build_SO3_state();
+      state_.build_vect_state();
     }
 
     /**
@@ -175,9 +173,9 @@ namespace esekfom {
         limit[i] = limit_vector[i];
       }
 
-      x_.build_S2_state();
-      x_.build_SO3_state();
-      x_.build_vect_state();
+      state_.build_S2_state();
+      state_.build_SO3_state();
+      state_.build_vect_state();
     }
 
     /**
@@ -198,9 +196,9 @@ namespace esekfom {
         limit[i] = limit_vector[i];
       }
 
-      x_.build_S2_state();
-      x_.build_SO3_state();
-      x_.build_vect_state();
+      state_.build_S2_state();
+      state_.build_SO3_state();
+      state_.build_vect_state();
     }
 
     /**
@@ -219,9 +217,9 @@ namespace esekfom {
         limit[i] = limit_vector[i];
       }
 
-      x_.build_S2_state();
-      x_.build_SO3_state();
-      x_.build_vect_state();
+      state_.build_S2_state();
+      state_.build_SO3_state();
+      state_.build_vect_state();
     }
 
     /**
@@ -244,9 +242,9 @@ namespace esekfom {
         limit[i] = limit_vector[i];
       }
 
-      x_.build_S2_state();
-      x_.build_SO3_state();
-      x_.build_vect_state();
+      state_.build_S2_state();
+      state_.build_SO3_state();
+      state_.build_vect_state();
     }
 
     /**
@@ -264,9 +262,9 @@ namespace esekfom {
         limit[i] = limit_vector[i];
       }
 
-      x_.build_S2_state();
-      x_.build_SO3_state();
-      x_.build_vect_state();
+      state_.build_S2_state();
+      state_.build_SO3_state();
+      state_.build_vect_state();
     }
 
     /**
@@ -278,126 +276,150 @@ namespace esekfom {
     void predict(double& dt, processnoisecovariance& Q, const input& i_in) {
       // 先在同一个旧状态上线性化，再修改状态。三个结果分别为
       // 24×1、24×23、24×12。
-      flatted_state f_ = f(x_, i_in);
-      cov_ f_x_ = f_x(x_, i_in);
-      cov f_x_final;
+      flatted_state process_delta_ = f(state_, i_in);
+      cov_ process_state_jacobian_ = f_x(state_, i_in);
+      cov assembled_state_jacobian_;
 
-      Matrix<scalar_type, m, process_noise_dof> f_w_ = f_w(x_, i_in);
-      Matrix<scalar_type, n, process_noise_dof> f_w_final;
-      state x_before = x_;
+      Matrix<scalar_type, m, process_noise_dof> process_noise_jacobian_ = f_w(
+          state_, i_in);
+      Matrix<scalar_type, n, process_noise_dof> assembled_noise_jacobian_;
+      state previous_state_ = state_;
       // 此处只更新状态值。后面的循环将雅可比从 24 行转换成误差空间的 23 行。
-      x_.oplus(f_, dt);
+      state_.oplus(process_delta_, dt);
 
-      F_x1 = cov::Identity();
+      state_transition_ = cov::Identity();
       // 欧氏量直接复制。dim 是传播量起点，idx 是误差起点，dof 是长度。
       for (std::vector<std::pair<std::pair<int, int>, int>>::iterator it =
-               x_.vect_state.begin();
-           it != x_.vect_state.end(); it++) {
+               state_.vect_state.begin();
+           it != state_.vect_state.end(); it++) {
         int idx = (*it).first.first;
         int dim = (*it).first.second;
         int dof = (*it).second;
         for (int i = 0; i < n; i++) {
           for (int j = 0; j < dof; j++) {
-            f_x_final(idx + j, i) = f_x_(dim + j, i);
+            assembled_state_jacobian_(idx + j, i) = process_state_jacobian_(
+                dim + j, i);
           }
         }
         for (int i = 0; i < process_noise_dof; i++) {
           for (int j = 0; j < dof; j++) {
-            f_w_final(idx + j, i) = f_w_(dim + j, i);
+            assembled_noise_jacobian_(idx + j, i) = process_noise_jacobian_(
+                dim + j, i);
           }
         }
       }
-      Matrix<scalar_type, 3, 3> res_temp_SO3;
-      MTK::vect<3, scalar_type> seg_SO3;
+      Matrix<scalar_type, 3, 3> rotation_jacobian_;
+      ikfom::manifold::Vector<3, scalar_type> rotation_delta_;
       // 旋转误差用右扰动表示，传播后局部坐标系已转动，需要同步变换误差。
-      for (std::vector<std::pair<int, int>>::iterator it = x_.SO3_state.begin();
-           it != x_.SO3_state.end(); it++) {
+      for (std::vector<std::pair<int, int>>::iterator it =
+               state_.SO3_state.begin();
+           it != state_.SO3_state.end(); it++) {
         int idx = (*it).first;
         int dim = (*it).second;
         for (int i = 0; i < 3; i++) {
-          seg_SO3(i) = -1 * f_(dim + i) * dt;
+          rotation_delta_(i) = -1 * process_delta_(dim + i) * dt;
         }
-        MTK::SO3<scalar_type> res;
+        ikfom::manifold::SO3<scalar_type> res;
         // 四元数使用半角。原版 1 / 2 会先做整数除法，导致误差基底没有旋转。
-        res.w() = MTK::exp<scalar_type, 3>(res.vec(), seg_SO3,
-                                           scalar_type(0.5));
+        res.w() = ikfom::manifold::exp<scalar_type, 3>(
+            res.vec(), rotation_delta_, scalar_type(0.5));
 #ifdef USE_sparse
-        res_temp_SO3 = res.toRotationMatrix();
+        rotation_jacobian_ = res.toRotationMatrix();
         for (int i = 0; i < 3; i++) {
           for (int j = 0; j < 3; j++) {
-            f_x_1.coeffRef(idx + i, idx + j) = res_temp_SO3(i, j);
+            state_transition_sparse_.coeffRef(
+                idx + i, idx + j) = rotation_jacobian_(i, j);
           }
         }
 #else
-        F_x1.template block<3, 3>(idx, idx) = res.toRotationMatrix();
+        state_transition_.template block<3, 3>(idx,
+                                               idx) = res.toRotationMatrix();
 #endif
-        res_temp_SO3 = MTK::A_matrix(seg_SO3);
+        rotation_jacobian_ = ikfom::manifold::A_matrix(rotation_delta_);
         for (int i = 0; i < n; i++) {
-          f_x_final.template block<3, 1>(
-              idx, i) = res_temp_SO3 * (f_x_.template block<3, 1>(dim, i));
+          assembled_state_jacobian_.template block<3, 1>(
+              idx, i) = rotation_jacobian_
+                      * (process_state_jacobian_.template block<3, 1>(dim, i));
         }
         for (int i = 0; i < process_noise_dof; i++) {
-          f_w_final.template block<3, 1>(
-              idx, i) = res_temp_SO3 * (f_w_.template block<3, 1>(dim, i));
+          assembled_noise_jacobian_.template block<3, 1>(
+              idx, i) = rotation_jacobian_
+                      * (process_noise_jacobian_.template block<3, 1>(dim, i));
         }
       }
 
-      Matrix<scalar_type, 2, 3> res_temp_S2;
-      Matrix<scalar_type, 2, 2> res_temp_S2_;
-      MTK::vect<3, scalar_type> seg_S2;
+      Matrix<scalar_type, 2, 3> gravity_jacobian_;
+      Matrix<scalar_type, 2, 2> gravity_jacobian_sparse_;
+      ikfom::manifold::Vector<3, scalar_type> gravity_delta_;
       // 球面先把旧的二维扰动映射到三维，旋转后再投到新方向的二维切平面。
-      for (std::vector<std::pair<int, int>>::iterator it = x_.S2_state.begin();
-           it != x_.S2_state.end(); it++) {
+      for (std::vector<std::pair<int, int>>::iterator it =
+               state_.S2_state.begin();
+           it != state_.S2_state.end(); it++) {
         int idx = (*it).first;
         int dim = (*it).second;
         for (int i = 0; i < 3; i++) {
-          seg_S2(i) = f_(dim + i) * dt;
+          gravity_delta_(i) = process_delta_(dim + i) * dt;
         }
-        MTK::vect<2, scalar_type> vec = MTK::vect<2, scalar_type>::Zero();
-        MTK::SO3<scalar_type> res;
+        ikfom::manifold::Vector<2, scalar_type> vec =
+            ikfom::manifold::Vector<2, scalar_type>::Zero();
+        ikfom::manifold::SO3<scalar_type> res;
         // 四元数使用半角。原版 1 / 2 会先做整数除法，导致误差基底没有旋转。
-        res.w() = MTK::exp<scalar_type, 3>(res.vec(), seg_S2, scalar_type(0.5));
+        res.w() = ikfom::manifold::exp<scalar_type, 3>(
+            res.vec(), gravity_delta_, scalar_type(0.5));
         Eigen::Matrix<scalar_type, 2, 3> Nx;
         Eigen::Matrix<scalar_type, 3, 2> Mx;
-        x_.S2_Nx_yy(Nx, idx);
-        x_before.S2_Mx(Mx, vec, idx);
+        state_.S2_Nx_yy(Nx, idx);
+        previous_state_.S2_Mx(Mx, vec, idx);
 #ifdef USE_sparse
-        res_temp_S2_ = Nx * res.toRotationMatrix() * Mx;
+        gravity_jacobian_sparse_ = Nx * res.toRotationMatrix() * Mx;
         for (int i = 0; i < 2; i++) {
           for (int j = 0; j < 2; j++) {
-            f_x_1.coeffRef(idx + i, idx + j) = res_temp_S2_(i, j);
+            state_transition_sparse_.coeffRef(
+                idx + i, idx + j) = gravity_jacobian_sparse_(i, j);
           }
         }
 #else
-        F_x1.template block<2, 2>(idx, idx) = Nx * res.toRotationMatrix() * Mx;
+        state_transition_.template block<2, 2>(
+            idx, idx) = Nx * res.toRotationMatrix() * Mx;
 #endif
 
-        Eigen::Matrix<scalar_type, 3, 3> x_before_hat;
-        x_before.S2_hat(x_before_hat, idx);
-        res_temp_S2 = -Nx * res.toRotationMatrix() * x_before_hat
-                    * MTK::A_matrix(seg_S2).transpose();
+        Eigen::Matrix<scalar_type, 3, 3> previous_gravity_skew_;
+        previous_state_.S2_hat(previous_gravity_skew_, idx);
+        gravity_jacobian_ =
+            -Nx * res.toRotationMatrix() * previous_gravity_skew_
+            * ikfom::manifold::A_matrix(gravity_delta_).transpose();
 
         for (int i = 0; i < n; i++) {
-          f_x_final.template block<2, 1>(
-              idx, i) = res_temp_S2 * (f_x_.template block<3, 1>(dim, i));
+          assembled_state_jacobian_.template block<2, 1>(
+              idx, i) = gravity_jacobian_
+                      * (process_state_jacobian_.template block<3, 1>(dim, i));
         }
         for (int i = 0; i < process_noise_dof; i++) {
-          f_w_final.template block<2, 1>(
-              idx, i) = res_temp_S2 * (f_w_.template block<3, 1>(dim, i));
+          assembled_noise_jacobian_.template block<2, 1>(
+              idx, i) = gravity_jacobian_
+                      * (process_noise_jacobian_.template block<3, 1>(dim, i));
         }
       }
 
 #ifdef USE_sparse
-      f_x_1.makeCompressed();
-      spMt f_x2 = f_x_final.sparseView();
-      spMt f_w1 = f_w_final.sparseView();
-      spMt xp = f_x_1 + f_x2 * dt;
-      P_ = xp * P_ * xp.transpose() + (f_w1 * dt) * Q * (f_w1 * dt).transpose();
+      state_transition_sparse_.makeCompressed();
+      spMt assembled_state_jacobian_sparse_ =
+          assembled_state_jacobian_.sparseView();
+      spMt assembled_noise_jacobian_sparse_ =
+          assembled_noise_jacobian_.sparseView();
+      spMt propagated_state_transition_ = state_transition_sparse_
+                                        + assembled_state_jacobian_sparse_ * dt;
+      covariance_ = propagated_state_transition_ * covariance_
+                      * propagated_state_transition_.transpose()
+                  + (assembled_noise_jacobian_sparse_ * dt) * Q
+                        * (assembled_noise_jacobian_sparse_ * dt).transpose();
 #else
       // 离散误差转移矩阵为 23×23，噪声映射为 23×12。两项相加仍是 23×23。
-      F_x1 += f_x_final * dt;
-      P_ = (F_x1)*P_ * (F_x1).transpose()
-         + (dt * f_w_final) * Q * (dt * f_w_final).transpose();
+      state_transition_ += assembled_state_jacobian_ * dt;
+      covariance_ = (state_transition_)*covariance_
+                      * (state_transition_).transpose()
+                  + (dt * assembled_noise_jacobian_) * Q
+                        * (dt * assembled_noise_jacobian_).transpose();
 #endif
     }
 
@@ -411,93 +433,108 @@ namespace esekfom {
             << std::endl;
         std::exit(100);
       }
-      int t = 0;
+      int converged_iterations_ = 0;
       bool converg = true;
       bool valid = true;
-      state x_propagated = x_;
-      cov P_propagated = P_;
+      state predicted_state_ = state_;
+      cov predicted_covariance_ = covariance_;
 
       for (int iteration = -1; iteration < maximum_iter; ++iteration) {
-        vectorized_state dx, dx_new;
+        vectorized_state error_state_delta_, accumulated_error_;
         // 以本帧预测状态为参考，计算当前线性化点的局部偏移。
-        x_.boxminus(dx, x_propagated);
-        dx_new = dx;
+        state_.boxminus(error_state_delta_, predicted_state_);
+        accumulated_error_ = error_state_delta_;
 #ifdef USE_sparse
-        spMt h_x_ = state_jacobian_fn(x_, valid).sparseView();
-        spMt h_v_ = noise_jacobian_fn(x_, valid).sparseView();
+        spMt measurement_jacobian_state_ =
+            state_jacobian_fn(state_, valid).sparseView();
+        spMt measurement_jacobian_noise_ =
+            noise_jacobian_fn(state_, valid).sparseView();
         spMt R_ = R.sparseView();
 #else
-        Matrix<scalar_type, l, n> h_x_ = state_jacobian_fn(x_, valid);
-        Matrix<scalar_type, l, Eigen::Dynamic> h_v_ = noise_jacobian_fn(x_,
-                                                                        valid);
+        Matrix<scalar_type, l, n> measurement_jacobian_state_ =
+            state_jacobian_fn(state_, valid);
+        Matrix<scalar_type, l, Eigen::Dynamic> measurement_jacobian_noise_ =
+            noise_jacobian_fn(state_, valid);
 #endif
         if (!valid) {
           continue;
         }
 
-        P_ = P_propagated;
+        covariance_ = predicted_covariance_;
 
-        Matrix<scalar_type, 3, 3> res_temp_SO3;
-        MTK::vect<3, scalar_type> seg_SO3;
+        Matrix<scalar_type, 3, 3> rotation_jacobian_;
+        ikfom::manifold::Vector<3, scalar_type> rotation_delta_;
         for (std::vector<std::pair<int, int>>::iterator it =
-                 x_.SO3_state.begin();
-             it != x_.SO3_state.end(); it++) {
+                 state_.SO3_state.begin();
+             it != state_.SO3_state.end(); it++) {
           int idx = (*it).first;
           for (int i = 0; i < 3; i++) {
-            seg_SO3(i) = dx(idx + i);
+            rotation_delta_(i) = error_state_delta_(idx + i);
           }
 
-          res_temp_SO3 = A_matrix(seg_SO3).transpose();
-          dx_new.template block<3, 1>(idx, 0) = res_temp_SO3
-                                              * dx.template block<3, 1>(idx, 0);
+          rotation_jacobian_ = A_matrix(rotation_delta_).transpose();
+          accumulated_error_.template block<3, 1>(
+              idx, 0) = rotation_jacobian_
+                      * error_state_delta_.template block<3, 1>(idx, 0);
           for (int i = 0; i < n; i++) {
-            P_.template block<3, 1>(idx, i) = res_temp_SO3
-                                            * (P_.template block<3, 1>(idx, i));
+            covariance_.template block<3, 1>(idx, i) =
+                rotation_jacobian_ * (covariance_.template block<3, 1>(idx, i));
           }
           for (int i = 0; i < n; i++) {
-            P_.template block<1, 3>(i, idx) = (P_.template block<1, 3>(i, idx))
-                                            * res_temp_SO3.transpose();
+            covariance_.template block<1, 3>(
+                i, idx) = (covariance_.template block<1, 3>(i, idx))
+                        * rotation_jacobian_.transpose();
           }
         }
 
-        Matrix<scalar_type, 2, 2> res_temp_S2;
-        MTK::vect<2, scalar_type> seg_S2;
+        Matrix<scalar_type, 2, 2> gravity_jacobian_;
+        ikfom::manifold::Vector<2, scalar_type> gravity_delta_;
         for (std::vector<std::pair<int, int>>::iterator it =
-                 x_.S2_state.begin();
-             it != x_.S2_state.end(); it++) {
+                 state_.S2_state.begin();
+             it != state_.S2_state.end(); it++) {
           int idx = (*it).first;
           for (int i = 0; i < 2; i++) {
-            seg_S2(i) = dx(idx + i);
+            gravity_delta_(i) = error_state_delta_(idx + i);
           }
 
           Eigen::Matrix<scalar_type, 2, 3> Nx;
           Eigen::Matrix<scalar_type, 3, 2> Mx;
-          x_.S2_Nx_yy(Nx, idx);
-          x_propagated.S2_Mx(Mx, seg_S2, idx);
-          res_temp_S2 = Nx * Mx;
-          dx_new.template block<2, 1>(idx, 0) = res_temp_S2
-                                              * dx.template block<2, 1>(idx, 0);
+          state_.S2_Nx_yy(Nx, idx);
+          predicted_state_.S2_Mx(Mx, gravity_delta_, idx);
+          gravity_jacobian_ = Nx * Mx;
+          accumulated_error_.template block<2, 1>(
+              idx, 0) = gravity_jacobian_
+                      * error_state_delta_.template block<2, 1>(idx, 0);
           for (int i = 0; i < n; i++) {
-            P_.template block<2, 1>(idx, i) = res_temp_S2
-                                            * (P_.template block<2, 1>(idx, i));
+            covariance_.template block<2, 1>(idx, i) =
+                gravity_jacobian_ * (covariance_.template block<2, 1>(idx, i));
           }
           for (int i = 0; i < n; i++) {
-            P_.template block<1, 2>(i, idx) = (P_.template block<1, 2>(i, idx))
-                                            * res_temp_S2.transpose();
+            covariance_.template block<1, 2>(
+                i, idx) = (covariance_.template block<1, 2>(i, idx))
+                        * gravity_jacobian_.transpose();
           }
         }
 
-        Matrix<scalar_type, n, l> K_;
+        Matrix<scalar_type, n, l> kalman_gain_;
         if (n > l) {
 #ifdef USE_sparse
-          Matrix<scalar_type, l, l> K_temp = h_x_ * P_ * h_x_.transpose();
-          spMt R_temp = h_v_ * R_ * h_v_.transpose();
-          K_temp += R_temp;
-          K_ = P_ * h_x_.transpose() * K_temp.inverse();
+          Matrix<scalar_type, l, l> gain_matrix_ =
+              measurement_jacobian_state_ * covariance_
+              * measurement_jacobian_state_.transpose();
+          spMt projected_measurement_noise_ =
+              measurement_jacobian_noise_ * R_
+              * measurement_jacobian_noise_.transpose();
+          gain_matrix_ += projected_measurement_noise_;
+          kalman_gain_ = covariance_ * measurement_jacobian_state_.transpose()
+                       * gain_matrix_.inverse();
 #else
-          K_ = P_ * h_x_.transpose()
-             * (h_x_ * P_ * h_x_.transpose() + h_v_ * R * h_v_.transpose())
-                   .inverse();
+          kalman_gain_ = covariance_ * measurement_jacobian_state_.transpose()
+                       * (measurement_jacobian_state_ * covariance_
+                              * measurement_jacobian_state_.transpose()
+                          + measurement_jacobian_noise_ * R
+                                * measurement_jacobian_noise_.transpose())
+                             .inverse();
 #endif
         } else {
 #ifdef USE_sparse
@@ -506,117 +543,139 @@ namespace esekfom {
                           Eigen::COLAMDOrdering<int>>
               solver;
           solver.compute(R_);
-          measurementnoisecovariance R_in_temp = solver.solve(b);
-          spMt R_in = R_in_temp.sparseView();
-          spMt K_temp = h_x_.transpose() * R_in * h_x_;
-          cov P_temp = P_.inverse();
-          P_temp += K_temp;
-          K_ = P_temp.inverse() * h_x_.transpose() * R_in;
+          measurementnoisecovariance measurement_noise_dense_ = solver.solve(b);
+          spMt measurement_noise_ = measurement_noise_dense_.sparseView();
+          spMt gain_matrix_ = measurement_jacobian_state_.transpose()
+                            * measurement_noise_ * measurement_jacobian_state_;
+          cov information_matrix_ = covariance_.inverse();
+          information_matrix_ += gain_matrix_;
+          kalman_gain_ = information_matrix_.inverse()
+                       * measurement_jacobian_state_.transpose()
+                       * measurement_noise_;
 #else
-          measurementnoisecovariance R_in =
-              (h_v_ * R * h_v_.transpose()).inverse();
-          K_ = (h_x_.transpose() * R_in * h_x_ + P_.inverse()).inverse()
-             * h_x_.transpose() * R_in;
+          measurementnoisecovariance measurement_noise_ =
+              (measurement_jacobian_noise_ * R
+               * measurement_jacobian_noise_.transpose())
+                  .inverse();
+          kalman_gain_ = (measurement_jacobian_state_.transpose()
+                              * measurement_noise_ * measurement_jacobian_state_
+                          + covariance_.inverse())
+                             .inverse()
+                       * measurement_jacobian_state_.transpose()
+                       * measurement_noise_;
 #endif
         }
         Matrix<scalar_type, l, 1> innovation;
-        z.boxminus(innovation, measurement_fn(x_, valid));
-        cov K_x = K_ * h_x_;
-        Matrix<scalar_type, n, 1> dx_ =
-            K_ * innovation
-            + (K_x - Matrix<scalar_type, n, n>::Identity()) * dx_new;
-        state x_before = x_;
+        z.boxminus(innovation, measurement_fn(state_, valid));
+        cov state_gain_ = kalman_gain_ * measurement_jacobian_state_;
+        Matrix<scalar_type, n, 1> state_correction_ =
+            kalman_gain_ * innovation
+            + (state_gain_ - Matrix<scalar_type, n, n>::Identity())
+                  * accumulated_error_;
+        state previous_state_ = state_;
         // 误差修正先作用到流形，随后按各分量阈值检查收敛。
-        x_.boxplus(dx_);
+        state_.boxplus(state_correction_);
 
         converg = true;
         for (int i = 0; i < n; i++) {
-          if (std::fabs(dx_[i]) > limit[i]) {
+          if (std::fabs(state_correction_[i]) > limit[i]) {
             converg = false;
             break;
           }
         }
 
         if (converg) {
-          t++;
+          converged_iterations_++;
         }
 
         // 迭代结束后才更新协方差，避免把同一批观测重复计入。
-        if (t > 1 || iteration == maximum_iter - 1) {
-          L_ = P_;
+        if (converged_iterations_ > 1 || iteration == maximum_iter - 1) {
+          linearized_covariance_ = covariance_;
 
           for (typename std::vector<std::pair<int, int>>::iterator it =
-                   x_.SO3_state.begin();
-               it != x_.SO3_state.end(); it++) {
+                   state_.SO3_state.begin();
+               it != state_.SO3_state.end(); it++) {
             int idx = (*it).first;
             for (int i = 0; i < 3; i++) {
-              seg_SO3(i) = dx_(i + idx);
+              rotation_delta_(i) = state_correction_(i + idx);
             }
-            res_temp_SO3 = A_matrix(seg_SO3).transpose();
+            rotation_jacobian_ = A_matrix(rotation_delta_).transpose();
             for (int i = 0; i < n; i++) {
-              L_.template block<3, 1>(
-                  idx, i) = res_temp_SO3 * (P_.template block<3, 1>(idx, i));
+              linearized_covariance_.template block<3, 1>(
+                  idx, i) = rotation_jacobian_
+                          * (covariance_.template block<3, 1>(idx, i));
             }
             if (n > l) {
               for (int i = 0; i < l; i++) {
-                K_.template block<3, 1>(
-                    idx, i) = res_temp_SO3 * (K_.template block<3, 1>(idx, i));
+                kalman_gain_.template block<3, 1>(
+                    idx, i) = rotation_jacobian_
+                            * (kalman_gain_.template block<3, 1>(idx, i));
               }
             } else {
               for (int i = 0; i < n; i++) {
-                K_x.template block<3, 1>(
-                    idx, i) = res_temp_SO3 * (K_x.template block<3, 1>(idx, i));
+                state_gain_.template block<3, 1>(
+                    idx, i) = rotation_jacobian_
+                            * (state_gain_.template block<3, 1>(idx, i));
               }
             }
             for (int i = 0; i < n; i++) {
-              L_.template block<1, 3>(i, idx) =
-                  (L_.template block<1, 3>(i, idx)) * res_temp_SO3.transpose();
-              P_.template block<1, 3>(i, idx) =
-                  (P_.template block<1, 3>(i, idx)) * res_temp_SO3.transpose();
+              linearized_covariance_.template block<1, 3>(i, idx) =
+                  (linearized_covariance_.template block<1, 3>(i, idx))
+                  * rotation_jacobian_.transpose();
+              covariance_.template block<1, 3>(
+                  i, idx) = (covariance_.template block<1, 3>(i, idx))
+                          * rotation_jacobian_.transpose();
             }
           }
 
           for (typename std::vector<std::pair<int, int>>::iterator it =
-                   x_.S2_state.begin();
-               it != x_.S2_state.end(); it++) {
+                   state_.S2_state.begin();
+               it != state_.S2_state.end(); it++) {
             int idx = (*it).first;
 
             for (int i = 0; i < 2; i++) {
-              seg_S2(i) = dx_(i + idx);
+              gravity_delta_(i) = state_correction_(i + idx);
             }
 
             Eigen::Matrix<scalar_type, 2, 3> Nx;
             Eigen::Matrix<scalar_type, 3, 2> Mx;
-            x_.S2_Nx_yy(Nx, idx);
-            x_propagated.S2_Mx(Mx, seg_S2, idx);
-            res_temp_S2 = Nx * Mx;
+            state_.S2_Nx_yy(Nx, idx);
+            predicted_state_.S2_Mx(Mx, gravity_delta_, idx);
+            gravity_jacobian_ = Nx * Mx;
 
             for (int i = 0; i < n; i++) {
-              L_.template block<2, 1>(
-                  idx, i) = res_temp_S2 * (P_.template block<2, 1>(idx, i));
+              linearized_covariance_.template block<2, 1>(
+                  idx, i) = gravity_jacobian_
+                          * (covariance_.template block<2, 1>(idx, i));
             }
             if (n > l) {
               for (int i = 0; i < l; i++) {
-                K_.template block<2, 1>(
-                    idx, i) = res_temp_S2 * (K_.template block<2, 1>(idx, i));
+                kalman_gain_.template block<2, 1>(
+                    idx, i) = gravity_jacobian_
+                            * (kalman_gain_.template block<2, 1>(idx, i));
               }
             } else {
               for (int i = 0; i < n; i++) {
-                K_x.template block<2, 1>(
-                    idx, i) = res_temp_S2 * (K_x.template block<2, 1>(idx, i));
+                state_gain_.template block<2, 1>(
+                    idx, i) = gravity_jacobian_
+                            * (state_gain_.template block<2, 1>(idx, i));
               }
             }
             for (int i = 0; i < n; i++) {
-              L_.template block<1, 2>(i, idx) =
-                  (L_.template block<1, 2>(i, idx)) * res_temp_S2.transpose();
-              P_.template block<1, 2>(i, idx) =
-                  (P_.template block<1, 2>(i, idx)) * res_temp_S2.transpose();
+              linearized_covariance_.template block<1, 2>(i, idx) =
+                  (linearized_covariance_.template block<1, 2>(i, idx))
+                  * gravity_jacobian_.transpose();
+              covariance_.template block<1, 2>(
+                  i, idx) = (covariance_.template block<1, 2>(i, idx))
+                          * gravity_jacobian_.transpose();
             }
           }
           if (n > l) {
-            P_ = L_ - K_ * h_x_ * P_;
+            covariance_ = linearized_covariance_
+                        - kalman_gain_ * measurement_jacobian_state_
+                              * covariance_;
           } else {
-            P_ = L_ - K_x * P_;
+            covariance_ = linearized_covariance_ - state_gain_ * covariance_;
           }
           return;
         }
@@ -634,96 +693,109 @@ namespace esekfom {
         std::exit(100);
       }
 
-      int t = 0;
-      share_datastruct<state, measurement, measurement_noise_dof> _share;
+      int converged_iterations_ = 0;
+      ShareData<state, measurement, measurement_noise_dof> _share;
       _share.valid = true;
       _share.converge = true;
-      state x_propagated = x_;
-      cov P_propagated = P_;
+      state predicted_state_ = state_;
+      cov predicted_covariance_ = covariance_;
 
       for (int iteration = -1; iteration < maximum_iter; ++iteration) {
-        vectorized_state dx, dx_new;
+        vectorized_state error_state_delta_, accumulated_error_;
         // 以本帧预测状态为参考，计算当前线性化点的局部偏移。
-        x_.boxminus(dx, x_propagated);
-        dx_new = dx;
-        measurement h = h_share(x_, _share);
+        state_.boxminus(error_state_delta_, predicted_state_);
+        accumulated_error_ = error_state_delta_;
+        measurement h = h_share(state_, _share);
         measurement z = _share.z;
         measurementnoisecovariance R = _share.R;
 #ifdef USE_sparse
-        spMt h_x_ = _share.h_x.sparseView();
-        spMt h_v_ = _share.h_v.sparseView();
+        spMt measurement_jacobian_state_ = _share.h_x.sparseView();
+        spMt measurement_jacobian_noise_ = _share.h_v.sparseView();
         spMt R_ = _share.R.sparseView();
 #else
-        Matrix<scalar_type, l, n> h_x_ = _share.h_x;
-        Matrix<scalar_type, l, Eigen::Dynamic> h_v_ = _share.h_v;
+        Matrix<scalar_type, l, n> measurement_jacobian_state_ = _share.h_x;
+        Matrix<scalar_type, l, Eigen::Dynamic> measurement_jacobian_noise_ =
+            _share.h_v;
 #endif
         if (!_share.valid) {
           continue;
         }
 
-        P_ = P_propagated;
+        covariance_ = predicted_covariance_;
 
-        Matrix<scalar_type, 3, 3> res_temp_SO3;
-        MTK::vect<3, scalar_type> seg_SO3;
+        Matrix<scalar_type, 3, 3> rotation_jacobian_;
+        ikfom::manifold::Vector<3, scalar_type> rotation_delta_;
         for (std::vector<std::pair<int, int>>::iterator it =
-                 x_.SO3_state.begin();
-             it != x_.SO3_state.end(); it++) {
+                 state_.SO3_state.begin();
+             it != state_.SO3_state.end(); it++) {
           int idx = (*it).first;
           for (int i = 0; i < 3; i++) {
-            seg_SO3(i) = dx(idx + i);
+            rotation_delta_(i) = error_state_delta_(idx + i);
           }
 
-          res_temp_SO3 = A_matrix(seg_SO3).transpose();
-          dx_new.template block<3, 1>(idx, 0) = res_temp_SO3
-                                              * dx.template block<3, 1>(idx, 0);
+          rotation_jacobian_ = A_matrix(rotation_delta_).transpose();
+          accumulated_error_.template block<3, 1>(
+              idx, 0) = rotation_jacobian_
+                      * error_state_delta_.template block<3, 1>(idx, 0);
           for (int i = 0; i < n; i++) {
-            P_.template block<3, 1>(idx, i) = res_temp_SO3
-                                            * (P_.template block<3, 1>(idx, i));
+            covariance_.template block<3, 1>(idx, i) =
+                rotation_jacobian_ * (covariance_.template block<3, 1>(idx, i));
           }
           for (int i = 0; i < n; i++) {
-            P_.template block<1, 3>(i, idx) = (P_.template block<1, 3>(i, idx))
-                                            * res_temp_SO3.transpose();
+            covariance_.template block<1, 3>(
+                i, idx) = (covariance_.template block<1, 3>(i, idx))
+                        * rotation_jacobian_.transpose();
           }
         }
 
-        Matrix<scalar_type, 2, 2> res_temp_S2;
-        MTK::vect<2, scalar_type> seg_S2;
+        Matrix<scalar_type, 2, 2> gravity_jacobian_;
+        ikfom::manifold::Vector<2, scalar_type> gravity_delta_;
         for (std::vector<std::pair<int, int>>::iterator it =
-                 x_.S2_state.begin();
-             it != x_.S2_state.end(); it++) {
+                 state_.S2_state.begin();
+             it != state_.S2_state.end(); it++) {
           int idx = (*it).first;
           for (int i = 0; i < 2; i++) {
-            seg_S2(i) = dx(idx + i);
+            gravity_delta_(i) = error_state_delta_(idx + i);
           }
 
           Eigen::Matrix<scalar_type, 2, 3> Nx;
           Eigen::Matrix<scalar_type, 3, 2> Mx;
-          x_.S2_Nx_yy(Nx, idx);
-          x_propagated.S2_Mx(Mx, seg_S2, idx);
-          res_temp_S2 = Nx * Mx;
-          dx_new.template block<2, 1>(idx, 0) = res_temp_S2
-                                              * dx.template block<2, 1>(idx, 0);
+          state_.S2_Nx_yy(Nx, idx);
+          predicted_state_.S2_Mx(Mx, gravity_delta_, idx);
+          gravity_jacobian_ = Nx * Mx;
+          accumulated_error_.template block<2, 1>(
+              idx, 0) = gravity_jacobian_
+                      * error_state_delta_.template block<2, 1>(idx, 0);
           for (int i = 0; i < n; i++) {
-            P_.template block<2, 1>(idx, i) = res_temp_S2
-                                            * (P_.template block<2, 1>(idx, i));
+            covariance_.template block<2, 1>(idx, i) =
+                gravity_jacobian_ * (covariance_.template block<2, 1>(idx, i));
           }
           for (int i = 0; i < n; i++) {
-            P_.template block<1, 2>(i, idx) = (P_.template block<1, 2>(i, idx))
-                                            * res_temp_S2.transpose();
+            covariance_.template block<1, 2>(
+                i, idx) = (covariance_.template block<1, 2>(i, idx))
+                        * gravity_jacobian_.transpose();
           }
         }
 
-        Matrix<scalar_type, n, l> K_;
+        Matrix<scalar_type, n, l> kalman_gain_;
         if (n > l) {
 #ifdef USE_sparse
-          Matrix<scalar_type, l, l> K_temp = h_x_ * P_ * h_x_.transpose();
-          spMt R_temp = h_v_ * R_ * h_v_.transpose();
-          K_temp += R_temp;
-          K_ = P_ * h_x_.transpose() * K_temp.inverse();
+          Matrix<scalar_type, l, l> gain_matrix_ =
+              measurement_jacobian_state_ * covariance_
+              * measurement_jacobian_state_.transpose();
+          spMt projected_measurement_noise_ =
+              measurement_jacobian_noise_ * R_
+              * measurement_jacobian_noise_.transpose();
+          gain_matrix_ += projected_measurement_noise_;
+          kalman_gain_ = covariance_ * measurement_jacobian_state_.transpose()
+                       * gain_matrix_.inverse();
 #else
-          K_ = P_ * h_x_.transpose()
-             * (h_x_ * P_ * h_x_.transpose() + h_v_ * R * h_v_.transpose())
-                   .inverse();
+          kalman_gain_ = covariance_ * measurement_jacobian_state_.transpose()
+                       * (measurement_jacobian_state_ * covariance_
+                              * measurement_jacobian_state_.transpose()
+                          + measurement_jacobian_noise_ * R
+                                * measurement_jacobian_noise_.transpose())
+                             .inverse();
 #endif
         } else {
 #ifdef USE_sparse
@@ -732,117 +804,139 @@ namespace esekfom {
                           Eigen::COLAMDOrdering<int>>
               solver;
           solver.compute(R_);
-          measurementnoisecovariance R_in_temp = solver.solve(b);
-          spMt R_in = R_in_temp.sparseView();
-          spMt K_temp = h_x_.transpose() * R_in * h_x_;
-          cov P_temp = P_.inverse();
-          P_temp += K_temp;
-          K_ = P_temp.inverse() * h_x_.transpose() * R_in;
+          measurementnoisecovariance measurement_noise_dense_ = solver.solve(b);
+          spMt measurement_noise_ = measurement_noise_dense_.sparseView();
+          spMt gain_matrix_ = measurement_jacobian_state_.transpose()
+                            * measurement_noise_ * measurement_jacobian_state_;
+          cov information_matrix_ = covariance_.inverse();
+          information_matrix_ += gain_matrix_;
+          kalman_gain_ = information_matrix_.inverse()
+                       * measurement_jacobian_state_.transpose()
+                       * measurement_noise_;
 #else
-          measurementnoisecovariance R_in =
-              (h_v_ * R * h_v_.transpose()).inverse();
-          K_ = (h_x_.transpose() * R_in * h_x_ + P_.inverse()).inverse()
-             * h_x_.transpose() * R_in;
+          measurementnoisecovariance measurement_noise_ =
+              (measurement_jacobian_noise_ * R
+               * measurement_jacobian_noise_.transpose())
+                  .inverse();
+          kalman_gain_ = (measurement_jacobian_state_.transpose()
+                              * measurement_noise_ * measurement_jacobian_state_
+                          + covariance_.inverse())
+                             .inverse()
+                       * measurement_jacobian_state_.transpose()
+                       * measurement_noise_;
 #endif
         }
         Matrix<scalar_type, l, 1> innovation;
         z.boxminus(innovation, h);
-        cov K_x = K_ * h_x_;
-        Matrix<scalar_type, n, 1> dx_ =
-            K_ * innovation
-            + (K_x - Matrix<scalar_type, n, n>::Identity()) * dx_new;
-        state x_before = x_;
+        cov state_gain_ = kalman_gain_ * measurement_jacobian_state_;
+        Matrix<scalar_type, n, 1> state_correction_ =
+            kalman_gain_ * innovation
+            + (state_gain_ - Matrix<scalar_type, n, n>::Identity())
+                  * accumulated_error_;
+        state previous_state_ = state_;
         // 误差修正先作用到流形，随后按各分量阈值检查收敛。
-        x_.boxplus(dx_);
+        state_.boxplus(state_correction_);
 
         _share.converge = true;
         for (int i = 0; i < n; i++) {
-          if (std::fabs(dx_[i]) > limit[i]) {
+          if (std::fabs(state_correction_[i]) > limit[i]) {
             _share.converge = false;
             break;
           }
         }
 
         if (_share.converge) {
-          t++;
+          converged_iterations_++;
         }
 
         // 迭代结束后才更新协方差，避免把同一批观测重复计入。
-        if (t > 1 || iteration == maximum_iter - 1) {
-          L_ = P_;
+        if (converged_iterations_ > 1 || iteration == maximum_iter - 1) {
+          linearized_covariance_ = covariance_;
 
           for (typename std::vector<std::pair<int, int>>::iterator it =
-                   x_.SO3_state.begin();
-               it != x_.SO3_state.end(); it++) {
+                   state_.SO3_state.begin();
+               it != state_.SO3_state.end(); it++) {
             int idx = (*it).first;
             for (int i = 0; i < 3; i++) {
-              seg_SO3(i) = dx_(i + idx);
+              rotation_delta_(i) = state_correction_(i + idx);
             }
-            res_temp_SO3 = A_matrix(seg_SO3).transpose();
+            rotation_jacobian_ = A_matrix(rotation_delta_).transpose();
             for (int i = 0; i < n; i++) {
-              L_.template block<3, 1>(
-                  idx, i) = res_temp_SO3 * (P_.template block<3, 1>(idx, i));
+              linearized_covariance_.template block<3, 1>(
+                  idx, i) = rotation_jacobian_
+                          * (covariance_.template block<3, 1>(idx, i));
             }
             if (n > l) {
               for (int i = 0; i < l; i++) {
-                K_.template block<3, 1>(
-                    idx, i) = res_temp_SO3 * (K_.template block<3, 1>(idx, i));
+                kalman_gain_.template block<3, 1>(
+                    idx, i) = rotation_jacobian_
+                            * (kalman_gain_.template block<3, 1>(idx, i));
               }
             } else {
               for (int i = 0; i < n; i++) {
-                K_x.template block<3, 1>(
-                    idx, i) = res_temp_SO3 * (K_x.template block<3, 1>(idx, i));
+                state_gain_.template block<3, 1>(
+                    idx, i) = rotation_jacobian_
+                            * (state_gain_.template block<3, 1>(idx, i));
               }
             }
             for (int i = 0; i < n; i++) {
-              L_.template block<1, 3>(i, idx) =
-                  (L_.template block<1, 3>(i, idx)) * res_temp_SO3.transpose();
-              P_.template block<1, 3>(i, idx) =
-                  (P_.template block<1, 3>(i, idx)) * res_temp_SO3.transpose();
+              linearized_covariance_.template block<1, 3>(i, idx) =
+                  (linearized_covariance_.template block<1, 3>(i, idx))
+                  * rotation_jacobian_.transpose();
+              covariance_.template block<1, 3>(
+                  i, idx) = (covariance_.template block<1, 3>(i, idx))
+                          * rotation_jacobian_.transpose();
             }
           }
 
           for (typename std::vector<std::pair<int, int>>::iterator it =
-                   x_.S2_state.begin();
-               it != x_.S2_state.end(); it++) {
+                   state_.S2_state.begin();
+               it != state_.S2_state.end(); it++) {
             int idx = (*it).first;
 
             for (int i = 0; i < 2; i++) {
-              seg_S2(i) = dx_(i + idx);
+              gravity_delta_(i) = state_correction_(i + idx);
             }
 
             Eigen::Matrix<scalar_type, 2, 3> Nx;
             Eigen::Matrix<scalar_type, 3, 2> Mx;
-            x_.S2_Nx_yy(Nx, idx);
-            x_propagated.S2_Mx(Mx, seg_S2, idx);
-            res_temp_S2 = Nx * Mx;
+            state_.S2_Nx_yy(Nx, idx);
+            predicted_state_.S2_Mx(Mx, gravity_delta_, idx);
+            gravity_jacobian_ = Nx * Mx;
 
             for (int i = 0; i < n; i++) {
-              L_.template block<2, 1>(
-                  idx, i) = res_temp_S2 * (P_.template block<2, 1>(idx, i));
+              linearized_covariance_.template block<2, 1>(
+                  idx, i) = gravity_jacobian_
+                          * (covariance_.template block<2, 1>(idx, i));
             }
             if (n > l) {
               for (int i = 0; i < l; i++) {
-                K_.template block<2, 1>(
-                    idx, i) = res_temp_S2 * (K_.template block<2, 1>(idx, i));
+                kalman_gain_.template block<2, 1>(
+                    idx, i) = gravity_jacobian_
+                            * (kalman_gain_.template block<2, 1>(idx, i));
               }
             } else {
               for (int i = 0; i < n; i++) {
-                K_x.template block<2, 1>(
-                    idx, i) = res_temp_S2 * (K_x.template block<2, 1>(idx, i));
+                state_gain_.template block<2, 1>(
+                    idx, i) = gravity_jacobian_
+                            * (state_gain_.template block<2, 1>(idx, i));
               }
             }
             for (int i = 0; i < n; i++) {
-              L_.template block<1, 2>(i, idx) =
-                  (L_.template block<1, 2>(i, idx)) * res_temp_S2.transpose();
-              P_.template block<1, 2>(i, idx) =
-                  (P_.template block<1, 2>(i, idx)) * res_temp_S2.transpose();
+              linearized_covariance_.template block<1, 2>(i, idx) =
+                  (linearized_covariance_.template block<1, 2>(i, idx))
+                  * gravity_jacobian_.transpose();
+              covariance_.template block<1, 2>(
+                  i, idx) = (covariance_.template block<1, 2>(i, idx))
+                          * gravity_jacobian_.transpose();
             }
           }
           if (n > l) {
-            P_ = L_ - K_ * h_x_ * P_;
+            covariance_ = linearized_covariance_
+                        - kalman_gain_ * measurement_jacobian_state_
+                              * covariance_;
           } else {
-            P_ = L_ - K_x * P_;
+            covariance_ = linearized_covariance_ - state_gain_ * covariance_;
           }
           return;
         }
@@ -854,98 +948,112 @@ namespace esekfom {
      */
     void update_iterated_dyn(Eigen::Matrix<scalar_type, Eigen::Dynamic, 1> z,
                              measurementnoisecovariance_dyn R) {
-      int t = 0;
+      int converged_iterations_ = 0;
       bool valid = true;
       bool converg = true;
-      state x_propagated = x_;
-      cov P_propagated = P_;
-      int dof_Measurement;
+      state predicted_state_ = state_;
+      cov predicted_covariance_ = covariance_;
+      int measurement_dof_;
       int dof_Measurement_noise = R.rows();
       for (int iteration = -1; iteration < maximum_iter; ++iteration) {
         valid = true;
 #ifdef USE_sparse
-        spMt h_x_ = h_x_dyn(x_, valid).sparseView();
-        spMt h_v_ = h_v_dyn(x_, valid).sparseView();
+        spMt measurement_jacobian_state_ = h_x_dyn(state_, valid).sparseView();
+        spMt measurement_jacobian_noise_ = h_v_dyn(state_, valid).sparseView();
         spMt R_ = R.sparseView();
 #else
-        Matrix<scalar_type, Eigen::Dynamic, n> h_x_ = h_x_dyn(x_, valid);
-        Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> h_v_ = h_v_dyn(
-            x_, valid);
+        Matrix<scalar_type, Eigen::Dynamic, n> measurement_jacobian_state_ =
+            h_x_dyn(state_, valid);
+        Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic>
+            measurement_jacobian_noise_ = h_v_dyn(state_, valid);
 #endif
-        Matrix<scalar_type, Eigen::Dynamic, 1> h_ = h_dyn(x_, valid);
-        dof_Measurement = h_.rows();
-        vectorized_state dx, dx_new;
+        Matrix<scalar_type, Eigen::Dynamic, 1> predicted_measurement_ = h_dyn(
+            state_, valid);
+        measurement_dof_ = predicted_measurement_.rows();
+        vectorized_state error_state_delta_, accumulated_error_;
         // 以本帧预测状态为参考，计算当前线性化点的局部偏移。
-        x_.boxminus(dx, x_propagated);
-        dx_new = dx;
+        state_.boxminus(error_state_delta_, predicted_state_);
+        accumulated_error_ = error_state_delta_;
         if (!valid) {
           continue;
         }
 
-        P_ = P_propagated;
-        Matrix<scalar_type, 3, 3> res_temp_SO3;
-        MTK::vect<3, scalar_type> seg_SO3;
+        covariance_ = predicted_covariance_;
+        Matrix<scalar_type, 3, 3> rotation_jacobian_;
+        ikfom::manifold::Vector<3, scalar_type> rotation_delta_;
         for (std::vector<std::pair<int, int>>::iterator it =
-                 x_.SO3_state.begin();
-             it != x_.SO3_state.end(); it++) {
+                 state_.SO3_state.begin();
+             it != state_.SO3_state.end(); it++) {
           int idx = (*it).first;
           for (int i = 0; i < 3; i++) {
-            seg_SO3(i) = dx(idx + i);
+            rotation_delta_(i) = error_state_delta_(idx + i);
           }
 
-          res_temp_SO3 = MTK::A_matrix(seg_SO3).transpose();
-          dx_new.template block<3, 1>(
-              idx, 0) = res_temp_SO3 * dx_new.template block<3, 1>(idx, 0);
+          rotation_jacobian_ =
+              ikfom::manifold::A_matrix(rotation_delta_).transpose();
+          accumulated_error_.template block<3, 1>(
+              idx, 0) = rotation_jacobian_
+                      * accumulated_error_.template block<3, 1>(idx, 0);
           for (int i = 0; i < n; i++) {
-            P_.template block<3, 1>(idx, i) = res_temp_SO3
-                                            * (P_.template block<3, 1>(idx, i));
+            covariance_.template block<3, 1>(idx, i) =
+                rotation_jacobian_ * (covariance_.template block<3, 1>(idx, i));
           }
           for (int i = 0; i < n; i++) {
-            P_.template block<1, 3>(i, idx) = (P_.template block<1, 3>(i, idx))
-                                            * res_temp_SO3.transpose();
+            covariance_.template block<1, 3>(
+                i, idx) = (covariance_.template block<1, 3>(i, idx))
+                        * rotation_jacobian_.transpose();
           }
         }
 
-        Matrix<scalar_type, 2, 2> res_temp_S2;
-        MTK::vect<2, scalar_type> seg_S2;
+        Matrix<scalar_type, 2, 2> gravity_jacobian_;
+        ikfom::manifold::Vector<2, scalar_type> gravity_delta_;
         for (std::vector<std::pair<int, int>>::iterator it =
-                 x_.S2_state.begin();
-             it != x_.S2_state.end(); it++) {
+                 state_.S2_state.begin();
+             it != state_.S2_state.end(); it++) {
           int idx = (*it).first;
           for (int i = 0; i < 2; i++) {
-            seg_S2(i) = dx(idx + i);
+            gravity_delta_(i) = error_state_delta_(idx + i);
           }
 
           Eigen::Matrix<scalar_type, 2, 3> Nx;
           Eigen::Matrix<scalar_type, 3, 2> Mx;
-          x_.S2_Nx_yy(Nx, idx);
-          x_propagated.S2_Mx(Mx, seg_S2, idx);
-          res_temp_S2 = Nx * Mx;
-          dx_new.template block<2, 1>(
-              idx, 0) = res_temp_S2 * dx_new.template block<2, 1>(idx, 0);
+          state_.S2_Nx_yy(Nx, idx);
+          predicted_state_.S2_Mx(Mx, gravity_delta_, idx);
+          gravity_jacobian_ = Nx * Mx;
+          accumulated_error_.template block<2, 1>(
+              idx, 0) = gravity_jacobian_
+                      * accumulated_error_.template block<2, 1>(idx, 0);
           for (int i = 0; i < n; i++) {
-            P_.template block<2, 1>(idx, i) = res_temp_S2
-                                            * (P_.template block<2, 1>(idx, i));
+            covariance_.template block<2, 1>(idx, i) =
+                gravity_jacobian_ * (covariance_.template block<2, 1>(idx, i));
           }
           for (int i = 0; i < n; i++) {
-            P_.template block<1, 2>(i, idx) = (P_.template block<1, 2>(i, idx))
-                                            * res_temp_S2.transpose();
+            covariance_.template block<1, 2>(
+                i, idx) = (covariance_.template block<1, 2>(i, idx))
+                        * gravity_jacobian_.transpose();
           }
         }
 
-        Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> K_;
+        Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> kalman_gain_;
         // 匹配较少时在观测空间求解，否则转到状态空间。
-        if (n > dof_Measurement) {
+        if (n > measurement_dof_) {
 #ifdef USE_sparse
-          Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> K_temp =
-              h_x_ * P_ * h_x_.transpose();
-          spMt R_temp = h_v_ * R_ * h_v_.transpose();
-          K_temp += R_temp;
-          K_ = P_ * h_x_.transpose() * K_temp.inverse();
+          Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> gain_matrix_ =
+              measurement_jacobian_state_ * covariance_
+              * measurement_jacobian_state_.transpose();
+          spMt projected_measurement_noise_ =
+              measurement_jacobian_noise_ * R_
+              * measurement_jacobian_noise_.transpose();
+          gain_matrix_ += projected_measurement_noise_;
+          kalman_gain_ = covariance_ * measurement_jacobian_state_.transpose()
+                       * gain_matrix_.inverse();
 #else
-          K_ = P_ * h_x_.transpose()
-             * (h_x_ * P_ * h_x_.transpose() + h_v_ * R * h_v_.transpose())
-                   .inverse();
+          kalman_gain_ = covariance_ * measurement_jacobian_state_.transpose()
+                       * (measurement_jacobian_state_ * covariance_
+                              * measurement_jacobian_state_.transpose()
+                          + measurement_jacobian_noise_ * R
+                                * measurement_jacobian_noise_.transpose())
+                             .inverse();
 #endif
         } else {
 #ifdef USE_sparse
@@ -957,114 +1065,138 @@ namespace esekfom {
                           Eigen::COLAMDOrdering<int>>
               solver;
           solver.compute(R_);
-          Eigen::Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> R_in_temp =
-              solver.solve(b);
-          spMt R_in = R_in_temp.sparseView();
-          spMt K_temp = h_x_.transpose() * R_in * h_x_;
-          cov P_temp = P_.inverse();
-          P_temp += K_temp;
-          K_ = P_temp.inverse() * h_x_.transpose() * R_in;
+          Eigen::Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic>
+              measurement_noise_dense_ = solver.solve(b);
+          spMt measurement_noise_ = measurement_noise_dense_.sparseView();
+          spMt gain_matrix_ = measurement_jacobian_state_.transpose()
+                            * measurement_noise_ * measurement_jacobian_state_;
+          cov information_matrix_ = covariance_.inverse();
+          information_matrix_ += gain_matrix_;
+          kalman_gain_ = information_matrix_.inverse()
+                       * measurement_jacobian_state_.transpose()
+                       * measurement_noise_;
 #else
-          Eigen::Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> R_in =
-              (h_v_ * R * h_v_.transpose()).inverse();
-          K_ = (h_x_.transpose() * R_in * h_x_ + P_.inverse()).inverse()
-             * h_x_.transpose() * R_in;
+          Eigen::Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic>
+              measurement_noise_ = (measurement_jacobian_noise_ * R
+                                    * measurement_jacobian_noise_.transpose())
+                                       .inverse();
+          kalman_gain_ = (measurement_jacobian_state_.transpose()
+                              * measurement_noise_ * measurement_jacobian_state_
+                          + covariance_.inverse())
+                             .inverse()
+                       * measurement_jacobian_state_.transpose()
+                       * measurement_noise_;
 #endif
         }
-        cov K_x = K_ * h_x_;
-        Matrix<scalar_type, n, 1> dx_ =
-            K_ * (z - h_)
-            + (K_x - Matrix<scalar_type, n, n>::Identity()) * dx_new;
-        state x_before = x_;
+        cov state_gain_ = kalman_gain_ * measurement_jacobian_state_;
+        Matrix<scalar_type, n, 1> state_correction_ =
+            kalman_gain_ * (z - predicted_measurement_)
+            + (state_gain_ - Matrix<scalar_type, n, n>::Identity())
+                  * accumulated_error_;
+        state previous_state_ = state_;
         // 误差修正先作用到流形，随后按各分量阈值检查收敛。
-        x_.boxplus(dx_);
+        state_.boxplus(state_correction_);
         converg = true;
         for (int i = 0; i < n; i++) {
-          if (std::fabs(dx_[i]) > limit[i]) {
+          if (std::fabs(state_correction_[i]) > limit[i]) {
             converg = false;
             break;
           }
         }
         if (converg) {
-          t++;
+          converged_iterations_++;
         }
         // 迭代结束后才更新协方差，避免把同一批观测重复计入。
-        if (t > 1 || iteration == maximum_iter - 1) {
-          L_ = P_;
-          std::cout << "iteration time:" << t << "," << iteration << std::endl;
+        if (converged_iterations_ > 1 || iteration == maximum_iter - 1) {
+          linearized_covariance_ = covariance_;
+          std::cout << "iteration time:" << converged_iterations_ << ","
+                    << iteration << std::endl;
 
           for (typename std::vector<std::pair<int, int>>::iterator it =
-                   x_.SO3_state.begin();
-               it != x_.SO3_state.end(); it++) {
+                   state_.SO3_state.begin();
+               it != state_.SO3_state.end(); it++) {
             int idx = (*it).first;
             for (int i = 0; i < 3; i++) {
-              seg_SO3(i) = dx_(i + idx);
+              rotation_delta_(i) = state_correction_(i + idx);
             }
-            res_temp_SO3 = MTK::A_matrix(seg_SO3).transpose();
+            rotation_jacobian_ =
+                ikfom::manifold::A_matrix(rotation_delta_).transpose();
             for (int i = 0; i < n; i++) {
-              L_.template block<3, 1>(
-                  idx, i) = res_temp_SO3 * (P_.template block<3, 1>(idx, i));
+              linearized_covariance_.template block<3, 1>(
+                  idx, i) = rotation_jacobian_
+                          * (covariance_.template block<3, 1>(idx, i));
             }
-            if (n > dof_Measurement) {
-              for (int i = 0; i < dof_Measurement; i++) {
-                K_.template block<3, 1>(
-                    idx, i) = res_temp_SO3 * (K_.template block<3, 1>(idx, i));
+            if (n > measurement_dof_) {
+              for (int i = 0; i < measurement_dof_; i++) {
+                kalman_gain_.template block<3, 1>(
+                    idx, i) = rotation_jacobian_
+                            * (kalman_gain_.template block<3, 1>(idx, i));
               }
             } else {
               for (int i = 0; i < n; i++) {
-                K_x.template block<3, 1>(
-                    idx, i) = res_temp_SO3 * (K_x.template block<3, 1>(idx, i));
+                state_gain_.template block<3, 1>(
+                    idx, i) = rotation_jacobian_
+                            * (state_gain_.template block<3, 1>(idx, i));
               }
             }
             for (int i = 0; i < n; i++) {
-              L_.template block<1, 3>(i, idx) =
-                  (L_.template block<1, 3>(i, idx)) * res_temp_SO3.transpose();
-              P_.template block<1, 3>(i, idx) =
-                  (P_.template block<1, 3>(i, idx)) * res_temp_SO3.transpose();
+              linearized_covariance_.template block<1, 3>(i, idx) =
+                  (linearized_covariance_.template block<1, 3>(i, idx))
+                  * rotation_jacobian_.transpose();
+              covariance_.template block<1, 3>(
+                  i, idx) = (covariance_.template block<1, 3>(i, idx))
+                          * rotation_jacobian_.transpose();
             }
           }
 
           for (typename std::vector<std::pair<int, int>>::iterator it =
-                   x_.S2_state.begin();
-               it != x_.S2_state.end(); it++) {
+                   state_.S2_state.begin();
+               it != state_.S2_state.end(); it++) {
             int idx = (*it).first;
 
             for (int i = 0; i < 2; i++) {
-              seg_S2(i) = dx_(i + idx);
+              gravity_delta_(i) = state_correction_(i + idx);
             }
 
             Eigen::Matrix<scalar_type, 2, 3> Nx;
             Eigen::Matrix<scalar_type, 3, 2> Mx;
-            x_.S2_Nx_yy(Nx, idx);
-            x_propagated.S2_Mx(Mx, seg_S2, idx);
-            res_temp_S2 = Nx * Mx;
+            state_.S2_Nx_yy(Nx, idx);
+            predicted_state_.S2_Mx(Mx, gravity_delta_, idx);
+            gravity_jacobian_ = Nx * Mx;
 
             for (int i = 0; i < n; i++) {
-              L_.template block<2, 1>(
-                  idx, i) = res_temp_S2 * (P_.template block<2, 1>(idx, i));
+              linearized_covariance_.template block<2, 1>(
+                  idx, i) = gravity_jacobian_
+                          * (covariance_.template block<2, 1>(idx, i));
             }
-            if (n > dof_Measurement) {
-              for (int i = 0; i < dof_Measurement; i++) {
-                K_.template block<2, 1>(
-                    idx, i) = res_temp_S2 * (K_.template block<2, 1>(idx, i));
+            if (n > measurement_dof_) {
+              for (int i = 0; i < measurement_dof_; i++) {
+                kalman_gain_.template block<2, 1>(
+                    idx, i) = gravity_jacobian_
+                            * (kalman_gain_.template block<2, 1>(idx, i));
               }
             } else {
               for (int i = 0; i < n; i++) {
-                K_x.template block<2, 1>(
-                    idx, i) = res_temp_S2 * (K_x.template block<2, 1>(idx, i));
+                state_gain_.template block<2, 1>(
+                    idx, i) = gravity_jacobian_
+                            * (state_gain_.template block<2, 1>(idx, i));
               }
             }
             for (int i = 0; i < n; i++) {
-              L_.template block<1, 2>(i, idx) =
-                  (L_.template block<1, 2>(i, idx)) * res_temp_S2.transpose();
-              P_.template block<1, 2>(i, idx) =
-                  (P_.template block<1, 2>(i, idx)) * res_temp_S2.transpose();
+              linearized_covariance_.template block<1, 2>(i, idx) =
+                  (linearized_covariance_.template block<1, 2>(i, idx))
+                  * gravity_jacobian_.transpose();
+              covariance_.template block<1, 2>(
+                  i, idx) = (covariance_.template block<1, 2>(i, idx))
+                          * gravity_jacobian_.transpose();
             }
           }
-          if (n > dof_Measurement) {
-            P_ = L_ - K_ * h_x_ * P_;
+          if (n > measurement_dof_) {
+            covariance_ = linearized_covariance_
+                        - kalman_gain_ * measurement_jacobian_state_
+                              * covariance_;
           } else {
-            P_ = L_ - K_x * P_;
+            covariance_ = linearized_covariance_ - state_gain_ * covariance_;
           }
           return;
         }
@@ -1075,17 +1207,17 @@ namespace esekfom {
      * @brief 通用动态共享更新，回调分别填写 z 和 h。
      */
     void update_iterated_dyn_share() {
-      int t = 0;
-      dyn_share_datastruct<scalar_type> dyn_share;
+      int converged_iterations_ = 0;
+      DynamicShareData<scalar_type> dyn_share;
       dyn_share.valid = true;
       dyn_share.converge = true;
-      state x_propagated = x_;
-      cov P_propagated = P_;
-      int dof_Measurement;
+      state predicted_state_ = state_;
+      cov predicted_covariance_ = covariance_;
+      int measurement_dof_;
       int dof_Measurement_noise;
       for (int iteration = -1; iteration < maximum_iter; ++iteration) {
         dyn_share.valid = true;
-        h_dyn_share(x_, dyn_share);
+        h_dyn_share(state_, dyn_share);
 
         Matrix<scalar_type, Eigen::Dynamic, 1> z = dyn_share.z;
         Matrix<scalar_type, Eigen::Dynamic, 1> h = dyn_share.h;
@@ -1098,80 +1230,86 @@ namespace esekfom {
         Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> h_x = dyn_share.h_x;
         Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> h_v = dyn_share.h_v;
 #endif
-        dof_Measurement = h_x.rows();
+        measurement_dof_ = h_x.rows();
         dof_Measurement_noise = dyn_share.R.rows();
-        vectorized_state dx, dx_new;
+        vectorized_state error_state_delta_, accumulated_error_;
         // 以本帧预测状态为参考，计算当前线性化点的局部偏移。
-        x_.boxminus(dx, x_propagated);
-        dx_new = dx;
+        state_.boxminus(error_state_delta_, predicted_state_);
+        accumulated_error_ = error_state_delta_;
         if (!(dyn_share.valid)) {
           continue;
         }
 
-        P_ = P_propagated;
-        Matrix<scalar_type, 3, 3> res_temp_SO3;
-        MTK::vect<3, scalar_type> seg_SO3;
+        covariance_ = predicted_covariance_;
+        Matrix<scalar_type, 3, 3> rotation_jacobian_;
+        ikfom::manifold::Vector<3, scalar_type> rotation_delta_;
         for (std::vector<std::pair<int, int>>::iterator it =
-                 x_.SO3_state.begin();
-             it != x_.SO3_state.end(); it++) {
+                 state_.SO3_state.begin();
+             it != state_.SO3_state.end(); it++) {
           int idx = (*it).first;
           for (int i = 0; i < 3; i++) {
-            seg_SO3(i) = dx(idx + i);
+            rotation_delta_(i) = error_state_delta_(idx + i);
           }
 
-          res_temp_SO3 = MTK::A_matrix(seg_SO3).transpose();
-          dx_new.template block<3, 1>(
-              idx, 0) = res_temp_SO3 * dx_new.template block<3, 1>(idx, 0);
+          rotation_jacobian_ =
+              ikfom::manifold::A_matrix(rotation_delta_).transpose();
+          accumulated_error_.template block<3, 1>(
+              idx, 0) = rotation_jacobian_
+                      * accumulated_error_.template block<3, 1>(idx, 0);
           for (int i = 0; i < n; i++) {
-            P_.template block<3, 1>(idx, i) = res_temp_SO3
-                                            * (P_.template block<3, 1>(idx, i));
+            covariance_.template block<3, 1>(idx, i) =
+                rotation_jacobian_ * (covariance_.template block<3, 1>(idx, i));
           }
           for (int i = 0; i < n; i++) {
-            P_.template block<1, 3>(i, idx) = (P_.template block<1, 3>(i, idx))
-                                            * res_temp_SO3.transpose();
+            covariance_.template block<1, 3>(
+                i, idx) = (covariance_.template block<1, 3>(i, idx))
+                        * rotation_jacobian_.transpose();
           }
         }
 
-        Matrix<scalar_type, 2, 2> res_temp_S2;
-        MTK::vect<2, scalar_type> seg_S2;
+        Matrix<scalar_type, 2, 2> gravity_jacobian_;
+        ikfom::manifold::Vector<2, scalar_type> gravity_delta_;
         for (std::vector<std::pair<int, int>>::iterator it =
-                 x_.S2_state.begin();
-             it != x_.S2_state.end(); it++) {
+                 state_.S2_state.begin();
+             it != state_.S2_state.end(); it++) {
           int idx = (*it).first;
           for (int i = 0; i < 2; i++) {
-            seg_S2(i) = dx(idx + i);
+            gravity_delta_(i) = error_state_delta_(idx + i);
           }
 
           Eigen::Matrix<scalar_type, 2, 3> Nx;
           Eigen::Matrix<scalar_type, 3, 2> Mx;
-          x_.S2_Nx_yy(Nx, idx);
-          x_propagated.S2_Mx(Mx, seg_S2, idx);
-          res_temp_S2 = Nx * Mx;
-          dx_new.template block<2, 1>(
-              idx, 0) = res_temp_S2 * dx_new.template block<2, 1>(idx, 0);
+          state_.S2_Nx_yy(Nx, idx);
+          predicted_state_.S2_Mx(Mx, gravity_delta_, idx);
+          gravity_jacobian_ = Nx * Mx;
+          accumulated_error_.template block<2, 1>(
+              idx, 0) = gravity_jacobian_
+                      * accumulated_error_.template block<2, 1>(idx, 0);
           for (int i = 0; i < n; i++) {
-            P_.template block<2, 1>(idx, i) = res_temp_S2
-                                            * (P_.template block<2, 1>(idx, i));
+            covariance_.template block<2, 1>(idx, i) =
+                gravity_jacobian_ * (covariance_.template block<2, 1>(idx, i));
           }
           for (int i = 0; i < n; i++) {
-            P_.template block<1, 2>(i, idx) = (P_.template block<1, 2>(i, idx))
-                                            * res_temp_S2.transpose();
+            covariance_.template block<1, 2>(
+                i, idx) = (covariance_.template block<1, 2>(i, idx))
+                        * gravity_jacobian_.transpose();
           }
         }
 
-        Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> K_;
+        Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> kalman_gain_;
         // 匹配较少时在观测空间求解，否则转到状态空间。
-        if (n > dof_Measurement) {
+        if (n > measurement_dof_) {
 #ifdef USE_sparse
-          Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> K_temp =
-              h_x * P_ * h_x.transpose();
-          spMt R_temp = h_v * R_ * h_v.transpose();
-          K_temp += R_temp;
-          K_ = P_ * h_x.transpose() * K_temp.inverse();
+          Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> gain_matrix_ =
+              h_x * covariance_ * h_x.transpose();
+          spMt projected_measurement_noise_ = h_v * R_ * h_v.transpose();
+          gain_matrix_ += projected_measurement_noise_;
+          kalman_gain_ = covariance_ * h_x.transpose() * gain_matrix_.inverse();
 #else
-          K_ = P_ * h_x.transpose()
-             * (h_x * P_ * h_x.transpose() + h_v * R * h_v.transpose())
-                   .inverse();
+          kalman_gain_ = covariance_ * h_x.transpose()
+                       * (h_x * covariance_ * h_x.transpose()
+                          + h_v * R * h_v.transpose())
+                             .inverse();
 #endif
         } else {
 #ifdef USE_sparse
@@ -1183,115 +1321,132 @@ namespace esekfom {
                           Eigen::COLAMDOrdering<int>>
               solver;
           solver.compute(R_);
-          Eigen::Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> R_in_temp =
-              solver.solve(b);
-          spMt R_in = R_in_temp.sparseView();
-          spMt K_temp = h_x.transpose() * R_in * h_x;
-          cov P_temp = P_.inverse();
-          P_temp += K_temp;
-          K_ = P_temp.inverse() * h_x.transpose() * R_in;
+          Eigen::Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic>
+              measurement_noise_dense_ = solver.solve(b);
+          spMt measurement_noise_ = measurement_noise_dense_.sparseView();
+          spMt gain_matrix_ = h_x.transpose() * measurement_noise_ * h_x;
+          cov information_matrix_ = covariance_.inverse();
+          information_matrix_ += gain_matrix_;
+          kalman_gain_ = information_matrix_.inverse() * h_x.transpose()
+                       * measurement_noise_;
 #else
-          Eigen::Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> R_in =
-              (h_v * R * h_v.transpose()).inverse();
-          K_ = (h_x.transpose() * R_in * h_x + P_.inverse()).inverse()
-             * h_x.transpose() * R_in;
+          Eigen::Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic>
+              measurement_noise_ = (h_v * R * h_v.transpose()).inverse();
+          kalman_gain_ = (h_x.transpose() * measurement_noise_ * h_x
+                          + covariance_.inverse())
+                             .inverse()
+                       * h_x.transpose() * measurement_noise_;
 #endif
         }
 
-        cov K_x = K_ * h_x;
-        Matrix<scalar_type, n, 1> dx_ =
-            K_ * (z - h)
-            + (K_x - Matrix<scalar_type, n, n>::Identity()) * dx_new;
-        state x_before = x_;
+        cov state_gain_ = kalman_gain_ * h_x;
+        Matrix<scalar_type, n, 1> state_correction_ =
+            kalman_gain_ * (z - h)
+            + (state_gain_ - Matrix<scalar_type, n, n>::Identity())
+                  * accumulated_error_;
+        state previous_state_ = state_;
         // 误差修正先作用到流形，随后按各分量阈值检查收敛。
-        x_.boxplus(dx_);
+        state_.boxplus(state_correction_);
         dyn_share.converge = true;
         for (int i = 0; i < n; i++) {
-          if (std::fabs(dx_[i]) > limit[i]) {
+          if (std::fabs(state_correction_[i]) > limit[i]) {
             dyn_share.converge = false;
             break;
           }
         }
         if (dyn_share.converge) {
-          t++;
+          converged_iterations_++;
         }
         // 迭代结束后才更新协方差，避免把同一批观测重复计入。
-        if (t > 1 || iteration == maximum_iter - 1) {
-          L_ = P_;
-          std::cout << "iteration time:" << t << "," << iteration << std::endl;
+        if (converged_iterations_ > 1 || iteration == maximum_iter - 1) {
+          linearized_covariance_ = covariance_;
+          std::cout << "iteration time:" << converged_iterations_ << ","
+                    << iteration << std::endl;
 
           for (typename std::vector<std::pair<int, int>>::iterator it =
-                   x_.SO3_state.begin();
-               it != x_.SO3_state.end(); it++) {
+                   state_.SO3_state.begin();
+               it != state_.SO3_state.end(); it++) {
             int idx = (*it).first;
             for (int i = 0; i < 3; i++) {
-              seg_SO3(i) = dx_(i + idx);
+              rotation_delta_(i) = state_correction_(i + idx);
             }
-            res_temp_SO3 = MTK::A_matrix(seg_SO3).transpose();
+            rotation_jacobian_ =
+                ikfom::manifold::A_matrix(rotation_delta_).transpose();
             for (int i = 0; i < int(n); i++) {
-              L_.template block<3, 1>(
-                  idx, i) = res_temp_SO3 * (P_.template block<3, 1>(idx, i));
+              linearized_covariance_.template block<3, 1>(
+                  idx, i) = rotation_jacobian_
+                          * (covariance_.template block<3, 1>(idx, i));
             }
-            if (n > dof_Measurement) {
-              for (int i = 0; i < dof_Measurement; i++) {
-                K_.template block<3, 1>(
-                    idx, i) = res_temp_SO3 * (K_.template block<3, 1>(idx, i));
+            if (n > measurement_dof_) {
+              for (int i = 0; i < measurement_dof_; i++) {
+                kalman_gain_.template block<3, 1>(
+                    idx, i) = rotation_jacobian_
+                            * (kalman_gain_.template block<3, 1>(idx, i));
               }
             } else {
               for (int i = 0; i < n; i++) {
-                K_x.template block<3, 1>(
-                    idx, i) = res_temp_SO3 * (K_x.template block<3, 1>(idx, i));
+                state_gain_.template block<3, 1>(
+                    idx, i) = rotation_jacobian_
+                            * (state_gain_.template block<3, 1>(idx, i));
               }
             }
             for (int i = 0; i < n; i++) {
-              L_.template block<1, 3>(i, idx) =
-                  (L_.template block<1, 3>(i, idx)) * res_temp_SO3.transpose();
-              P_.template block<1, 3>(i, idx) =
-                  (P_.template block<1, 3>(i, idx)) * res_temp_SO3.transpose();
+              linearized_covariance_.template block<1, 3>(i, idx) =
+                  (linearized_covariance_.template block<1, 3>(i, idx))
+                  * rotation_jacobian_.transpose();
+              covariance_.template block<1, 3>(
+                  i, idx) = (covariance_.template block<1, 3>(i, idx))
+                          * rotation_jacobian_.transpose();
             }
           }
 
           for (typename std::vector<std::pair<int, int>>::iterator it =
-                   x_.S2_state.begin();
-               it != x_.S2_state.end(); it++) {
+                   state_.S2_state.begin();
+               it != state_.S2_state.end(); it++) {
             int idx = (*it).first;
 
             for (int i = 0; i < 2; i++) {
-              seg_S2(i) = dx_(i + idx);
+              gravity_delta_(i) = state_correction_(i + idx);
             }
 
             Eigen::Matrix<scalar_type, 2, 3> Nx;
             Eigen::Matrix<scalar_type, 3, 2> Mx;
-            x_.S2_Nx_yy(Nx, idx);
-            x_propagated.S2_Mx(Mx, seg_S2, idx);
-            res_temp_S2 = Nx * Mx;
+            state_.S2_Nx_yy(Nx, idx);
+            predicted_state_.S2_Mx(Mx, gravity_delta_, idx);
+            gravity_jacobian_ = Nx * Mx;
 
             for (int i = 0; i < n; i++) {
-              L_.template block<2, 1>(
-                  idx, i) = res_temp_S2 * (P_.template block<2, 1>(idx, i));
+              linearized_covariance_.template block<2, 1>(
+                  idx, i) = gravity_jacobian_
+                          * (covariance_.template block<2, 1>(idx, i));
             }
-            if (n > dof_Measurement) {
-              for (int i = 0; i < dof_Measurement; i++) {
-                K_.template block<2, 1>(
-                    idx, i) = res_temp_S2 * (K_.template block<2, 1>(idx, i));
+            if (n > measurement_dof_) {
+              for (int i = 0; i < measurement_dof_; i++) {
+                kalman_gain_.template block<2, 1>(
+                    idx, i) = gravity_jacobian_
+                            * (kalman_gain_.template block<2, 1>(idx, i));
               }
             } else {
               for (int i = 0; i < n; i++) {
-                K_x.template block<2, 1>(
-                    idx, i) = res_temp_S2 * (K_x.template block<2, 1>(idx, i));
+                state_gain_.template block<2, 1>(
+                    idx, i) = gravity_jacobian_
+                            * (state_gain_.template block<2, 1>(idx, i));
               }
             }
             for (int i = 0; i < n; i++) {
-              L_.template block<1, 2>(i, idx) =
-                  (L_.template block<1, 2>(i, idx)) * res_temp_S2.transpose();
-              P_.template block<1, 2>(i, idx) =
-                  (P_.template block<1, 2>(i, idx)) * res_temp_S2.transpose();
+              linearized_covariance_.template block<1, 2>(i, idx) =
+                  (linearized_covariance_.template block<1, 2>(i, idx))
+                  * gravity_jacobian_.transpose();
+              covariance_.template block<1, 2>(
+                  i, idx) = (covariance_.template block<1, 2>(i, idx))
+                          * gravity_jacobian_.transpose();
             }
           }
-          if (n > dof_Measurement) {
-            P_ = L_ - K_ * h_x * P_;
+          if (n > measurement_dof_) {
+            covariance_ = linearized_covariance_
+                        - kalman_gain_ * h_x * covariance_;
           } else {
-            P_ = L_ - K_x * P_;
+            covariance_ = linearized_covariance_ - state_gain_ * covariance_;
           }
           return;
         }
@@ -1305,99 +1460,112 @@ namespace esekfom {
     void update_iterated_dyn_runtime(measurement_runtime z,
                                      measurementnoisecovariance_dyn R,
                                      measurementModel_runtime h_runtime) {
-      int t = 0;
+      int converged_iterations_ = 0;
       bool valid = true;
       bool converg = true;
-      state x_propagated = x_;
-      cov P_propagated = P_;
-      int dof_Measurement;
+      state predicted_state_ = state_;
+      cov predicted_covariance_ = covariance_;
+      int measurement_dof_;
       int dof_Measurement_noise;
       for (int iteration = -1; iteration < maximum_iter; ++iteration) {
         valid = true;
 #ifdef USE_sparse
-        spMt h_x_ = h_x_dyn(x_, valid).sparseView();
-        spMt h_v_ = h_v_dyn(x_, valid).sparseView();
+        spMt measurement_jacobian_state_ = h_x_dyn(state_, valid).sparseView();
+        spMt measurement_jacobian_noise_ = h_v_dyn(state_, valid).sparseView();
         spMt R_ = R.sparseView();
 #else
-        Matrix<scalar_type, Eigen::Dynamic, n> h_x_ = h_x_dyn(x_, valid);
-        Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> h_v_ = h_v_dyn(
-            x_, valid);
+        Matrix<scalar_type, Eigen::Dynamic, n> measurement_jacobian_state_ =
+            h_x_dyn(state_, valid);
+        Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic>
+            measurement_jacobian_noise_ = h_v_dyn(state_, valid);
 #endif
-        measurement_runtime h_ = h_runtime(x_, valid);
-        dof_Measurement = measurement_runtime::DOF;
+        measurement_runtime predicted_measurement_ = h_runtime(state_, valid);
+        measurement_dof_ = measurement_runtime::DOF;
         dof_Measurement_noise = R.rows();
-        vectorized_state dx, dx_new;
+        vectorized_state error_state_delta_, accumulated_error_;
         // 以本帧预测状态为参考，计算当前线性化点的局部偏移。
-        x_.boxminus(dx, x_propagated);
-        dx_new = dx;
+        state_.boxminus(error_state_delta_, predicted_state_);
+        accumulated_error_ = error_state_delta_;
         if (!valid) {
           continue;
         }
 
-        P_ = P_propagated;
-        Matrix<scalar_type, 3, 3> res_temp_SO3;
-        MTK::vect<3, scalar_type> seg_SO3;
+        covariance_ = predicted_covariance_;
+        Matrix<scalar_type, 3, 3> rotation_jacobian_;
+        ikfom::manifold::Vector<3, scalar_type> rotation_delta_;
         for (std::vector<std::pair<int, int>>::iterator it =
-                 x_.SO3_state.begin();
-             it != x_.SO3_state.end(); it++) {
+                 state_.SO3_state.begin();
+             it != state_.SO3_state.end(); it++) {
           int idx = (*it).first;
           for (int i = 0; i < 3; i++) {
-            seg_SO3(i) = dx(idx + i);
+            rotation_delta_(i) = error_state_delta_(idx + i);
           }
 
-          res_temp_SO3 = MTK::A_matrix(seg_SO3).transpose();
-          dx_new.template block<3, 1>(
-              idx, 0) = res_temp_SO3 * dx_new.template block<3, 1>(idx, 0);
+          rotation_jacobian_ =
+              ikfom::manifold::A_matrix(rotation_delta_).transpose();
+          accumulated_error_.template block<3, 1>(
+              idx, 0) = rotation_jacobian_
+                      * accumulated_error_.template block<3, 1>(idx, 0);
           for (int i = 0; i < n; i++) {
-            P_.template block<3, 1>(idx, i) = res_temp_SO3
-                                            * (P_.template block<3, 1>(idx, i));
+            covariance_.template block<3, 1>(idx, i) =
+                rotation_jacobian_ * (covariance_.template block<3, 1>(idx, i));
           }
           for (int i = 0; i < n; i++) {
-            P_.template block<1, 3>(i, idx) = (P_.template block<1, 3>(i, idx))
-                                            * res_temp_SO3.transpose();
+            covariance_.template block<1, 3>(
+                i, idx) = (covariance_.template block<1, 3>(i, idx))
+                        * rotation_jacobian_.transpose();
           }
         }
 
-        Matrix<scalar_type, 2, 2> res_temp_S2;
-        MTK::vect<2, scalar_type> seg_S2;
+        Matrix<scalar_type, 2, 2> gravity_jacobian_;
+        ikfom::manifold::Vector<2, scalar_type> gravity_delta_;
         for (std::vector<std::pair<int, int>>::iterator it =
-                 x_.S2_state.begin();
-             it != x_.S2_state.end(); it++) {
+                 state_.S2_state.begin();
+             it != state_.S2_state.end(); it++) {
           int idx = (*it).first;
           for (int i = 0; i < 2; i++) {
-            seg_S2(i) = dx(idx + i);
+            gravity_delta_(i) = error_state_delta_(idx + i);
           }
 
           Eigen::Matrix<scalar_type, 2, 3> Nx;
           Eigen::Matrix<scalar_type, 3, 2> Mx;
-          x_.S2_Nx_yy(Nx, idx);
-          x_propagated.S2_Mx(Mx, seg_S2, idx);
-          res_temp_S2 = Nx * Mx;
-          dx_new.template block<2, 1>(
-              idx, 0) = res_temp_S2 * dx_new.template block<2, 1>(idx, 0);
+          state_.S2_Nx_yy(Nx, idx);
+          predicted_state_.S2_Mx(Mx, gravity_delta_, idx);
+          gravity_jacobian_ = Nx * Mx;
+          accumulated_error_.template block<2, 1>(
+              idx, 0) = gravity_jacobian_
+                      * accumulated_error_.template block<2, 1>(idx, 0);
           for (int i = 0; i < n; i++) {
-            P_.template block<2, 1>(idx, i) = res_temp_S2
-                                            * (P_.template block<2, 1>(idx, i));
+            covariance_.template block<2, 1>(idx, i) =
+                gravity_jacobian_ * (covariance_.template block<2, 1>(idx, i));
           }
           for (int i = 0; i < n; i++) {
-            P_.template block<1, 2>(i, idx) = (P_.template block<1, 2>(i, idx))
-                                            * res_temp_S2.transpose();
+            covariance_.template block<1, 2>(
+                i, idx) = (covariance_.template block<1, 2>(i, idx))
+                        * gravity_jacobian_.transpose();
           }
         }
 
-        Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> K_;
+        Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> kalman_gain_;
         // 匹配较少时在观测空间求解，否则转到状态空间。
-        if (n > dof_Measurement) {
+        if (n > measurement_dof_) {
 #ifdef USE_sparse
-          Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> K_temp =
-              h_x_ * P_ * h_x_.transpose();
-          spMt R_temp = h_v_ * R_ * h_v_.transpose();
-          K_temp += R_temp;
-          K_ = P_ * h_x_.transpose() * K_temp.inverse();
+          Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> gain_matrix_ =
+              measurement_jacobian_state_ * covariance_
+              * measurement_jacobian_state_.transpose();
+          spMt projected_measurement_noise_ =
+              measurement_jacobian_noise_ * R_
+              * measurement_jacobian_noise_.transpose();
+          gain_matrix_ += projected_measurement_noise_;
+          kalman_gain_ = covariance_ * measurement_jacobian_state_.transpose()
+                       * gain_matrix_.inverse();
 #else
-          K_ = P_ * h_x_.transpose()
-             * (h_x_ * P_ * h_x_.transpose() + h_v_ * R * h_v_.transpose())
-                   .inverse();
+          kalman_gain_ = covariance_ * measurement_jacobian_state_.transpose()
+                       * (measurement_jacobian_state_ * covariance_
+                              * measurement_jacobian_state_.transpose()
+                          + measurement_jacobian_noise_ * R
+                                * measurement_jacobian_noise_.transpose())
+                             .inverse();
 #endif
         } else {
 #ifdef USE_sparse
@@ -1409,116 +1577,140 @@ namespace esekfom {
                           Eigen::COLAMDOrdering<int>>
               solver;
           solver.compute(R_);
-          Eigen::Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> R_in_temp =
-              solver.solve(b);
-          spMt R_in = R_in_temp.sparseView();
-          spMt K_temp = h_x_.transpose() * R_in * h_x_;
-          cov P_temp = P_.inverse();
-          P_temp += K_temp;
-          K_ = P_temp.inverse() * h_x_.transpose() * R_in;
+          Eigen::Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic>
+              measurement_noise_dense_ = solver.solve(b);
+          spMt measurement_noise_ = measurement_noise_dense_.sparseView();
+          spMt gain_matrix_ = measurement_jacobian_state_.transpose()
+                            * measurement_noise_ * measurement_jacobian_state_;
+          cov information_matrix_ = covariance_.inverse();
+          information_matrix_ += gain_matrix_;
+          kalman_gain_ = information_matrix_.inverse()
+                       * measurement_jacobian_state_.transpose()
+                       * measurement_noise_;
 #else
-          Eigen::Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> R_in =
-              (h_v_ * R * h_v_.transpose()).inverse();
-          K_ = (h_x_.transpose() * R_in * h_x_ + P_.inverse()).inverse()
-             * h_x_.transpose() * R_in;
+          Eigen::Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic>
+              measurement_noise_ = (measurement_jacobian_noise_ * R
+                                    * measurement_jacobian_noise_.transpose())
+                                       .inverse();
+          kalman_gain_ = (measurement_jacobian_state_.transpose()
+                              * measurement_noise_ * measurement_jacobian_state_
+                          + covariance_.inverse())
+                             .inverse()
+                       * measurement_jacobian_state_.transpose()
+                       * measurement_noise_;
 #endif
         }
-        cov K_x = K_ * h_x_;
+        cov state_gain_ = kalman_gain_ * measurement_jacobian_state_;
         Eigen::Matrix<scalar_type, measurement_runtime::DOF, 1> innovation;
-        z.boxminus(innovation, h_);
-        Matrix<scalar_type, n, 1> dx_ =
-            K_ * innovation
-            + (K_x - Matrix<scalar_type, n, n>::Identity()) * dx_new;
-        state x_before = x_;
+        z.boxminus(innovation, predicted_measurement_);
+        Matrix<scalar_type, n, 1> state_correction_ =
+            kalman_gain_ * innovation
+            + (state_gain_ - Matrix<scalar_type, n, n>::Identity())
+                  * accumulated_error_;
+        state previous_state_ = state_;
         // 误差修正先作用到流形，随后按各分量阈值检查收敛。
-        x_.boxplus(dx_);
+        state_.boxplus(state_correction_);
         converg = true;
         for (int i = 0; i < n; i++) {
-          if (std::fabs(dx_[i]) > limit[i]) {
+          if (std::fabs(state_correction_[i]) > limit[i]) {
             converg = false;
             break;
           }
         }
         if (converg) {
-          t++;
+          converged_iterations_++;
         }
         // 迭代结束后才更新协方差，避免把同一批观测重复计入。
-        if (t > 1 || iteration == maximum_iter - 1) {
-          L_ = P_;
-          std::cout << "iteration time:" << t << "," << iteration << std::endl;
+        if (converged_iterations_ > 1 || iteration == maximum_iter - 1) {
+          linearized_covariance_ = covariance_;
+          std::cout << "iteration time:" << converged_iterations_ << ","
+                    << iteration << std::endl;
 
           for (typename std::vector<std::pair<int, int>>::iterator it =
-                   x_.SO3_state.begin();
-               it != x_.SO3_state.end(); it++) {
+                   state_.SO3_state.begin();
+               it != state_.SO3_state.end(); it++) {
             int idx = (*it).first;
             for (int i = 0; i < 3; i++) {
-              seg_SO3(i) = dx_(i + idx);
+              rotation_delta_(i) = state_correction_(i + idx);
             }
-            res_temp_SO3 = MTK::A_matrix(seg_SO3).transpose();
+            rotation_jacobian_ =
+                ikfom::manifold::A_matrix(rotation_delta_).transpose();
             for (int i = 0; i < n; i++) {
-              L_.template block<3, 1>(
-                  idx, i) = res_temp_SO3 * (P_.template block<3, 1>(idx, i));
+              linearized_covariance_.template block<3, 1>(
+                  idx, i) = rotation_jacobian_
+                          * (covariance_.template block<3, 1>(idx, i));
             }
-            if (n > dof_Measurement) {
-              for (int i = 0; i < dof_Measurement; i++) {
-                K_.template block<3, 1>(
-                    idx, i) = res_temp_SO3 * (K_.template block<3, 1>(idx, i));
+            if (n > measurement_dof_) {
+              for (int i = 0; i < measurement_dof_; i++) {
+                kalman_gain_.template block<3, 1>(
+                    idx, i) = rotation_jacobian_
+                            * (kalman_gain_.template block<3, 1>(idx, i));
               }
             } else {
               for (int i = 0; i < n; i++) {
-                K_x.template block<3, 1>(
-                    idx, i) = res_temp_SO3 * (K_x.template block<3, 1>(idx, i));
+                state_gain_.template block<3, 1>(
+                    idx, i) = rotation_jacobian_
+                            * (state_gain_.template block<3, 1>(idx, i));
               }
             }
             for (int i = 0; i < n; i++) {
-              L_.template block<1, 3>(i, idx) =
-                  (L_.template block<1, 3>(i, idx)) * res_temp_SO3.transpose();
-              P_.template block<1, 3>(i, idx) =
-                  (P_.template block<1, 3>(i, idx)) * res_temp_SO3.transpose();
+              linearized_covariance_.template block<1, 3>(i, idx) =
+                  (linearized_covariance_.template block<1, 3>(i, idx))
+                  * rotation_jacobian_.transpose();
+              covariance_.template block<1, 3>(
+                  i, idx) = (covariance_.template block<1, 3>(i, idx))
+                          * rotation_jacobian_.transpose();
             }
           }
 
           for (typename std::vector<std::pair<int, int>>::iterator it =
-                   x_.S2_state.begin();
-               it != x_.S2_state.end(); it++) {
+                   state_.S2_state.begin();
+               it != state_.S2_state.end(); it++) {
             int idx = (*it).first;
 
             for (int i = 0; i < 2; i++) {
-              seg_S2(i) = dx_(i + idx);
+              gravity_delta_(i) = state_correction_(i + idx);
             }
 
             Eigen::Matrix<scalar_type, 2, 3> Nx;
             Eigen::Matrix<scalar_type, 3, 2> Mx;
-            x_.S2_Nx_yy(Nx, idx);
-            x_propagated.S2_Mx(Mx, seg_S2, idx);
-            res_temp_S2 = Nx * Mx;
+            state_.S2_Nx_yy(Nx, idx);
+            predicted_state_.S2_Mx(Mx, gravity_delta_, idx);
+            gravity_jacobian_ = Nx * Mx;
 
             for (int i = 0; i < n; i++) {
-              L_.template block<2, 1>(
-                  idx, i) = res_temp_S2 * (P_.template block<2, 1>(idx, i));
+              linearized_covariance_.template block<2, 1>(
+                  idx, i) = gravity_jacobian_
+                          * (covariance_.template block<2, 1>(idx, i));
             }
-            if (n > dof_Measurement) {
-              for (int i = 0; i < dof_Measurement; i++) {
-                K_.template block<2, 1>(
-                    idx, i) = res_temp_S2 * (K_.template block<2, 1>(idx, i));
+            if (n > measurement_dof_) {
+              for (int i = 0; i < measurement_dof_; i++) {
+                kalman_gain_.template block<2, 1>(
+                    idx, i) = gravity_jacobian_
+                            * (kalman_gain_.template block<2, 1>(idx, i));
               }
             } else {
               for (int i = 0; i < n; i++) {
-                K_x.template block<2, 1>(
-                    idx, i) = res_temp_S2 * (K_x.template block<2, 1>(idx, i));
+                state_gain_.template block<2, 1>(
+                    idx, i) = gravity_jacobian_
+                            * (state_gain_.template block<2, 1>(idx, i));
               }
             }
             for (int i = 0; i < n; i++) {
-              L_.template block<1, 2>(i, idx) =
-                  (L_.template block<1, 2>(i, idx)) * res_temp_S2.transpose();
-              P_.template block<1, 2>(i, idx) =
-                  (P_.template block<1, 2>(i, idx)) * res_temp_S2.transpose();
+              linearized_covariance_.template block<1, 2>(i, idx) =
+                  (linearized_covariance_.template block<1, 2>(i, idx))
+                  * gravity_jacobian_.transpose();
+              covariance_.template block<1, 2>(
+                  i, idx) = (covariance_.template block<1, 2>(i, idx))
+                          * gravity_jacobian_.transpose();
             }
           }
-          if (n > dof_Measurement) {
-            P_ = L_ - K_ * h_x_ * P_;
+          if (n > measurement_dof_) {
+            covariance_ = linearized_covariance_
+                        - kalman_gain_ * measurement_jacobian_state_
+                              * covariance_;
           } else {
-            P_ = L_ - K_x * P_;
+            covariance_ = linearized_covariance_ - state_gain_ * covariance_;
           }
           return;
         }
@@ -1532,17 +1724,17 @@ namespace esekfom {
               typename measurementModel_dyn_runtime_share>
     void update_iterated_dyn_runtime_share(
         measurement_runtime z, measurementModel_dyn_runtime_share h) {
-      int t = 0;
-      dyn_runtime_share_datastruct<scalar_type> dyn_share;
+      int converged_iterations_ = 0;
+      RuntimeShareData<scalar_type> dyn_share;
       dyn_share.valid = true;
       dyn_share.converge = true;
-      state x_propagated = x_;
-      cov P_propagated = P_;
-      int dof_Measurement;
+      state predicted_state_ = state_;
+      cov predicted_covariance_ = covariance_;
+      int measurement_dof_;
       int dof_Measurement_noise;
       for (int iteration = -1; iteration < maximum_iter; ++iteration) {
         dyn_share.valid = true;
-        measurement_runtime h_ = h(x_, dyn_share);
+        measurement_runtime predicted_measurement_ = h(state_, dyn_share);
 
 #ifdef USE_sparse
         spMt h_x = dyn_share.h_x.sparseView();
@@ -1553,80 +1745,86 @@ namespace esekfom {
         Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> h_x = dyn_share.h_x;
         Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> h_v = dyn_share.h_v;
 #endif
-        dof_Measurement = measurement_runtime::DOF;
+        measurement_dof_ = measurement_runtime::DOF;
         dof_Measurement_noise = dyn_share.R.rows();
-        vectorized_state dx, dx_new;
+        vectorized_state error_state_delta_, accumulated_error_;
         // 以本帧预测状态为参考，计算当前线性化点的局部偏移。
-        x_.boxminus(dx, x_propagated);
-        dx_new = dx;
+        state_.boxminus(error_state_delta_, predicted_state_);
+        accumulated_error_ = error_state_delta_;
         if (!(dyn_share.valid)) {
           continue;
         }
 
-        P_ = P_propagated;
-        Matrix<scalar_type, 3, 3> res_temp_SO3;
-        MTK::vect<3, scalar_type> seg_SO3;
+        covariance_ = predicted_covariance_;
+        Matrix<scalar_type, 3, 3> rotation_jacobian_;
+        ikfom::manifold::Vector<3, scalar_type> rotation_delta_;
         for (std::vector<std::pair<int, int>>::iterator it =
-                 x_.SO3_state.begin();
-             it != x_.SO3_state.end(); it++) {
+                 state_.SO3_state.begin();
+             it != state_.SO3_state.end(); it++) {
           int idx = (*it).first;
           for (int i = 0; i < 3; i++) {
-            seg_SO3(i) = dx(idx + i);
+            rotation_delta_(i) = error_state_delta_(idx + i);
           }
 
-          res_temp_SO3 = MTK::A_matrix(seg_SO3).transpose();
-          dx_new.template block<3, 1>(
-              idx, 0) = res_temp_SO3 * dx_new.template block<3, 1>(idx, 0);
+          rotation_jacobian_ =
+              ikfom::manifold::A_matrix(rotation_delta_).transpose();
+          accumulated_error_.template block<3, 1>(
+              idx, 0) = rotation_jacobian_
+                      * accumulated_error_.template block<3, 1>(idx, 0);
           for (int i = 0; i < n; i++) {
-            P_.template block<3, 1>(idx, i) = res_temp_SO3
-                                            * (P_.template block<3, 1>(idx, i));
+            covariance_.template block<3, 1>(idx, i) =
+                rotation_jacobian_ * (covariance_.template block<3, 1>(idx, i));
           }
           for (int i = 0; i < n; i++) {
-            P_.template block<1, 3>(i, idx) = (P_.template block<1, 3>(i, idx))
-                                            * res_temp_SO3.transpose();
+            covariance_.template block<1, 3>(
+                i, idx) = (covariance_.template block<1, 3>(i, idx))
+                        * rotation_jacobian_.transpose();
           }
         }
 
-        Matrix<scalar_type, 2, 2> res_temp_S2;
-        MTK::vect<2, scalar_type> seg_S2;
+        Matrix<scalar_type, 2, 2> gravity_jacobian_;
+        ikfom::manifold::Vector<2, scalar_type> gravity_delta_;
         for (std::vector<std::pair<int, int>>::iterator it =
-                 x_.S2_state.begin();
-             it != x_.S2_state.end(); it++) {
+                 state_.S2_state.begin();
+             it != state_.S2_state.end(); it++) {
           int idx = (*it).first;
           for (int i = 0; i < 2; i++) {
-            seg_S2(i) = dx(idx + i);
+            gravity_delta_(i) = error_state_delta_(idx + i);
           }
 
           Eigen::Matrix<scalar_type, 2, 3> Nx;
           Eigen::Matrix<scalar_type, 3, 2> Mx;
-          x_.S2_Nx_yy(Nx, idx);
-          x_propagated.S2_Mx(Mx, seg_S2, idx);
-          res_temp_S2 = Nx * Mx;
-          dx_new.template block<2, 1>(
-              idx, 0) = res_temp_S2 * dx_new.template block<2, 1>(idx, 0);
+          state_.S2_Nx_yy(Nx, idx);
+          predicted_state_.S2_Mx(Mx, gravity_delta_, idx);
+          gravity_jacobian_ = Nx * Mx;
+          accumulated_error_.template block<2, 1>(
+              idx, 0) = gravity_jacobian_
+                      * accumulated_error_.template block<2, 1>(idx, 0);
           for (int i = 0; i < n; i++) {
-            P_.template block<2, 1>(idx, i) = res_temp_S2
-                                            * (P_.template block<2, 1>(idx, i));
+            covariance_.template block<2, 1>(idx, i) =
+                gravity_jacobian_ * (covariance_.template block<2, 1>(idx, i));
           }
           for (int i = 0; i < n; i++) {
-            P_.template block<1, 2>(i, idx) = (P_.template block<1, 2>(i, idx))
-                                            * res_temp_S2.transpose();
+            covariance_.template block<1, 2>(
+                i, idx) = (covariance_.template block<1, 2>(i, idx))
+                        * gravity_jacobian_.transpose();
           }
         }
 
-        Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> K_;
+        Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> kalman_gain_;
         // 匹配较少时在观测空间求解，否则转到状态空间。
-        if (n > dof_Measurement) {
+        if (n > measurement_dof_) {
 #ifdef USE_sparse
-          Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> K_temp =
-              h_x * P_ * h_x.transpose();
-          spMt R_temp = h_v * R_ * h_v.transpose();
-          K_temp += R_temp;
-          K_ = P_ * h_x.transpose() * K_temp.inverse();
+          Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> gain_matrix_ =
+              h_x * covariance_ * h_x.transpose();
+          spMt projected_measurement_noise_ = h_v * R_ * h_v.transpose();
+          gain_matrix_ += projected_measurement_noise_;
+          kalman_gain_ = covariance_ * h_x.transpose() * gain_matrix_.inverse();
 #else
-          K_ = P_ * h_x.transpose()
-             * (h_x * P_ * h_x.transpose() + h_v * R * h_v.transpose())
-                   .inverse();
+          kalman_gain_ = covariance_ * h_x.transpose()
+                       * (h_x * covariance_ * h_x.transpose()
+                          + h_v * R * h_v.transpose())
+                             .inverse();
 #endif
         } else {
 #ifdef USE_sparse
@@ -1638,116 +1836,133 @@ namespace esekfom {
                           Eigen::COLAMDOrdering<int>>
               solver;
           solver.compute(R_);
-          Eigen::Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> R_in_temp =
-              solver.solve(b);
-          spMt R_in = R_in_temp.sparseView();
-          spMt K_temp = h_x.transpose() * R_in * h_x;
-          cov P_temp = P_.inverse();
-          P_temp += K_temp;
-          K_ = P_temp.inverse() * h_x.transpose() * R_in;
+          Eigen::Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic>
+              measurement_noise_dense_ = solver.solve(b);
+          spMt measurement_noise_ = measurement_noise_dense_.sparseView();
+          spMt gain_matrix_ = h_x.transpose() * measurement_noise_ * h_x;
+          cov information_matrix_ = covariance_.inverse();
+          information_matrix_ += gain_matrix_;
+          kalman_gain_ = information_matrix_.inverse() * h_x.transpose()
+                       * measurement_noise_;
 #else
-          Eigen::Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> R_in =
-              (h_v * R * h_v.transpose()).inverse();
-          K_ = (h_x.transpose() * R_in * h_x + P_.inverse()).inverse()
-             * h_x.transpose() * R_in;
+          Eigen::Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic>
+              measurement_noise_ = (h_v * R * h_v.transpose()).inverse();
+          kalman_gain_ = (h_x.transpose() * measurement_noise_ * h_x
+                          + covariance_.inverse())
+                             .inverse()
+                       * h_x.transpose() * measurement_noise_;
 #endif
         }
-        cov K_x = K_ * h_x;
+        cov state_gain_ = kalman_gain_ * h_x;
         Eigen::Matrix<scalar_type, measurement_runtime::DOF, 1> innovation;
-        z.boxminus(innovation, h_);
-        Matrix<scalar_type, n, 1> dx_ =
-            K_ * innovation
-            + (K_x - Matrix<scalar_type, n, n>::Identity()) * dx_new;
-        state x_before = x_;
+        z.boxminus(innovation, predicted_measurement_);
+        Matrix<scalar_type, n, 1> state_correction_ =
+            kalman_gain_ * innovation
+            + (state_gain_ - Matrix<scalar_type, n, n>::Identity())
+                  * accumulated_error_;
+        state previous_state_ = state_;
         // 误差修正先作用到流形，随后按各分量阈值检查收敛。
-        x_.boxplus(dx_);
+        state_.boxplus(state_correction_);
         dyn_share.converge = true;
         for (int i = 0; i < n; i++) {
-          if (std::fabs(dx_[i]) > limit[i]) {
+          if (std::fabs(state_correction_[i]) > limit[i]) {
             dyn_share.converge = false;
             break;
           }
         }
         if (dyn_share.converge) {
-          t++;
+          converged_iterations_++;
         }
         // 迭代结束后才更新协方差，避免把同一批观测重复计入。
-        if (t > 1 || iteration == maximum_iter - 1) {
-          L_ = P_;
-          std::cout << "iteration time:" << t << "," << iteration << std::endl;
+        if (converged_iterations_ > 1 || iteration == maximum_iter - 1) {
+          linearized_covariance_ = covariance_;
+          std::cout << "iteration time:" << converged_iterations_ << ","
+                    << iteration << std::endl;
 
           for (typename std::vector<std::pair<int, int>>::iterator it =
-                   x_.SO3_state.begin();
-               it != x_.SO3_state.end(); it++) {
+                   state_.SO3_state.begin();
+               it != state_.SO3_state.end(); it++) {
             int idx = (*it).first;
             for (int i = 0; i < 3; i++) {
-              seg_SO3(i) = dx_(i + idx);
+              rotation_delta_(i) = state_correction_(i + idx);
             }
-            res_temp_SO3 = MTK::A_matrix(seg_SO3).transpose();
+            rotation_jacobian_ =
+                ikfom::manifold::A_matrix(rotation_delta_).transpose();
             for (int i = 0; i < int(n); i++) {
-              L_.template block<3, 1>(
-                  idx, i) = res_temp_SO3 * (P_.template block<3, 1>(idx, i));
+              linearized_covariance_.template block<3, 1>(
+                  idx, i) = rotation_jacobian_
+                          * (covariance_.template block<3, 1>(idx, i));
             }
-            if (n > dof_Measurement) {
-              for (int i = 0; i < dof_Measurement; i++) {
-                K_.template block<3, 1>(
-                    idx, i) = res_temp_SO3 * (K_.template block<3, 1>(idx, i));
+            if (n > measurement_dof_) {
+              for (int i = 0; i < measurement_dof_; i++) {
+                kalman_gain_.template block<3, 1>(
+                    idx, i) = rotation_jacobian_
+                            * (kalman_gain_.template block<3, 1>(idx, i));
               }
             } else {
               for (int i = 0; i < n; i++) {
-                K_x.template block<3, 1>(
-                    idx, i) = res_temp_SO3 * (K_x.template block<3, 1>(idx, i));
+                state_gain_.template block<3, 1>(
+                    idx, i) = rotation_jacobian_
+                            * (state_gain_.template block<3, 1>(idx, i));
               }
             }
             for (int i = 0; i < n; i++) {
-              L_.template block<1, 3>(i, idx) =
-                  (L_.template block<1, 3>(i, idx)) * res_temp_SO3.transpose();
-              P_.template block<1, 3>(i, idx) =
-                  (P_.template block<1, 3>(i, idx)) * res_temp_SO3.transpose();
+              linearized_covariance_.template block<1, 3>(i, idx) =
+                  (linearized_covariance_.template block<1, 3>(i, idx))
+                  * rotation_jacobian_.transpose();
+              covariance_.template block<1, 3>(
+                  i, idx) = (covariance_.template block<1, 3>(i, idx))
+                          * rotation_jacobian_.transpose();
             }
           }
 
           for (typename std::vector<std::pair<int, int>>::iterator it =
-                   x_.S2_state.begin();
-               it != x_.S2_state.end(); it++) {
+                   state_.S2_state.begin();
+               it != state_.S2_state.end(); it++) {
             int idx = (*it).first;
 
             for (int i = 0; i < 2; i++) {
-              seg_S2(i) = dx_(i + idx);
+              gravity_delta_(i) = state_correction_(i + idx);
             }
 
             Eigen::Matrix<scalar_type, 2, 3> Nx;
             Eigen::Matrix<scalar_type, 3, 2> Mx;
-            x_.S2_Nx_yy(Nx, idx);
-            x_propagated.S2_Mx(Mx, seg_S2, idx);
-            res_temp_S2 = Nx * Mx;
+            state_.S2_Nx_yy(Nx, idx);
+            predicted_state_.S2_Mx(Mx, gravity_delta_, idx);
+            gravity_jacobian_ = Nx * Mx;
 
             for (int i = 0; i < n; i++) {
-              L_.template block<2, 1>(
-                  idx, i) = res_temp_S2 * (P_.template block<2, 1>(idx, i));
+              linearized_covariance_.template block<2, 1>(
+                  idx, i) = gravity_jacobian_
+                          * (covariance_.template block<2, 1>(idx, i));
             }
-            if (n > dof_Measurement) {
-              for (int i = 0; i < dof_Measurement; i++) {
-                K_.template block<2, 1>(
-                    idx, i) = res_temp_S2 * (K_.template block<2, 1>(idx, i));
+            if (n > measurement_dof_) {
+              for (int i = 0; i < measurement_dof_; i++) {
+                kalman_gain_.template block<2, 1>(
+                    idx, i) = gravity_jacobian_
+                            * (kalman_gain_.template block<2, 1>(idx, i));
               }
             } else {
               for (int i = 0; i < n; i++) {
-                K_x.template block<2, 1>(
-                    idx, i) = res_temp_S2 * (K_x.template block<2, 1>(idx, i));
+                state_gain_.template block<2, 1>(
+                    idx, i) = gravity_jacobian_
+                            * (state_gain_.template block<2, 1>(idx, i));
               }
             }
             for (int i = 0; i < n; i++) {
-              L_.template block<1, 2>(i, idx) =
-                  (L_.template block<1, 2>(i, idx)) * res_temp_S2.transpose();
-              P_.template block<1, 2>(i, idx) =
-                  (P_.template block<1, 2>(i, idx)) * res_temp_S2.transpose();
+              linearized_covariance_.template block<1, 2>(i, idx) =
+                  (linearized_covariance_.template block<1, 2>(i, idx))
+                  * gravity_jacobian_.transpose();
+              covariance_.template block<1, 2>(
+                  i, idx) = (covariance_.template block<1, 2>(i, idx))
+                          * gravity_jacobian_.transpose();
             }
           }
-          if (n > dof_Measurement) {
-            P_ = L_ - K_ * h_x * P_;
+          if (n > measurement_dof_) {
+            covariance_ = linearized_covariance_
+                        - kalman_gain_ * h_x * covariance_;
           } else {
-            P_ = L_ - K_x * P_;
+            covariance_ = linearized_covariance_ - state_gain_ * covariance_;
           }
           return;
         }
@@ -1761,216 +1976,237 @@ namespace esekfom {
      * @pre 回调提供 N 维残差和 N×12 雅可比，前 12 个误差量按位姿和外参排列。
      */
     void update_iterated_dyn_share_modified(double R, double& solve_time) {
-      dyn_share_datastruct<scalar_type> dyn_share;
+      DynamicShareData<scalar_type> dyn_share;
       dyn_share.valid = true;
       dyn_share.converge = true;
-      int t = 0;
+      int converged_iterations_ = 0;
       // 固定这一帧的 IMU 预测结果。每轮都相对同一个先验计算修正。
-      state x_propagated = x_;
-      cov P_propagated = P_;
-      int dof_Measurement;
+      state predicted_state_ = state_;
+      cov predicted_covariance_ = covariance_;
+      int measurement_dof_;
 
       Matrix<scalar_type, n, 1> K_h;
-      Matrix<scalar_type, n, n> K_x;
+      Matrix<scalar_type, n, n> state_gain_;
 
-      vectorized_state dx_new = vectorized_state::Zero();
+      vectorized_state accumulated_error_ = vectorized_state::Zero();
       for (int iteration = -1; iteration < maximum_iter; ++iteration) {
         dyn_share.valid = true;
         // 进入 laserMapping.cpp 的 h_share_model。有效匹配数 N 随迭代变化。
-        h_dyn_share(x_, dyn_share);
+        h_dyn_share(state_, dyn_share);
 
         if (!dyn_share.valid) {
           continue;
         }
 
 #ifdef USE_sparse
-        spMt h_x_ = dyn_share.h_x.sparseView();
+        spMt measurement_jacobian_state_ = dyn_share.h_x.sparseView();
 #else
-        Eigen::Matrix<scalar_type, Eigen::Dynamic, 12> h_x_ = dyn_share.h_x;
+        Eigen::Matrix<scalar_type, Eigen::Dynamic, 12>
+            measurement_jacobian_state_ = dyn_share.h_x;
 #endif
         double solve_start = omp_get_wtime();
-        dof_Measurement = h_x_.rows();
-        vectorized_state dx;
+        measurement_dof_ = measurement_jacobian_state_.rows();
+        vectorized_state error_state_delta_;
         // 计算当前迭代点相对预测点的 23 维误差。它和 N 维点面残差含义不同。
-        x_.boxminus(dx, x_propagated);
-        dx_new = dx;
+        state_.boxminus(error_state_delta_, predicted_state_);
+        accumulated_error_ = error_state_delta_;
 
         // 从先验协方差重新开始，将旋转与重力的误差基底移到当前线性化点。
-        P_ = P_propagated;
+        covariance_ = predicted_covariance_;
 
-        Matrix<scalar_type, 3, 3> res_temp_SO3;
-        MTK::vect<3, scalar_type> seg_SO3;
+        Matrix<scalar_type, 3, 3> rotation_jacobian_;
+        ikfom::manifold::Vector<3, scalar_type> rotation_delta_;
         for (std::vector<std::pair<int, int>>::iterator it =
-                 x_.SO3_state.begin();
-             it != x_.SO3_state.end(); it++) {
+                 state_.SO3_state.begin();
+             it != state_.SO3_state.end(); it++) {
           int idx = (*it).first;
           for (int i = 0; i < 3; i++) {
-            seg_SO3(i) = dx(idx + i);
+            rotation_delta_(i) = error_state_delta_(idx + i);
           }
 
-          res_temp_SO3 = MTK::A_matrix(seg_SO3).transpose();
-          dx_new.template block<3, 1>(
-              idx, 0) = res_temp_SO3 * dx_new.template block<3, 1>(idx, 0);
+          rotation_jacobian_ =
+              ikfom::manifold::A_matrix(rotation_delta_).transpose();
+          accumulated_error_.template block<3, 1>(
+              idx, 0) = rotation_jacobian_
+                      * accumulated_error_.template block<3, 1>(idx, 0);
           for (int i = 0; i < n; i++) {
-            P_.template block<3, 1>(idx, i) = res_temp_SO3
-                                            * (P_.template block<3, 1>(idx, i));
+            covariance_.template block<3, 1>(idx, i) =
+                rotation_jacobian_ * (covariance_.template block<3, 1>(idx, i));
           }
           for (int i = 0; i < n; i++) {
-            P_.template block<1, 3>(i, idx) = (P_.template block<1, 3>(i, idx))
-                                            * res_temp_SO3.transpose();
+            covariance_.template block<1, 3>(
+                i, idx) = (covariance_.template block<1, 3>(i, idx))
+                        * rotation_jacobian_.transpose();
           }
         }
 
-        Matrix<scalar_type, 2, 2> res_temp_S2;
-        MTK::vect<2, scalar_type> seg_S2;
+        Matrix<scalar_type, 2, 2> gravity_jacobian_;
+        ikfom::manifold::Vector<2, scalar_type> gravity_delta_;
         for (std::vector<std::pair<int, int>>::iterator it =
-                 x_.S2_state.begin();
-             it != x_.S2_state.end(); it++) {
+                 state_.S2_state.begin();
+             it != state_.S2_state.end(); it++) {
           int idx = (*it).first;
           for (int i = 0; i < 2; i++) {
-            seg_S2(i) = dx(idx + i);
+            gravity_delta_(i) = error_state_delta_(idx + i);
           }
 
           Eigen::Matrix<scalar_type, 2, 3> Nx;
           Eigen::Matrix<scalar_type, 3, 2> Mx;
-          x_.S2_Nx_yy(Nx, idx);
-          x_propagated.S2_Mx(Mx, seg_S2, idx);
-          res_temp_S2 = Nx * Mx;
-          dx_new.template block<2, 1>(
-              idx, 0) = res_temp_S2 * dx_new.template block<2, 1>(idx, 0);
+          state_.S2_Nx_yy(Nx, idx);
+          predicted_state_.S2_Mx(Mx, gravity_delta_, idx);
+          gravity_jacobian_ = Nx * Mx;
+          accumulated_error_.template block<2, 1>(
+              idx, 0) = gravity_jacobian_
+                      * accumulated_error_.template block<2, 1>(idx, 0);
           for (int i = 0; i < n; i++) {
-            P_.template block<2, 1>(idx, i) = res_temp_S2
-                                            * (P_.template block<2, 1>(idx, i));
+            covariance_.template block<2, 1>(idx, i) =
+                gravity_jacobian_ * (covariance_.template block<2, 1>(idx, i));
           }
           for (int i = 0; i < n; i++) {
-            P_.template block<1, 2>(i, idx) = (P_.template block<1, 2>(i, idx))
-                                            * res_temp_S2.transpose();
+            covariance_.template block<1, 2>(
+                i, idx) = (covariance_.template block<1, 2>(i, idx))
+                        * gravity_jacobian_.transpose();
           }
         }
 
         // 匹配少于状态自由度时，给 H 右侧补零，在 N 维观测空间求逆。
-        if (n > dof_Measurement) {
+        if (n > measurement_dof_) {
           Eigen::Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> h_x_cur =
               Eigen::Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic>::Zero(
-                  dof_Measurement, n);
-          h_x_cur.topLeftCorner(dof_Measurement, 12) = h_x_;
+                  measurement_dof_, n);
+          h_x_cur.topLeftCorner(measurement_dof_,
+                                12) = measurement_jacobian_state_;
 
-          Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> K_ =
-              P_ * h_x_cur.transpose()
-              * (h_x_cur * P_ * h_x_cur.transpose() / R
+          Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> kalman_gain_ =
+              covariance_ * h_x_cur.transpose()
+              * (h_x_cur * covariance_ * h_x_cur.transpose() / R
                  + Eigen::Matrix<double, Dynamic, Dynamic>::Identity(
-                     dof_Measurement, dof_Measurement))
+                     measurement_dof_, measurement_dof_))
                     .inverse()
               / R;
-          K_h = K_ * dyn_share.h;
-          K_x = K_ * h_x_cur;
+          K_h = kalman_gain_ * dyn_share.h;
+          state_gain_ = kalman_gain_ * h_x_cur;
 
         } else {
           // 稀疏和稠密 H 共用 12×12 的正规矩阵，避免两套增益公式不一致。
           // 匹配较多时累加 H 的正规矩阵，在状态空间求逆，避免构造 N×N 矩阵。
-          cov P_temp = (P_ / R).inverse();
+          cov information_matrix_ = (covariance_ / R).inverse();
 
-          Eigen::Matrix<scalar_type, 12, 12> HTH(h_x_.transpose() * h_x_);
-          P_temp.template block<12, 12>(0, 0) += HTH;
+          Eigen::Matrix<scalar_type, 12, 12> HTH(
+              measurement_jacobian_state_.transpose()
+              * measurement_jacobian_state_);
+          information_matrix_.template block<12, 12>(0, 0) += HTH;
 
-          cov P_inv = P_temp.inverse();
+          cov P_inv = information_matrix_.inverse();
 
-          K_h = P_inv.template block<n, 12>(0, 0) * h_x_.transpose()
-              * dyn_share.h;
+          K_h = P_inv.template block<n, 12>(0, 0)
+              * measurement_jacobian_state_.transpose() * dyn_share.h;
 
-          K_x.setZero();
-          K_x.template block<n, 12>(0, 0) = P_inv.template block<n, 12>(0, 0)
-                                          * HTH;
+          state_gain_.setZero();
+          state_gain_.template block<n, 12>(
+              0, 0) = P_inv.template block<n, 12>(0, 0) * HTH;
         }
 
         // K_h 是观测项，第二项补偿迭代点相对先验的偏移。两项都是 n 维。
-        Matrix<scalar_type, n, 1> dx_ =
-            K_h + (K_x - Matrix<scalar_type, n, n>::Identity()) * dx_new;
-        state x_before = x_;
-        x_.boxplus(dx_);
+        Matrix<scalar_type, n, 1> state_correction_ =
+            K_h
+            + (state_gain_ - Matrix<scalar_type, n, n>::Identity())
+                  * accumulated_error_;
+        state previous_state_ = state_;
+        state_.boxplus(state_correction_);
         dyn_share.converge = true;
         // 逐分量比较阈值。平移用米，旋转用弧度，不能共用一个范数阈值。
         for (int i = 0; i < n; i++) {
-          if (std::fabs(dx_[i]) > limit[i]) {
+          if (std::fabs(state_correction_[i]) > limit[i]) {
             dyn_share.converge = false;
             break;
           }
         }
         if (dyn_share.converge) {
-          t++;
+          converged_iterations_++;
         }
 
         // 临近上限若一直未收敛，下一轮强制重新匹配一次。
-        if (!t && iteration == maximum_iter - 2) {
+        if (!converged_iterations_ && iteration == maximum_iter - 2) {
           dyn_share.converge = true;
         }
 
         // 累计两次满足阈值或到达末轮后，把误差协方差移到修正后的切空间。
-        if (t > 1 || iteration == maximum_iter - 1) {
-          L_ = P_;
+        if (converged_iterations_ > 1 || iteration == maximum_iter - 1) {
+          linearized_covariance_ = covariance_;
 
           for (typename std::vector<std::pair<int, int>>::iterator it =
-                   x_.SO3_state.begin();
-               it != x_.SO3_state.end(); it++) {
+                   state_.SO3_state.begin();
+               it != state_.SO3_state.end(); it++) {
             int idx = (*it).first;
             for (int i = 0; i < 3; i++) {
-              seg_SO3(i) = dx_(i + idx);
+              rotation_delta_(i) = state_correction_(i + idx);
             }
-            res_temp_SO3 = MTK::A_matrix(seg_SO3).transpose();
+            rotation_jacobian_ =
+                ikfom::manifold::A_matrix(rotation_delta_).transpose();
             for (int i = 0; i < n; i++) {
-              L_.template block<3, 1>(
-                  idx, i) = res_temp_SO3 * (P_.template block<3, 1>(idx, i));
+              linearized_covariance_.template block<3, 1>(
+                  idx, i) = rotation_jacobian_
+                          * (covariance_.template block<3, 1>(idx, i));
             }
 
             for (int i = 0; i < 12; i++) {
-              K_x.template block<3, 1>(
-                  idx, i) = res_temp_SO3 * (K_x.template block<3, 1>(idx, i));
+              state_gain_.template block<3, 1>(
+                  idx, i) = rotation_jacobian_
+                          * (state_gain_.template block<3, 1>(idx, i));
             }
 
             for (int i = 0; i < n; i++) {
-              L_.template block<1, 3>(i, idx) =
-                  (L_.template block<1, 3>(i, idx)) * res_temp_SO3.transpose();
-              P_.template block<1, 3>(i, idx) =
-                  (P_.template block<1, 3>(i, idx)) * res_temp_SO3.transpose();
+              linearized_covariance_.template block<1, 3>(i, idx) =
+                  (linearized_covariance_.template block<1, 3>(i, idx))
+                  * rotation_jacobian_.transpose();
+              covariance_.template block<1, 3>(
+                  i, idx) = (covariance_.template block<1, 3>(i, idx))
+                          * rotation_jacobian_.transpose();
             }
           }
 
           for (typename std::vector<std::pair<int, int>>::iterator it =
-                   x_.S2_state.begin();
-               it != x_.S2_state.end(); it++) {
+                   state_.S2_state.begin();
+               it != state_.S2_state.end(); it++) {
             int idx = (*it).first;
 
             for (int i = 0; i < 2; i++) {
-              seg_S2(i) = dx_(i + idx);
+              gravity_delta_(i) = state_correction_(i + idx);
             }
 
             Eigen::Matrix<scalar_type, 2, 3> Nx;
             Eigen::Matrix<scalar_type, 3, 2> Mx;
-            x_.S2_Nx_yy(Nx, idx);
-            x_propagated.S2_Mx(Mx, seg_S2, idx);
-            res_temp_S2 = Nx * Mx;
+            state_.S2_Nx_yy(Nx, idx);
+            predicted_state_.S2_Mx(Mx, gravity_delta_, idx);
+            gravity_jacobian_ = Nx * Mx;
             for (int i = 0; i < n; i++) {
-              L_.template block<2, 1>(
-                  idx, i) = res_temp_S2 * (P_.template block<2, 1>(idx, i));
+              linearized_covariance_.template block<2, 1>(
+                  idx, i) = gravity_jacobian_
+                          * (covariance_.template block<2, 1>(idx, i));
             }
 
             for (int i = 0; i < 12; i++) {
-              K_x.template block<2, 1>(
-                  idx, i) = res_temp_S2 * (K_x.template block<2, 1>(idx, i));
+              state_gain_.template block<2, 1>(
+                  idx, i) = gravity_jacobian_
+                          * (state_gain_.template block<2, 1>(idx, i));
             }
 
             for (int i = 0; i < n; i++) {
-              L_.template block<1, 2>(i, idx) =
-                  (L_.template block<1, 2>(i, idx)) * res_temp_S2.transpose();
-              P_.template block<1, 2>(i, idx) =
-                  (P_.template block<1, 2>(i, idx)) * res_temp_S2.transpose();
+              linearized_covariance_.template block<1, 2>(i, idx) =
+                  (linearized_covariance_.template block<1, 2>(i, idx))
+                  * gravity_jacobian_.transpose();
+              covariance_.template block<1, 2>(
+                  i, idx) = (covariance_.template block<1, 2>(i, idx))
+                          * gravity_jacobian_.transpose();
             }
           }
 
           // 只需前 12 列的 KH
           // 与对应的协方差行相乘，其余状态通过互协方差得到修正。
-          P_ = L_
-             - K_x.template block<n, 12>(0, 0) * P_.template block<12, n>(0, 0);
+          covariance_ = linearized_covariance_
+                      - state_gain_.template block<n, 12>(0, 0)
+                            * covariance_.template block<12, n>(0, 0);
 
           solve_time += omp_get_wtime() - solve_start;
           return;
@@ -1983,12 +2219,12 @@ namespace esekfom {
      * @brief 替换状态，并在索引表为空时登记流形字段。
      */
     void change_x(state& input_state) {
-      x_ = input_state;
-      if ((!x_.vect_state.size()) && (!x_.SO3_state.size())
-          && (!x_.S2_state.size())) {
-        x_.build_S2_state();
-        x_.build_SO3_state();
-        x_.build_vect_state();
+      state_ = input_state;
+      if ((!state_.vect_state.size()) && (!state_.SO3_state.size())
+          && (!state_.S2_state.size())) {
+        state_.build_S2_state();
+        state_.build_SO3_state();
+        state_.build_vect_state();
       }
     }
 
@@ -1996,32 +2232,28 @@ namespace esekfom {
      * @brief 替换误差协方差，行列顺序必须与复合状态的 DOF 顺序一致。
      */
     void change_P(cov& input_cov) {
-      P_ = input_cov;
+      covariance_ = input_cov;
     }
 
     /**
      * @brief 借用当前状态，只读引用随滤波器一起失效。
      */
     const state& get_x() const {
-      return x_;
+      return state_;
     }
     /**
      * @brief 借用当前误差协方差，后续预测和更新会改变其内容。
      */
     const cov& get_P() const {
-      return P_;
+      return covariance_;
     }
 
   private:
-    state x_;  ///< 当前状态，预测时推进，观测时反复修正。
-    measurement m_;
-    cov P_;  ///< 当前切空间的误差协方差。
-    spMt l_;
-    spMt f_x_1;
-    spMt f_x_2;
-    cov F_x1 = cov::Identity();
-    cov F_x2 = cov::Identity();
-    cov L_ = cov::Identity();
+    state state_;     ///< 当前状态，预测时推进，观测时反复修正。
+    cov covariance_;  ///< 当前切空间的误差协方差。
+    spMt state_transition_sparse_;
+    cov state_transition_ = cov::Identity();
+    cov linearized_covariance_ = cov::Identity();
 
     processModel* f;
     processMatrix1* f_x;
@@ -2065,7 +2297,6 @@ namespace esekfom {
     EIGEN_MAKE_ALIGNED_OPERATOR_NEW
   };
 
-  }  // namespace fastlio2_ikfom
-}  // namespace esekfom
+}  // namespace ikfom
 
 #endif

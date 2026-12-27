@@ -1,5 +1,7 @@
 # 2026-12-27 晚 · FAST-LIO2 学习对话
 
+> 命名迁移（2026-12-28）：IKFoM 已统一为 Fast-LIO2 的共享实现，命名空间 `MTK` → `ikfom::manifold`、`esekfom` → `ikfom`，滤波器类 `esekf` → `IteratedEkf`，类型 `vect` → `Vector`、`vectview` → `VectorView`，观测共享结构改为 `ShareData` / `DynamicShareData` / `RuntimeShareData`；`MTK_BUILD_MANIFOLD` 保留为 `IKFOM_BUILD_MANIFOLD` 的兼容别名。本文保留学习当时的旧名称和原版路径，代码对应关系见 [FASTER_LIO.md](../../../../assets/docs/slam-algorithms/FASTER_LIO.md) 与 [SLAM 调试经验](../../../../assets/docs/guides/SLAM_DEBUGGING.md)。
+
 > 迁移后请从 [manifold_toolkit](include/ikfom/manifold_toolkit/) 进入。下文保留当时的发言和行号，链接已按本文件的位置和新目录调整。第一轮说到的编译错误是迁移前的状态。
 
 ## 第一轮 · 用户
@@ -54,7 +56,7 @@ fastlio/include/ikfom/
 
 我也实际做了独立头文件编译检查，发现几个需要注意的地方。
 
-- [vect.hpp:22](include/ikfom/manifold_toolkit/manifold_type/vect.hpp) 的模板参数改成了 `Dim`，但是内部仍然大量使用原版的 `D`。
+- [vect.hpp:22](include/ikfom/manifold_toolkit/manifold_type/Vector.hpp) 的模板参数改成了 `Dim`，但是内部仍然大量使用原版的 `D`。
 - `vect.hpp` 直接包含 Eigen 内部的 `Matrix.h`，独立编译会失败，建议使用 `<Eigen/Core>`。
 - [sub_manifold.hpp:19](include/ikfom/manifold_toolkit/src/sub_manifold.hpp) 的枚举定义末尾缺少分号。
 - 原版使用 `IDX`，你改成了 `INDEX`，后续宏和索引代码需要保持一致。
@@ -347,7 +349,7 @@ x_.boxminus(dx, x_propagated);
 
 现在回到你正在写的文件。
 
-[vect.hpp](include/ikfom/manifold_toolkit/manifold_type/vect.hpp)
+[vect.hpp](include/ikfom/manifold_toolkit/manifold_type/Vector.hpp)
 
 #### 4.1 模板定义
 
@@ -679,7 +681,7 @@ MTK::vect<3> pos(data);
 
 这是我觉得你目前最应该彻底吃透的一部分。
 
-打开你的 [vect_view.hpp](include/ikfom/manifold_toolkit/src/vect_view.hpp)。
+打开你的 [vect_view.hpp](include/ikfom/manifold_toolkit/src/VectorView.hpp)。
 
 先考虑 FAST-LIO2 中完整的 23 维误差状态向量。
 
@@ -1274,8 +1276,8 @@ oplus     三维传播量  ──────────────→  三维
 
 | 模板 | 整体矩阵 | 速度行、重力列的块 |
 |---|---|---|
-| [CovBlock](include/ikfom/manifold_toolkit/src/vect_view.hpp#L17) 按 DOF | 23×23 | 3×2 |
-| [CovBlock_](include/ikfom/manifold_toolkit/src/vect_view.hpp#L32) 按 DIM | 24×24 | 3×3 |
+| [CovBlock](include/ikfom/manifold_toolkit/src/VectorView.hpp#L17) 按 DOF | 23×23 | 3×2 |
+| [CovBlock_](include/ikfom/manifold_toolkit/src/VectorView.hpp#L32) 按 DIM | 24×24 | 3×3 |
 
 这里的下划线只是在切换分块规则。FAST-LIO2 的误差协方差 P 在预测和更新时都保持 **23×23**。
 

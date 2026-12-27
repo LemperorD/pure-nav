@@ -191,8 +191,8 @@ namespace fastlio {
     return FrameStatus::Updated;
   }
 
-  void LaserMapping::h_share_model(
-      state_ikfom& state, esekfom::dyn_share_datastruct<double>& data) {
+  void LaserMapping::h_share_model(state_ikfom& state,
+                                   ikfom::DynamicShareData<double>& data) {
     auto& self = *active_;
     self.matches_ = 0;
     const auto count = self.downsampled_.size();

@@ -37,9 +37,8 @@
 
 #include <Eigen/Core>
 
-#include "../manifold_toolkit/src/mtkmath.hpp"
-namespace esekfom {
-  inline namespace fastlio2_ikfom {
+#include "../manifold_toolkit/src/manifold_math.hpp"
+namespace ikfom {
 
   /**
    * @brief 比较两个模板参数的类型，默认不同。
@@ -92,7 +91,6 @@ namespace esekfom {
     return x;
   }
 
-  }  // namespace fastlio2_ikfom
-}  // namespace esekfom
+}  // namespace ikfom
 
 #endif  // __MEKFOM_UTIL_HPP__

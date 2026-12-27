@@ -1,5 +1,5 @@
 /**
- * @file vect.hpp
+ * @file Vector.hpp
  * @brief 欧氏向量与标量。
  */
 #ifndef VECT_H_
@@ -9,10 +9,9 @@
 #include <iostream>
 #include <vector>
 
-#include "../src/vect_view.hpp"
+#include "../src/VectorView.hpp"
 
-namespace MTK {
-  inline namespace fastlio2_ikfom {
+namespace ikfom::manifold {
 
   static const Eigen::IOFormat IO_no_spaces(Eigen::StreamPrecision,
                                             Eigen::DontAlignCols, ",", ",", "",
@@ -24,7 +23,7 @@ namespace MTK {
    */
   template <int Dim = 3, class _scalar = double,
             int _Options = Eigen::AutoAlign>
-  struct vect : public Eigen::Matrix<_scalar, Dim, 1, _Options> {
+  struct Vector : public Eigen::Matrix<_scalar, Dim, 1, _Options> {
     typedef Eigen::Matrix<_scalar, Dim, 1, _Options> base;
     enum { DOF = Dim, DIM = Dim, TYP = 0 };
     typedef _scalar scalar;
@@ -32,41 +31,43 @@ namespace MTK {
     /**
      * @brief 默认构造零向量，也可复制已有列向量。
      */
-    vect(const base& src = base::Zero()) : base(src) {
+    Vector(const base& src = base::Zero()) : base(src) {
     }
 
     /**
      * @brief 从 Eigen 表达式构造并保存计算结果，例如两个向量之差。
      */
     template <typename OtherDerived>
-    EIGEN_STRONG_INLINE vect(const Eigen::DenseBase<OtherDerived>& other)
+    EIGEN_STRONG_INLINE Vector(const Eigen::DenseBase<OtherDerived>& other)
         : base(other) {
     }
 
     /**
      * @brief 从连续地址复制元素。构造完成后不再依赖源数组。
      */
-    vect(const scalar* src, int size = DOF) : base(base::Map(src, size)) {
+    Vector(const scalar* src, int size = DOF) : base(base::Map(src, size)) {
     }
 
     /**
      * @brief 修正状态。欧氏空间中直接加上按 scale 缩放的误差。
      */
-    void boxplus(MTK::vectview<const scalar, Dim> vec, scalar scale = 1) {
+    void boxplus(ikfom::manifold::VectorView<const scalar, Dim> vec,
+                 scalar scale = 1) {
       *this += scale * vec;
     }
     /**
      * @brief 当前值减去参考值，结果经可写视图写回整条误差向量。
      */
-    void boxminus(MTK::vectview<scalar, Dim> res,
-                  const vect<Dim, scalar>& other) const {
+    void boxminus(ikfom::manifold::VectorView<scalar, Dim> res,
+                  const Vector<Dim, scalar>& other) const {
       res = *this - other;
     }
 
     /**
      * @brief 传播状态。位置传播时 vec 是速度，scale 是时间间隔（秒）。
      */
-    void oplus(MTK::vectview<const scalar, Dim> vec, scalar scale = 1) {
+    void oplus(ikfom::manifold::VectorView<const scalar, Dim> vec,
+               scalar scale = 1) {
       *this += scale * vec;
     }
 
@@ -90,7 +91,7 @@ namespace MTK {
      * @brief 球面索引误指向此字段时终止进程，退出码为 100。
      */
     void S2_Mx(Eigen::Matrix<scalar, 3, 2>& res,
-               MTK::vectview<const scalar, 2>) {
+               ikfom::manifold::VectorView<const scalar, 2>) {
       std::cerr << "wrong idx for S2" << std::endl;
       std::exit(100);
       res = Eigen::Matrix<scalar, 3, 2>::Zero();
@@ -100,7 +101,7 @@ namespace MTK {
      * @brief 依次输出所有分量。
      */
     friend std::ostream& operator<<(std::ostream& os,
-                                    const vect<Dim, scalar, _Options>& v) {
+                                    const Vector<Dim, scalar, _Options>& v) {
       for (int i = 0; i < DOF; ++i) {
         os << v(i) << " ";
       }
@@ -110,7 +111,7 @@ namespace MTK {
      * @brief 读取列向量，识别可选的括号并检查结束符。
      */
     friend std::istream& operator>>(std::istream& is,
-                                    vect<Dim, scalar, _Options>& v) {
+                                    Vector<Dim, scalar, _Options>& v) {
       char term = 0;
       is >> std::ws;
       switch (is.peek()) {
@@ -140,7 +141,7 @@ namespace MTK {
             is.ignore(1);
           }
         }
-        v = vect::Map(temp.data(), temp.size());
+        v = Vector::Map(temp.data(), temp.size());
       } else {
         for (int i = 0; i < v.size(); ++i) {
           is >> v[i];
@@ -163,7 +164,7 @@ namespace MTK {
      * @brief 借用末尾 dim 个元素，写入视图会修改原向量。
      */
     template <int dim>
-    vectview<scalar, dim> tail() {
+    VectorView<scalar, dim> tail() {
       BOOST_STATIC_ASSERT(0 < dim && dim <= DOF);
       return base::template tail<dim>();
     }
@@ -171,7 +172,7 @@ namespace MTK {
      * @brief 只读访问末尾 dim 个元素。
      */
     template <int dim>
-    vectview<const scalar, dim> tail() const {
+    VectorView<const scalar, dim> tail() const {
       BOOST_STATIC_ASSERT(0 < dim && dim <= DOF);
       return base::template tail<dim>();
     }
@@ -179,7 +180,7 @@ namespace MTK {
      * @brief 借用前 dim 个元素。
      */
     template <int dim>
-    vectview<scalar, dim> head() {
+    VectorView<scalar, dim> head() {
       BOOST_STATIC_ASSERT(0 < dim && dim <= DOF);
       return base::template head<dim>();
     }
@@ -187,7 +188,7 @@ namespace MTK {
      * @brief 只读访问前 dim 个元素。
      */
     template <int dim>
-    vectview<const scalar, dim> head() const {
+    VectorView<const scalar, dim> head() const {
       BOOST_STATIC_ASSERT(0 < dim && dim <= DOF);
       return base::template head<dim>();
     }
@@ -229,13 +230,15 @@ namespace MTK {
     /**
      * @brief 将一维扰动按原矩阵形状映射后相加。
      */
-    void boxplus(MTK::vectview<const scalar, DOF> vec, scalar scale = 1) {
+    void boxplus(ikfom::manifold::VectorView<const scalar, DOF> vec,
+                 scalar scale = 1) {
       *this += scale * base::Map(vec.data());
     }
     /**
      * @brief 按存储顺序把矩阵差写入输出视图。
      */
-    void boxminus(MTK::vectview<scalar, DOF> res, const matrix& other) const {
+    void boxminus(ikfom::manifold::VectorView<scalar, DOF> res,
+                  const matrix& other) const {
       base::Map(res.data()) = *this - other;
     }
 
@@ -249,7 +252,8 @@ namespace MTK {
     /**
      * @brief 将传播量映射为矩阵再乘时间步长。
      */
-    void oplus(MTK::vectview<const scalar, DOF> vec, scalar scale = 1) {
+    void oplus(ikfom::manifold::VectorView<const scalar, DOF> vec,
+               scalar scale = 1) {
       *this += scale * base::Map(vec.data());
     }
 
@@ -266,7 +270,7 @@ namespace MTK {
      * @brief 球面索引误指向此字段时终止进程，退出码为 100。
      */
     void S2_Mx(Eigen::Matrix<scalar, 3, 2>& res,
-               MTK::vectview<const scalar, 2>) {
+               ikfom::manifold::VectorView<const scalar, 2>) {
       std::cerr << "wrong idx for S2" << std::endl;
       std::exit(100);
       res = Eigen::Matrix<scalar, 3, 2>::Zero();
@@ -349,7 +353,7 @@ namespace MTK {
      * @brief 球面索引误指向此字段时终止进程，退出码为 100。
      */
     void S2_Mx(Eigen::Matrix<scalar, 3, 2>& res,
-               MTK::vectview<const scalar, 2>) {
+               ikfom::manifold::VectorView<const scalar, 2>) {
       std::cerr << "wrong idx for S2" << std::endl;
       std::exit(100);
       res = Eigen::Matrix<scalar, 3, 2>::Zero();
@@ -358,20 +362,23 @@ namespace MTK {
     /**
      * @brief 对标量变化率作一步积分。
      */
-    void oplus(MTK::vectview<const scalar, DOF> vec, scalar scale = 1) {
+    void oplus(ikfom::manifold::VectorView<const scalar, DOF> vec,
+               scalar scale = 1) {
       value += scale * vec[0];
     }
 
     /**
      * @brief 叠加缩放后的标量误差。
      */
-    void boxplus(MTK::vectview<const scalar, DOF> vec, scalar scale = 1) {
+    void boxplus(ikfom::manifold::VectorView<const scalar, DOF> vec,
+                 scalar scale = 1) {
       value += scale * vec[0];
     }
     /**
      * @brief 把两个标量的差写入首分量。
      */
-    void boxminus(MTK::vectview<scalar, DOF> res, const Scalar& other) const {
+    void boxminus(ikfom::manifold::VectorView<scalar, DOF> res,
+                  const Scalar& other) const {
       res[0] = *this - other;
     }
   };
@@ -410,13 +417,14 @@ namespace MTK {
     /**
      * @brief 在对数域叠加扰动，指数映射保持正性。
      */
-    void boxplus(MTK::vectview<const scalar, DOF> vec, scalar scale = 1) {
+    void boxplus(ikfom::manifold::VectorView<const scalar, DOF> vec,
+                 scalar scale = 1) {
       value *= std::exp(scale * vec[0]);
     }
     /**
      * @brief 用比值的自然对数恢复局部误差。
      */
-    void boxminus(MTK::vectview<scalar, DOF> res,
+    void boxminus(ikfom::manifold::VectorView<scalar, DOF> res,
                   const PositiveScalar& other) const {
       res[0] = std::log(*this / other);
     }
@@ -424,7 +432,8 @@ namespace MTK {
     /**
      * @brief 按相对变化率作指数传播。
      */
-    void oplus(MTK::vectview<const scalar, DOF> vec, scalar scale = 1) {
+    void oplus(ikfom::manifold::VectorView<const scalar, DOF> vec,
+               scalar scale = 1) {
       value *= std::exp(scale * vec[0]);
     }
 
@@ -448,7 +457,7 @@ namespace MTK {
      * @brief 球面索引误指向此字段时终止进程，退出码为 100。
      */
     void S2_Mx(Eigen::Matrix<scalar, 3, 2>& res,
-               MTK::vectview<const scalar, 2>) {
+               ikfom::manifold::VectorView<const scalar, 2>) {
       std::cerr << "wrong idx for S2" << std::endl;
       std::exit(100);
       res = Eigen::Matrix<scalar, 3, 2>::Zero();
@@ -488,7 +497,8 @@ namespace MTK {
     /**
      * @brief 依次读取二维视图的实部和虚部。
      */
-    Complex(const MTK::vectview<const scalar, 2>& in) : Base(in[0], in[1]) {
+    Complex(const ikfom::manifold::VectorView<const scalar, 2>& in)
+        : Base(in[0], in[1]) {
     }
     /**
      * @brief 从至少含两个元素的表达式构造复数。
@@ -500,14 +510,16 @@ namespace MTK {
     /**
      * @brief 独立修正实部和虚部。
      */
-    void boxplus(MTK::vectview<const scalar, DOF> vec, scalar scale = 1) {
+    void boxplus(ikfom::manifold::VectorView<const scalar, DOF> vec,
+                 scalar scale = 1) {
       Base::real() += scale * vec[0];
       Base::imag() += scale * vec[1];
     };
     /**
      * @brief 按实部、虚部写回两个误差。
      */
-    void boxminus(MTK::vectview<scalar, DOF> res, const Complex& other) const {
+    void boxminus(ikfom::manifold::VectorView<scalar, DOF> res,
+                  const Complex& other) const {
       Complex diff = *this - other;
       res << diff.real(), diff.imag();
     }
@@ -522,7 +534,8 @@ namespace MTK {
     /**
      * @brief 按两维变化率推进复数。
      */
-    void oplus(MTK::vectview<const scalar, DOF> vec, scalar scale = 1) {
+    void oplus(ikfom::manifold::VectorView<const scalar, DOF> vec,
+               scalar scale = 1) {
       Base::real() += scale * vec[0];
       Base::imag() += scale * vec[1];
     };
@@ -540,7 +553,7 @@ namespace MTK {
      * @brief 球面索引误指向此字段时终止进程，退出码为 100。
      */
     void S2_Mx(Eigen::Matrix<scalar, 3, 2>& res,
-               MTK::vectview<const scalar, 2>) {
+               ikfom::manifold::VectorView<const scalar, 2>) {
       std::cerr << "wrong idx for S2" << std::endl;
       std::exit(100);
       res = Eigen::Matrix<scalar, 3, 2>::Zero();
@@ -572,13 +585,12 @@ namespace MTK {
   namespace internal {
 
     template <int dim, class Scalar, int Options>
-    struct UnalignedType<vect<dim, Scalar, Options> > {
-      typedef vect<dim, Scalar, Options | Eigen::DontAlign> type;
+    struct UnalignedType<Vector<dim, Scalar, Options> > {
+      typedef Vector<dim, Scalar, Options | Eigen::DontAlign> type;
     };
 
   }  // namespace internal
 
-  }  // namespace fastlio2_ikfom
-}  // namespace MTK
+}  // namespace ikfom::manifold
 
 #endif

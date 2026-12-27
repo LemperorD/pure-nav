@@ -73,13 +73,18 @@ point 1 0 0 20 5000000
 | 产品 | 运行中的计算内核 | 更新节奏 |
 | --- | --- | --- |
 | Super-LIO | ESKF 与 OctVox 子体素和查表近邻搜索 | 扫描末迭代更新 |
-| [Point-LIO](../../slam/Point-LIO-new/) | 模板 IKFoM、增量体素索引、24 维输入状态或带饱和屏蔽的 30 维输出状态 | 按逐点采集时间分组更新 |
+| [Point-LIO](../../slam/Point-LIO/) | 上游 IKFoM、iVox 近邻搜索、24 维输入状态或带饱和屏蔽的 30 维输出状态 | 按逐点采集时间分组更新 |
 | Faster-LIO | IKFoM 与线性 iVox | 扫描末迭代更新 |
 | [FAST-LIO2](../../slam/Fast-LIO2/) | 23 维流形 IKFoM 与 ikd-Tree 增量 k-d 树 | 扫描末迭代更新 |
 
 各产品按世界系点面残差校正状态。对外持久化地图按配置体素采样，内部索引随
 定位产品维护。先验定位由标定好的初始位姿启动局部匹配。测试覆盖配准纠正、
 逐点时间、降级、先验、会话、非法输入和 Point-LIO IMU 饱和轴处理。
+
+Point-LIO 的 IKFoM 是上游 Point-LIO 的定制 fork（含 2h/3h 观测和输出模型 IMU
+更新接口），暂未并入 Fast-LIO2 的共享 IKFoM。
+Faster-LIO 与 Fast-LIO2 共用 `Fast-LIO2/include/ikfom`；共享实现使用
+`ikfom` 与 `ikfom::manifold` 命名空间，旧副本已移除。
 
 ## 配置入口
 

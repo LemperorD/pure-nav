@@ -82,7 +82,7 @@ namespace fastlio {
   private:
     /** @brief 计算 N 个点面残差和 N×12 的直接观测雅可比。 */
     static void h_share_model(state_ikfom& state,
-                              esekfom::dyn_share_datastruct<double>& data);
+                              ikfom::DynamicShareData<double>& data);
     /** @brief 按雷达世界位置滑动局部地图并删除退出窗口的区域。 */
     void lasermap_fov_segment(const V3D& lidar_position);
     /** @brief 按更新后的位姿插入地图，避免当前帧参与自身匹配。 */

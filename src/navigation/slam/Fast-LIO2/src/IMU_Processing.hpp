@@ -5,7 +5,7 @@
 
 namespace fastlio {
 
-  using Filter = esekfom::esekf<state_ikfom, 12, input_ikfom>;
+  using Filter = ikfom::IteratedEkf<state_ikfom, 12, input_ikfom>;
 
   /** @brief 返回与点云共用时基的 IMU 时间，单位为秒。 */
   inline double imuTime(const FastLioImu& sample) {

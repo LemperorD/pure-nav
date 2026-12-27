@@ -2,13 +2,13 @@
 #include "ikfom/manifold_toolkit/manifold_type/S2.hpp"
 
 namespace {
-  using Vec3 = MTK::vect<3>;
-  using Rotation = MTK::SO3<double>;
-  using Gravity = MTK::S2<double, 98090, 10000, 1>;
+  using Vec3 = ikfom::manifold::Vector<3>;
+  using Rotation = ikfom::manifold::SO3<double>;
+  using Gravity = ikfom::manifold::S2<double, 98090, 10000, 1>;
 
   // 按 FAST-LIO2 的状态顺序检查误差与传播两套索引。
   // clang-format off
-MTK_BUILD_MANIFOLD(State,
+IKFOM_BUILD_MANIFOLD(State,
     ((Vec3, pos))
     ((Rotation, rot))
     ((Rotation, offset_R_L_I))

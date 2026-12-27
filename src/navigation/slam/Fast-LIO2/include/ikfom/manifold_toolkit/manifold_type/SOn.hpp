@@ -7,11 +7,10 @@
 
 #include <Eigen/Geometry>
 
-#include "../src/mtkmath.hpp"
-#include "vect.hpp"
+#include "../src/manifold_math.hpp"
+#include "Vector.hpp"
 
-namespace MTK {
-  inline namespace fastlio2_ikfom {
+namespace ikfom::manifold {
 
   /**
    * @brief SO2平面旋转流形，用弧度表示平面旋转，相减后将相对角折回正负 π 之间。
@@ -22,7 +21,7 @@ namespace MTK {
 
     typedef _scalar scalar;
     typedef Eigen::Rotation2D<scalar> base;
-    typedef vect<DIM, scalar, Options> vect_type;
+    typedef Vector<DIM, scalar, Options> vect_type;
 
     /**
      * @brief 由弧度构造平面旋转，默认零角。
@@ -89,7 +88,7 @@ namespace MTK {
      * @brief 球面索引误指向此字段时终止进程，退出码为 100。
      */
     void S2_Mx(Eigen::Matrix<scalar, 3, 2>& res,
-               MTK::vectview<const scalar, 2>) {
+               ikfom::manifold::VectorView<const scalar, 2>) {
       std::cerr << "wrong idx for S2" << std::endl;
       std::exit(100);
       res = Eigen::Matrix<scalar, 3, 2>::Zero();
@@ -98,22 +97,25 @@ namespace MTK {
     /**
      * @brief 按角速度与时间间隔的乘积推进平面角。
      */
-    void oplus(MTK::vectview<const scalar, DOF> vec, scalar scale = 1) {
+    void oplus(ikfom::manifold::VectorView<const scalar, DOF> vec,
+               scalar scale = 1) {
       base::angle() += scale * vec[0];
     }
 
     /**
      * @brief 把角度扰动加到当前估计。
      */
-    void boxplus(MTK::vectview<const scalar, DOF> vec, scalar scale = 1) {
+    void boxplus(ikfom::manifold::VectorView<const scalar, DOF> vec,
+                 scalar scale = 1) {
       base::angle() += scale * vec[0];
     }
     /**
      * @brief 计算相对角并处理跨越正负 π 的情况。
      */
-    void boxminus(MTK::vectview<scalar, DOF> res,
+    void boxminus(ikfom::manifold::VectorView<scalar, DOF> res,
                   const SO2<scalar>& other) const {
-      res[0] = MTK::normalize(base::angle() - other.angle(), scalar(MTK::pi));
+      res[0] = ikfom::manifold::normalize(base::angle() - other.angle(),
+                                          scalar(ikfom::manifold::pi));
     }
 
     /**
@@ -135,7 +137,7 @@ namespace MTK {
     typedef _scalar scalar;
     typedef Eigen::Quaternion<scalar, Options> base;
     typedef Eigen::Quaternion<scalar> Quaternion;
-    typedef vect<DIM, scalar, Options> vect_type;
+    typedef Vector<DIM, scalar, Options> vect_type;
 
     /**
      * @brief 计算当前姿态的逆乘以目标姿态。
@@ -195,14 +197,15 @@ namespace MTK {
     /**
      * @brief 施加右扰动。先将局部旋转向量映射为四元数，再右乘到当前姿态。
      */
-    void boxplus(MTK::vectview<const scalar, DOF> vec, scalar scale = 1) {
+    void boxplus(ikfom::manifold::VectorView<const scalar, DOF> vec,
+                 scalar scale = 1) {
       SO3 delta = exp(vec, scale);
       *this = *this * delta;
     }
     /**
      * @brief 取参考姿态的逆乘当前姿态，再用对数映射恢复三维局部误差。
      */
-    void boxminus(MTK::vectview<scalar, DOF> res,
+    void boxminus(ikfom::manifold::VectorView<scalar, DOF> res,
                   const SO3<scalar>& other) const {
       res = SO3::log(other.conjugate() * *this);
     }
@@ -210,7 +213,8 @@ namespace MTK {
     /**
      * @brief 按机体系角速度传播。角速度单位为弧度每秒时，scale 取秒数。
      */
-    void oplus(MTK::vectview<const scalar, DOF> vec, scalar scale = 1) {
+    void oplus(ikfom::manifold::VectorView<const scalar, DOF> vec,
+               scalar scale = 1) {
       SO3 delta = exp(vec, scale);
       *this = *this * delta;
     }
@@ -234,7 +238,7 @@ namespace MTK {
      * @brief 球面索引误指向此字段时终止进程，退出码为 100。
      */
     void S2_Mx(Eigen::Matrix<scalar, 3, 2>& res,
-               MTK::vectview<const scalar, 2>) {
+               ikfom::manifold::VectorView<const scalar, 2>) {
       std::cerr << "wrong idx for S2" << std::endl;
       std::exit(100);
       res = Eigen::Matrix<scalar, 3, 2>::Zero();
@@ -252,7 +256,7 @@ namespace MTK {
      * @brief 按 x、y、z、w 读取非零四元数并归一化。
      */
     friend std::istream& operator>>(std::istream& is, SO3<scalar, Options>& q) {
-      vect<4, scalar> coeffs;
+      Vector<4, scalar> coeffs;
       is >> coeffs;
       q.coeffs() = coeffs.normalized();
       return is;
@@ -263,7 +267,8 @@ namespace MTK {
      */
     static SO3 exp(const Eigen::Matrix<scalar, 3, 1>& dvec, scalar scale = 1) {
       SO3 res;
-      res.w() = MTK::exp<scalar, 3>(res.vec(), dvec, scalar(scale / 2));
+      res.w() = ikfom::manifold::exp<scalar, 3>(res.vec(), dvec,
+                                                scalar(scale / 2));
       return res;
     }
 
@@ -272,7 +277,8 @@ namespace MTK {
      */
     static typename base::Vector3 log(const SO3& orient) {
       typename base::Vector3 res;
-      MTK::log<scalar, 3>(res, orient.w(), orient.vec(), scalar(2), true);
+      ikfom::manifold::log<scalar, 3>(res, orient.w(), orient.vec(), scalar(2),
+                                      true);
       return res;
     }
   };
@@ -290,7 +296,6 @@ namespace MTK {
 
   }  // namespace internal
 
-  }  // namespace fastlio2_ikfom
-}  // namespace MTK
+}  // namespace ikfom::manifold
 
 #endif

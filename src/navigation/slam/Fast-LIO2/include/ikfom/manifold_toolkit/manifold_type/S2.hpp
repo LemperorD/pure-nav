@@ -5,12 +5,11 @@
 #ifndef S2_H_
 #define S2_H_
 
-#include "../src/mtkmath.hpp"
+#include "../src/manifold_math.hpp"
 #include "SOn.hpp"
-#include "vect.hpp"
+#include "Vector.hpp"
 
-namespace MTK {
-  inline namespace fastlio2_ikfom {
+namespace ikfom::manifold {
 
   /**
    * @brief 在固定半径球面上表示方向，三维向量只有两个局部自由度。
@@ -21,7 +20,7 @@ namespace MTK {
   template <class _scalar = double, int den = 1, int num = 1, int S2_typ = 3>
   struct S2 {
     typedef _scalar scalar;
-    typedef vect<3, scalar> vect_type;
+    typedef Vector<3, scalar> vect_type;
     typedef SO3<scalar> SO3_type;
     typedef typename vect_type::base vec3;
     scalar length = scalar(den) / scalar(num);
@@ -63,21 +62,25 @@ namespace MTK {
     /**
      * @brief 传播时用三维旋转向量旋转球面点，保持模长。
      */
-    void oplus(MTK::vectview<const scalar, 3> delta, scalar scale = 1) {
+    void oplus(ikfom::manifold::VectorView<const scalar, 3> delta,
+               scalar scale = 1) {
       SO3_type res;
-      res.w() = MTK::exp<scalar, 3>(res.vec(), delta, scalar(scale / 2));
+      res.w() = ikfom::manifold::exp<scalar, 3>(res.vec(), delta,
+                                                scalar(scale / 2));
       vec = res.toRotationMatrix() * vec;
     }
 
     /**
      * @brief 更新时先用 Bx 将二维局部误差映射成三维旋转向量。
      */
-    void boxplus(MTK::vectview<const scalar, 2> delta, scalar scale = 1) {
+    void boxplus(ikfom::manifold::VectorView<const scalar, 2> delta,
+                 scalar scale = 1) {
       Eigen::Matrix<scalar, 3, 2> Bx;
       S2_Bx(Bx);
       vect_type Bu = Bx * delta;
       SO3_type res;
-      res.w() = MTK::exp<scalar, 3>(res.vec(), Bu, scalar(scale / 2));
+      res.w() = ikfom::manifold::exp<scalar, 3>(res.vec(), Bu,
+                                                scalar(scale / 2));
       vec = res.toRotationMatrix() * vec;
     }
 
@@ -85,14 +88,14 @@ namespace MTK {
      * @brief 用叉积模长和点积求夹角，在参考点的基底中返回二维误差。
      * @note 对跖点之间最短路径不唯一，代码选择固定方向。
      */
-    void boxminus(MTK::vectview<scalar, 2> res,
+    void boxminus(ikfom::manifold::VectorView<scalar, 2> res,
                   const S2<scalar, den, num, S2_typ>& other) const {
-      scalar v_sin = (MTK::hat(vec) * other.vec).norm();
+      scalar v_sin = (ikfom::manifold::hat(vec) * other.vec).norm();
       scalar v_cos = vec.transpose() * other.vec;
       scalar theta = std::atan2(v_sin, v_cos);
       // 叉积接近零既可能是同向也可能是反向，结合夹角区分，避免除以零。
-      if (v_sin < MTK::tolerance<scalar>()) {
-        if (std::fabs(theta) > MTK::tolerance<scalar>()) {
+      if (v_sin < ikfom::manifold::tolerance<scalar>()) {
+        if (std::fabs(theta) > ikfom::manifold::tolerance<scalar>()) {
           res[0] = 3.1415926;
           res[1] = 0;
         } else {
@@ -103,7 +106,8 @@ namespace MTK {
         S2<scalar, den, num, S2_typ> other_copy = other;
         Eigen::Matrix<scalar, 3, 2> Bx;
         other_copy.S2_Bx(Bx);
-        res = theta / v_sin * Bx.transpose() * MTK::hat(other.vec) * vec;
+        res = theta / v_sin * Bx.transpose() * ikfom::manifold::hat(other.vec)
+            * vec;
       }
     }
 
@@ -171,21 +175,23 @@ namespace MTK {
         Eigen::Matrix<scalar, 3, 2> Bx;
         S2_Bx(Bx);
         if ((vec - subtrahend.vec).norm() > tolerance<scalar>()) {
-          scalar v_sin = (MTK::hat(vec) * subtrahend.vec).norm();
+          scalar v_sin = (ikfom::manifold::hat(vec) * subtrahend.vec).norm();
           scalar v_cos = vec.transpose() * subtrahend.vec;
 
           res = Bx.transpose()
-              * (std::atan2(v_sin, v_cos) / v_sin * MTK::hat(vec)
-                 + MTK::hat(vec) * subtrahend.vec
+              * (std::atan2(v_sin, v_cos) / v_sin * ikfom::manifold::hat(vec)
+                 + ikfom::manifold::hat(vec) * subtrahend.vec
                        * ((-v_cos / v_sin / v_sin / length / length / length
                                / length
                            + std::atan2(v_sin, v_cos) / v_sin / v_sin / v_sin)
-                              * subtrahend.vec.transpose() * MTK::hat(vec)
-                              * MTK::hat(vec)
+                              * subtrahend.vec.transpose()
+                              * ikfom::manifold::hat(vec)
+                              * ikfom::manifold::hat(vec)
                           - vec.transpose() / length / length / length
                                 / length));
         } else {
-          res = 1 / length / length * Bx.transpose() * MTK::hat(vec);
+          res = 1 / length / length * Bx.transpose()
+              * ikfom::manifold::hat(vec);
         }
       } else {
         std::cerr << "No N(x, y) for x=-y" << std::endl;
@@ -199,26 +205,27 @@ namespace MTK {
     void S2_Nx_yy(Eigen::Matrix<scalar, 2, 3>& res) {
       Eigen::Matrix<scalar, 3, 2> Bx;
       S2_Bx(Bx);
-      res = 1 / length / length * Bx.transpose() * MTK::hat(vec);
+      res = 1 / length / length * Bx.transpose() * ikfom::manifold::hat(vec);
     }
 
     /**
      * @brief 计算球面加法对二维扰动的雅可比，结果为三行两列。
      */
     void S2_Mx(Eigen::Matrix<scalar, 3, 2>& res,
-               MTK::vectview<const scalar, 2> delta) {
+               ikfom::manifold::VectorView<const scalar, 2> delta) {
       Eigen::Matrix<scalar, 3, 2> Bx;
       S2_Bx(Bx);
       // 零扰动处直接用一阶导数，省去指数映射及其雅可比。
       if (delta.norm() < tolerance<scalar>()) {
-        res = -MTK::hat(vec) * Bx;
+        res = -ikfom::manifold::hat(vec) * Bx;
       } else {
         vect_type Bu = Bx * delta;
         SO3_type exp_delta;
         // 四元数使用半角。写成 1 / 2 会在类型转换前截断为零。
-        exp_delta.w() = MTK::exp<scalar, 3>(exp_delta.vec(), Bu, scalar(0.5));
-        res = -exp_delta.toRotationMatrix() * MTK::hat(vec)
-            * MTK::A_matrix(Bu).transpose() * Bx;
+        exp_delta.w() = ikfom::manifold::exp<scalar, 3>(exp_delta.vec(), Bu,
+                                                        scalar(0.5));
+        res = -exp_delta.toRotationMatrix() * ikfom::manifold::hat(vec)
+            * ikfom::manifold::A_matrix(Bu).transpose() * Bx;
       }
     }
 
@@ -274,7 +281,6 @@ namespace MTK {
     }
   };
 
-  }  // namespace fastlio2_ikfom
-}  // namespace MTK
+}  // namespace ikfom::manifold
 
 #endif

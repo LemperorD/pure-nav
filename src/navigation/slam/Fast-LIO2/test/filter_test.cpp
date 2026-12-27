@@ -5,12 +5,11 @@
 #include "use-ikfom.hpp"
 
 namespace {
-  using Filter = esekfom::esekf<state_ikfom, 12, input_ikfom>;
+  using Filter = ikfom::IteratedEkf<state_ikfom, 12, input_ikfom>;
   int matches = 1;
 
   // 用重复的平面约束分别触发观测空间和状态空间的求解分支。
-  void observe(state_ikfom& state,
-               esekfom::dyn_share_datastruct<double>& data) {
+  void observe(state_ikfom& state, ikfom::DynamicShareData<double>& data) {
     data.h_x.setZero(matches, 12);
     data.h_x.col(0).setOnes();
     data.h.setConstant(matches, 1.0 - state.pos.x());

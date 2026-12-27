@@ -8,7 +8,7 @@ namespace pure::slam::fastlio2 {
   namespace {
     using detail::Filter;
     using detail::Observe;
-    using IkfomFilter = esekfom::esekf<state_ikfom, 12, input_ikfom>;
+    using IkfomFilter = ikfom::IteratedEkf<state_ikfom, 12, input_ikfom>;
 
     class FastLio2Filter final : public Filter {
     public:
@@ -27,8 +27,8 @@ namespace pure::slam::fastlio2 {
         state.grav.vec = core::Vec3d(0.0, 0.0, -config.gravity_mps2);
         filter_.change_x(state);
 
-        IkfomFilter::cov initial =
-            IkfomFilter::cov::Identity() * config.initial_covariance;
+        IkfomFilter::cov initial = IkfomFilter::cov::Identity()
+                                 * config.initial_covariance;
         filter_.change_P(initial);
 
         noise_.setZero();
@@ -56,7 +56,8 @@ namespace pure::slam::fastlio2 {
       }
 
       bool update(const Observe& observe) override {
-        // IKFoM 动态观测接口只接受普通函数指针，在同步更新期间绑定当前线程实例。
+        // IKFoM
+        // 动态观测接口只接受普通函数指针，在同步更新期间绑定当前线程实例。
         struct ActiveGuard {
           FastLio2Filter* previous;
           ~ActiveGuard() {
@@ -94,7 +95,7 @@ namespace pure::slam::fastlio2 {
 
     private:
       static void observeCallback(state_ikfom& state,
-                                  esekfom::dyn_share_datastruct<double>& data) {
+                                  ikfom::DynamicShareData<double>& data) {
         auto& self = *active_;
         const auto observation = (*self.observe_)(toPose(state));
         data.valid = observation.h.rows() > 0;

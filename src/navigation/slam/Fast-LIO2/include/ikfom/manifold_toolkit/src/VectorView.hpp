@@ -1,5 +1,5 @@
 /**
- * @file vect_view.hpp
+ * @file VectorView.hpp
  * @brief 向量视图与矩阵分块。
  */
 #ifndef VECTVIEW_HPP_
@@ -7,8 +7,7 @@
 
 #include <Eigen/Core>
 
-namespace MTK {
-  inline namespace fastlio2_ikfom {
+namespace ikfom::manifold {
 
   namespace internal {
     /**
@@ -95,7 +94,7 @@ namespace MTK {
    * @pre 原数组必须连续，且在视图使用期间保持有效。
    */
   template <class scalar, int dim>
-  class vectview : public internal::VectviewBase<scalar, dim>::Type {
+  class VectorView : public internal::VectviewBase<scalar, dim>::Type {
     typedef internal::VectviewBase<scalar, dim> VectviewBase;
 
   public:
@@ -106,33 +105,33 @@ namespace MTK {
     /**
      * @brief 从首地址映射 dim_ 个标量，不申请或释放内存。
      */
-    explicit vectview(scalar* data, int dim_ = dim) : base(data, dim_) {
+    explicit VectorView(scalar* data, int dim_ = dim) : base(data, dim_) {
     }
 
     /**
      * @brief 借用列向量的存储。
      */
-    vectview(matrix_type& m) : base(m.data(), m.size()) {
+    VectorView(matrix_type& m) : base(m.data(), m.size()) {
     }
 
     /**
      * @brief 复制视图，仍指向同一组数值。
      */
-    vectview(const vectview& v) : base(v) {
+    VectorView(const VectorView& v) : base(v) {
     }
 
     /**
      * @brief 映射 segment 返回的连续向量块，例如速度误差段。
      */
     template <class Base>
-    vectview(Eigen::VectorBlock<Base, dim> block)
+    VectorView(Eigen::VectorBlock<Base, dim> block)
         : base(&block.coeffRef(0), block.size()) {
     }
     /**
      * @brief 映射连续单列块，不支持跨步取样。
      */
     template <class Base, bool PacketAccess>
-    vectview(Eigen::Block<Base, dim, 1, PacketAccess> block)
+    VectorView(Eigen::Block<Base, dim, 1, PacketAccess> block)
         : base(&block.coeffRef(0), block.size()) {
     }
 
@@ -154,7 +153,7 @@ namespace MTK {
    * @note 不要在表达式临时对象销毁后继续持有视图。
    */
   template <class scalar, int dim>
-  class vectview<const scalar, dim>
+  class VectorView<const scalar, dim>
       : public internal::VectviewBase<scalar, dim>::ConstType {
     typedef internal::VectviewBase<scalar, dim> VectviewBase;
 
@@ -166,52 +165,52 @@ namespace MTK {
     /**
      * @brief 从连续地址构造只读视图，dim_ 必须与实际长度一致。
      */
-    explicit vectview(const scalar* data, int dim_ = dim) : base(data, dim_) {
+    explicit VectorView(const scalar* data, int dim_ = dim) : base(data, dim_) {
     }
 
     /**
      * @brief 借用列向量的连续存储，原向量不能先销毁。
      */
     template <int options>
-    vectview(const Eigen::Matrix<scalar, dim, 1, options>& m) : base(m.data()) {
+    VectorView(const Eigen::Matrix<scalar, dim, 1, options>& m)
+        : base(m.data()) {
     }
 
     /**
      * @brief 按内存顺序把行向量视为一列，不复制元素。
      */
     template <int options, int phony>
-    vectview(const Eigen::Matrix<scalar, 1, dim, options, phony>& m)
+    VectorView(const Eigen::Matrix<scalar, 1, dim, options, phony>& m)
         : base(m.data()) {
     }
 
     /**
      * @brief 可写视图能转成只读视图，反向转换不允许。
      */
-    vectview(vectview<scalar, dim> x) : base(x.data()) {
+    VectorView(VectorView<scalar, dim> x) : base(x.data()) {
     }
 
     /**
      * @brief 复用只读映射的地址和长度。
      */
-    vectview(const base& x) : base(x) {
+    VectorView(const base& x) : base(x) {
     }
 
     /**
      * @brief 从连续的向量段借用首地址。
      */
     template <class Base>
-    vectview(Eigen::VectorBlock<Base, dim> block) : base(&block.coeffRef(0)) {
+    VectorView(Eigen::VectorBlock<Base, dim> block) : base(&block.coeffRef(0)) {
     }
     /**
      * @brief 单列块的元素间距必须为一个标量。
      */
     template <class Base, bool PacketAccess>
-    vectview(Eigen::Block<Base, dim, 1, PacketAccess> block)
+    VectorView(Eigen::Block<Base, dim, 1, PacketAccess> block)
         : base(&block.coeffRef(0)) {
     }
   };
 
-  }  // namespace fastlio2_ikfom
-}  // namespace MTK
+}  // namespace ikfom::manifold
 
 #endif

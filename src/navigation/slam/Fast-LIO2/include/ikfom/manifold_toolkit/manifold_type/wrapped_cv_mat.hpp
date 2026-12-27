@@ -9,10 +9,9 @@
 
 #include <Eigen/Core>
 
-#include "vect.hpp"
+#include "Vector.hpp"
 
-namespace MTK {
-  inline namespace fastlio2_ikfom {
+namespace ikfom::manifold {
 
   /**
    * @brief 将浮点类型映射为 OpenCV 的元素深度。
@@ -98,7 +97,6 @@ namespace MTK {
     }
   };
 
-  }  // namespace fastlio2_ikfom
-}  // namespace MTK
+}  // namespace ikfom::manifold
 
 #endif

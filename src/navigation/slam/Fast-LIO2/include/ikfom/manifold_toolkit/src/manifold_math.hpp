@@ -1,5 +1,5 @@
 /**
- * @file mtkmath.hpp
+ * @file manifold_math.hpp
  * @brief 流形数学工具。
  */
 #ifndef MTKMATH_H_
@@ -8,14 +8,13 @@
 #include <boost/math/tools/precision.hpp>
 #include <cmath>
 
-#include "../manifold_type/vect.hpp"
+#include "../manifold_type/Vector.hpp"
 
 #ifndef M_PI
 #define M_PI 3.1415926535897932384626433832795
 #endif
 
-namespace MTK {
-  inline namespace fastlio2_ikfom {
+namespace ikfom::manifold {
 
   namespace internal {
 
@@ -26,7 +25,7 @@ namespace MTK {
     struct traits {
       typedef typename Manifold::scalar scalar;
       enum { DOF = Manifold::DOF };
-      typedef vect<DOF, scalar> vectorized_type;
+      typedef Vector<DOF, scalar> vectorized_type;
       typedef Eigen::Matrix<scalar, DOF, DOF> matrix_type;
     };
 
@@ -130,7 +129,7 @@ namespace MTK {
   template <typename Base>
   Eigen::Matrix<typename Base::scalar, 3, 3> A_inv_trans(const Base& v) {
     Eigen::Matrix<typename Base::scalar, 3, 3> res;
-    if (v.norm() > MTK::tolerance<typename Base::scalar>()) {
+    if (v.norm() > ikfom::manifold::tolerance<typename Base::scalar>()) {
       res = Eigen::Matrix<typename Base::scalar, 3, 3>::Identity()
           + 0.5 * hat<Base>(v)
           + (1 - v.norm() * std::cos(v.norm() / 2) / 2 / std::sin(v.norm() / 2))
@@ -149,7 +148,7 @@ namespace MTK {
   template <typename Base>
   Eigen::Matrix<typename Base::scalar, 3, 3> A_inv(const Base& v) {
     Eigen::Matrix<typename Base::scalar, 3, 3> res;
-    if (v.norm() > MTK::tolerance<typename Base::scalar>()) {
+    if (v.norm() > ikfom::manifold::tolerance<typename Base::scalar>()) {
       res = Eigen::Matrix<typename Base::scalar, 3, 3>::Identity()
           - 0.5 * hat<Base>(v)
           + (1 - v.norm() * std::cos(v.norm() / 2) / 2 / std::sin(v.norm() / 2))
@@ -170,7 +169,7 @@ namespace MTK {
                                          scalar length) {
     Eigen::Matrix<scalar, 2, 3> res;
     scalar norm = std::sqrt(v[0] * v[0] + v[1] * v[1]);
-    if (norm < MTK::tolerance<scalar>()) {
+    if (norm < ikfom::manifold::tolerance<scalar>()) {
       res = Eigen::Matrix<scalar, 2, 3>::Zero();
       res(0, 1) = 1;
       res(1, 2) = 1;
@@ -192,7 +191,7 @@ namespace MTK {
     Eigen::Matrix<typename Base::scalar, 3, 3> res;
     double squaredNorm = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
     double norm = std::sqrt(squaredNorm);
-    if (norm < MTK::tolerance<typename Base::scalar>()) {
+    if (norm < ikfom::manifold::tolerance<typename Base::scalar>()) {
       res = Eigen::Matrix<typename Base::scalar, 3, 3>::Identity();
     } else {
       res = Eigen::Matrix<typename Base::scalar, 3, 3>::Identity()
@@ -207,7 +206,7 @@ namespace MTK {
    * @note 构造单位四元数时调用方传入半角比例。
    */
   template <class scalar, int n>
-  scalar exp(vectview<scalar, n> result, vectview<const scalar, n> vec,
+  scalar exp(VectorView<scalar, n> result, VectorView<const scalar, n> vec,
              const scalar& scale = 1) {
     scalar norm2 = vec.squaredNorm();
     std::pair<scalar, scalar> cos_sinc = cos_sinc_sqrt(scale * scale * norm2);
@@ -220,8 +219,8 @@ namespace MTK {
    * @brief 由标量部和向量部恢复局部坐标。四元数正负号等价时选择短转角。
    */
   template <class scalar, int n>
-  void log(vectview<scalar, n> result, const scalar& w,
-           const vectview<const scalar, n> vec, const scalar& scale,
+  void log(VectorView<scalar, n> result, const scalar& w,
+           const VectorView<const scalar, n> vec, const scalar& scale,
            bool plus_minus_periodicity) {
     scalar nv = vec.norm();
     // 向量部趋零时轴向不确定。先处理负实轴的特殊情况，再给除数设置下界。
@@ -229,7 +228,7 @@ namespace MTK {
       if (!plus_minus_periodicity && w < 0) {
         int i;
         nv = vec.cwiseAbs().maxCoeff(&i);
-        result = scale * std::atan2(nv, w) * vect<n, scalar>::Unit(i);
+        result = scale * std::atan2(nv, w) * Vector<n, scalar>::Unit(i);
         return;
       }
       nv = tolerance<scalar>();
@@ -240,7 +239,6 @@ namespace MTK {
     result = s * vec;
   }
 
-  }  // namespace fastlio2_ikfom
-}  // namespace MTK
+}  // namespace ikfom::manifold
 
 #endif

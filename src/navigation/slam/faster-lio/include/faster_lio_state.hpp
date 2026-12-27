@@ -1,32 +1,34 @@
 #ifndef FASTER_LIO_USE_IKFOM_H
 #define FASTER_LIO_USE_IKFOM_H
 
-#include "IKFoM_toolkit/esekfom/esekfom.hpp"
+#include "ikfom/esekfom/esekfom.hpp"
 
 namespace faster_lio {
 
-typedef MTK::vect<3, double> vect3;
-typedef MTK::SO3<double> SO3;
-typedef MTK::S2<double, 98090, 10000, 1> S2;
-typedef MTK::vect<1, double> vect1;
-typedef MTK::vect<2, double> vect2;
+typedef ikfom::manifold::Vector<3, double> vect3;
+typedef ikfom::manifold::SO3<double> SO3;
+typedef ikfom::manifold::S2<double, 98090, 10000, 1> S2;
+typedef ikfom::manifold::Vector<1, double> vect1;
+typedef ikfom::manifold::Vector<2, double> vect2;
 
-MTK_BUILD_MANIFOLD(state_ikfom, ((vect3, pos))((SO3, rot))((SO3, offset_R_L_I))((vect3, offset_T_L_I))((vect3, vel))(
-                                    (vect3, bg))((vect3, ba))((S2, grav)));
+IKFOM_BUILD_MANIFOLD(state_ikfom, ((vect3, pos))((SO3, rot))((SO3, offset_R_L_I))((vect3, offset_T_L_I))((vect3, vel))(
+                                      (vect3, bg))((vect3, ba))((S2, grav)));
 
-MTK_BUILD_MANIFOLD(input_ikfom, ((vect3, acc))((vect3, gyro)));
+IKFOM_BUILD_MANIFOLD(input_ikfom, ((vect3, acc))((vect3, gyro)));
 
-MTK_BUILD_MANIFOLD(process_noise_ikfom, ((vect3, ng))((vect3, na))((vect3, nbg))((vect3, nba)));
+IKFOM_BUILD_MANIFOLD(process_noise_ikfom, ((vect3, ng))((vect3, na))((vect3, nbg))((vect3, nba)));
 
-MTK::get_cov<process_noise_ikfom>::type process_noise_cov() {
-    MTK::get_cov<process_noise_ikfom>::type cov = MTK::get_cov<process_noise_ikfom>::type::Zero();
-    MTK::setDiagonal<process_noise_ikfom, vect3, 0>(cov, &process_noise_ikfom::ng, 0.0001);  // 0.03
-    MTK::setDiagonal<process_noise_ikfom, vect3, 3>(cov, &process_noise_ikfom::na,
-                                                    0.0001);  // *dt 0.01 0.01 * dt * dt 0.05
-    MTK::setDiagonal<process_noise_ikfom, vect3, 6>(cov, &process_noise_ikfom::nbg,
-                                                    0.00001);  // *dt 0.00001 0.00001 * dt *dt 0.3 //0.001 0.0001 0.01
-    MTK::setDiagonal<process_noise_ikfom, vect3, 9>(cov, &process_noise_ikfom::nba,
-                                                    0.00001);  // 0.001 0.05 0.0001/out 0.01
+ikfom::manifold::get_cov<process_noise_ikfom>::type process_noise_cov() {
+    ikfom::manifold::get_cov<process_noise_ikfom>::type cov =
+        ikfom::manifold::get_cov<process_noise_ikfom>::type::Zero();
+    ikfom::manifold::setDiagonal<process_noise_ikfom, vect3, 0>(cov, &process_noise_ikfom::ng, 0.0001);  // 0.03
+    ikfom::manifold::setDiagonal<process_noise_ikfom, vect3, 3>(cov, &process_noise_ikfom::na,
+                                                                0.0001);  // *dt 0.01 0.01 * dt * dt 0.05
+    ikfom::manifold::setDiagonal<process_noise_ikfom, vect3, 6>(
+        cov, &process_noise_ikfom::nbg,
+        0.00001);  // *dt 0.00001 0.00001 * dt *dt 0.3 //0.001 0.0001 0.01
+    ikfom::manifold::setDiagonal<process_noise_ikfom, vect3, 9>(cov, &process_noise_ikfom::nba,
+                                                                0.00001);  // 0.001 0.05 0.0001/out 0.01
     return cov;
 }
 
@@ -52,7 +54,7 @@ Eigen::Matrix<double, 24, 23> df_dx(state_ikfom &s, const input_ikfom &in) {
     in.acc.boxminus(acc_, s.ba);
     vect3 omega;
     in.gyro.boxminus(omega, s.bg);
-    cov.template block<3, 3>(12, 3) = -s.rot.toRotationMatrix() * MTK::hat(acc_);
+    cov.template block<3, 3>(12, 3) = -s.rot.toRotationMatrix() * ikfom::manifold::hat(acc_);
     cov.template block<3, 3>(12, 18) = -s.rot.toRotationMatrix();
     Eigen::Matrix<state_ikfom::scalar, 2, 1> vec = Eigen::Matrix<state_ikfom::scalar, 2, 1>::Zero();
     Eigen::Matrix<state_ikfom::scalar, 3, 2> grav_matrix;

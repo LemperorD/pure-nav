@@ -4,11 +4,11 @@
 #include "ikfom/esekfom/esekfom.hpp"
 
 // 以下别名用于宏展开，避免模板参数中的逗号被当成字段分隔符。
-typedef MTK::vect<3, double> vect3;
-typedef MTK::SO3<double> SO3;
-typedef MTK::S2<double, 98090, 10000, 1> S2;
-typedef MTK::vect<1, double> vect1;
-typedef MTK::vect<2, double> vect2;
+typedef ikfom::manifold::Vector<3, double> vect3;
+typedef ikfom::manifold::SO3<double> SO3;
+typedef ikfom::manifold::S2<double, 98090, 10000, 1> S2;
+typedef ikfom::manifold::Vector<1, double> vect1;
+typedef ikfom::manifold::Vector<2, double> vect2;
 
 /**
  * @brief 复合状态。位置、姿态、雷达到 IMU
@@ -16,7 +16,7 @@ typedef MTK::vect<2, double> vect2;
  * @note 误差起点为 0、3、6、9、12、15、18、21。重力占两维误差和三维传播量。
  */
 // clang-format off
-MTK_BUILD_MANIFOLD(state_ikfom,
+IKFOM_BUILD_MANIFOLD(state_ikfom,
     ((vect3, pos))            // 0–2 世界系位置，米
     ((SO3, rot))              // 3–5 机体到世界的姿态，右扰动
     ((SO3, offset_R_L_I))     // 6–8 雷达到 IMU 的旋转
@@ -32,7 +32,7 @@ MTK_BUILD_MANIFOLD(state_ikfom,
  * @brief 机体系输入，依次为加速度计比力（米每二次方秒）和角速度（弧度每秒）。
  */
 // clang-format off
-MTK_BUILD_MANIFOLD(input_ikfom,
+IKFOM_BUILD_MANIFOLD(input_ikfom,
     ((vect3, acc))            // 0–2 比力
     ((vect3, gyro))           // 3–5 角速度
 );
@@ -42,7 +42,7 @@ MTK_BUILD_MANIFOLD(input_ikfom,
  * @brief 过程噪声顺序为陀螺、加速度计、陀螺零偏随机游走、加速度计零偏随机游走。
  */
 // clang-format off
-MTK_BUILD_MANIFOLD(process_noise_ikfom,
+IKFOM_BUILD_MANIFOLD(process_noise_ikfom,
     ((vect3, ng))             // 0–2 陀螺测量噪声
     ((vect3, na))             // 3–5 加速度计测量噪声
     ((vect3, nbg))            // 6–8 陀螺零偏随机游走
@@ -53,16 +53,16 @@ MTK_BUILD_MANIFOLD(process_noise_ikfom,
 /**
  * @brief 构造原版默认的 12×12 过程噪声协方差。各对角块填写方差。
  */
-inline MTK::get_cov<process_noise_ikfom>::type process_noise_cov() {
-  MTK::get_cov<process_noise_ikfom>::type cov =
-      MTK::get_cov<process_noise_ikfom>::type::Zero();
-  MTK::setDiagonal<process_noise_ikfom, vect3, 0>(cov, &process_noise_ikfom::ng,
-                                                  0.0001);
-  MTK::setDiagonal<process_noise_ikfom, vect3, 3>(cov, &process_noise_ikfom::na,
-                                                  0.0001);
-  MTK::setDiagonal<process_noise_ikfom, vect3, 6>(
+inline ikfom::manifold::get_cov<process_noise_ikfom>::type process_noise_cov() {
+  ikfom::manifold::get_cov<process_noise_ikfom>::type cov =
+      ikfom::manifold::get_cov<process_noise_ikfom>::type::Zero();
+  ikfom::manifold::setDiagonal<process_noise_ikfom, vect3, 0>(
+      cov, &process_noise_ikfom::ng, 0.0001);
+  ikfom::manifold::setDiagonal<process_noise_ikfom, vect3, 3>(
+      cov, &process_noise_ikfom::na, 0.0001);
+  ikfom::manifold::setDiagonal<process_noise_ikfom, vect3, 6>(
       cov, &process_noise_ikfom::nbg, 0.00001);
-  MTK::setDiagonal<process_noise_ikfom, vect3, 9>(
+  ikfom::manifold::setDiagonal<process_noise_ikfom, vect3, 9>(
       cov, &process_noise_ikfom::nba, 0.00001);
   return cov;
 }
@@ -96,7 +96,8 @@ inline Eigen::Matrix<double, 24, 23> df_dx(state_ikfom& s,
   vect3 acc_;
   in.acc.boxminus(acc_, s.ba);
   // 右扰动使旋转后的比力变化为负 R 乘比力叉乘矩阵。
-  cov.template block<3, 3>(12, 3) = -s.rot.toRotationMatrix() * MTK::hat(acc_);
+  cov.template block<3, 3>(12, 3) = -s.rot.toRotationMatrix()
+                                  * ikfom::manifold::hat(acc_);
   cov.template block<3, 3>(12, 18) = -s.rot.toRotationMatrix();
   Eigen::Matrix<state_ikfom::scalar, 2, 1> vec =
       Eigen::Matrix<state_ikfom::scalar, 2, 1>::Zero();

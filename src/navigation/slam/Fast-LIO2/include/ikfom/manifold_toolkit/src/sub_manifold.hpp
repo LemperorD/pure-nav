@@ -5,14 +5,13 @@
 #ifndef SUBMANIFOLD_HPP_
 #define SUBMANIFOLD_HPP_
 
-#include "vect_view.hpp"
+#include "VectorView.hpp"
 
-namespace MTK {
-  inline namespace fastlio2_ikfom {
+namespace ikfom::manifold {
 
   /**
    * @brief 将子状态的值与两套起始下标绑定，继承 T 的流形运算。
-   * @tparam T 原流形类型，如 vect<3>。
+   * @tparam T 原流形类型，如 Vector<3>。
    * @tparam idx 在误差向量中的起点，长度为 T::DOF。
    * @tparam dim 在传播向量中的起点，长度为 T::DIM。
    * @note 此处 DIM 是起点，遮蔽了基类表示长度的 T::DIM。
@@ -43,7 +42,6 @@ namespace MTK {
     using T::operator=;
   };
 
-  }  // namespace fastlio2_ikfom
-}  // namespace MTK
+}  // namespace ikfom::manifold
 
 #endif
