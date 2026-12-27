@@ -1,0 +1,1236 @@
+# 2026-12-27 晚 · FAST-LIO2 学习对话
+
+> 迁移后请从 [manifold_toolkit](include/ikfom/manifold_toolkit/) 进入。下文保留当时的发言和行号，链接已按本文件的位置和新目录调整。第一轮说到的编译错误是迁移前的状态。
+
+## 第一轮 · 用户
+
+今晚我想静下心来研究一下fastlio2,所以我把fastlio2的源码下载下来并尝试一步步复现，看一下我现在的复现情况如何，然后先帮我一步步理解ikfom内部的这些代码
+
+## 助手 · 进度
+
+我先读仓库的 SLAM 调试指南，再对照原版和你写的 `fastlio`，看看已经复现到哪一步。讲解会从你打开的 `vect.hpp` 入手，沿着实际调用关系往上走。
+
+## 助手 · 回复
+
+我把你下载的 `FAST_LIO` 和你自己写的 `fastlio` 对照看了一遍。今晚我们可以按照你手写复现的节奏来学，先把每一个底层类为什么存在、解决什么数学问题、用了什么 C++ 技巧弄明白，再逐渐进入滤波器。
+
+我暂时没有修改你的代码，保留你自己动手实现的过程。
+
+### 一、你现在复现到哪里了？
+
+目前你的目录结构是这样的。
+
+```text
+fastlio/include/ikfom/
+├── esekfom/
+│   ├── esekfom.hpp           开始搭建
+│   └── util.hpp              空文件
+└── mtk/
+    ├── manifold_type/
+    │   ├── vect.hpp          已实现大部分内容
+    │   └── SOn.hpp           开始搭建
+    ├── src/
+    │   ├── vect_view.hpp     主体已实现
+    │   └── sub_manifold.hpp  部分实现
+    └── start_index.hpp       开始搭建
+```
+
+对照原版，当前进度如下。
+
+| 模块 | 作用 | 复现情况 |
+|---|---|---|
+| `vectview` | 向量内存映射 | 🟢 主体已完成 |
+| `vect` | 欧氏空间状态量 | 🟡 主体已有，存在编译错误 |
+| `SubManifold` | 子流形与索引管理 | 🟡 部分完成 |
+| `startIdx` | 状态向量和协方差分块 | ⚪ 刚开始 |
+| `mtkmath` | 李群相关数学运算 | ⚪ 未实现 |
+| `SOn` | 旋转流形 | ⚪ 刚开始 |
+| `S2` | 球面流形 | ⚪ 未实现 |
+| `build_manifold` | 构建复合状态空间 | ⚪ 未实现 |
+| `esekfom` | 迭代误差状态卡尔曼滤波器 | ⚪ 刚开始 |
+| `use-ikfom` | FAST-LIO2 具体状态模型 | ⚪ 未实现 |
+
+你现在处于 **IKFoM 的数学基础设施搭建阶段**，还没有进入滤波器本身。
+
+我也实际做了独立头文件编译检查，发现几个需要注意的地方。
+
+- [vect.hpp:22](include/ikfom/manifold_toolkit/manifold_type/vect.hpp) 的模板参数改成了 `Dim`，但是内部仍然大量使用原版的 `D`。
+- `vect.hpp` 直接包含 Eigen 内部的 `Matrix.h`，独立编译会失败，建议使用 `<Eigen/Core>`。
+- [sub_manifold.hpp:19](include/ikfom/manifold_toolkit/src/sub_manifold.hpp) 的枚举定义末尾缺少分号。
+- 原版使用 `IDX`，你改成了 `INDEX`，后续宏和索引代码需要保持一致。
+- `start_index.hpp` 中的包含路径还没有适配你重新命名后的文件。
+
+你的 `vect_view.hpp` 已经可以独立编译，我还实际验证了通过它修改一个 23 维向量中的局部三维数据，结果正确。
+
+这些问题我们可以随着学习逐个解决。
+
+---
+
+### 二、首先理解 IKFoM 到底在干什么
+
+先暂时离开那些复杂的 C++ 模板。
+
+IKFoM 的全称是 **Iterated Kalman Filter on Manifolds**，即流形上的迭代卡尔曼滤波。
+
+它内部主要分成两个部分。
+
+```text
+                    IKFoM
+                      │
+         ┌────────────┴────────────┐
+         │                         │
+        MTK                    ESEKFOM
+ Manifold Toolkit          误差状态滤波器
+         │                         │
+   定义状态怎么表示             IMU 预测
+   定义状态怎么相加             协方差传播
+   定义状态怎么相减             激光雷达更新
+   定义状态如何组合             迭代求解
+```
+
+你现在写的基本都是左边。
+
+那么问题来了。
+
+**为什么一个卡尔曼滤波器，需要这么大一套数学工具？Eigen 不够用吗？**
+
+我们从 FAST-LIO2 真正需要估计的状态开始理解。
+
+#### 2.1 FAST-LIO2 的状态变量
+
+打开原版的 [use-ikfom.hpp](../FAST_LIO/include/use-ikfom.hpp#L12)。
+
+```cpp
+MTK_BUILD_MANIFOLD(state_ikfom,
+((vect3, pos))
+((SO3, rot))
+((SO3, offset_R_L_I))
+((vect3, offset_T_L_I))
+((vect3, vel))
+((vect3, bg))
+((vect3, ba))
+((S2, grav))
+);
+```
+
+这几行代码非常重要。整个 IKFoM 的很多复杂设计，最终都服务于这几行代码。
+
+把它翻译成数学语言。
+
+$$
+\mathbf{x}=
+\left(
+\mathbf p,\mathbf R,
+\mathbf R_{LI},\mathbf t_{LI},
+\mathbf v,\mathbf b_g,\mathbf b_a,\mathbf g
+\right)
+$$
+
+| 变量 | 物理意义 | 所属空间 | 自由度 |
+|---|---|---|---:|
+| `pos` | IMU 位置 | $\mathbb R^3$ | 3 |
+| `rot` | IMU 姿态 | $SO(3)$ | 3 |
+| `offset_R_L_I` | 雷达到 IMU 的旋转外参 | $SO(3)$ | 3 |
+| `offset_T_L_I` | 雷达到 IMU 的平移外参 | $\mathbb R^3$ | 3 |
+| `vel` | IMU 速度 | $\mathbb R^3$ | 3 |
+| `bg` | 陀螺仪零偏 | $\mathbb R^3$ | 3 |
+| `ba` | 加速度计零偏 | $\mathbb R^3$ | 3 |
+| `grav` | 重力向量，模长固定 | $S^2$ | 2 |
+| **合计** | | | **23** |
+
+这里出现了三种不同的数学空间。
+
+- 普通向量空间 $\mathbb R^3$
+- 三维旋转群 $SO(3)$
+- 二维球面 $S^2$
+
+它们的加减法规则各不相同。
+
+#### 2.2 普通向量可以直接相加
+
+假设当前估计的位置为：
+
+$$
+\mathbf p=
+\begin{bmatrix}1\\2\\3\end{bmatrix}
+$$
+
+通过激光雷达匹配，滤波器计算出位置修正量：
+
+$$
+\delta\mathbf p=
+\begin{bmatrix}0.1\\0.2\\-0.1\end{bmatrix}
+$$
+
+那么直接相加就可以了。
+
+$$
+\mathbf p'=\mathbf p+\delta\mathbf p
+=
+\begin{bmatrix}1.1\\2.2\\2.9\end{bmatrix}
+$$
+
+对应 Eigen 代码。
+
+```cpp
+pos += delta_pos;
+```
+
+非常自然。
+
+#### 2.3 旋转却不能这样做
+
+假设当前姿态用旋转矩阵表示。
+
+$$
+\mathbf R\in SO(3)
+$$
+
+旋转矩阵必须满足：
+
+$$
+\mathbf R^T\mathbf R=\mathbf I
+$$
+
+$$
+\det(\mathbf R)=1
+$$
+
+如果直接给旋转矩阵加一个普通矩阵，很容易破坏正交性。
+
+因此 FAST-LIO2 中的姿态修正采用：
+
+$$
+\mathbf R'=
+\mathbf R\operatorname{Exp}(\delta\boldsymbol\theta)
+$$
+
+这里的 $\delta\boldsymbol\theta$ 是一个三维旋转向量，`Exp` 将它转换为合法的旋转。
+
+对应原版 [SOn.hpp:233](../FAST_LIO/include/IKFoM_toolkit/mtk/types/SOn.hpp#L233)。
+
+```cpp
+void boxplus(MTK::vectview<const scalar, DOF> vec,
+             scalar scale = 1) {
+  SO3 delta = exp(vec, scale);
+  *this = *this * delta;
+}
+```
+
+注意这里的乘法顺序，这是一个右扰动模型。
+
+#### 2.4 重力又是另一种情况
+
+重力向量有三个分量。
+
+$$
+\mathbf g=
+\begin{bmatrix}
+g_x\\g_y\\g_z
+\end{bmatrix}
+$$
+
+但是重力大小是固定的。
+
+$$
+\|\mathbf g\|=9.809
+$$
+
+这是你下载的 FAST-LIO2 中 `S2<double, 98090, 10000, 1>` 使用的模长。
+
+我们真正需要估计的是重力方向。
+
+一个位于固定半径球面上的点，只需要两个独立参数就能描述它的局部变化。
+
+因此：
+
+```text
+重力向量的分量数    3
+重力向量的自由度    2
+```
+
+这也是为什么 FAST-LIO2 的误差状态是 23 维。
+
+---
+
+### 三、IKFoM 最核心的设计思想
+
+既然每种状态的加减法都不一样，那能不能给它们定义一套统一的接口？
+
+这就是你在 `vect.hpp` 中看到的：
+
+```cpp
+boxplus()
+boxminus()
+oplus()
+```
+
+先理解前两个。
+
+#### 3.1 Boxplus —— 给状态施加修正量
+
+数学符号：
+
+$$
+\mathbf x'=\mathbf x\boxplus\delta\mathbf x
+$$
+
+不同的状态类型，实现各自的运算规则。
+
+| 数据类型 | `boxplus` 的数学运算 |
+|---|---|
+| `vect` | $\mathbf p+\delta\mathbf p$ |
+| `SO3` | $\mathbf R\operatorname{Exp}(\delta\boldsymbol\theta)$ |
+| `S2` | 将二维局部扰动转换为球面上的旋转 |
+
+将来滤波器只需要写：
+
+```cpp
+x_.boxplus(dx_);
+```
+
+就可以一次性完成位置、姿态、速度、零偏、重力等所有状态的修正。
+
+原版滤波器中确实就是这么写的。
+
+[esekfom.hpp:1817](../FAST_LIO/include/IKFoM_toolkit/esekfom/esekfom.hpp#L1817)
+
+```cpp
+x_.boxplus(dx_);
+```
+
+#### 3.2 Boxminus —— 求两个状态之间的局部误差
+
+数学符号：
+
+$$
+\delta\mathbf x=\mathbf x_1\boxminus\mathbf x_2
+$$
+
+对于普通向量：
+
+$$
+\delta\mathbf p=\mathbf p_1-\mathbf p_2
+$$
+
+对于旋转：
+
+$$
+\delta\boldsymbol\theta=
+\operatorname{Log}(\mathbf R_2^T\mathbf R_1)
+$$
+
+对应原版代码。
+
+```cpp
+void boxminus(MTK::vectview<scalar, DOF> res,
+              const SO3<scalar>& other) const {
+  res = SO3::log(other.conjugate() * *this);
+}
+```
+
+滤波器同样只需要调用：
+
+```cpp
+x_.boxminus(dx, x_propagated);
+```
+
+这行代码位于 [esekfom.hpp:1652](../FAST_LIO/include/IKFoM_toolkit/esekfom/esekfom.hpp#L1652)。
+
+它计算当前迭代状态相对于 IMU 预测状态的局部误差。
+
+**这就是 MTK 存在的核心价值。滤波器可以统一处理误差向量，具体状态类负责维护各自的几何约束。**
+
+---
+
+### 四、正式开始读你的 vect.hpp
+
+现在回到你正在写的文件。
+
+[vect.hpp](include/ikfom/manifold_toolkit/manifold_type/vect.hpp)
+
+#### 4.1 模板定义
+
+你写的是：
+
+```cpp
+template<int Dim = 3,
+         class _scalar = double,
+         int _Options = Eigen::AutoAlign>
+struct vect
+    : public Eigen::Matrix<_scalar, Dim, 1, _Options>
+```
+
+拆开来看。
+
+| 模板参数 | 含义 | 默认值 |
+|---|---|---|
+| `Dim` | 向量维度 | 3 |
+| `_scalar` | 元素类型 | double |
+| `_Options` | Eigen 存储选项 | AutoAlign |
+
+例如：
+
+```cpp
+MTK::vect<3, double> pos;
+MTK::vect<3, double> vel;
+MTK::vect<6, double> noise;
+```
+
+其中：
+
+```cpp
+MTK::vect<3, double>
+```
+
+继承自：
+
+```cpp
+Eigen::Matrix<double, 3, 1>
+```
+
+也就是我们熟悉的：
+
+```cpp
+Eigen::Vector3d
+```
+
+因此你仍然可以使用 Eigen 原本提供的向量运算。
+
+```cpp
+MTK::vect<3> a;
+MTK::vect<3> b;
+
+a << 1, 2, 3;
+b << 4, 5, 6;
+
+double length = a.norm();
+double product = a.dot(b);
+```
+
+同时，它又额外获得了 MTK 定义的流形操作接口。
+
+```text
+Eigen::Vector3d
+       │
+       │ 继承
+       ▼
+   MTK::vect<3>
+       ├── Eigen 原有运算
+       ├── DOF
+       ├── DIM
+       ├── TYP
+       ├── boxplus()
+       ├── boxminus()
+       └── oplus()
+```
+
+这里采用的是模板和静态多态，后面不需要依赖虚函数就可以统一调用不同流形的接口。
+
+#### 4.2 typedef 到底干了什么
+
+你的代码这里有一个小错误。
+
+```cpp
+typedef Eigen::Matrix<_scalar, D, 1, _Options> base;
+```
+
+应该与你自己的模板参数保持一致。
+
+```cpp
+typedef Eigen::Matrix<_scalar, Dim, 1, _Options> base;
+typedef _scalar scalar;
+```
+
+现代 C++ 可以写成：
+
+```cpp
+using base = Eigen::Matrix<_scalar, Dim, 1, _Options>;
+using scalar = _scalar;
+```
+
+这只是给类型起别名。
+
+假设我们实例化：
+
+```cpp
+using Vec3 = MTK::vect<3, double>;
+```
+
+那么：
+
+```cpp
+Vec3::base
+```
+
+代表：
+
+```cpp
+Eigen::Matrix<double, 3, 1>
+```
+
+而：
+
+```cpp
+Vec3::scalar
+```
+
+代表：
+
+```cpp
+double
+```
+
+这样后续滤波器就可以通过状态类型自动获取它所使用的数值类型。
+
+```cpp
+template<typename State>
+class Filter {
+  using Scalar = typename State::scalar;
+};
+```
+
+这也是你以后会在 IKFoM 中大量看到 `typename` 的原因。
+
+#### 4.3 DOF、DIM、TYP 是什么？
+
+这是整个 IKFoM 中非常值得理解的一行。
+
+```cpp
+enum {
+  DOF = Dim,
+  DIM = Dim,
+  TYP = 0
+};
+```
+
+这里使用匿名枚举定义编译期整数常量。
+
+用现代 C++ 表达就是：
+
+```cpp
+static constexpr int DOF = Dim;
+static constexpr int DIM = Dim;
+static constexpr int TYP = 0;
+```
+
+三个常量分别表示：
+
+| 常量 | 含义 |
+|---|---|
+| `DOF` | 局部误差状态的自由度 |
+| `DIM` | IKFoM 在过程传播时使用的增量维度 |
+| `TYP` | 流形类型编号 |
+
+结合原版代码看。
+
+| 类型 | DOF | DIM | TYP |
+|---|---:|---:|---:|
+| `vect<3>` | 3 | 3 | 0 |
+| `SO3` | 3 | 3 | 2 |
+| `S2` | 2 | 3 | 1 |
+
+这里特别容易产生一个误解。
+
+**`DIM` 并不等于对象实际占用的标量数量。**
+
+例如 `SO3` 内部继承的是 Eigen 四元数，需要四个标量存储。
+
+但是它的：
+
+```cpp
+DOF = 3;
+DIM = 3;
+```
+
+因为姿态误差和角速度传播都使用三维向量。
+
+对于整个 FAST-LIO2 状态，可以得到：
+
+```cpp
+state_ikfom::DOF == 23;
+state_ikfom::DIM == 24;
+```
+
+所以你在原版代码中会看到这些矩阵。
+
+```cpp
+Eigen::Matrix<double, 24, 1> get_f(...);
+
+Eigen::Matrix<double, 24, 23> df_dx(...);
+
+Eigen::Matrix<double, 24, 12> df_dw(...);
+```
+
+以及一个 $23\times23$ 的状态误差协方差矩阵。
+
+这些数字都有明确的数学来源。
+
+#### 4.4 构造函数
+
+你的第一个构造函数：
+
+```cpp
+vect(const base& src = base::Zero()) : base(src) {}
+```
+
+分两种情况。
+
+第一种，默认构造。
+
+```cpp
+MTK::vect<3> pos;
+```
+
+相当于使用：
+
+```cpp
+Eigen::Vector3d::Zero()
+```
+
+初始化父类，得到一个零向量。
+
+第二种，使用已有的 Eigen 向量构造。
+
+```cpp
+Eigen::Vector3d p(1, 2, 3);
+
+MTK::vect<3> pos(p);
+```
+
+这里：
+
+```cpp
+: base(src)
+```
+
+是构造函数初始化列表，调用父类的构造函数。
+
+---
+
+第二个构造函数：
+
+```cpp
+template<typename OtherDerived>
+EIGEN_STRONG_INLINE
+vect(const Eigen::DenseBase<OtherDerived>& other)
+    : base(other) {}
+```
+
+你给它写的注释是：
+
+```cpp
+// 复制构造
+```
+
+更准确地说，这是一个**接受 Eigen 稠密表达式的模板转换构造函数**。
+
+它主要支持这样的操作：
+
+```cpp
+Eigen::Vector3d a;
+Eigen::Vector3d b;
+
+MTK::vect<3> c(a + b);
+```
+
+Eigen 中的 `a + b` 通常是一个表达式对象，具体类型可能是：
+
+```cpp
+Eigen::CwiseBinaryOp<...>
+```
+
+通过 `DenseBase` 模板接口，可以接受多种 Eigen 表达式。
+
+例如：
+
+```cpp
+MTK::vect<3> c(a + b);
+MTK::vect<3> d(a * 2.0);
+MTK::vect<3> e(a - b);
+```
+
+`EIGEN_STRONG_INLINE` 是 Eigen 提供的内联提示宏。
+
+---
+
+第三个构造函数：
+
+```cpp
+vect(const scalar* src, int size = DOF)
+    : base(base::Map(src, size)) {}
+```
+
+用于从连续内存中构造向量。
+
+```cpp
+double data[3] = {1.0, 2.0, 3.0};
+
+MTK::vect<3> pos(data);
+```
+
+这里要注意，虽然调用了 `Map`，但是最终父类 `Matrix` 会将数据复制到自己拥有的存储空间中。
+
+这恰好引出了你前面写好的 `vectview`。
+
+---
+
+### 五、为什么还需要 vectview？
+
+这是我觉得你目前最应该彻底吃透的一部分。
+
+打开你的 [vect_view.hpp](include/ikfom/manifold_toolkit/src/vect_view.hpp)。
+
+先考虑 FAST-LIO2 中完整的 23 维误差状态向量。
+
+```cpp
+Eigen::Matrix<double, 23, 1> dx;
+```
+
+它在内存中可以按下面的方式划分。
+
+```text
+dx
+┌─────────────────────────────┐
+│  0   1   2   │ δpos         │
+├─────────────────────────────┤
+│  3   4   5   │ δrot         │
+├─────────────────────────────┤
+│  6   7   8   │ δoffset_R    │
+├─────────────────────────────┤
+│  9  10  11   │ δoffset_T    │
+├─────────────────────────────┤
+│ 12  13  14   │ δvel         │
+├─────────────────────────────┤
+│ 15  16  17   │ δbg          │
+├─────────────────────────────┤
+│ 18  19  20   │ δba          │
+├─────────────────────────────┤
+│ 21  22       │ δgrav        │
+└─────────────────────────────┘
+```
+
+现在我们希望单独操作其中的速度误差。
+
+普通写法：
+
+```cpp
+Eigen::Vector3d dv = dx.segment<3>(12);
+```
+
+这里产生了一个新向量。
+
+如果随后：
+
+```cpp
+dv.setZero();
+```
+
+原来的 `dx` 不会改变。
+
+但如果使用：
+
+```cpp
+MTK::vectview<double, 3> dv(dx.segment<3>(12));
+
+dv.setZero();
+```
+
+此时 `dx` 中的第 12、13、14 号元素就会直接被修改。
+
+因为它们共享同一块内存。
+
+```text
+原始内存 dx
+
+ ... │ 11 │ 12 │ 13 │ 14 │ 15 │ ...
+            ▲         ▲
+            └────┬────┘
+                 │
+           vectview<3>
+```
+
+这就是 `vectview` 的作用。
+
+它本质上封装了 Eigen 的 `Map`。
+
+#### 5.1 读懂 VectviewBase
+
+你写的是：
+
+```cpp
+template<class scalar, int dim>
+struct VectviewBase {
+  typedef Eigen::Matrix<scalar, dim, 1> matrix_type;
+  typedef typename matrix_type::MapType Type;
+  typedef typename matrix_type::ConstMapType ConstType;
+};
+```
+
+假设：
+
+```cpp
+scalar = double;
+dim = 3;
+```
+
+那么可以近似展开为：
+
+```cpp
+struct VectviewBase {
+  using matrix_type = Eigen::Vector3d;
+
+  using Type = Eigen::Map<Eigen::Vector3d>;
+
+  using ConstType = Eigen::Map<const Eigen::Vector3d>;
+};
+```
+
+理解到这里，后面就简单了。
+
+```cpp
+template<class scalar, int dim>
+class vectview
+    : public internal::VectviewBase<scalar, dim>::Type
+```
+
+对于 `vectview<double, 3>`，可以理解为：
+
+```cpp
+class vectview
+    : public Eigen::Map<Eigen::Vector3d>
+```
+
+而下面这个：
+
+```cpp
+template<class scalar, int dim>
+class vectview<const scalar, dim>
+    : public internal::VectviewBase<scalar, dim>::ConstType
+```
+
+使用了 C++ 的**模板偏特化**。
+
+它专门处理只读数据。
+
+| 类型 | 是否拥有数据 | 是否能修改原始数据 |
+|---|---|---|
+| `vect<3>` | 是 | 拥有独立副本 |
+| `vectview<double, 3>` | 否 | 可以 |
+| `vectview<const double, 3>` | 否 | 不可以 |
+
+由于 `vectview` 不拥有内存，必须保证原始数据的生命周期覆盖它的使用过程。
+
+#### 5.2 我用你写的代码做了一个实际实验
+
+下面这个小实验直接使用了你的 `vect_view.hpp`，已经在本机编译运行通过。
+
+```cpp
+void write(MTK::vectview<double, 3> r) {
+  r << 1, 2, 3;
+}
+
+int main() {
+  Eigen::Matrix<double, 23, 1> dx;
+  dx.setZero();
+
+  write(dx.segment<3>(12));
+
+  std::cout << dx.transpose() << std::endl;
+}
+```
+
+实际输出：
+
+```text
+0 0 0 0 0 0 0 0 0 0 0 0 1 2 3 0 0 0 0 0 0 0 0
+                        └───┘
+                         vel
+```
+
+这里甚至没有使用引用参数 `&`。
+
+```cpp
+void write(MTK::vectview<double, 3> r)
+```
+
+依然成功修改了原始向量。
+
+因为按值传递复制的是视图对象，视图仍然指向相同的数据。
+
+现在再看你的 `boxminus`，应该就很容易理解了。
+
+---
+
+### 六、回到 vect 的三个核心函数
+
+#### 6.1 boxplus
+
+```cpp
+void boxplus(MTK::vectview<const scalar, Dim> vec,
+             scalar scale = 1) {
+  *this += scale * vec;
+}
+```
+
+数学表达：
+
+$$
+\mathbf x\leftarrow\mathbf x+s\delta\mathbf x
+$$
+
+例如：
+
+```cpp
+MTK::vect<3> pos;
+pos << 1, 2, 3;
+
+Eigen::Vector3d delta(0.1, 0.2, 0.3);
+
+pos.boxplus(delta);
+```
+
+最终结果：
+
+```text
+pos = [1.1, 2.2, 3.3]
+```
+
+这里的参数：
+
+```cpp
+vectview<const scalar, Dim>
+```
+
+说明只需要读取误差向量，不允许修改它。
+
+#### 6.2 boxminus
+
+```cpp
+void boxminus(MTK::vectview<scalar, Dim> res,
+              const vect<Dim, scalar>& other) const {
+  res = *this - other;
+}
+```
+
+数学表达：
+
+$$
+\mathbf{res}=\mathbf x-\mathbf{other}
+$$
+
+使用方式：
+
+```cpp
+MTK::vect<3> a;
+MTK::vect<3> b;
+
+a << 5, 6, 7;
+b << 1, 2, 3;
+
+Eigen::Vector3d result;
+
+a.boxminus(result, b);
+```
+
+得到：
+
+```text
+result = [4, 4, 4]
+```
+
+结合 `vectview` 的知识，还可以直接写：
+
+```cpp
+a.boxminus(dx.segment<3>(12), b);
+```
+
+这样计算结果就直接写入完整误差状态向量对应的位置。
+
+这也是为什么原版将结果设计为 `vectview` 输出参数。
+
+#### 6.3 oplus
+
+你应该已经注意到了：
+
+```cpp
+void oplus(MTK::vectview<const scalar, Dim> vec,
+           scalar scale = 1) {
+  *this += scale * vec;
+}
+```
+
+它和 `boxplus` 的实现一模一样。
+
+那为什么要写两个函数？
+
+因为它们在滤波器中承担不同的职责。
+
+| 函数 | 用途 | 输入维度 |
+|---|---|---|
+| `boxplus` | 测量更新时施加状态修正 | DOF |
+| `boxminus` | 计算两个状态之间的误差 | 输出 DOF |
+| `oplus` | 过程模型中的状态传播 | DIM |
+
+看原版 [esekfom.hpp:287](../FAST_LIO/include/IKFoM_toolkit/esekfom/esekfom.hpp#L287)。
+
+```cpp
+x_.oplus(f_, dt);
+```
+
+对应 IMU 预测：
+
+$$
+\mathbf x_{k+1}
+=
+\mathbf x_k\oplus
+\left(\mathbf f(\mathbf x_k,\mathbf u_k)\Delta t\right)
+$$
+
+例如位置传播：
+
+$$
+\mathbf p_{k+1}
+=
+\mathbf p_k+\mathbf v_k\Delta t
+$$
+
+此时：
+
+```cpp
+pos.oplus(vel, dt);
+```
+
+而观测更新时：
+
+```cpp
+pos.boxplus(delta_pos);
+```
+
+对于普通向量，这两种运算恰好相同。
+
+对于 `S2` 就出现了区别。
+
+原版 [S2.hpp:129](../FAST_LIO/include/IKFoM_toolkit/mtk/types/S2.hpp#L129) 中：
+
+```cpp
+void oplus(MTK::vectview<const scalar, 3> delta,
+           scalar scale = 1);
+
+void boxplus(MTK::vectview<const scalar, 2> delta,
+             scalar scale = 1);
+```
+
+一个接受三维旋转增量，一个接受二维局部误差。
+
+现在就能串起来了。
+
+```text
+IMU 预测
+    │
+    ▼
+24 维过程模型 f(x, u)
+    │
+    ▼
+  oplus
+    │
+    ▼
+预测状态
+    │
+    ▼
+激光雷达观测更新
+    │
+    ▼
+23 维误差修正量 δx
+    │
+    ▼
+ boxplus
+    │
+    ▼
+修正后的状态
+```
+
+这就是为什么 IKFoM 同时需要 `DIM` 和 `DOF`。
+
+---
+
+### 七、顺便解答你写在 SubManifold 里的疑问
+
+我看到了你在 [sub_manifold.hpp](include/ikfom/manifold_toolkit/src/sub_manifold.hpp) 中留下的几个注释。
+
+```cpp
+// 导数？
+template<class X>
+explicit
+SubManifold(const X& t) : Type(t) {};
+
+// 不懂
+//explicit
+SubManifold(const Type& t) : Type(t) {};
+
+// 继承？
+using Type::operator=;
+```
+
+这几个地方都是 C++ 语法问题，我们先简单拆一下。
+
+##### 第一个，模板构造函数
+
+```cpp
+template<class X>
+explicit SubManifold(const X& t) : Type(t) {}
+```
+
+这里与求导无关。
+
+`X` 是任意能够用于构造父类 `Type` 的类型。
+
+假设：
+
+```cpp
+using Position = SubManifold<MTK::vect<3>, 0, 0>;
+```
+
+那么就可以：
+
+```cpp
+Eigen::Vector3d p(1, 2, 3);
+
+Position pos(p);
+```
+
+`explicit` 用于禁止这种构造函数被用于隐式类型转换。
+
+##### 第二个，接受父类对象的构造函数
+
+```cpp
+SubManifold(const Type& t) : Type(t) {}
+```
+
+允许直接使用原来的流形对象构造子流形。
+
+```cpp
+MTK::vect<3> p;
+
+Position pos = p;
+```
+
+原版这里没有启用 `explicit`，因此允许这种隐式转换。
+
+##### 第三个，using Type::operator=
+
+```cpp
+using Type::operator=;
+```
+
+你的理解方向是对的。
+
+派生类自身生成的赋值运算符会隐藏父类的同名运算符。
+
+这一行将父类的赋值运算符引入当前作用域。
+
+例如：
+
+```cpp
+Position pos;
+MTK::vect<3> value;
+
+pos = value;
+```
+
+就可以直接利用父类提供的相应赋值能力。
+
+不过 `SubManifold` 真正有意思的地方是：
+
+```cpp
+template<class Type, int index, int dim>
+```
+
+它如何让一个状态变量在编译期就知道自己应该操作整个误差向量的哪一段。
+
+这部分值得单独讲一节。
+
+---
+
+### 八、接下来建议按这个顺序复现
+
+如果以彻底理解 FAST-LIO2 为目标，我建议我们的学习路线如下。
+
+```text
+第一阶段  MTK 数学基础
+│
+├── 01  vectview.hpp          内存映射       ← 已讲
+├── 02  vect.hpp              欧氏流形       ← 已讲
+├── 03  SubManifold.hpp       子流形索引     ← 下一步
+├── 04  startIdx.hpp          自动分块
+├── 05  mtkmath.hpp           Exp、Log、雅可比
+├── 06  SOn.hpp               SO(3) 旋转
+├── 07  S2.hpp                重力球面
+└── 08  build_manifold.hpp    复合流形与宏
+
+第二阶段  ESEKFOM 滤波器
+│
+├── 09  状态与协方差定义
+├── 10  predict()             IMU 状态预测
+├── 11  协方差传播与流形雅可比
+└── 12  update_iterated_dyn_share_modified()
+
+第三阶段  FAST-LIO2 算法
+│
+├── 13  use-ikfom.hpp         过程模型推导
+├── 14  IMU 初始化与积分
+├── 15  点云运动畸变补偿
+├── 16  ikd-Tree 增量地图
+├── 17  点到平面残差与雅可比
+└── 18  完整建图流程
+```
+
+还有一点，你目前 `vect.hpp` 后半部分的 `matrix`、`Scalar`、`PositiveScalar`、`Complex` 等通用类型，对于复现 FAST-LIO2 的核心状态模型可以暂时跳过。优先把 `vect`、`SO3`、`S2` 这三个类型理解透彻。
+
+**今晚第一步，我建议你先确认自己能独立回答下面三个问题。**
+
+1. 为什么 `vectview` 按值传递也能修改外部的向量？
+2. 为什么 `vect` 的 `boxplus` 和 `oplus` 实现完全相同，却要保留两个接口？
+3. 为什么 FAST-LIO2 的 `get_f()` 返回 24 维向量，协方差矩阵却是 $23\times23$？
+
+这三个问题弄明白了，你就已经抓住了 MTK 最基础的设计思想。
+
+接下来我们可以专门研究 **`SubManifold` 和 `startIdx` 是如何利用 C++ 模板，在编译期自动确定每一个状态量在 23 维误差向量中的位置的**。这部分是 IKFoM 里面非常精妙的一段设计。
+
+> 后补勘误：上面的 `Position pos;` 缺少构造参数，单独练习请写 `Position pos{MTK::vect<3>{}};`。Eigen 表达式示例中的 `a` 和 `b` 也要先赋值再相加。
+
+## 第二轮 · 用户
+
+先帮我把mtk这部分的代码迁移到我的manifold toolkti里面，然后今晚的学习过程咱俩的所有聊天记录都保存在learning.md
+
+## 助手 · 进度
+
+我会把原版 MTK 迁到你现有的 `fastlio/include/ikfom/mtk`，保留你的文件命名和学习注释。聊天记录会按发言顺序写进你打开的 `learning.md`，从今晚第一轮开始补。
+
+看到你已经把目录改成了 `manifold_toolkit`，我会直接迁到这里。原版共有 9 个头文件，其中 OpenCV 适配器用了旧版头文件路径，我会一并适配，并用 FAST-LIO2 的 23 维误差和 24 维传播模型做验证。
+
+## 用户 · 补充
+
+注释一定要写中文注释，我要一点一点看
+
+## 助手 · 进度
+
+我会用中文写讲解，重点标清模板参数、内存归属、索引和公式对应的代码。你在 `SubManifold` 里写的三个疑问也会就地解答。原版版权和许可声明保留原文。
+
+9 个头文件已经迁入，单独编译都通过了。我还加了一个测试，用同一个状态分别跑 `boxplus`、`boxminus` 和 `oplus`。接下来会把这几处调用和对应的中文注释对齐。
+
+中文注释已经写进源码，完整构建和测试正在运行。我现在把第一轮的原文、公式、代码块和这轮对话补进 `learning.md`，并给旧路径加迁移说明，方便你对照新文件。
+
+加载 ROS Humble 环境后，默认完整构建通过了。测试构建发现新目录里找不到 `Eigen3::Eigen`，我已在该目录显式声明 Eigen 依赖，正在重跑两种构建。
+
+默认构建、测试构建和 `fastlio_mtk` 都通过了。测试确认了 23 维修正量能从状态差中恢复，也验证了 24 维传播时位置和重力的变化。我会再核对一遍，确保翻译注释和格式化没有改动原版计算逻辑。
+
+## 助手 · 回复
+
+MTK 的 **9 个头文件**已迁到 [manifold_toolkit](include/ikfom/manifold_toolkit/)。讲解注释用了中文，原版版权和许可声明保留原文。你在 [sub_manifold.hpp](include/ikfom/manifold_toolkit/src/sub_manifold.hpp#L94) 里写的三个疑问，我也在对应代码旁回答了。
+
+今晚的对话、公式和代码示例已按顺序写入 [learning.md](learning.md)。今晚在这个会话里继续学时，我会逐轮追加。
+
+加载 ROS Humble 环境后，`bash scripts/autoBuild.sh project`、`bash scripts/autoBuild.sh project --tests` 和 `ctest --test-dir build -R '^fastlio_mtk$' --output-on-failure` 均通过。验证范围是 MTK 的状态运算，尚未接入完整滤波器或做实车验证。
+
+建议下一步看 `SubManifold` 的第一个枚举。先分清 **`T::DIM` 是长度，`SubManifold::DIM` 是起点**，再读 `start_index.hpp` 里的分段代码。
