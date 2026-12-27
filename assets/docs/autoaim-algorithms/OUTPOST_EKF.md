@@ -87,6 +87,18 @@ r 为配置半径，不是滤波估计状态。旋转法向约定沿用板的内
 
 测试正转、反转、停止、速度阶跃、单面遮挡与长间隔；分别统计中心稳定性、相位误差、面切换与预测板误差。模型生成三块板不表示每块都已被检测。
 
+## 公式与代码逐项对应
+
+下表将前哨站 EKF 的内部 7 维扩展状态、三板观测雅可比、门控更新及对外 5 维中心映射逐项映射到源码实现：
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 7 维内部状态与建轨先验：<br>\(c_x=p_x+r\cos\psi\)，\(c_y=p_y+r\sin\psi\)，\(P_0=J_0 R J_0^T\) | 代码内部 `state_` 为 7 维 \([c_x,c_y,z_0,\theta,\omega,\Delta z_1,\Delta z_2]^T\)；\(r\) 为 `radius_m` | `src/auto_aim/predictor/outpost.cpp` | `OutpostFilter::initialize`, `state_`, `covariance_` | 仅接受非白色（`color_id != 2`）6 号前哨板建轨；`7×4` `jacobian` 保留中心与 \(\psi\) 相关性，`covariance_(4,4)=100`，面 1/2 高差方差初值为 `height_offset_std_m^2` |
+| 中心微漂移与角运动预测：<br>\(\theta^-=\theta+\omega\Delta t\)，\(P^-=FPF^T+Q\) | 中心随机游走 `center_process_std`；角加速度 `angular_acceleration_std` | `src/auto_aim/predictor/outpost.cpp` | `OutpostFilter::predict`, `wrap` | `f(3,4) = dt`，`state_[3]` 经 `wrap`；前三轴对角加 \(\sigma_c^2\Delta t\)，\((3,4)\) 块加连续白噪声角加速度积分项，并清零 `mask_` |
+| 三板等间隔几何与切向速度：<br>\(\phi_i=\theta+\omega\Delta t+\frac{2\pi i}{3}\) | \(i \in \{0,1,2\}\)；高差项为 `face == 0 ? 0 : state_[4 + face]` | `src/auto_aim/predictor/outpost.cpp` | `OutpostFilter::armor`, `OutpostFilter::velocity`, `observationJacobian` | `observationJacobian` 填入 \(\partial p_x/\partial\theta=r\sin\phi_i\)、\(\partial p_y/\partial\theta=-r\cos\phi_i\) 及 `h(2, 4+face) = 1`（\(i\ne 0\)）；`velocity` 输出平面切向速度 |
+| 门控、贪心匹配与 Joseph 更新：<br>\(r^T S^{-1} r \le 25\)，\(\lvert \omega^+\rvert \le \text{max\_speed\_rps}\) | 归一化位置/角度代价排序后逐个关联 | `src/auto_aim/predictor/outpost.cpp` | `OutpostFilter::update` | 先按 `gate_distance_m` 与 `gate_yaw_rad` 生成候选并按归一化平方和升序排序；再经 `LDLT` 马氏距离 `<= 25` 与角速度上限检验，用 Joseph 形式更新并置位 `mask_` |
+| 对外 5 维 `OutpostState` 映射：<br>\(z_{\text{center}}=z_0+\frac{\Delta z_1+\Delta z_2}{3}\) | `center` 为 `5×7` 线性投影矩阵 | `src/auto_aim/autoaim_common/tracker/special_product.cpp` | `SpecialTracker::updateOutpost`, `output`, `predict` | `updateOutpost` 仅筛选 `class_id == 6` 且水平法向 `>= 0.2` 的装甲板；`output` 用 `center` 投影均值高度与协方差，并在 `predict` 中按 `selectedFace()` 沿圆弧外推 |
+
 ## 仓库实现与配置
 
 - [src/auto_aim/predictor/outpost.cpp](../../../src/auto_aim/predictor/outpost.cpp)

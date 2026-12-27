@@ -167,6 +167,17 @@ ctest --test-dir build -R 'grid_esdf_minco_opt|gazebosim_navigation_minco_opt' -
 python3 scripts/experiments/neupan_replay/benchmark.py --planner grid_esdf_minco_opt
 ```
 
+## 公式与代码逐项对应
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 固定点五次最小 Jerk 方程 \(M(\mathbf{T})\mathbf{c} = \mathbf{b}(\mathbf{q},\mathbf{v}_0)\) | \(\mathbf{c}\) 为每段 6 个 Bernstein 位置控制点，\(\mathbf{T}\) 为正段时长 | `src/navigation/planner/minco/src/minco.cpp` | `solve`、`sampleMinco`、`PositionCurve` | 仅用于 `grid_esdf_minco`（以及 `minco_opt` 回退）；起点固定位置、限幅实测速度 `initial_velocity` 和零加速度，终点固定零速度零加速度，内点联立 \(C^4\) 连续性（位置及 1–4 阶导），由 `Eigen::SparseLU` 求解并做 `1e-8` 残差校验 |
+| Bernstein 凸包限速与统一拉伸 \(T_i \leftarrow \max\bigl(1.05,\ \frac{v_{\mathrm{peak}}}{v_{\max}}\bigr)T_i\) | \(v_{\mathrm{peak}}\) 为速度 Bernstein 多项式凸包上界 | `src/navigation/planner/minco/src/minco.cpp` | `velocityCurve`、`speedBound`、`sampleMinco` | 通过 De Casteljau 中点细分（`kSpeedSubdivisionDepth = 4`）收紧导数凸包上界；超速时等比放大全部段时长并重解（至多 `kRetimingAttempts = 5` 次），最后按 `horizon` 采样（`kMaxSampleTime = 0.05` s） |
+| 梯形初值时间分配 \(v_i = \min\bigl(v_{\max},\ \sqrt{v_{i-1}^2 + 2a_{\max}\Delta s_i}\bigr)\) | \(\Delta s_i\) 为 0.05 m 加密引导弧长步长，\(a_{\max}\) 为最大加速度 | `src/navigation/planner/minco/src/minco_opt.cpp` | `denseGuide`、`allocateTime`、`sampleMincoOptimized` | 仅用于 `grid_esdf_minco_opt`；前向限加速、后向倒推末端停车得到初始到达时刻，若总时长小于刹车时间则乘 `1.2` 余量，再按 `time_resolution_s` 与 `max_waypoints` 均匀重采样；起点低速（`speed_fraction < 0.5`）时沿引导切线加无状态加速度前馈 |
+| 正时间双射变换 \(T(\tau) = \begin{cases}\frac{1}{2}\tau^2 + \tau + 1, & \tau > 0\\ (\frac{1}{2}\tau^2 - \tau + 1)^{-1}, & \tau \le 0\end{cases}\) | \(\tau \in \mathbb{R}^N\) 为无约束优化变量，\(T \in \mathbb{R}_{>0}^N\) 为段时长 | `src/navigation/planner/minco/thirdparty/pb_minco_smoother/minco_optimizer.hpp` | `MincoOptimizer::forwardT`、`backwardT`、`forwardGradT`、`extractSolution` | 将有约束正时长转为无约束优化；仓库已将 `extractSolution` 从上游不一致的 `exp()` 统一修正为 `forwardT`，并通过 `forwardGradT` 传递链式梯度 \(\partial J/\partial \tau = (\partial J/\partial T)(\partial T/\partial \tau)\) |
+| MINCO 最小 Jerk 能量与伴随传播 \(J_s = \int \lVert \mathbf{p}^{(3)}(t)\rVert^2 dt\) | \(\mathbf{c} = \mathcal{M}(\mathbf{q},\mathbf{T})\) 由带状 LU 给出 | `src/navigation/planner/minco/thirdparty/pb_minco_smoother/minco_optimizer.hpp`、`thirdparty/gcopter/minco.hpp` | `minco::MINCO_S3NU`、`computeCostAndGradient` | `MINCO_S3NU`（`S=3` 五次多项式）通过 `setParameters`、`getEnergy`、`getEnergyPartialGradByCoeffs`、`getEnergyPartialGradByTimes` 和 `propogateGrad` 将总系数/时间梯度回传至中间路点与各段时长 |
+| 平滑 L1 避障/动力学惩罚与两阶段 L-BFGS | \(d_{\mathrm{safe}} - d\)、\(v^2 - v_{\max}^2\)、\(a^2 - a_{\max}^2\) 为违反量 | `src/navigation/planner/minco/src/minco_opt.cpp`、`minco_optimizer.hpp`、`src/navigation/planner/grid_local/src/grid_local.cpp` | `positiveSmoothedL1`、`computeObstacleCost`、`computeFeasibilityCost`、`DistanceFieldAdapter` | `positiveSmoothedL1`（`pe = 1e-2`）保证边界 \(C^2\) 连续且大违反时梯度恒为 1；`DistanceFieldAdapter` 在 `signedDistance2D` 上做 \(3\times 3\) 二次插值，避障梯度做切向正交投影与谷底 \(\sqrt{\lVert \mathbf{g}_\perp\rVert}\) 增强；第一阶段权重减半（`shape_iterations`），第二阶段收紧（`refine_iterations`，`max_vel = 0.95 * speed`），输出后再经 `grid_local.cpp` 做超速检查与三维/动态复核 |
+
 ## 使用与源码
 
 将 [导航配置](../../../config/navigation.yaml) 的 `algorithms.planner` 设为

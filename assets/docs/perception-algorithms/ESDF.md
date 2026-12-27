@@ -98,6 +98,16 @@ Voxblox 是研究增量构建 ESDF 的相关系统，本文没有把它当作本
 
 用单个圆或墙的解析距离核对距离、单位和梯度方向；检查地图边界与未知区；将地图平移、改变分辨率后结果应保持物理一致。再测增量障碍删除与更新延迟，避免优化使用过期梯度。
 
+## 公式与代码逐项对应
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 一维 Felzenszwalb 抛物线下包络：\(D_f(q) = \min_p \bigl((q-p)^2 + f(p)\bigr)\)，交点 \(s = \frac{(f(q)+q^2)-(f(p)+p^2)}{2(q-p)}\) | \(f(p)\) 为已知距离平方初值（`0` 或无穷大），\(v[k], z[k]\) 为顶点栈与交点表 | [grid_esdf.cpp](../../../src/navigation/perception/grid_esdf/src/grid_esdf.cpp) / [esdf_map.cpp](../../../src/navigation/perception/ROG-Map/rog_map/src/rog_map/esdf_map.cpp) | `edt`、`ESDFMap::fillESDF` | 均以 \(O(n)\) 逐维计算精确平方距离；`fillESDF` 额外通过 `q + id_l` 与 `mem_end` 处理三维环形缓冲区回绕。 |
+| 二维通行网格有符号距离：\(d = r\cdot\bigl(\mathbf 1_{c < c_b}\sqrt{d_{\mathrm{occ}}^2} - \mathbf 1_{c \ge c_b}\sqrt{d_{\mathrm{free}}^2}\bigr)\) | \(c\) 为输入代价，`blocked_at` \(c_b\)，\(r\) 为 `resolution` | [grid_esdf.cpp](../../../src/navigation/perception/grid_esdf/src/grid_esdf.cpp) / [grid_esdf.hpp](../../../src/navigation/perception/grid_esdf/include/grid_esdf/grid_esdf.hpp) | `signedDistance2D` | 障碍内外分别执行行-列二维 `edt`（非目标类初值 `1e12`），可通行格输出正值（m），障碍格内部输出负值。 |
+| ROG-Map 三维 ESDF 与三线性查询：\(d = d_+ + (-d_- + r)\)（当 \(d_- > 0\)）；连续点对 \(2\times 2\times 2\) 格心做三线性插值 | \(d_+\) 为障碍外部距离，\(d_-\) 为自由外部距离（障碍内），\(r\) 为 `sc_.resolution` | [esdf_map.cpp](../../../src/navigation/perception/ROG-Map/rog_map/src/rog_map/esdf_map.cpp) / [rog_map.cpp](../../../src/navigation/perception/ROG-Map/rog_map.cpp) | `ESDFMap::updateESDF3D`、`evaluateEDT`、`evaluateFirstGrad`、`evaluateSecondGrad`、`Kernel::distanceSlice` | 仅更新 `[update_local_map_min_i_, update_local_map_max_i_]` 窗口；`distanceSlice` 通过 `getUpdatedBbox` 避开未更新滑窗区；默认 `rog_map.esdf.enable` 为 `false`。 |
+| 二维 ESDF 双线性连续查询：\(f_x = \frac{w_x - o_x}{r}\)，\(\delta_x = f_x - \lfloor f_x\rfloor\)，\(d = \sum_{a,b\in\{0,1\}} w_{ab}(\delta_x,\delta_y)\,d_{i_x+a,i_y+b}\) | \((o_x, o_y)\) 为 `esdf_ox / esdf_oy`，\(r\) 为 `esdf_res` | [esdf_utils.cpp](../../../src/common/bspline/src/detail/esdf_utils.cpp) / [cost_function.hpp](../../../src/common/bspline/include/bspline_optimizer/detail/cost_function.hpp) | `esdfDistanceAt`、`esdfGradientAt`、`EsdfData` | 当 `ix < 0`、`ix + 1 >= esdf_w`（或 `iy` 越界）时，`esdfDistanceAt` 返回 `esdf_max`，`esdfGradientAt` 将输出梯度清零。 |
+| B 样条避障惩罚与控制点梯度：\(J_{\mathrm{esdf}} = \sum_{d < d_{\mathrm{safe}}} (d_{\mathrm{safe}} - d)^2\)，\(\frac{\partial J}{\partial P_j} = -2\frac{w_{\mathrm{esdf}}}{j_{e0}}(d_{\mathrm{safe}} - d)\,\mathbf g\,N_j\) | \(d_{\mathrm{safe}}\) 为 `esdf_safe_dist`，\(j_{e0}\) 为 `costnormal.je0`，\(\mathbf g\) 为空间梯度（回退中心差分 \(g_x = \frac{1}{2}(d(w_x+r,w_y)-d(w_x-r,w_y))\)） | [cost_function.cpp](../../../src/common/bspline/src/detail/cost_function.cpp) | `evalTerms`、`evalCost`、`computeGradient` | 回退中心差分未再除以 `esdf_res`，因为控制点坐标 `px` 已处于格尺度（\(w_x = p_x\cdot r + o_x \Rightarrow \partial w_x/\partial p_x = r\)）；系数 `fac < 0` 确保梯度下降推离障碍。 |
+
 ## 仓库实现与配置
 
 - [src/common/bspline/src/detail/esdf_utils.cpp](../../../src/common/bspline/src/detail/esdf_utils.cpp)

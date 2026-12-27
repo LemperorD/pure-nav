@@ -103,6 +103,16 @@ A* 不要求三维地图，要求的是可靠的节点、边与代价查询。�
 
 用相同图比较 h=0 与 h≠0 的代价及展开数；构造墙、窄门和非均匀代价，检查重开及终止条件。
 
+## 公式与代码逐项对应
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 图构建与可通行判定 \(\mathcal{V}_{\mathrm{free}} = \{v \mid c_{\mathrm{map}}(v) < 253\}\) | \(c_{\mathrm{map}}(v)\) 为栅格内部代价值，253 为膨胀障碍阈值（`kBlockedCost`） | `src/navigation/nav_common/planner/factory.cpp`、`src/navigation/planner/astar/src/astar_algorithm.cpp` | `Planner::plan`、`astar_planner::generatePath`、`free(x, y)` | `factory.cpp` 先经 `TerrainGuard::point` 检查足迹，将不可行格设为 `254`、可行格写入 `min(252, traversal_cost)`；`generatePath` 仅以 `< 253` 判自由，未将 `traversal_cost` 计入边权 |
+| 评价函数 \(f(v) = g(v) + h(v)\) | \(g(v)\) 为起点到 \(v\) 的已走代价，\(h(v)\) 为启发下界 | `src/navigation/planner/astar/src/astar_algorithm.cpp` | `Entry{f, g, id}`、`std::priority_queue<Entry> open` | `Entry::operator<` 按小顶堆排序（优先较小 `f`，`f` 相同时优先较大 `g` 倾向靠近终点，最后按 `id` 破平）；弹出时以 `current.g != distance[current.id]` 跳过过时队列项 |
+| Octile 启发式 \(h(x,y) = \max(d_x, d_y) + (\sqrt{2} - 1)\min(d_x, d_y)\) | \(d_x = \lvert x - g_x\rvert,\ d_y = \lvert y - g_y\rvert\)（格数） | `src/navigation/planner/astar/src/astar_algorithm.cpp` | `heuristic(x, y)`、`diagonal` | `diagonal = std::sqrt(2.0)`，与 8 邻接单位正交步长 `1.0`、对角步长 \(\sqrt{2}\) 尺度严格匹配，满足一致性（可采纳且单调） |
+| 邻边松弛与禁切角 \(g(v) \leftarrow \min\bigl(g(v),\ g(u) + c(u,v)\bigr)\) | \(c(u,v) \in \{1.0, \sqrt{2}\}\) 为相邻移动代价 | `src/navigation/planner/astar/src/astar_algorithm.cpp` | `generatePath` 主循环、`distance`、`parent` | 对角移动前强制检查 `(!free(x + dx, y) \|\| !free(x, y + dy))`，禁止单侧贴角斜穿；仅当 `candidate < distance[next]` 时更新 `distance`、`parent` 并入队 |
+| 路径回溯与平滑/时间化 \(\tau_i = \tau_{i-1} + \lVert \mathbf{p}_i - \mathbf{p}_{i-1}\rVert / v_{\mathrm{cruise}}\) | \(\mathbf{p}_i\) 为世界系航点，\(v_{\mathrm{cruise}}\) 为限幅巡航速度 | `src/navigation/planner/astar/src/astar_algorithm.cpp`、`src/navigation/nav_common/planner/factory.cpp` | `Planner::plan`、`convert`、`BSplineOptimizer` | `generatePath` 输出格心 `(x + 0.5, y + 0.5)`；`convert` 将首尾替换为精确起终点并用 `TerrainGuard::segment` 复核；`astar_bspline` 在 `path.size() >= 8` 时平滑，失败则保留折线 |
+
 ## 仓库实现与配置
 
 - [src/navigation/nav_common/planner/factory.cpp](../../../src/navigation/nav_common/planner/factory.cpp)

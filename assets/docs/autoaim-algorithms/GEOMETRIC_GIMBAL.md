@@ -76,6 +76,17 @@
 
 先用 x/y/z 轴已知点检查角度符号，再测试 180°边界、不同底盘姿态、安装平移与失效输入。设备位置环的跟随误差应单独测量，不能归给 atan2 解算本身。
 
+## 公式与代码逐项对应
+
+下表将几何云台的输入校验、参考系变换、视线角求解与有效期截断逐项映射到源码实现：
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 预测点请求与输入校验 | 非弹道模式仅请求当前控制时刻单点 | `src/auto_aim/autoaim_common/solver/product.cpp` | `GimbalSolver::predictionRequest`, `GimbalSolver::solve` | 请求 `{now_ns, 10000000, 1}`；拒绝 `kLost`/`kAcquiring`、观察者无效、过期（`valid_until_ns <= now_ns`）、参考系不匹配或非单位四元数 |
+| 参考系到底盘系及安装偏置：<br>\(d_B = R_{WB}^{-1}(p_W - t_{WB}) - \text{gimbal\_offset\_m}\) | \(p_W\) 为 `target.points.front().pose.position`；\(R_{WB},t_{WB}\) 为 `base_pose` | `src/auto_aim/autoaim_common/solver/product.cpp` | `GimbalSolver::solve`, `in_base`, `offset`, `delta` | 先用 `base_pose.orientation.inverse()` 转至底盘系，再减去 `options_.gimbal_offset_m` 得到相对云台中心的视线向量 `delta` |
+| 视线角度解算：<br>\(\rho=\sqrt{x^2+y^2}\)，\(\psi=\operatorname{atan2}(y,x)\)，\(\theta=\operatorname{atan2}(z,\rho)\) | \(x,y,z\) 为 `delta` 分量；\(\psi\) 为 `yaw_rad`，\(\theta\) 为 `pitch_rad` | `src/auto_aim/gimbal/gimbal_solver.cpp` | `gimbal::solve` | 水平距离 `horizontal < 1e-9`（正上方/正下方奇异）或输出非有限时返回 `false`；不计算角速度，默认保持位置模式 |
+| 有效期截断与状态发布：<br>\(t_{\text{valid}}=\min(t_{\text{target}}, t_{\text{now}}+T_{\text{validity}})\) | \(T_{\text{validity}}\) 为 `options_.validity_s` | `src/auto_aim/autoaim_common/solver/product.cpp` | `GimbalSolver::solve`, `solution.valid_until_ns` | 检查时间戳加法不溢出 `Timestamp` 上限后截断有效期，置 `solution.status = kValid` |
+
 ## 仓库实现与配置
 
 - [src/auto_aim/gimbal/gimbal_solver.cpp](../../../src/auto_aim/gimbal/gimbal_solver.cpp)

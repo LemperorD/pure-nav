@@ -84,6 +84,16 @@ $$
 
 记录样本数、邻域策略、碰撞查询次数、首解时间和随预算变化的最好代价。跨种子统计，不能只挑一条漂亮曲线。超时、内存限制与未找到解应与不可达分开表示。
 
+## 公式与代码逐项对应
+
+> **实现定位说明：** 本页算法在仓库中仅作**理论与渐近最优采样对比**，`src/navigation/nav_common/planner/factory.cpp` 的 `supported()` 列表与 `src/` 中均不存在 `rrt_star` 工厂后端。仓库在离散图搜索上直接保证网格最短路松弛，在连续空间上通过迭代轨迹优化（MPPI、B 样条、MINCO）而非树重连逐步改善路径代价。
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件（最接近等价实现） | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 邻域半径缩减 \(r_n = \min\bigl(\gamma(\frac{\log n}{n})^{1/d},\ \eta\bigr)\) | \(n\) 为当前树节点数，\(d\) 为状态维数 | `src/navigation/planner/jps/src/jps_algorithm.cpp`、`src/navigation/planner/mppi/src/mppi.cpp` | `identifySuccessors`、`sampleMppi` (`mppi_noise_std_mps`) | 仓库无随节点数动态缩放的连续球形邻域搜索；JPS 每次展开最多 8 个方向上的跳点后继，MPPI 每次在固定高斯标准差 `noise_std_mps` 下对当前 `nominal` 速度序列重采样 |
+| 最优父节点选择与树重连 \(g(\mathbf{q}_{\mathrm{new}}) + c(\mathbf{q}_{\mathrm{new}}, \mathbf{q}) < g(\mathbf{q})\) | \(g(\mathbf{q})\) 为起点至节点累计代价，\(c\) 为边代价 | `src/navigation/planner/jps/src/jps_algorithm.cpp`、`src/navigation/planner/mppi/src/mppi.cpp` | `JPSAlgorithm::generatePath` (`tentative_g < succ->g`)、`weightedMean` | 图搜索中由 `tentative_g < succ->g` 直接更新 `succ->parent` 实现类似松弛；连续层由 `weightedMean` 按 `exp((minimum - cost) / temperature)` 多轮迭代更新参考轨迹，或由 `BSplineOptimizer::optimize` / `MincoOptimizer::optimize` 连续降低目标泛函 |
+| 可加路径代价 \(c(\mathbf{u}, \mathbf{v})\) 与动力学/避障评价 | 选父与重连共享一致的可加代价度量 | `src/navigation/planner/jps/src/detail/jps_obstacle.cpp`、`src/navigation/planner/minco/thirdparty/pb_minco_smoother/minco_optimizer.hpp` | `traversalCost` + `euclideanCost`、`MincoOptimizer::computeCostAndGradient` | JPS 阶段累计欧氏距离与地形加权代价；连续轨迹阶段则用平滑能量、ESDF 避障软惩罚（`positiveSmoothedL1`）及速度/加速度惩罚评价整条轨迹，最终统一经 `grid_local.cpp` 的 `safe()` 做 3D 与动态碰撞复核 |
+
 ## 仓库实现与配置
 
 当前没有可选择的产品；本页用于理解算法取舍与后续设计。

@@ -1462,8 +1462,15 @@ namespace pure::perception {
     /// @brief 保存参数；非法参数抛 invalid_argument。
     explicit DynamicTracker(DynamicTrackerOptions options = {});
 
-    /// @brief 输入同帧世界系点云和底盘状态，返回带身份的常速度目标。
-    std::vector<core::DynamicObstacle> update(const core::TerrainInput& input);
+    /**
+     * @brief 跟踪全扫描，前景仅加速候选确认，不影响关联、滑行和静态抑制。
+     * @param[in] input 同帧世界系点云和底盘状态。
+     * @param[in] foreground 可选同帧原始点子集，仅在调用期间借用。
+     * @return 已确认的带身份常速度目标。
+     */
+    std::vector<core::DynamicObstacle> update(
+        const core::TerrainInput& input,
+        const core::PointCloudMap* foreground = nullptr);
 
     /// @brief 清空航迹、候选与静态背景，保留参数。
     void reset();
@@ -1509,11 +1516,13 @@ namespace pure::perception {
       core::Vec3d last_position{core::Vec3d::Zero()};  ///< 最近三维质心。
       double radius_m{0};                              ///< 最近聚类半径。
       double static_support_ratio{0};                  ///< 最近静态体素支持率。
-      core::DataHeader observed_header;                ///< 最近观测消息身份。
-      core::Timestamp observed_stamp_ns{0};            ///< 最近观测时刻。
+      bool moving_support{false};            ///< 最近关联的聚类有同帧遮挡证据。
+      core::DataHeader observed_header;      ///< 最近观测消息身份。
+      core::Timestamp observed_stamp_ns{0};  ///< 最近观测时刻。
     };
 
     struct Detection {
+      bool moving_support{false};       ///< 至少三个不同点且占簇内点数两成。
       core::DynamicObstacle object;     ///< 聚类检测结果。
       std::vector<core::Vec3d> points;  ///< 聚类内有限三维点。
       double static_support_ratio{0};   ///< 历史稳定静态体素支持率。
@@ -1537,6 +1546,10 @@ namespace pure::perception {
     static std::vector<Detection> cluster(const core::TerrainInput& input,
                                           const DynamicTrackerOptions& options,
                                           core::Timestamp valid_until_ns);
+    /// @brief 只匹配当前扫描原点，避免邻近的墙面或不同高度的点共享证据。
+    static void matchForeground(const core::PointCloudMap& scan,
+                                const core::PointCloudMap& foreground,
+                                std::vector<Detection>& detections);
     void predict(Track& track, core::Timestamp stamp_ns);
     void updateWithMeasurement(Track& track,
                                const core::DynamicObstacle& measurement,
@@ -1963,6 +1976,8 @@ namespace pure::app {
     core::PointCloudMap scan;             ///< 当前配准扫描，最多 20000 点。
     core::DataStatus terrain_status{core::DataStatus::kUnavailable};
     std::vector<core::DynamicObstacle> dynamic_obstacles;  ///< 当前跟踪目标。
+    core::PointCloudMap m_detector_points;  ///< M-Detector 运动前景点云。
+    std::string dynamic_source{"cluster_tracker"};  ///< 动态障碍管线模式。
     core::Trajectory global_route;  ///< 最多 2000 个全局路径点。
     core::Trajectory trajectory;    ///< 最多 2000 个局部轨迹点。
   };
@@ -1983,6 +1998,8 @@ namespace pure::app {
     std::string planner_algorithm{"grid_esdf_ego"};  ///< 两级规划使用的算法名。
     std::string controller_algorithm{"omni_pid"};    ///< 控制算法名。
     bool use_m_detector{false};  ///< 跟踪前启用 M-detector 遮挡分割。
+    perception::MotionSegmentationMode dynamic_segmentation{
+        perception::MotionSegmentationMode::kNone};  ///< 动态障碍分割模式。
     perception::DynamicTrackerOptions
         dynamic_tracker_options;  ///< 聚类跟踪器参数，来自进程配置。
     std::filesystem::path m_detector_config;  ///< 可选 M-detector 配置路径。
@@ -2096,6 +2113,7 @@ namespace pure::app {
     AutonomousModules modules_;
     core::PointCloudMap map_;
     core::PointCloudMap debug_scan_;
+    core::PointCloudMap debug_m_detector_points_;
     std::unique_ptr<core::IOccupancyMap> occupancy_mapper_;
     std::shared_ptr<const core::GridMap3D> occupancy_;
     std::shared_ptr<const core::GridMap2D>
@@ -2458,6 +2476,14 @@ namespace pure::ui {
     std::string name;   ///< ASCII 坐标系名。
     core::Pose3D pose;  ///< 相对快照参考系的完整刚体位姿，m。
   };
+  /** @brief 模块运行结果事件，供 Web 与本地 RViz 日志栏实时展示。 */
+  struct DebugEvent {
+    std::int64_t timestamp_ms{0};  ///< Unix 毫秒时间戳。
+    std::string level{"INFO"};     ///< 日志等级文本。
+    std::string component;         ///< 所属模块名。
+    std::string message;           ///< 操作执行结果说明。
+  };
+
   /** @brief 可选导航调试层；占据快照只序列化至多 20000 个已占据体素。 */
   struct SnapshotExtras {
     std::shared_ptr<const core::GridMap3D> occupancy;  ///< 只读三维占据。
@@ -2468,6 +2494,14 @@ namespace pure::ui {
     core::PointCloudMap esdf;  ///< ROG-Map 水平切片，intensity 为有符号距离 m。
     std::vector<DebugFrame> frames;  ///< 已知变换，不伪造缺失坐标系。
     core::PointCloudMap scan{};      ///< 当前配准扫描，已抽样。
+    std::vector<core::DynamicObstacle>
+        dynamic_obstacles{};                  ///< 已确认的动态障碍物航迹。
+    core::PointCloudMap m_detector_points{};  ///< M-Detector 运动前景点云。
+    std::string dynamic_source{"cluster_tracker"};  ///< 动态障碍管线模式。
+    double robot_length_m{0.62};                    ///< 车体包络长度，m。
+    double robot_width_m{0.62};                     ///< 车体包络宽度，m。
+    double robot_height_m{0.48};                    ///< 车体包络高度，m。
+    std::vector<DebugEvent> events{};               ///< 近期模块运行结果事件。
   };
   /**
    * @brief 原子发布版本 1 JSON 调试快照；失败抛异常且保留旧文件。

@@ -94,6 +94,19 @@
 
 频率和尺寸必须按实际目标核对。当前真实大符回放尚未达到持续拟合就绪，不能宣称完成实战预测。先测合成数据的已知频率恢复，再分开验收检测、解缠、平面几何和未来误差。
 
+## 公式与代码逐项对应
+
+下表将大符圆平面几何、\(2\pi/5\) 相位解缠、频率网格扫描与积分正弦 IRLS 拟合逐项映射到源码实现：
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 圆平面建立、射线求交与解缠 | 共享五点 IPPE 初始化、固定平面求交及 \(2\pi/5\) 扇区解缠 | `special_product.cpp`, `rune_motion.cpp` | `runePose`, `intersectRunePlane`, `SpecialTracker::updateRune`, `RuneMotion::update` | 仅接收 `class_id == 0` 扇叶；后续帧用去畸变射线与固定平面 `(center_, normal_)` 相交，用最近两点局部速度 `local_speed` 解缠并记录 `offset_` |
+| 积分正弦相位基函数：<br>\(\theta(t)=c+b\tau+C\cos(\omega\tau)+D\sin(\omega\tau)\) | \(\tau=t-t_0\)；`coefficients_` 为 \([c,b,C,D]^T\)；\(\omega\) 为 `frequency_` | `src/auto_aim/predictor/rune_motion.cpp` | `basis`, `RuneMotion::phase`, `origin_`, `coefficients_` | `basis(t, frequency)` 返回 `{1, t, cos(w*t), sin(w*t)}`；`origin_` 取当前滚动窗口首样本时刻 `samples_.front().time` |
+| 频率网格扫描与分阶段切换：<br>\(\omega_k=\omega_{\min}+\frac{k}{48}(\omega_{\max}-\omega_{\min})\) | \(k=0\dots 48\)；周期模式需 `span >= min_span_s && count >= 24` | `src/auto_aim/predictor/rune_motion.cpp` | `RuneMotion::fit`, `periodic`, `steps` | 条件未满足时退化为 `dimensions = 2` 线性阶段；满足后在 `[min_frequency_rps, max_frequency_rps]` 间扫描 48 区间（49 个候选频率） |
+| 满秩 QR、Huber IRLS 与速度门限：<br>\(\lvert b\rvert+\omega\sqrt{C^2+D^2} \le \text{max\_speed\_rps}\) | 权重 \(w_i=\sqrt{\min(1,\frac{r_{\max}}{\max(10^{-9},\lvert e_i\rvert)})}\) | `src/auto_aim/predictor/rune_motion.cpp` | `RuneMotion::fit`, `colPivHouseholderQr`, `amplitude` | 每个候选频率执行 3 轮 IRLS，非满秩跳过；用未加权残差算 RMS，拒绝峰值速度超 `max_speed_rps` 的过拟合，取最小 `rms` |
+| 瞬时角速度与模型就绪：<br>\(\dot{\theta}(t)=b-C\omega\sin(\omega\tau)+D\omega\cos(\omega\tau)\) | 就绪须 `span >= min_span_s && count >= 24 && rms <= max_residual_rad` | `src/auto_aim/predictor/rune_motion.cpp` | `RuneMotion::speed`, `ready`, `residual` | 未满 24 点或跨度不足或 RMS 超 `max_residual_rad` 时 `ready_ = false`，接入层 `SpecialTracker::output` 保持 `kAcquiring` 不输出可用预测 |
+| 固定圆平面三维位置与速度重建：<br>\(p=c_W+r(e_1\cos\theta+e_2\sin\theta)\)，\(v=\dot{\theta}(n\times(p-c_W))\) | \(\theta=\text{phase}(t)+\text{bladeOffset}()\) | `src/auto_aim/autoaim_common/tracker/special_product.cpp` | `SpecialTracker::output`, `SpecialTracker::predict`, `planeUp` | 预测序列固定在 `bladeOffset()` 对应的同一目标扇叶上求值，不在未来序列内自动换叶 |
+
 ## 仓库实现与配置
 
 - [src/auto_aim/predictor/rune_motion.cpp](../../../src/auto_aim/predictor/rune_motion.cpp)

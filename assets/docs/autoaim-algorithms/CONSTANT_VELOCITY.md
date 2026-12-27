@@ -111,6 +111,20 @@ Q 大更容易响应加速但预测更不确定；R 大更相信运动预测、�
 平均角误差从 3.26° 降到 1.34°。该结果使用合成目标点簇和恒速仿真目标，不代表
 M-detector 或实车雷达的端到端精度。
 
+## 公式与代码逐项对应
+
+下表将单目尺寸测距、6 维恒速卡尔曼滤波、门控重置、雷达速度辅助与线性外推逐项映射到源码实现：
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 框尺寸近似测距与反投影：<br>\(Z=\frac{1}{n}\sum f\frac{S}{s_{\text{px}}}\)，\(p_C=\begin{bmatrix}(u-c_x)Z/f_x\\(v-c_y)Z/f_y\\Z\end{bmatrix}\) | \(S\) 为目标真实宽高 `target_size_m`；\(s_{\text{px}}\) 为框像素宽高 | `src/auto_aim/predictor/constant_velocity.cpp` | `triangulate` | 对有效 `width_px > 1e-6` 与 `height_px > 1e-6` 分别估深求平均；`depth <= 0` 或非有限时拒绝 |
+| 坐标链变换（相机→参考系）：<br>\(p_W=R_{WB}(R_{BG}(R_{GC}p_C+t_{GC}))+t_{WB}\) | \(R_{GC},t_{GC}\) 为 `camera_in_gimbal`；\(R_{BG}\) 为云台欧拉角；\(R_{WB},t_{WB}\) 为 `base_pose` | `src/auto_aim/autoaim_common/tracker/product.cpp` | `ConstantVelocityTracker::toReference` | 云台旋转按 `Z(yaw)*Y(pitch)*X(roll)` 合成，当前忽略云台相对 base 的安装平移 |
+| 6 维状态预测与连续白噪声积分：<br>\(F=\begin{bmatrix}I&\Delta t I\\0&I\end{bmatrix}\)，\(Q=q\begin{bmatrix}\frac{\Delta t^3}{3}I&\frac{\Delta t^2}{2}I\\\frac{\Delta t^2}{2}I&\Delta t I\end{bmatrix}\) | `state_` 为 \([p_x,p_y,p_z,v_x,v_y,v_z]^T\)；\(q=\text{process\_noise}^2\) | `src/auto_aim/predictor/constant_velocity.cpp` | `Filter::predict`, `transfer`, `processCovariance` | 仅当 `initialized_ && dt > 0` 时执行；`now <= *last_now_ns_` 时接入层不推进滤波并输出 `kLost` |
+| 位置量测更新：<br>\(r=z-Hx^-\)，\(S=HP^-H^T+R\)，\(K=P^-H^T S^{-1}\) | \(H=[I,0]\)；\(R=\text{measurement\_noise}^2 I\) | `src/auto_aim/predictor/constant_velocity.cpp` | `Filter::update` | 首次未初始化调用 `reset`；内核采用 `(I - k*h) * covariance_` 与显式 `s.inverse()` 更新 |
+| 距离门限与目标跳变重置：<br>\(\lVert \hat{p}-z\rVert_2 > \text{gate\_distance\_m}\) | \(\hat{p}\) 为先验预测位置；\(z\) 为新位置量测 | `product.cpp`, `constant_velocity.cpp` | `ConstantVelocityTracker::update`, `Filter::reset` | 超门限视为新目标，递增 `track_id_` 并调用 `reset`（速度置 0，位置方差 `measurement_noise_^2`，速度方差 `100.0`） |
+| 雷达速度伪量测保持：<br>\(H_v=[0,I]\)，\(R_v=\sigma_v^2 I\)，Joseph 更新 \(P^+\) | \(v_L\) 为雷达航迹速度；\(\sigma_v\) 为 `lidar_velocity_noise_mps` | `product.cpp`, `constant_velocity.cpp` | `ConstantVelocityTracker::update`, `Filter::updateVelocity` | 仅在无视觉新观测、同参考系且满足 `age <= max_age_s` 与位置距离 `< association_gate_m` 时触发；用 Joseph 形式保对称正定，置 `lidar_assisted = true` 与 `kPredicting` |
+| 只读未来预测序列：<br>\(p(t+\tau)=p(t)+v\tau\) | \(\tau\) 为相对最新观测的预测超前时间 | `src/auto_aim/autoaim_common/tracker/product.cpp` | `ConstantVelocityTracker::predict`, `buildPrediction` | 读取 `latest_` 按恒速直线外推生成预测点，不改变在线滤波器的 `state_` 与 `covariance_` |
+
 ## 仓库实现与配置
 
 - [src/auto_aim/predictor/constant_velocity.cpp](../../../src/auto_aim/predictor/constant_velocity.cpp)

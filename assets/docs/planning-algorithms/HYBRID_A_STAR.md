@@ -87,6 +87,17 @@ $$
 
 先做平地停车与窄道转向，再加入坡向能力。比较不同分桶和原语长度的可达性、计算预算与执行误差；实现前先补足方向相关地形查询。
 
+## 公式与代码逐项对应
+
+> **实现定位说明：** 本页算法在仓库中仅作**理论与运动学扩展方向对比**，`src/navigation/nav_common/planner/factory.cpp` 的 `supported()` 列表与 `src/` 中均不存在 `hybrid_astar` 工厂后端。当前项目面向全向底盘，采用“2D 位置格搜索 + 连续平滑/轨迹优化 + 任意航向包络复核”替代 \((x, y, \psi)\) 三维状态搜索。
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件（最接近等价实现） | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 连续位姿状态与运动学积分 \(\dot{x}=v\cos\psi,\ \dot{y}=v\sin\psi,\ \dot{\psi}=\frac{v\tan\delta}{L_{\mathrm{wheelbase}}}\) | \(\mathbf{q}=(x,y,\psi)\) 为带朝向位姿，\(\delta\) 为前轮转角 | `src/navigation/planner/jps/src/jps_algorithm.cpp`、`src/navigation/planner/grid_local/src/grid_local.cpp` | `JPSAlgorithm::generatePath`、`localPlanImpl` | 仓库未建模阿克曼/非完整运动原语积分，搜索状态仅含平面格坐标 `(x, y)`；全向航向与到点朝向对齐在 `localPlanImpl` 末端与控制器（`omni_pid` / `mpc`）中解耦执行 |
+| 离散状态桶去重 \(\bigl(\lfloor x/\Delta x\rfloor,\ \lfloor y/\Delta y\rfloor,\ \lfloor \psi/\Delta\psi\rfloor\bigr)\) | 将连续状态映射到离散搜索节点以剪枝重复扩展 | `src/navigation/planner/jps/include/jps_planner/jps_node.hpp` | `JPSState::node_position_` | 仅按二维栅格线性索引 `sy * size_x + sx` 去重，不包含航向角 \(\psi\) 分桶，因此无转角分辨率与多朝向重入问题 |
+| 方向相关足迹查询 \(B(x, y, \psi)\) 与连续扫掠 | 矩形车体随航向旋转时的地形/体素碰撞检查 | `src/navigation/nav_common/terrain_guard.hpp`、`src/navigation/planner/grid_local/src/grid_local.cpp` | `TerrainGuard::point`、`VolumeGuard::terrainPoint`、`VolumeGuard::point`、`segment` | 以任意航向保守外接圆盘半径 \(R = \frac{1}{2}\sqrt{L^2+W^2} + m_{\mathrm{safe}}\)（或旧版外接方形）代替按 \(\psi\) 旋转矩形查询，并用 `segment`（`0.25 * resolution` 步长）完成连续扫掠 |
+| 解析连接与曲线后平滑 | Hybrid A* 在目标附近用 Reeds-Shepp/Dubins 连接并配合梯度平滑 | `src/navigation/planner/ego_planner/src/ego_planner.cpp`、`src/navigation/planner/minco/src/minco.cpp`、`src/navigation/planner/minco/src/minco_opt.cpp` | `egoSmoothPath`、`sampleMinco`、`sampleMincoOptimized` | 在 JPS 2D 引导折线上由 EGO 反弹三次 B 样条或 MINCO 五次最小 Jerk 求解器（含两阶段 L-BFGS）生成连续平滑平面轨迹，不要求受限转弯半径解析曲线 |
+
 ## 仓库实现与配置
 
 当前没有可选择的产品；本页用于理解算法取舍与后续设计。

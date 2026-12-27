@@ -93,6 +93,19 @@ a 是参考相位，b 为 rad/s 角速度，可正可负。圆平面与观察者
 
 先用已知圆心、平面、半径的合成相位检查换叶、正反转和掉帧；再用真实标定视频测几何和相位误差。当前真实小符与实车效果尚未验收，软件模型可运行不表示精度达标。
 
+## 公式与代码逐项对应
+
+下表将小符三维圆平面建立、\(2\pi/5\) 相位解缠、线性相位 IRLS 拟合与未来三维重建逐项映射到源码实现：
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 五点 IPPE 初始化圆平面 | 菱形四极点 + 共用 R 标构成共面 5 点模型 | `src/auto_aim/autoaim_common/tracker/special_product.cpp` | `runePose`, `SpecialTracker::updateRune` | 仅取 `kRune` 且未激活 `class_id == 0`；用 `rune_radius_m`, `rune_half_width_m`, `rune_half_height_m` 调 `SOLVEPNP_IPPE`，拒绝 `\lvert normal.z() \rvert > 0.9` |
+| 固定平面射线求交与门控：<br>\(d=\frac{n\cdot(c-t)}{n\cdot r}\)，\(p_W=t+d r\) | \(c,n\) 为已初始化圆心与法向；\(t,r\) 为相机原点与去畸变射线 | `src/auto_aim/autoaim_common/tracker/special_product.cpp` | `intersectRunePlane`, `SpecialTracker::updateRune` | 已初始化后不再每帧跑 IPPE，改用 `cv::undistortPoints` 与固定平面求交防止双解跳变；检验 `center_gate_m` 与 `radius_gate_m` 后按 `0.95*center_ + 0.05*center` 平滑圆心 |
+| 平面正交基与瞬时观测角：<br>\(\theta_{\text{obs}}=\operatorname{atan2}(r_v\cdot e_2, r_v\cdot e_1)\) | \(e_1=\text{planeUp}(n)\)，\(e_2=n\times e_1\)；\(r_v\) 为 R 到靶心径向向量 | `src/auto_aim/autoaim_common/tracker/special_product.cpp` | `planeUp`, `SpecialTracker::updateRune` | 坐标基 `up`、`tangent` 在同一平面法向 `normal_` 下固定，不在拟合过程中旋转基向量 |
+| \(2\pi/5\) 换叶解缠与滚动窗口：<br>\(\theta_{\text{cont}}=\theta_{\text{pred}}+\operatorname{rem}(\theta_{\text{obs}}-\theta_{\text{pred}},\frac{2\pi}{5})\) | `kSector` 为 `2*kPi/5`；`local_speed` 为最近两点局部速度 | `src/auto_aim/predictor/rune_motion.cpp` | `RuneMotion::update`, `samples_`, `offset_` | 拒绝 `dt * max_speed_rps >= kSector / 2`（防混叠）；超 `window_s` 淘汰旧样本，超 240 点时删最密内部样本以保留时间跨度 |
+| 线性相位 QR + Huber IRLS 拟合：<br>\(\theta(t)=c+b(t-t_0)\) | 设计矩阵行 `[1, t - origin]`；`dimensions = 2`, `steps = 0` | `src/auto_aim/predictor/rune_motion.cpp` | `RuneMotion::fit`, `basis`, `coefficients_` | `options_.large == false` 时仅拟合前两维；3 轮加权 `colPivHouseholderQr()` 降权异常角度，检验满秩与 `\lvert b\rvert \le max_speed_rps` |
+| 就绪判定与三维圆周重建：<br>\(p(t)=c_W+r(e_1\cos\theta+e_2\sin\theta)\) | 速度 \(v=r\dot{\theta}(n\times \hat{r})\)；\(\theta=\text{phase}(t)+\text{bladeOffset}()\) | `rune_motion.cpp`, `special_product.cpp` | `RuneMotion::phase`, `speed`, `ready`, `SpecialTracker::output`, `predict` | 需 `span >= min_span_s && count >= 8 && best_error <= max_residual_rad` 才置 `ready_ = true`；输出并外推当前被选扇叶位置与切向速度 |
+
 ## 仓库实现与配置
 
 - [src/auto_aim/predictor/rune_motion.cpp](../../../src/auto_aim/predictor/rune_motion.cpp)

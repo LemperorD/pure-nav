@@ -1,6 +1,6 @@
 # Copilot 指令
 
-- 仓库开发规范见 `AGENT.md`，项目入口见 `README.md`。
+- 仓库开发规范见 `AGENTS.md`，项目入口见 `README.md`。
 - **修改或排查 SLAM、雷达驱动、时间同步、录包、调参相关代码/配置前，必须先读 `assets/docs/guides/SLAM_DEBUGGING.md`。**
 - 该文档记录了雷达频率实测、实验数据录制、雷达/上位机 PTP 时间同步，以及赛场关闭 WiFi/NTP 自动校时的原因。
 - 给出 SLAM 相关结论时说明实测依据（MCAP、日志、配置、命令输出），不要只凭默认参数推断。

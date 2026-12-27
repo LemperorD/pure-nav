@@ -111,6 +111,19 @@
 - 配置测试拒绝非正初速、过大的最大飞行时间、超出 2 s 的延迟/飞行和过大的发射容差；
 - 实车仍需要标定初速、枪口偏移、云台零位、发射延迟和速度环；目前没有用实弹或真实目标验证命中率。
 
+## 公式与代码逐项对应
+
+下表将弹道云台的预测采样、低弧相遇方程求根、发射方向重建、几何回退与五重发射许可逐项映射到源码实现：
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 预测请求与发射系转换：<br>\(p_B(t)=R_{BW}(p_W(t)-t_{WB})-m_B\)，\(g_B=R_{BW}(0,0,-g)^T\) | \(m_B=\text{gimbal\_offset\_m}+\text{muzzle\_offset\_m}\) | `src/auto_aim/autoaim_common/solver/product.cpp` | `GimbalSolver::predictionRequest`, `GimbalSolver::solve`, `samples`, `gravity_base` | `options_.ballistic` 为真时请求步长 10 ms、最多 201 点覆盖 `launch_latency_s + max_flight_time_s`；过滤超出 `valid_until_ns` 的样本 |
+| 样本分段线性插值：<br>\(p_B(t_l+T)=p_{\text{low}}+\alpha(p_{\text{high}}-p_{\text{low}})\) | \(t_l\) 为 `launch_latency_s`；\(T\) 为飞行时间 `flight_s` | `src/auto_aim/gimbal/ballistics.cpp` | `positionAt` | 使用 `std::lower_bound` 定位时间区间并线性插值；严格拒绝超出 `[samples.front().time_s, samples.back().time_s]` 的外推 |
+| 相遇方程残差：<br>\(F(T)=\lVert p_B(t_l+T)-\frac{1}{2}g_B T^2\rVert_2^2-(v_0 T)^2\) | \(v_0\) 为 `initial_speed_mps`；\(g_B\) 为底盘系重力向量 | `src/auto_aim/gimbal/ballistics.cpp` | `residual` | 在 `solve` 前校验 `samples` 时间严格递增、`launch_latency_s <= samples.back().time_s` 且起始值 `start_value > 1e-12` |
+| 低弧根扫描与 48 次二分求解：<br>\(F(T_{\text{low}})>0,\;F(T_{\text{up}})\le 0\) | 步长 `search_step_s`（默认 2 ms）截断到 `max_flight` | `src/auto_aim/gimbal/ballistics.cpp` | `gimbal::solve`（弹道重载） | 扫描首个从正到负的变号区间即停（取低弧解）；48 次二分后校验终值 `\lvert value\rvert <= 1e-8` |
+| 发射方向重建与几何回退：<br>\(w(T)=\frac{p_B(t_l+T)-\frac{1}{2}g_B T^2}{T}\)，\(d=\frac{w(T)}{\lVert w(T)\rVert_2}\) | 方向 `direction` 送入 `gimbal::solve` 求拦截角 | `ballistics.cpp`, `product.cpp` | `gimbal::solve`, `BallisticSolution`, `GimbalSolver::solve` | 若弹道求解返回 `valid = false`（射程外/样本不足/奇异），接入层保留前序几何视线角且 `fire_authorized = false` |
+| 发射许可五重门控：<br>\(\lvert \operatorname{wrap}(\psi_{\text{ref}}-\psi_{\text{fb}}(t_{\text{now}}))\rvert \le \text{tol}\) | 反馈按 `feedback_age` 线性外推；`tol` 为 `fire_tolerance_rad` | `src/auto_aim/autoaim_common/solver/product.cpp` | `GimbalSolver::solve`, `solution.fire_authorized`, `feedback_valid`, `target_valid` | 须同时满足反馈新鲜有效、目标新鲜（`<= max_target_age_s`）、`launch_latency_s + flight_time_s <= remaining_s`、`!target.lidar_assisted` 与双轴角度误差达标 |
+
 ## 仓库实现与配置
 
 - [弹道内核](../../../src/auto_aim/gimbal/ballistics.hpp) / [ballistics.cpp](../../../src/auto_aim/gimbal/ballistics.cpp)

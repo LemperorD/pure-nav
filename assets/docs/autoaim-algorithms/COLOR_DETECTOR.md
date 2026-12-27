@@ -80,6 +80,18 @@
 
 例如两个仅在角上接触的红块，在四邻域下是两个目标；若测试按八邻域预期，它并不是算法随机出错，而是定义不同。
 
+## 公式与代码逐项对应
+
+下表将颜色阈值分割与四邻域连通域统计的数学步骤逐项映射到源码实现：
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 图像格式统一与步长校验 | RGB 连续字节指针与行跨度检查 | `src/auto_aim/autoaim_common/detector/product.cpp` | `ColorDetector::detect` | `kRgb8` 直接借用输入指针；`kBgr8` 交换通道、`kMono8` 复制三通道写入 `rgb_buffer`；检查 `stride_bytes >= width * channels` |
+| RGB 欧氏距离前景分类：<br>\(M(u,v)=\mathbf{1}[\sqrt{dr^2+dg^2+db^2} \le \varepsilon]\) | \(dr,dg,db\) 为像素与 `target_rgb` 的通道差；\(\varepsilon\) 为 `tolerance` | `src/auto_aim/detector/color_detector.cpp` | `detect` 内 `foreground`, `target`, `tolerance` | 直接对 0–255 整型通道做欧氏距离开方比较，非感知均匀色差；输入为空或 `stride_bytes < width * 3` 时返回空结果 |
+| 四邻域 BFS 连通域标记 | 仅上下左右四邻域连通，对角线不连通 | `src/auto_aim/detector/color_detector.cpp` | `detect` 内 `Blob`, `visited`, `queue` | 按行优先扫描未访问前景像素并入队，逐个弹出扩展 `index±1` 与 `index±width` 邻域 |
+| 几何统计与填充率分数：<br>\(\text{center}=(\frac{\sum x}{A},\frac{\sum y}{A})\)，\(\text{score}=\frac{A}{w\cdot h}\) | \(A\) 为 `area`；\(w,h\) 为外接框宽高 | `src/auto_aim/detector/color_detector.cpp` | `Blob::min_x/max_x/min_y/max_y`, `sum_x`, `sum_y`, `Detection` | 宽高计算含端像素加 1（`max - min + 1`）；`confidence` 实为外接框内前景紧凑度而非类别概率 |
+| 面积排序、门限过滤与输出映射 | 过滤小噪点并截断最多 `max_detections` 个 | `color_detector.cpp`, `product.cpp` | `std::sort`, `options.min_area`, `ColorDetector::detect` | 按 `area` 降序后过滤 `area < min_area`；产品层将每块区域转为 `DetectResult`（单质心关键点、`class_id = 0`），置 `status = kValid` |
+
 ## 仓库实现与配置
 
 - [src/auto_aim/detector/color_detector.cpp](../../../src/auto_aim/detector/color_detector.cpp)

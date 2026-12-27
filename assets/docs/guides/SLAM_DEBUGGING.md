@@ -5,7 +5,7 @@
 > 背景：调试一个无人机巡检 SLAM 项目时的心得  
 > 本文位置：pure-nav `assets/docs/guides/SLAM_DEBUGGING.md`（同一经验也整理在 guganav）
 
-**给 AI 代理：** 修改或排查 SLAM、雷达驱动、时间同步、录包、调参相关代码/配置前，先完整阅读本文；分析问题时要给出实测依据（MCAP、日志、配置、命令输出），不要只根据默认参数下结论。排查或修复完成后，还要把新的 bug 结论与调试心得补充到本文（见第 7 节）。根目录 [`AGENTS.md`](../../../AGENTS.md)、[`CLAUDE.md`](../../../CLAUDE.md) 和 [`AGENT.md`](../../../AGENT.md) 也指向本文。
+**给 AI 代理：** 修改或排查 SLAM、雷达驱动、时间同步、录包、调参相关代码/配置前，先完整阅读本文；分析问题时要给出实测依据（MCAP、日志、配置、命令输出），不要只根据默认参数下结论。排查或修复完成后，还要把新的 bug 结论与调试心得补充到本文（见第 7 节）。根目录 [`AGENTS.md`](../../../AGENTS.md) 也指向本文。
 
 这份文档记录的是我在调试一个无人机巡检 SLAM 项目时得到的经验和习惯。项目对象是无人机巡检，不是地面哨兵；但雷达频率取舍、实验数据留存、传感器与上位机 PTP 时间同步、网页调试和现场 WiFi/NTP 风险这些问题是共通的。本文按 pure-nav 的输入、录包和 Web 调试入口做了对应，供后续做导航/SLAM 的同学参考。重点不是某个参数的具体数值，而是**怎么测、怎么留证据、怎么避免时间基准被破坏**。
 
@@ -301,3 +301,17 @@ out=$(mktemp -d)
 - 五点巡航在 41.22 s 完成，412 次定位，累计 59.1368 m，峰值平面误差 0.0288232 m，终点偏差 0.0506204 m。通过两根横梁，障碍接触为 0。带本地 CAD 的全车最小净空采样值 0.028025 m。八个独立目标均到达，最大平面误差 0.0374958 m。
 - 本机证据目录为 `run/recordings/20261227_sentry/`。版本及参数在 `config/`。对照见 `logs/testfeedback.log`、`testfine.log`、`test_endpoint.log`、`testsynced.log`、`targets_lio.log`、`tune_*_extra.log`。修复后见 `logs/test_control.log`、`targets_final.log`、`course.log` 和 `sentry-course.mp4`。录包对比见 `logs/mcap_before.log`、`logs/mcap_final.log` 和 `bag/*.mcap`。最终 43 s 调试包含 21,501 个间隔 2 ms 的 IMU 样本、430 个状态和 215 帧扫描，首帧与首状态同在 0.1 s。
 - 限制包括已知静态场地、理想传感器、简化接触和真实速度反馈。调试包的扫描为 5 Hz，无法无损重放 10 Hz 输入。以上数据不能证明实车同步、定位精度或实际折臂净空。
+
+### 2026-12-27 M-Detector 赛场标定、混合融合、分层日志与本地/Web RViz 调试升级
+
+- 场景 / 版本：pure-nav `main`（基于 `0c90fd0`）；覆盖 `M-detector`、`DynamicPipeline`、`pure::common::log`、`src/app/*` 及 `src/ui/{web,visual}`。
+- 现象：1）原 `m_detector.yaml` 沿用 KITTI 室外参数，在 RoboMaster 室内低矮目标上召回偏低（0.378–0.404）且 P95 耗时 3.2–12 ms，导致默认未启用；2）仿真运行期无模块执行结果日志且默认不落盘全量日志；3）Web/本地调试端缺乏动态障碍、M-Detector 前景点与真三维选点能力。
+- 排查路径与根因：检查 `DynObjFilter.cpp` 与 `m_detector.yaml` 发现深度图窗口过长（`depth_map_dur=0.4s`、`occluded_map_thr1=3` 需 >1.2s 预热）、深度门限 0.5m 过大且单帧未复用稀疏复位导致耗时高；此外纯 `kMDetector` 串联 `DynamicTracker` 双重门控，单帧漏检会造成航迹断裂。
+- 修复或参数：
+  - 标定 `config/perception/m_detector.yaml` 并优化 `DynObjFilter` 稀疏复位；
+  - 在 `DynamicPipeline` 新增 `MotionSegmentationMode::kHybrid`（`algorithms.dynamic_obstacles: hybrid`），用 M-Detector 前景加速目标确认同时由全扫描维持航迹连续性，并暴露 `lastMovingPoints()`；
+  - 升级 `pure::common::log::configureForApp()` 与 `recentRecords()`，终端仅显示带 `[模块]` 标签的 `INFO+` 执行结果，全量 `DEBUG` 日志自动落盘到 `run/logs/<process>-<ts>-<pid>.log`（含 `-latest.log`）；
+  - 重构全部 `src/app/*.cpp` 将精简 `main()` 置于文件顶部，参数与 CLI 覆盖解析移至 `main()` 后或 `app_common/`；
+  - 新增 Qt5 + OpenGL 本地 RViz 视图 `bin/pure_nav_rviz` 并升级 Web 端为真三维透视 WebGL RViz 工作台。
+- 验证证据：`test_m_detector` 静态夹具 P95 从 3.19–3.23 ms 降至 0.78–0.80 ms，0.30 m 遮挡检出通过；`test_dynamic_pipeline` 覆盖 `kNone`/`kMDetector`/`kHybrid` 与单帧漏检保持；`test_log`、`test_ui_snapshot`、`ui_web`、`ui_web_client` 及全项目构建 `bash scripts/autoBuild.sh project --tests` 验证。
+- 遗留问题：本次 M-Detector 标定与 `kHybrid` 融合基于室内夹具与单元测试验证，实车 MID360 真实动态对抗场景下的召回/误报待后续录制实车 MCAP 后复核。

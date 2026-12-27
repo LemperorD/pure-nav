@@ -91,6 +91,19 @@
 
 记录角度误差、角速度误差、饱和时间、反馈年龄、实际周期与积分重置。测试静止/移动参考、yaw 环绕和目标切换。
 
+## 公式与代码逐项对应
+
+下表将云台速度环 PID 的输入与重置校验、视线角速度参考、反馈对齐及条件抗饱和控制律逐项映射到源码实现：
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 输入时效校验与历史重置 | 目标与云台反馈年龄、会话和断流间隔门控 | `src/auto_aim/autoaim_common/solver/controller_product.cpp` | `validInput`, `GimbalController::solve`, `init` | 校验目标/观察者年龄 `<= max_feedback_age_s`、`feedback.header.frame == kBase`；时间倒退、目标/会话/参考系切换或间隔 `> reset_interval_s` 时调用 `init()` 清零积分 |
+| 视线参考角与角速度导数：<br>\(\dot{\psi}=\frac{x\dot{y}-y\dot{x}}{x^2+y^2}\)，\(\dot{\theta}=\frac{\rho\dot{z}-z\dot{\rho}}{\rho^2+z^2}\) | \((x,y,z)\) 与 \((\dot{x},\dot{y},\dot{z})\) 为底盘系相对位置和速度 | `src/auto_aim/autoaim_common/solver/controller_product.cpp` | `pointReference`, `reference` | 取 `target.points.front()` 逆变换到底盘并扣 `gimbal_offset_m`；调用 `gimbal::solve` 得目标角，再求导得 `AxisReference::rate_rps` |
+| 反馈时刻对齐与环绕误差：<br>\(\theta_{\text{fb}}(t_{\text{now}})=\theta_{\text{fb}}+\dot{\theta}_{\text{fb}}\cdot\text{age}\) | `age` 为控制时刻相对反馈戳的延迟秒数 | `src/auto_aim/autoaim_common/solver/controller_product.cpp` | `GimbalController::solve`, `age`, `error` | yaw 误差经 `std::remainder(current[0].angle_rad - angle[0], 2 * kPi)` 取最短路径；pitch 直接相减 |
+| 前馈 PID 控制律：<br>\(u_{\text{base}}=\dot{\theta}_{\text{ref}}+k_p e+k_d(\dot{\theta}_{\text{ref}}-\dot{\theta}_{\text{meas}})\) | `integral_rps_` 为积分速度状态；\(k_p,k_i,k_d\) 在 `PidOptions` | `src/auto_aim/gimbal/pid_controller.cpp` | `PidController::step`, `base`, `increment` | 微分项使用参考与反馈角速度差（不微分阶跃角度）；任一输入或 `dt_s <= 0` 非法时调用 `reset()` 并返回 `NaN` |
+| 积分限幅与条件抗饱和：<br>\(I_{\text{cand}}=\operatorname{clamp}(I+k_i e\Delta t,\pm I_{\max})\) | \(I_{\max}\) 为 `integral_limit_rps`；限幅 `max_rate_rps` | `src/auto_aim/gimbal/pid_controller.cpp` | `PidController::step`, `candidate`, `integral_rps_` | 仅当满足 `output <= max_rate_rps`（或 `increment < 0`）且 `output >= -max_rate_rps`（或 `increment > 0`）时提交 `integral_rps_`，防止饱和反向迟滞 |
+| 速度模式输出与有效期截断 | 有效期同时受目标寿命和剩余反馈年龄限制 | `src/auto_aim/autoaim_common/solver/controller_product.cpp` | `GimbalController::solve`, `solution` | 输出 `kVelocity`、目标角 `yaw_rad/pitch_rad` 及限幅指令 `yaw_rate_rps/pitch_rate_rps`；`valid_until_ns <= now_ns` 时失败清状态 |
+
 ## 仓库实现与配置
 
 - [src/auto_aim/gimbal/pid_controller.cpp](../../../src/auto_aim/gimbal/pid_controller.cpp)

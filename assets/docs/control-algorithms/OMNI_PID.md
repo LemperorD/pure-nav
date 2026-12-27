@@ -123,6 +123,19 @@ P 大通常响应快，但延迟和惯性下易振荡；I 抵消持续偏差，�
 
 先以低速、I=0 检查符号与坐标，再调整 P，观察超调后加入适量 D；持续偏差的根因明确后再考虑 I。记录位置/航向误差、输出饱和、实际 Δt、设备速度误差及地形拒绝原因。
 
+## 公式与代码逐项对应
+
+下表将全向底盘 PID 跟踪的误差构建、离散抗饱和 PID 律、旋转坐标系转换及运行期安全约束对应到具体 C++ 代码。
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 轨迹前视选取与到达判定：\(i_{\mathrm{near}}=\arg\min_i\lVert p_i-p\rVert^2\)，推进至 \(\lVert p_{\mathrm{target},xy}-p_{xy}\rVert\ge\mathrm{lookahead\_m}\)，\(\Delta_{xy}=p_{\mathrm{target},xy}-p_{xy}\) | \(p\) 为当前世界系位置；\(d_{\mathrm{goal}}=\lVert p_{\mathrm{goal},xy}-p_{xy}\rVert\) | [factory.cpp](../../../src/navigation/nav_common/controller/factory.cpp) | `Controller::control`、`velocityInterval` | 仅 `kTrackTrajectory` 模式使用前视点与平移 PID；`kTimedVelocity` 直接按纳秒时间窗读取 `waypoints[interval->index].linear_velocity`；到达容差 `distance <= tolerance` 或 `kArrived` 时停止平移。 |
+| 标量平移 PID 与世界系速度合成：\(v^W_{xy}=\frac{\Delta_{xy}}{\lVert\Delta_{xy}\rVert}\min\big(v_{\max},\,\mathrm{PID}(\min(d_{\mathrm{goal}},\lVert\Delta_{xy}\rVert),0,\Delta t)\big)\) | \(v_{\max}\) 为 `robot.max_speed_mps`；\(\Delta t\) 为 `in.dt_s` | [tracking.cpp](../../../src/navigation/controller/pid_controller/tracking.cpp)、[tracking.hpp](../../../src/navigation/controller/pid_controller/tracking.hpp) | `pid::Tracking::linear`、`Tracking::translation_` | 不是对世界系 x/y 独立跑两路 PID；`translation_` 构造限幅 `[0, 1e6]` 输出非负标量速率，方向由 \(\Delta_{xy}/\lVert\Delta_{xy}\rVert\) 给出；\(\lVert\Delta_{xy}\rVert\le 10^{-9}\) 时返回零向量。 |
+| 航向角参考与误差：\(\psi^\star=\operatorname{atan2}(\Delta y_i,\Delta x_i)+\pi/2\)（普通跟随），\(e_\psi=\operatorname{remainder}(\psi^\star-\psi,2\pi)\) | \(\psi\) 为当前实测 yaw；小陀螺取限幅自转角速度 `spin_rate` | [factory.cpp](../../../src/navigation/nav_common/controller/factory.cpp)、[tracking.cpp](../../../src/navigation/controller/pid_controller/tracking.cpp) | `pathNormalHeadings`、`Controller::control`、`pid::Tracking::yawRate` | 普通模式接近终点（`at_goal`）切回终点朝向 `yaw(destination)`；`rotation_` 上下限 `[-1e6, 1e6]`；小陀螺模式不走 `yawRate`；切换航向模式仅调 `resetHeading()` 保留平移历史。 |
+| 离散 PID 核心律与抗饱和：\(e_k=\mathrm{set\_point}-\mathrm{pv}\)，\(I_k=\operatorname{clip}(I_{k-1}+e_k\Delta t,\pm I_{\max})\)，\(u_k=\operatorname{clip}(k_p e_k+k_i I_k+k_d\frac{e_k-e_{k-1}}{\Delta t},u_{\min},u_{\max})\) | \(I_{\max}\) 为 `min_max_sum_error_`；\(u_{\min},u_{\max}\) 为 `min_,max_` | [pid.cpp](../../../src/navigation/controller/pid_controller/src/core/pid.cpp)、[pid.hpp](../../../src/navigation/controller/pid_controller/include/pb_omni_pid_pursuit_controller/core/pid.hpp) | `pb_omni_pid_pursuit_controller::PID`、`PID::calculate`、`PID::reset` | 构造参数顺序为 `(dt, max, min, kp, kd, ki, min_max_sum_error)`，默认积分限幅 `1.0`；跟踪时调用 3 参数 `calculate(..., dt_s)` 使用实际周期；`dt <= 0` 或非有限值抛异常。 |
+| 世界系到车体系旋转变换：\(\begin{bmatrix}v_x^B\\v_y^B\end{bmatrix}=\begin{bmatrix}\cos\psi&\sin\psi\\-\sin\psi&\cos\psi\end{bmatrix}\begin{bmatrix}v_x^W\\v_y^W\end{bmatrix}\)，\(v_z^B=0\) | \(\psi=\mathrm{yaw}(T_{WB})\) 为当周期车体航向 | [factory.cpp](../../../src/navigation/nav_common/controller/factory.cpp) | `Controller::control` | 正常跟踪与脱困恢复分支均在输出前按当前实测 `heading` 完成到车体 FLU 系的旋转。 |
+| 角加速度限幅、地形复核与状态复位：\(\lvert\omega-\omega_{\mathrm{prev}}\rvert\le 4\Delta t\)，\(\lvert\omega\rvert\le\omega_{\max}\) | \(4\ \mathrm{rad/s}^2\) 为 `kYawAccelerationRps2`；\(h=\max(\Delta t,\mathrm{validity\_s},0.3)\) | [factory.cpp](../../../src/navigation/nav_common/controller/factory.cpp) | `Controller::limitedYawRate`、`TerrainGuard::point`、`TerrainGuard::segment` | 对轨迹全段、当前点到前视点、以及寿命扫掠段 `pose.position + world * horizon` 做地形检测；任一校验失败、存在调用间隙或碰撞风险均调 `invalid()` 清空 PID 历史并输出零速无效指令。 |
+
 ## 仓库实现与配置
 
 - [src/navigation/controller/pid_controller/src/core/pid.cpp](../../../src/navigation/controller/pid_controller/src/core/pid.cpp)

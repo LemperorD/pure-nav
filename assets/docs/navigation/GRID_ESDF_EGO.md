@@ -44,8 +44,8 @@ EGO 算法模块接收已检查的引导路径及碰撞查询。局部栅格规�
 · [MINCO 最小 jerk 轨迹](../planning-algorithms/MINCO.md)
 
 局部优化不分配、不查询 ESDF。`config/perception/rog_map.yaml` 中三维
-`esdf.enable` 默认改为 `false`；因此调试用局部 ESDF 切片默认为空。
-需要研究/展示距离切片时仍可手动启用，它不是新局部规划器的依赖。
+`esdf.enable` 当前为 `true`（供调试可视化或其他三维 ESDF 订阅模块使用）；
+但本节的 `grid_esdf_ego` 局部规划器并不分配或查询该三维 ESDF，是否开启它不是新局部规划器的运行依赖。
 
 三维体素查询使用随高程移动的车体包络，并保留二维地面支撑、坡度、台阶、
 落差与净高检查。未知、越界、陈旧或会话不匹配的体素不放行。连续线段按
@@ -88,6 +88,17 @@ EGO 算法模块接收已检查的引导路径及碰撞查询。局部栅格规�
 2. **单点中心地面高程误检**：旧 `VolumeGuard::point` 对整个足迹沿用中心格 `ground_z`，在坡道边缘会误检相邻较高列的地下占据体素。
 
 修复策略保留传统方形检查为首选路径，仅在几何类拒绝原因时回退至与任意航向车体严格对齐的外接圆盘包络（半径保持 \(R\) 不放宽安全裕度）与逐列地面高程竖直区间复核，同时在 `DynamicTracker` 中启用水平速度门控抑制静态竖直漂移。修复后 10 组配对场景 **10/10 全部到达**，平均终点误差由 \(3.8657\,\text{m}\) 降至 \(0.0887\,\text{m}\)，拒绝总数由 1567 降至 20（见 [实验总索引](../research/EXPERIMENT_INDEX.md)）。
+
+## 公式与代码逐项对应
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 全局二维有符号距离变换 \(d(\mathbf{x}) = \begin{cases}+\sqrt{D_{\mathrm{occ}}(\mathbf{x})}\,r, & c < 253 \\ -\sqrt{D_{\mathrm{free}}(\mathbf{x})}\,r, & c \ge 253\end{cases}\) | \(D_{\mathrm{occ}}, D_{\mathrm{free}}\) 为平方欧氏距离变换，\(r\) 为地图分辨率 | `src/navigation/perception/grid_esdf/src/grid_esdf.cpp`、`src/navigation/nav_common/planner/factory.cpp` | `perception::signedDistance2D`、`edt`、`Planner::plan` | 沿行列两轴执行一维抛物线下包络 `edt`，总复杂度 \(O(w\cdot h)\)；仅全局规划在 `path.size() >= 8` 时注入 `BSplineOptimizer` |
+| 局部时域与前瞻截断 \(H = \min\bigl(2.0,\ \max(0.5,\ H_{\mathrm{pred}})\bigr)\) | \(H_{\mathrm{pred}}\) 为动态预测覆盖时长，\(v\) 为局部巡航速度 | `src/navigation/planner/grid_local/src/grid_local.cpp` | `localPlanImpl` (`kFullHorizon`, `kMinHorizon`, `horizon`) | 若动态预测覆盖不足 2 s，按 `max(0.25, covered / 2.0)` 比例缩减局部速度；从全局路线最近点沿弧长截取 `speed * horizon` 得到局部目标 `target` |
+| 分时动态预测与失联膨胀 \(\mathbf{p}_{\mathrm{obs}}(t) = \mathbf{p}_0 + \mathbf{v}(t_{\mathrm{past}} + \Delta t_{\mathrm{ext}})\) | `confirmed=false` 时 \(\mathbf{v}=0\)；超过 `valid_until_ns` 后位置冻结且半径线性膨胀 | `src/navigation/nav_common/dynamic_forecast.hpp`、`src/navigation/planner/grid_local/src/grid_local.cpp` | `buildDynamicPrediction`、`DynamicPrediction::positionAt` / `radiusAt`、`VolumeGuard::dynamicFreeAt` | 步长 `0.05` s、最长 `2.0` s；失联后半径增量上限 `+0.5` m；`dynamicFreeAt` 先用障碍可达距离门控 `distance > radius_m + body + reach + sample_margin` 剔除无关远目标 |
+| 局部 JPS 格网与到达时刻筛选 \(t_{\mathrm{arr}}(\mathbf{p}) = \min\bigl(H,\ \frac{\lVert\mathbf{p}-\mathbf{p}_0\rVert_{2\mathrm{D}}}{v}\bigr)\) | `costs[y*w+x] = 0` 表示可通行，否则 `254` | `src/navigation/planner/grid_local/src/grid_local.cpp`、`src/navigation/planner/jps/src/jps_algorithm.cpp` | `localPlanImpl`、`JPSAlgorithm::generatePath`、`detourCornerHuggingDiagonals` | 搜索窗口半径 `ceil((speed * horizon + 1) / res)`；同时通过 `guard.point(p)`（2D 地形 + 3D 体素）和 `guard.dynamicFreeAt(p, arrival_s)` 才置 `0`；路径经 `safe(guide)` 复核 |
+| EGO 无 ESDF 反弹平滑梯度 \(\mathbf{g}_i = (2\mathbf{c}_i - \mathbf{c}_{i-1} - \mathbf{c}_{i+1}) + 0.2(\mathbf{c}_i - \mathbf{q}_i) - 8\max\bigl(0,\ 0.5r - (\mathbf{c}_i-\mathbf{b}_i)\cdot\mathbf{d}_i\bigr)\mathbf{d}_i\) | \(\mathbf{c}_i\) 为控制点，\(\mathbf{q}_i\) 为引导点，\(\mathbf{b}_i, \mathbf{d}_i\) 为射线支撑点与反弹单位方向 | `src/navigation/planner/ego_planner/src/ego_planner.cpp` | `egoSmoothPath`、`sample` | 共 30 轮梯度迭代（步长 `0.1`）；若控制点 `!point_free(control[i])`，从 `control[i]` 向 `guide[i]` 按 0.05 比例步进找首个自由点作为支撑面 `bases[i]` 并记录 `directions[i]`；随后三重端点并按均匀三次 B 样条每段 8 采样 |
+| E1 外接圆盘包络与逐列高程区间检查 \(R = \frac{1}{2}\sqrt{L^2+W^2}+m_{\mathrm{safe}}\)，\(z \in [z_{\mathrm{ground}}+0.01,\ z_{\mathrm{ground}}+H+m_{\mathrm{safe}}]\) | \(L, W, H, m_{\mathrm{safe}}\) 为车体长宽高与安全裕度 | `src/navigation/planner/grid_local/src/grid_local.cpp` | `gridLocalPlan`、`VolumeGuard::terrainPoint`、`VolumeGuard::point`、`VolumeGuard::segment` | `gridLocalPlan` 先以 `legacy = true`（方形包络 + 中心格高程）运行；仅在几何类拒绝时回退 `legacy = false`（精确圆盘相交 + 足迹列各自 `ground_z`）；`segment` 按 `0.25 * min(res_s, res_v)` 采样复核，EGO 样条失败依次回退 `sample(guide)` 与 `guide` |
 
 ## 仿真与复现
 

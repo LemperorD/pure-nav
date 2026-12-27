@@ -78,6 +78,20 @@ PnP 使用已知三维点及对应像素求相机相对物体的姿态。当前�
 
 验证应使用独立距离/姿态真值，按距离和倾角分组；再固定物体转云台，检查世界系位置是否稳定。符五点初始化有独立合同，不应直接套装甲板物点排列。
 
+## 公式与代码逐项对应
+
+下表将平面四点凸性校验、IPPE 候选求解、物理筛选与相机到世界系变换逐项映射到源码实现：
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 内参、畸变与尺寸校验 | 验证 \(K\) 末行 `[0,0,1]` 及正定焦距 | `src/auto_aim/predictor/armor_pose.cpp` | `estimateArmorPose` | 要求 `fx, fy > 0`、`size_m` 正有限、`max_reprojection_error_px > 0`；`distortion` 仅允许空或 4/5/8/12/14 长度有限向量 |
+| 凸四边形与固定点序校验：<br>\(\text{cross}_i=(c_{i+1}-c_i)\times(c_{i+2}-c_{i+1}) < 0\) | \(c_i\) 为像素角点（左上→左下→右下→右上） | `src/auto_aim/predictor/armor_pose.cpp` | `estimateArmorPose` 内 `cross`, `sign` | 拒绝 `\lvert cross \rvert < 1e-4`、符号翻转或 `sign >= 0`（在图像 y 轴向下约定下须为负有向面积） |
+| 平面物点定义与 IPPE 求解：<br>\(P_i=(\pm w/2, \pm h/2, 0)^T\) | \(w,h\) 为 `size_m[0]/2`, `size_m[1]/2` | `src/auto_aim/predictor/armor_pose.cpp` | `object`, `cv::solvePnPGeneric(..., cv::SOLVEPNP_IPPE)` | 物点顺序严格对应 `[-w,-h,0], [-w,h,0], [w,h,0], [w,-h,0]`；调用 `solvePnPGeneric` 获取多组旋转/平移候选 |
+| 物理合法性与法向筛选：<br>\(t_z > 0\)，\(r_z \cdot t > 0\)，\((R P_i + t)_z > 0\) | \(r_z = R_{:,2}\) 为板系 +z 轴（指向车内） | `src/auto_aim/predictor/armor_pose.cpp` | `cv::Rodrigues`, `r`, `t`, `positive_depth` | 拒绝相机后方解、法向背离光心解及任一物点深度非正的候选；异常捕获 `cv::Exception` 返回 `nullopt` |
+| 重投影 RMS 择优：<br>\(e=\sqrt{\frac{1}{4}\sum_{j=0}^3 \lVert \hat{z}_j - z_j \rVert_2^2} \le e_{\max}\) | \(\hat{z}_j\) 为重投影像素；\(e_{\max}\) 为 `max_reprojection_error_px` | `src/auto_aim/predictor/armor_pose.cpp` | `cv::projectPoints`, `best_error`, `ArmorPose` | 遍历所有物理合法候选取最小 RMSE 者，构造 `ArmorPose{t, Quaterniond(r).normalized(), error}` |
+| 整车/前哨板世界系变换 | 相机→云台→底盘→世界系及法向门限 | `vehicle_product.cpp`, `special_product.cpp` | `VehicleEkfTracker::observations`, `SpecialTracker::updateOutpost` | 依据 `large_class_ids` 选大小板尺寸；拒绝水平法向 `normal.head<2>().norm() < 0.2`，取 `yaw_rad = std::atan2(normal.y(), normal.x())` |
+| 符五点独立 IPPE 初始化 | 五点菱形极点 + 共用 R 标与装甲板分离 | `src/auto_aim/autoaim_common/tracker/special_product.cpp` | `runePose`, `RunePose` | 使用 `rune_radius_m`, `rune_half_width_m`, `rune_half_height_m` 构造 5 个共面物点调用 `SOLVEPNP_IPPE`，不复用四点 `estimateArmorPose` |
+
 ## 仓库实现与配置
 
 - [src/auto_aim/predictor/armor_pose.cpp](../../../src/auto_aim/predictor/armor_pose.cpp)

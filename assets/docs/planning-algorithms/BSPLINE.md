@@ -117,6 +117,17 @@ $$
 
 `smoothing_samples` 控制输出采样密度，不是连续安全证明。用尖角、U 形障碍、窄道与短路径，比较偏离、曲率、优化失败和回退；再检查速度/加速度参考是否适合控制模型。
 
+## 公式与代码逐项对应
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 弦长参数化与控制点重采样 \(u_i = \frac{s_i}{s_{\mathrm{total}}} \in [0,1]\) | \(s_i\) 为累积折线弧长，\(M\) 为控制点数，\(p=7\) 为样条次数 | `src/common/bspline/src/bspline_optimizer.cpp` | `BSplineOptimizer::fit`、`BSplineState::parameters`、`knots` | `path.size() < 8` 时退化为 2 控制点线性段；`>= 8` 时用 `Eigen::SplineFitting::Interpolate` 插值全部航点，再按弧长均匀选取 \(M = \min(\mathrm{max\_control\_points}, n_{\mathrm{pts}})\)（至少 8）个控制点并 `Eigen::KnotAveraging` |
+| B 样条基函数与一/二阶导 \(\boldsymbol{\gamma}(u)=\sum_i N_{i,p}(u)\mathbf{P}_i\) | \(N_{i,p}(u), N'_{i,p}(u), N''_{i,p}(u)\) 为 \(p\) 次基及其导数 | `src/common/bspline/src/detail/basis.cpp`、`src/common/bspline/src/detail/cost_cache.cpp` | `BasisCache::findSpan`、`BasisCache::basisDerivsAt`、`BasisCache::buildCostCache` | 按 NURBS Book A2.3 `ndu` 表算法计算钳位节点区间上的基函数及 1/2 阶导；`buildCostCache` 预先离散化为带状稀疏行 `BandRow`（`smooth_sample=50`、`esdf_sample=200`、距离项降采样至至多 256 点） |
+| 归一化多目标代价 \(J = w_s \frac{J_s}{J_{s0}} + w_d \frac{J_d}{J_{d0}} + w_e \frac{J_e}{J_{e0}}\) | \(J_s\) 为二阶导均值，\(J_d\) 为航点偏离平方和，\(J_e\) 为 ESDF 违反平方和 | `src/common/bspline/src/detail/cost_function.cpp`、`src/common/bspline/src/bspline_optimizer.cpp` | `evalTerms`、`evalCost`、`CostNormal`、`Weight` | 首尾控制点 `EndPoints` 固定，仅优化内部 \(M-2\) 个控制点；`J_s0, J_d0, J_e0 < 1e-12` 时跳过对应项归一化或置 `1.0`；仅 `grid_esdf_*` 全局路径会注入 `esdf_distance`，纯 `jps_bspline` / `astar_bspline` 不传 ESDF |
+| 解析梯度与 ESDF 双线性插值 \(\nabla_{\mathbf{P}} J_e = -2\frac{w_e}{J_{e0}}\sum (d_{\mathrm{safe}}-d)\nabla d \cdot N\) | \(d(\mathbf{w})\) 为世界坐标有符号距离，\(\nabla d\) 为空间梯度 | `src/common/bspline/src/detail/cost_function.cpp`、`src/common/bspline/src/detail/esdf_utils.cpp` | `computeGradient`、`esdfDistanceAt`、`esdfGradientAt` | 格坐标 \(\mathbf{p}\) 经 `wx = px * esdf_res + esdf_ox` 转世界坐标后做双线性插值；若未传入 `esdf_gradient_x/y`，回退到步长 `esdf_res` 的中心差分 |
+| 走廊盒约束共轭梯度下降 \(\beta_{\mathrm{PR}} = \max\bigl(0,\ \frac{\mathbf{g}_{\mathrm{new}}\cdot(\mathbf{g}_{\mathrm{new}}-\mathbf{g})}{\lVert\mathbf{g}\rVert}\bigr)\) | \(\mathbf{g}\) 为内部控制点梯度，\(\mathrm{corr}\) 为走廊半宽（格元） | `src/common/bspline/src/detail/gradient_descent.cpp` | `gradientDescent`、`evalclamped` | 采用回溯线搜索（初始步长 `iter_step = 2.0` 格，最多折半 30 次）、`gtol = 1e-7`、`patience = 30`；`evalclamped` 将每个内点钳位在初始值 \(\pm\mathrm{corridor\_halfwidth}\) 内（首末邻近内点上限 `0.5` 格） |
+| 螺旋脱障投射与曲率输出 \(\kappa(u) = \frac{\lvert x'y'' - y'x''\rvert}{(x'^2 + y'^2)^{3/2}}\) | \(\kappa(u)\) 为参数曲线几何曲率 | `src/common/bspline/src/bspline_optimizer.cpp`、`src/common/bspline/src/detail/grid_utils.cpp` | `BSplineOptimizer::optimize`、`projectPointToFree`、`curvatureAt` | 优化后若注入 `costmap_data`，用半径 `1..8` 螺旋搜索把落入障碍（`cost >= 253`）的控制点与采样点投射到自由格，并对间距 `> 0.5` 格的线段做最多 8 轮加密投射；`factory.cpp` 再用 `TerrainGuard::segment` 复核，失败回退安全折线 |
+
 ## 仓库实现与配置
 
 - [src/common/bspline/src/detail/basis.cpp](../../../src/common/bspline/src/detail/basis.cpp)

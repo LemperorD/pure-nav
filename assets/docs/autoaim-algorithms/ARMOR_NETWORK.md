@@ -105,6 +105,22 @@ RGB/BGR、归一化、通道布局与精度必须与模型训练/导出一致。
 
 原始 YOLO 论文介绍单阶段检测思想，不是本项目 RobotPilots V5/V8 四点/五点模型的精确架构说明，也不提供此处类别映射的依据。具体合同以本地模型资源和检测接入文档为准。
 
+## 公式与代码逐项对应
+
+下表将神经网络关键点检测的预处理、推理后端、张量解码、坐标还原与 NMS 逐项映射到源码实现：
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 配置与张量契约校验 | NCHW 输入与三类输出形状约束 | `src/auto_aim/detector/armor_network.cpp` | `validate`, `validateInputShape`, `validateOutputShape`, `elementCount` | V5 要求 `[1,N,22]`、V8 要求 `[1,21,N]`、RuneV8 要求 `[1,18,N]`；`input_scale` 限 `(0,1]`，防止维度溢出 |
+| Letterbox 缩放与补边：<br>\(s=\min(W_n/W, H_n/H)\)，\(p_x=\lfloor(W_n-\text{round}(W s))/2\rfloor\) | \(W,H\) 原图尺寸；\(W_n,H_n\) 网络输入尺寸；\(s\) 缩放；\(p_x,p_y\) 补边偏移 | `src/auto_aim/detector/armor_network.cpp` | `preprocess`, `NetworkInput::scale`, `pad_x`, `pad_y`, `origin_width`, `origin_height` | Mono/BGR 先转 RGB 后 `cv::resize(..., INTER_LINEAR)`；输出缓冲预填 `124 * input_scale`，写入 NCHW 时逐通道乘 `input_scale` |
+| 同步前向推理与 FP16 桥接 | 三类推理后端共用的张量推理接口 | `onnxruntime_engine.cpp`, `openvino_engine.cpp`, `tensorrt_engine.cpp`, `armor_network.cpp` | `OnnxRuntimeEngine::infer`, `OpenVinoEngine::infer`, `TensorRtEngine::infer`, `floatToHalf`, `halfToFloat` | 输入输出均为自有缓冲；ONNX Runtime 与 TensorRT 支持模型端口 FP16/FP32 自动转换，OpenVINO 通过 `PrePostProcessor` 桥接 `f32` |
+| 装甲板 V5/V8 解码与过滤：<br>\(\sigma(z)=\frac{1}{1+e^{-z}}\)（V5）或 \(\max_c s_c\)（V8） | \(z\) 为 V5 总体 logit（索引 8）；\(s_c\) 为 V8 类别分支分数 | `src/auto_aim/detector/armor_network.cpp` | `postprocess`, `ArmorModel::kRobotPilotsV5`, `kRobotPilotsV8`, `ArmorDetection` | V5 颜色/类别偏移为 `9`/`13`；V8 为 `0`/`4`；丢弃非有限值、置信度越界、`color_id == 3`（紫色）及不匹配 `target_color` 的候选 |
+| 符五点解码与关键点门限 | 3 类分数与 5 个 \((x,y,\text{score})\) 关键点 | `src/auto_aim/detector/armor_network.cpp` | `postprocess`, `ArmorModel::kRobotPilotsRuneV8`, `NetworkOptions::keypoint_threshold` | 偏移 `3 + 3*p` 读取 5 点；要求 5 点得分均在 `[keypoint_threshold, 1]` 且还原坐标严格位于原图内 |
+| Letterbox 逆映射：<br>\(u=(u_n-p_x)/s\)，\(v=(v_n-p_y)/s\) | \((u_n,v_n)\) 网络坐标；\((u,v)\) 原图像素坐标 | `src/auto_aim/detector/armor_network.cpp` | `postprocess` 内角点循环与 `bounds` | 装甲板 4 点偏移 `(v5 ? 0 : 13) + p*2`，要求落在原图闭区间且外接框宽高严格为正 |
+| 装甲板 IoU NMS：<br>\(\text{IoU}=\frac{\lvert A\cap B\rvert}{\lvert A\cup B\rvert} \le \text{nms\_threshold}\) | \(A,B\) 为关键点最小外接轴对齐矩形 | `src/auto_aim/detector/armor_network.cpp` | `bounds`, `iou`, `postprocess` | 按 `confidence` 降序稳定排序后执行跨类别抑制，避免同板类别/颜色抖动重检，最多保留 `max_detections` 个 |
+| 符中心距离去重：<br>\(\lVert c_A - c_B \rVert_2 \ge \text{rune\_nms\_distance\_px}\) | \(c_A,c_B\) 为点 `{0,1,3,4}` 的均值坐标 | `src/auto_aim/detector/armor_network.cpp` | `postprocess` 内 `center` 闭包与 `rune_nms_distance_px` | 故意排除共用的点 2（R 标），防止不同扇叶因共用 R 点被外接框 IoU 错误合并 |
+| 产品封装与失败隔离 | 将解码结果转换为 `DetectionFrame` | `src/auto_aim/autoaim_common/detector/neural_product.cpp` | `NeuralDetector::detect`, `CudaDetector`, `OnnxRuntimeDetector`, `OpenVinoDetector` | 校验 `core::Image` 格式与步长；由关键点极值计算 `bounding_box`；任一异常清空 `detections` 并保持 `kInvalid` |
+
 ## 仓库实现与配置
 
 - [src/auto_aim/detector/armor_network.cpp](../../../src/auto_aim/detector/armor_network.cpp)

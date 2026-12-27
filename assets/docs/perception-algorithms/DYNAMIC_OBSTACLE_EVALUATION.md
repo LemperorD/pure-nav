@@ -1,4 +1,41 @@
-# 动态障碍物检测：滑窗运动学模型与配对 GPU 雷达消融评估
+# 动态障碍物检测：滑窗运动学模型、M-Detector 融合与消融评估
+
+## 先读来源：论文与实现关系
+
+- [R. E. Kalman, A New Approach to Linear Filtering and Prediction Problems (1960)](https://doi.org/10.1115/1.3662552)：常速度卡尔曼状态估计理论背景。
+- [H. Wu et al., Moving Event Detection from LiDAR Point Streams (2024)](https://www.nature.com/articles/s41467-023-44554-8)：前端 M-Detector 遮挡动态点分割论文，详见 [M-detector 专题](M_DETECTOR.md)。
+
+> **实现状态：已原生接入 `DynamicPipeline` + `DynamicTracker`，支持 `hybrid`（默认，M-Detector 前景 + 聚类融合）、`cluster_tracker` 与 `m_detector` 三种模式。**
+
+## 参数概要
+
+配置文件位于 [dynamic_tracker.yaml](../../../config/perception/dynamic_tracker.yaml) 与 [m_detector.yaml](../../../config/perception/m_detector.yaml)。
+
+| 原样参数名 / 符号 | 默认或示例 | 具体意义与作用 |
+|---|---|---|
+| `confirmation` | `window` | 候选航迹确认模式：`legacy` / `current` / `window` |
+| `cluster_resolution_m` | `0.25` | 欧式体素连通聚类栅格步长（m） |
+| `min_cluster_points` | `6` | 候选簇最小点数门限，滤除墙边离散微簇 |
+| `min_speed_mps` / `max_speed_mps` | `0.15 / 5.0` | 有效运动目标水平速度区间（m/s） |
+| `confirmation_min_hits` / `confirmation_min_span_s` | `3 / 0.18` | 滑窗确认最小帧数与时间跨度（s）；`hybrid` 命中 M-Detector 前景时可加速确认 |
+| `confirmation_min_displacement_m` / `direction_consistency_min` | `0.09 / 0.75` | 滑窗净位移（m）与方向一致性下限 |
+| `regression_rms_max_m` | `0.06` | 线性轨迹回归残差 RMS 上限（m） |
+| `max_static_frames` / `max_lost_frames` | `3 / 12` | 连续静止撤销帧数与丢失删除帧数 |
+
+### 概括性的调参顺序
+
+先在静止场地验证静态误检为 0（调整 `min_cluster_points` 与 `regression_rms_max_m`），再在真实移动步兵场景调节 `confirmation_min_span_s`、`confirmation_min_displacement_m` 与 `m_detector.yaml` 遮挡门限以压缩首次检测延迟。
+
+## 输入输出的数学合同
+
+| 边界 | 数据与语义 |
+|---|---|
+| 输入 | `core::TerrainInput`（地图/里程计系配准扫描 \(\mathcal P_k^W\)、本车位姿 `state`、同帧雷达原点 `sensor_pose`）。 |
+| 输出 | 已确认的 `std::vector<core::DynamicObstacle>`（含公开 `track_id`、位置、速度、包围半径、有效截止时间）及 `DynamicPipeline::lastMovingPoints()` 运动前景点云。 |
+
+### 参数怎样进入计算
+
+`cluster_resolution_m` 与 `min_cluster_points` 控制体素连通聚类输入；`confirmation_*`、`direction_consistency_min` 与 `regression_rms_max_m` 进入滑窗最小二乘确认门控；`measurement_noise_m` 与 `process_noise_mps2` 进入二维常速度卡尔曼增益与外推协方差。
 
 ## 1. 问题定义
 
@@ -91,3 +128,13 @@ $$
 
 - 受控仿真夹具中静态背景噪声极低，因此基线 `L0` 在 `E2-A2/A3/A4` 上亦未触发误报；`R0` 对往复抖动与竖直漂移的抑制优势由 `test_dynamic_tracker` 单元测试和 `rmul_2026` 静态回归共同保证。
 - 真实赛场下由于点云运动畸变、地面反光与多车贴身对抗，仍需在实车录包（`run/recordings/`）上使用 `dynamic_replay` 做离线回放复核（**[尚待确认]**）。
+
+## 公式与代码逐项对应
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 栅格连通聚类与自车包络过滤：\(0.12 \le z - z_{\mathrm{ego}} \le 2.0\,\text{m}\)，\(N_c \ge N_{\min}\)，\(R_c \le R_{\max}\)，水平距自车 \(\ge \frac{1}{2}\sqrt{L^2+W^2} + m_{\mathrm{safe}}\) | \(N_{\min}\) 为 `min_cluster_points`（默认 `6`），\(R_{\max}\) 为 `max_object_radius_m`（`0.6` m），\(L, W, m_{\mathrm{safe}}\) 取自 `input.robot` | [dynamic_tracker.cpp](../../../src/navigation/perception/terrain/dynamic_tracker.cpp) / [dynamic_tracker.hpp](../../../src/navigation/perception/terrain/dynamic_tracker.hpp) | `DynamicTracker::cluster`、`DynamicTrackerOptions`、`Detection` | 按 `cluster_resolution_m`（`0.25` m）分桶后做 8-邻域 BFS 聚类；先聚类再滤除自车包络，防止墙边按距截断造成质心漂移；输出半径追加 `0.25` m。 |
+| 可选前景分割与 `kHybrid` 匹配：精确匹配 XYZ 且 \(m \ge 3\)、\(5m \ge N_c\) 置 `moving_support = true` | \(m\) 为簇内命中 M-detector 前景的点数，\(N_c\) 为簇总点数 | [dynamic_pipeline.cpp](../../../src/navigation/perception/terrain/dynamic_pipeline.cpp) / [dynamic_tracker.cpp](../../../src/navigation/perception/terrain/dynamic_tracker.cpp) | `DynamicPipeline::update`、`MotionSegmentationMode`、`DynamicTracker::matchForeground` | `kMDetector` 仅跟踪前景点云；`kHybrid` 跟踪全扫描，匹配到前景证据时仅将确认门槛放宽至 `min_hits <= 2`、`min_span_s <= 0.05`、`min_displacement_m <= 0.06`。 |
+| 滑窗最小二乘与六项确认判据：\(\hat{\mathbf v}_{xy} = \frac{\sum \tau_i(\mathbf p_i - \bar{\mathbf p})}{\sum \tau_i^2}\)，\(C = \frac{D}{\max(L,\epsilon)}\)，\(e_{\mathrm{rms}} = \sqrt{\frac{1}{n}\sum\lVert\mathbf p_i-(\bar{\mathbf p}+\hat{\mathbf v}_{xy}\tau_i)\rVert_2^2}\) | \(\tau_i = t_i - \bar t\)，\(D = \lVert\mathbf p_n-\mathbf p_1\rVert_2\)，\(L = \sum\lVert\mathbf p_i-\mathbf p_{i-1}\rVert_2\) | [dynamic_tracker.cpp](../../../src/navigation/perception/terrain/dynamic_tracker.cpp) / [dynamic_tracker.hpp](../../../src/navigation/perception/terrain/dynamic_tracker.hpp) / [dynamic_tracker.yaml](../../../config/perception/dynamic_tracker.yaml) | `evaluateMotionEvidence`、`DynamicTracker::updateWindow`、`TrackCandidate`、`MotionEvidence` | 当时间不严格递增、\(\Delta T \le 0\) 或观测少于 2 帧时直接返回未确认；分母 \(\sum\tau_i^2 \le 10^{-9}\) 时速度置零；晋升前不分配 `track_id` 也不输出。 |
+| 静态体素支持率消融（`R2`）：\(R_{\mathrm{static}} = \frac{N_{\mathrm{stable}}}{N_c} > \tau_{\mathrm{support}}\) 时抑制新航迹晋升 | 稳定体素需观测帧数 \(\ge\) `min_observation_frames` 且跨时 \(\ge\) `min_duration_s` | [dynamic_tracker.cpp](../../../src/navigation/perception/terrain/dynamic_tracker.cpp) / [dynamic_tracker.hpp](../../../src/navigation/perception/terrain/dynamic_tracker.hpp) | `DynamicTracker::voxelKey`、`isStableVoxel`、`computeStaticSupport`、`updateStaticVoxels`、`StaticSupportOptions` | 先查历史、后更新本帧，并对已确认/高速候选周边 `radius_m + 0.25` m 内的未建体素作排除防拖尾；YAML 默认 `static_support.enabled: false`。 |
+| 匈牙利匹配与常速度卡尔曼跟踪：\(\mathbf x_{k\mid k-1} = \mathbf F\mathbf x_{k-1}\)，\(\mathbf P \leftarrow (\mathbf I-\mathbf K\mathbf H)\mathbf P(\mathbf I-\mathbf K\mathbf H)^\top + \mathbf K\mathbf R\mathbf K^\top\) | \(\mathbf x = [\mathbf p^\top, \mathbf v^\top]^\top \in \mathbb R^6\)，过程噪声 \(\mathbf Q\) 由 `process_noise_mps2` 离散化生成 | [dynamic_tracker.cpp](../../../src/navigation/perception/terrain/dynamic_tracker.cpp) / [dynamic_tracker.hpp](../../../src/navigation/perception/terrain/dynamic_tracker.hpp) | `assignTracks`、`DynamicTracker::predict`、`updateWithMeasurement`、`consistentVelocity`、`output` | `assignTracks` 过滤门限外检测后求最小权匹配；`output` 仅用水平速度 \(\lVert\mathbf v_{xy}\rVert_2 \ge v_{\min}\) 判定静止，一旦 `still_frames > 0` 立即停止输出，超过 `max_static_frames` / `max_lost_frames` / `max_coast_s` 删除。 |

@@ -95,6 +95,17 @@ $$
 
 `cruise_speed_mps` 影响时间参考；`max_cell_age_s` 控制证据新鲜度；分辨率和车体余量决定可行空间。分别测试角点、窄门、加权带、离格中心起点以及失效证据，比较可达性、代价和耗时。
 
+## 公式与代码逐项对应
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 优先队列排序键 \(f(n) = g(n) + h(n)\) | \(g(n)\) 为起点到跳点 \(n\) 的累计代价，\(h(n)\) 为启发估计 | `src/navigation/planner/jps/src/jps_algorithm.cpp`、`include/jps_planner/jps_node.hpp` | `JPSAlgorithm::generatePath`、`SearchNode`、`JPSState::open_list_` | `Comp` 按 `a->f > b->f` 构造小顶堆；节点通过 `unique_ptr` 存在 `nodes_` 中保证 `parent` 指针稳定，弹出后标记 `closed = true` |
+| 欧氏启发与段长代价 \(h = w_h\sqrt{\Delta x^2 + \Delta y^2}\)、\(d = w_e\sqrt{\Delta x^2 + \Delta y^2}\) | \(w_h\) 为启发权重，\(w_e\) 为几何距离权重 | `src/navigation/planner/jps/src/detail/jps_obstacle.cpp`、`include/jps_planner/jps_node.hpp` | `JPSAlgorithm::heuristic`、`JPSAlgorithm::euclideanCost`、`JPSConfig` | 默认 `w_heuristic_cost = 1.0`、`w_euc_cost = 1.0`；使用 `std::hypot` 保证 8 连通网格下欧氏下界可采纳 |
+| 地形加权代价 \(s(c) = \frac{(26 + 0.9c)^2}{252^2},\ t(c) = w_t\, s(c)\) | \(c \in [0, 252]\) 为原始 costmap 值，\(w_t\) 为地形权重 | `src/navigation/planner/jps/src/detail/jps_obstacle.cpp`、`src/navigation/planner/jps/src/detail/jps_jump.cpp` | `scaledCost`、`traversalCost`、`jump(..., acc)` | 默认 `w_traversal_cost = 10.0`；`jump` 沿方向推进时逐格累加 `acc += traversalCost(c, getCost(s, nx, ny))`，非均匀代价下不再保留经典 JPS 严格最优性证明 |
+| 步进许可与单侧贴角规则 \((x+dx, y) \lor (x, y+dy)\) 可通行 | \((dx, dy) \in \{-1,0,1\}^2\) 为单位步方向 | `src/navigation/planner/jps/src/detail/jps_obstacle.cpp`、`src/navigation/planner/jps/src/jps_algorithm.cpp` | `isTraversable`、`isObstacle`、`canStep`、`detourCornerHuggingDiagonals` | `INSCRIBED_COST = 253`、`UNKNOWN_COST = 255`（由 `allow_unknown` 控制）；`canStep` 允许单侧贴障碍斜穿以配合 JPS 裁剪，随后由 `detourCornerHuggingDiagonals` 在路径层改写为正交绕角 |
+| 自然邻居裁剪与强制邻居检测 | 水平 \(\mathrm{obs}(x,y\pm 1)\land\neg\mathrm{obs}(x+dx,y\pm 1)\)；垂直/对角同理 | `src/navigation/planner/jps/src/detail/jps_neighbor.cpp` | `pruneNeighbors`、`hasForcedNeighbor`、`hasForcedNeighborHoriz` / `Vert` / `Diag` | 有父节点时先按归一化方向 `(pdx, pdy)` 保留自然方向，再附加强制邻居方向；对角跳跃内部通过水平/垂直递归 `jump` 判定分量跳点 |
+| 跳点松弛 \(g_{\mathrm{new}} = g(u) + \mathrm{acc} + d(u, v)\) | `acc` 为跳跃段累计地形代价，\(d(u,v)\) 为欧氏段长 | `src/navigation/planner/jps/src/jps_algorithm.cpp`、`src/navigation/planner/jps/src/detail/jps_jump.cpp` | `identifySuccessors`、`generatePath`、`backtracePath` | 对非闭节点若 `tentative_g < succ->g`，更新 `g/h/f/parent` 并入队；注意 `jump` 对角分量探测分支使用 `dummy_h` / `dummy_v`，对角点处 `acc` 仍为实际直线/对角累计值 |
+
 ## 仓库实现与配置
 
 - [src/navigation/planner/jps/src/jps_algorithm.cpp](../../../src/navigation/planner/jps/src/jps_algorithm.cpp)

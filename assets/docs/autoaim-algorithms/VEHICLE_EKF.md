@@ -111,6 +111,20 @@ cx、cy、zA 分别按当前速度传播，θ←θ+ωΔt；半径与高差用小
 
 本模型是仓库自有建模，引用通用 EKF/PnP 理论，不把它归因于某篇未核实的战队方案。
 
+## 公式与代码逐项对应
+
+下表将 11 维整车状态、单板先验交叉初始化、四面非线性观测与全局关联更新逐项映射到源码实现：
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 11 维状态与单板交叉先验：<br>\(c_x=p_x+r\cos\psi\)，\(c_y=p_y+r\sin\psi\)，\(P_0=J_0 \Sigma_0 J_0^T\) | `state_` 为 \([c_x,v_x,c_y,v_y,z_A,v_z,\theta,\omega,r_A,r_B,\Delta h]^T\) | `src/auto_aim/predictor/vehicle_ekf.cpp` | `VehicleEkf::initialize`, `state_`, `covariance_`, `transform` | 用 `initial_radius_m` 建面 0，经 `transform` 把 `position_std_m`、`yaw_std_rad` 与 `initial_radius_std_m` 交叉耦合到 \(c_x,c_y\)，防止单板把未知半径误锁死 |
+| 运动预测与过程噪声：<br>\(x^-=Fx\)，\(P^-=FPF^T+Q\) | 平移用 `acceleration_std`，角运动用 `angular_acceleration_std`，几何用 `geometry_process_std` | `src/auto_aim/predictor/vehicle_ekf.cpp` | `VehicleEkf::predict`, `wrap` | 对索引 `{0,2,4,6}` 构造连续白噪声积分块，对 `{8,9,10}` 施加 \(\sigma_g^2 \Delta t\) 随机游走；`state_[6]` 归一化并清零 `observed_mask_` |
+| 四面几何与观测雅可比：<br>\(h_i(x)=\begin{bmatrix}c_x-r_i\cos\phi_i\\c_y-r_i\sin\phi_i\\z_A+(i\bmod 2)\Delta h\\\phi_i\end{bmatrix}\)，\(\phi_i=\theta+\frac{i\pi}{2}\) | \(r_i\) 偶面取 `state_[8]`、奇面取 `state_[9]`；\(\Delta h\) 为 `state_[10]` | `src/auto_aim/predictor/vehicle_ekf.cpp` | `VehicleEkf::armor`, `VehicleEkf::jacobian` | 雅可比 `h` 填入 \(\partial p_x/\partial\theta=r_i\sin\phi_i\)、\(\partial p_y/\partial\theta=-r_i\cos\phi_i\)、\(\partial p_x/\partial r_i=-\cos\phi_i\)、\(\partial p_y/\partial r_i=-\sin\phi_i\) 及 `h(2,10)=face%2` |
+| 三重门控与全局一对一关联：<br>\(d^2=r^T S^{-1} r \le \text{gate\_mahalanobis\_sq}\) | \(r=z-h_i(x^-)\)，\(r_3\) 经 `wrap` 到 \([-\pi,\pi)\) | `src/auto_aim/predictor/vehicle_ekf.cpp` | `VehicleEkf::update`, `search` | 过滤 `observed_mask_` 已占位面及错类/错色观测；先校验 `gate_distance_m` 与 `gate_yaw_rad`，再 `LDLT` 求马氏距离；DFS 搜索四面最大匹配数下的最小总代价 |
+| Joseph 更新与物理边界拒绝：<br>\(P^+=(I-KH)P^-(I-KH)^T+KRK^T\) | `physical(next)` 校验半径与高差上下界 | `src/auto_aim/predictor/vehicle_ekf.cpp` | `VehicleEkf::correct`, `physical`, `measurementCovariance` | `LDLT` 求解卡尔曼增益 `k`；若新状态超出 `[min_radius_m, max_radius_m]` 或 `\lvert \Delta h\rvert > max_height_difference_m` 则整步回滚不提交 |
+| 几何可观测性与就绪判定 | 两组真实量测次数与方差双门限 | `src/auto_aim/predictor/vehicle_ekf.cpp` | `VehicleEkf::geometryReady`, `observationCounts` | 分别检查 `observation_counts_[0/1] >= min_geometry_observations` 且 `covariance_(8,8)/(9,9) <= radius_ready_std_m^2`、`(10,10) <= height_ready_std_m^2` |
+| 接入层量测提取、只读外推与输出 | 过滤非四板类别 0..5 并维护生命周期 | `src/auto_aim/autoaim_common/tracker/vehicle_product.cpp` | `VehicleEkfTracker::observations`, `update`, `predict`, `output` | `update` 建轨后立即 `erase(seed)` 避免同帧重复更新；`predict` 在副本 `forecast = filter_` 上推进并调用 `armor`/`armorVelocity`，不修改在线状态 |
+
 ## 仓库实现与配置
 
 - [src/auto_aim/predictor/vehicle_ekf.cpp](../../../src/auto_aim/predictor/vehicle_ekf.cpp)

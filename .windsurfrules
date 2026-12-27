@@ -1,6 +1,6 @@
 # Windsurf 指令
 
-仓库开发规范见 AGENT.md，项目入口见 README.md。
+仓库开发规范见 AGENTS.md，项目入口见 README.md。
 
 修改或排查 SLAM、雷达驱动、时间同步、录包、调参相关代码/配置前，必须先读
 assets/docs/guides/SLAM_DEBUGGING.md。其中记录了雷达频率实测、实验数据录制、

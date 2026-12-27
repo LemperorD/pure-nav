@@ -89,6 +89,17 @@ s→a 代价 2，a→g 代价 8；s→b 代价 5，b→g 代价 1。先找到经
 
 手工构造可达、断路、不同代价和重复队列案例；把结果与穷举小图比较。先保证图模型正确，再讨论搜索速度。
 
+## 公式与代码逐项对应
+
+> **实现定位说明：** 本页算法在仓库中仅作**理论对比与最短路基线参考**，`src/navigation/nav_common/planner/factory.cpp` 的 `supported()` 列表与 `src/` 中均不存在独立的 `dijkstra` 工厂后端。下表给出各理论公式与仓库中最接近的图搜索机制（`astar_planner::generatePath` 令 \(h \equiv 0\) 时的等价结构）的对应关系。
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件（最接近等价实现） | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 图与非负代价初始化 \(D(s)=0,\ D(v)=+\infty\ (v\ne s)\) | \(s\) 为起点，\(D(v)\) 为最短路距离估计 | `src/navigation/planner/astar/src/astar_algorithm.cpp`、`src/navigation/nav_common/planner/factory.cpp` | `astar_planner::generatePath`、`distance`、`Planner::plan` | `factory.cpp` 经 `TerrainGuard::point` 过滤后构造栅格 `costs`；`generatePath` 用 `std::vector<double> distance(costs.size(), infinity())` 与 `distance[start] = 0` 完成等价初始化 |
+| 无启发优先队列排序 \(f(v) = g(v)\ (h \equiv 0)\) | 按当前已知最小累计代价 \(g(v)\) 弹出节点 | `src/navigation/planner/astar/src/astar_algorithm.cpp` | `Entry{f, g, id}`、`std::priority_queue<Entry> open`、`heuristic` | 仓库实际实现采用 Octile 启发 `f = g + heuristic(x, y)`；若将 `heuristic(x, y)` 设为 `0`，则 `Entry` 严格按 `g` 排序，并通过 `current.g != distance[current.id]` 跳过堆中过时项，行为即退化为 Dijkstra |
+| 邻边松弛 \(D(v) \leftarrow \min\bigl(D(v),\ D(u) + c(u,v)\bigr)\) | \(c(u,v) \ge 0\) 为非负边权 | `src/navigation/planner/astar/src/astar_algorithm.cpp` | `generatePath` 主循环、`parent` | 8 邻接扩展，正交步长 `1.0`、对角步长 `std::sqrt(2.0)`，禁止对角切角 `(!free(x + dx, y) \|\| !free(x, y + dy))`；注意 `generatePath` 仅用 `costs < 253` 判自由，未将多级地形代价加入 `c(u,v)`（多级地形代价目前在 `jps_obstacle.cpp` 的 `traversalCost` 中累加） |
+| 目标确定与路径回溯 | 首次以最小有效代价出队时回溯 `parent` | `src/navigation/planner/astar/src/astar_algorithm.cpp` | `generatePath`（`current.id == goal` 分支） | 非负边权下首次出队即保证最优，沿 `parent[id]` 逆向输出格心 `(x + 0.5, y + 0.5)` 后反转 |
+
 ## 仓库实现与配置
 
 当前没有可选择的产品；本页用于理解算法取舍与后续设计。

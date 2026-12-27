@@ -88,6 +88,16 @@ $$
 
 固定随机种子复现实验，再跨多个种子统计成功率、路径长度、首次解时间与内存；检查每条返回边，而非只看离散树节点。
 
+## 公式与代码逐项对应
+
+> **实现定位说明：** 本页算法在仓库中仅作**理论与高维随机采样对比**，`src/navigation/nav_common/planner/factory.cpp` 的 `supported()` 列表与 `src/` 中均不存在 `rrt` 工厂后端。仓库全局与局部几何路径搜索采用确定性网格 JPS，局部随机采样思想仅体现在 `grid_esdf_mppi` 规划器中。
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件（最接近等价实现） | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 状态空间随机采样 \(\mathbf{q}_{\mathrm{rand}} \leftarrow \operatorname{Sample}(\mathcal{C})\) | \(\mathcal{C}\) 为连续配置空间 | `src/navigation/planner/jps/src/jps_algorithm.cpp`、`src/navigation/planner/mppi/src/mppi.cpp` | `JPSAlgorithm::generatePath`、`sampleMppi`、`std::mt19937 rng(42)` | 全局/局部引导搜索不使用随机树采样，而是使用确定性二维栅格 JPS；局部层 `sampleMppi` 使用固定随机种子 `42` 对 20 步速度序列做高斯扰动（`noise` 与横向镜像 `mirror`）采样 |
+| 最近邻与定长扩展 \(\mathbf{q}_{\mathrm{new}} \leftarrow \operatorname{Steer}(\mathbf{q}_{\mathrm{near}}, \mathbf{q}_{\mathrm{rand}}, \eta)\) | \(\eta\) 为最大单步扩展步长 | `src/navigation/planner/jps/src/detail/jps_jump.cpp`、`src/navigation/planner/mppi/src/mppi.cpp` | `JPSAlgorithm::jump`、`sampleMppi` (`rollout`, `speedLimit`) | 对应到 JPS 中沿自然/强制方向跳跃寻找跳点后继；在 `sampleMppi` 中则沿参考速度序列按 `kDt = 0.1` s 和 `speedLimit` 投影限幅前向推演 20 步 |
+| 局部边碰撞检查 \(\operatorname{MotionValid}(\mathbf{q}_{\mathrm{near}}, \mathbf{q}_{\mathrm{new}}) = 1\) | 沿新边连续检验车体足迹与支撑可行性 | `src/navigation/nav_common/terrain_guard.hpp`、`src/navigation/planner/grid_local/src/grid_local.cpp` | `TerrainGuard::segment`、`VolumeGuard::segment`、`safe` | 按最细地图分辨率的 `0.25` 倍沿线段插值检查 `point`（2D 地形支撑 + 3D 体素占据）与 `dynamicFreeAt`（分时动态障碍），满足连续安全复核要求 |
+
 ## 仓库实现与配置
 
 当前没有可选择的产品；本页用于理解算法取舍与后续设计。

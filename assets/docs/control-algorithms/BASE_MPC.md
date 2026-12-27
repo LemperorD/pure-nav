@@ -126,6 +126,19 @@ acados 调用部分凝聚 HPIPM 求解器。仅在成功且输出有限时执行
 
 先用已知积分器检查常值与斜坡参考，再加入速度饱和、角度环绕、目标切换和地形拒绝。记录跟踪误差、约束违反、迭代预算、长尾求解时间及近似解质量；有限迭代控制不能直接继承任意 MPC 论文的稳定性结论。
 
+## 公式与代码逐项对应
+
+下表将底盘线性 MPC 的增广离散模型、参考展开、QP 二次代价构造、速度圆盘线性化约束及 HPIPM 求解与安全复核对应到仓库 C++ 源码。
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 增广状态与离散模型：\(s_k=\begin{bmatrix}q_k\\u_{k-1}\end{bmatrix}\in\mathbb R^6\)，\(s_{k+1}=\begin{bmatrix}I_3&0\\0&0\end{bmatrix}s_k+\begin{bmatrix}\Delta t\,I_{3\times m}\\I_{3\times m}\end{bmatrix}u_k+b\) | \(q_k=[x_k,y_k,\psi_k]^\top\)；普通模式 \(m=3\)，小陀螺 \(m=2\) | [mpc.cpp](../../../src/navigation/controller/mpc_controller/mpc.cpp)、[mpc.hpp](../../../src/navigation/controller/mpc_controller/mpc.hpp) | `Solver::Problem`、`Problem::configureModel`、`Problem::solve`、`kStateSize` | 将上一步指令放入状态使相邻变化惩罚变为单步阶段代价；`k = 0` 通过 `lbx = ubx = [initial, previous]` 固定初值；小陀螺固定角速度时用仿射项 `bias = [0, 0, step_s * ω, 0, 0, ω]` 推进航向；按 `fixed_yaw_rate` 分别缓存两套 acados 问题。 |
+| 轨迹时间采样与航向展开：\(t_k=t_{\mathrm{elapsed}}+(k+1)\Delta t\)，\(\psi_k^\star=\psi_{k-1}^\star+\operatorname{remainder}(\theta_k-\psi_{k-1}^\star,2\pi)\) | \(\theta_k\) 为插值路径左法线角或终点航向；小陀螺按 \(\omega_{\mathrm{spin}}\Delta t\) 积分 | [factory.cpp](../../../src/navigation/nav_common/controller/factory.cpp) | `Controller::control`、`pathNormalHeadings`、`mpc::Reference` | 按时间而非路点序号采样；普通模式取 `r.velocity.z() = turn / step_s`（`k > 0`）；`kTimedVelocity` 模式下将参考 XY 固定为当前位置 `pose.position`，仅用 MPC 求解航向通道。 |
+| 二次代价与交叉项构造：\(Q_{k,0:3}=2\alpha\,\mathrm{diag}(w_p,w_p,w_h)\)，\(Q_{k,3:3+m}=2w_s I\)，\(R=2(w_v+w_s)I\)，\(S_{:,3:3+m}=-2w_s I\) | \(w_p,w_h,w_v,w_s\) 对应四项权重；\(\alpha\) 在终端 `k = horizon` 取 `terminal_weight` | [mpc.cpp](../../../src/navigation/controller/mpc_controller/mpc.cpp) | `Problem::configureModel`、`Problem::solve`、`trackingWeights`、`Options` | 系数 `2` 抵消 acados 标准目标中的 \(\tfrac12\)；线性梯度 `q[k] = -2 * scale * W * reference[k - 1].pose`（`k > 0`）、`r[k] = -2 * velocity_weight * reference[k].velocity`；`Options` 参数构造时校验正值与范围。 |
+| 内接 32 边形速度圆盘与角速度盒约束：\(\lvert d_i^\top u_{xy,k}\rvert\le v_{\max}\cos(\pi/32)\)，\(\lvert\omega_k\rvert\le\omega_{\max}\) | \(d_i=(\cos\theta_i,\sin\theta_i)^\top\)，\(\theta_i=\frac{i+0.5}{16}\pi\)（\(i=0,\dots,15\)） | [mpc.cpp](../../../src/navigation/controller/mpc_controller/mpc.cpp) | `kSpeedNormals`、`Problem::configureModel`、`Problem::solve` | 16 对对称半空间构成内接正 32 边形，最坏方向保守余量约 0.49%；平移约束通过 `d_ocp_qp_set_D`/`lg`/`ug` 注入，普通模式角速度通过 `idxbu`/`lbu`/`ubu` 约束。 |
+| HPIPM 求解、残差检验与输出夹紧：\(\text{tol}=\min(\mathrm{tolerance},10^{-8})\)，若 \(\lVert u_{xy}\rVert>v_{\max}\) 则按 \(v_{\max}/\lVert u_{xy}\rVert\) 缩放 | 使用 `PARTIAL_CONDENSING_HPIPM` 求解；`Solution::residual` 取 KKT 无穷范数最大值 | [mpc.cpp](../../../src/navigation/controller/mpc_controller/mpc.cpp)、[mpc.hpp](../../../src/navigation/controller/mpc_controller/mpc.hpp) | `Problem::solve`、`Solver::solve`、`Solver::previous_`、`Solution` | 仅在 `ocp_qp_solve == ACADOS_SUCCESS`、残差与全部输入有限时才提交并更新 `previous_ = solution.velocity`；对输出执行径向限速和角速度钳位后前向积分得到 `predicted`，消除微弱数值越界；失败时 `reset()` 清零历史。 |
+| 车体系旋转、角加速度限幅与地形后验：\(v^B_{xy}=R_z(-\psi)v^W_{xy}\)，\(\lvert\omega-\omega_{\mathrm{prev}}\rvert\le 4\Delta t\) | \(4\ \mathrm{rad/s}^2\) 为 `kYawAccelerationRps2`；\(h=\max(\Delta t,\mathrm{validity\_s},0.3)\) | [factory.cpp](../../../src/navigation/nav_common/controller/factory.cpp) | `Controller::control`、`Controller::limitedYawRate`、`TerrainGuard::segment` | 求解器不含避障约束，由访问层逐段复核 `solution.predicted` 轨迹及寿命扫掠段 `pose.position + world * horizon`；若预测碰撞、超时或存在间隙则调用 `invalid()` 重置求解器并输出无效零速。 |
+
 ## 仓库实现与配置
 
 - [src/navigation/controller/mpc_controller/mpc.cpp](../../../src/navigation/controller/mpc_controller/mpc.cpp)

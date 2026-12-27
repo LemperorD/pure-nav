@@ -109,3 +109,14 @@ Release 构建，RMUL 2026 场景，起点 (−4.8, 3.5) m。直线终点 (−3.
 | --- | ---: | ---: | ---: | ---: |
 | 斜向 (−3.8, 3.0) | 5.6 | 11.91 | 33 / 57 | 20 |
 | 横向 (−4.8, 1.5) | 8.4 | 11.41 | 44 / 84 | 40 |
+
+## 公式与代码逐项对应
+
+| 原理阶段 / 数学公式 | 符号含义 | 源码文件 | 对应类 / 函数 / 变量 | 实现细节与边界 |
+| --- | --- | --- | --- | --- |
+| 参考速度序列与先验 \(\mathbf{v}_i^{\mathrm{prior}} = \frac{\mathbf{p}_i^{\mathrm{ref}} - \mathbf{p}_{i-1}^{\mathrm{ref}}}{\Delta t}\) | \(\Delta t = 0.1\,\text{s}\)，共 \(K=20\) 步（2.0 s 时域） | `src/navigation/planner/mppi/src/mppi.cpp` | `referencePath`、`speedLimit`、`sampleMppi` (`prior`, `nominal`) | 沿引导折线按 `speedLimit = min(speed, ||target - pos|| / 0.5)` 推进弧长；第 0 轮采样中心 `nominal` 初始化为 `prior`，`kSteps = 20`、`kDt = 0.1`、`kApproachTime = 0.5` |
+| 镜像高斯采样与硬限速投影 \(\mathbf{v}_i = \Pi_{B(0, v_{\lim})}\bigl(\bar{\mathbf{v}}_i + \sigma_v \boldsymbol{\epsilon}_i\bigr)\) | \(\sigma_v\) 为速度噪声标准差，\(\boldsymbol{\epsilon}_i\) 在切向/法向局部基中采样 | `src/navigation/planner/mppi/src/mppi.cpp` | `sampleMppi`、`rollout`、`std::mt19937 rng(42)` | 第 0 条样本无扰动；其余样本沿 `axis`（起点到参考终点）与 `lateral` 成对构造正向 `noise` 与横向翻转 `mirror`；速度经 `speedLimit` 径向裁剪后按 `position += kDt * v` 前向积分 |
+| 二维 ESDF 障碍惩罚 \(J_{\mathrm{obs}} = \sum_{i=0}^{K-1} c_{\mathrm{obs}}(\mathbf{p}_{i+1})\)，\(c_{\mathrm{obs}} = 4\max(0,\ 1.5\Delta_{\mathrm{grid}} - d)^2\) | \(d\) 为双线性插值有符号距离，\(\Delta_{\mathrm{grid}}\) 为栅格分辨率 | `src/navigation/planner/grid_local/src/grid_local.cpp`、`src/navigation/planner/mppi/src/mppi.cpp` | `localPlanImpl` (`obstacleCost` lambda)、`perception::signedDistance2D` | 采样点越界或所在格 `costs != 0` 时直接返回 `+\infty` 淘汰整条样本；否则用 `signedDistance2D` 双线性插值得到 `d`，当距离小于 `1.5 * res` 时按平方违约计罚 |
+| 轨迹总代价 \(S = J_{\mathrm{obs}} + \sum \bigl(8\lVert\mathbf{p}_{i+1}-\mathbf{p}_i^{\mathrm{ref}}\rVert^2 + 0.15\lVert\mathbf{v}_i-\mathbf{v}_{i-1}\rVert^2 + \lambda(\bar{\mathbf{v}}_i-\mathbf{v}_i^{\mathrm{prior}})\cdot\boldsymbol{\epsilon}_i/\sigma_v\bigr) + 24\lVert\mathbf{p}_K-\mathbf{p}_{K-1}^{\mathrm{ref}}\rVert^2\) | \(\lambda\) 为温度参数（`mppi_temperature`），\(\mathbf{v}_{-1}\) 取实测速度 | `src/navigation/planner/mppi/src/mppi.cpp` | `rollout` | 同时约束路径贴合、首步及相邻速度变化平滑、先验 KL 漂移修正（使用投影前扰动 `noise[i]`）和末端防滞后；仅软惩罚速度变化，无硬加速度限制 |
+| 信息论指数加权更新 \(\bar{\mathbf{v}}_i^{\mathrm{new}} = \frac{\sum_m w_m \mathbf{v}_{m,i}}{\sum_m w_m},\ w_m = \exp\bigl(\frac{S_{\min}-S_m}{\lambda}\bigr)\) | \(S_{\min}\) 为本轮有限代价样本的最小值 | `src/navigation/planner/mppi/src/mppi.cpp` | `weightedMean` | 跳过代价为 `+\infty` 的无效样本；减去 `minimum` 防止指数下溢（至少一条权重为 1）；循环执行 `config.iterations` 轮，无有限样本时返回空轨迹 |
+| 位姿积分与租约速度指令双复核 \(\mathbf{p}_{i+1} = \mathbf{p}_i + \Delta t\,\bar{\mathbf{v}}_i\) | 输出 21 个位姿点与 20 段分段常速指令 | `src/navigation/planner/mppi/src/mppi.cpp`、`src/navigation/planner/grid_local/src/grid_local.cpp` | `sampleMppi`、`localPlanImpl` (`safe`, `commanded`) | 不仅复核 21 点预测轨迹，还将 `valid_until_ns - now` 租约期内实际执行的分段速度积分得到 `commanded` 再次通过 `VolumeGuard`（`safe`）复核；合格才标记 `TranslationMode::kTimedVelocity`，失败不回退几何路径 |

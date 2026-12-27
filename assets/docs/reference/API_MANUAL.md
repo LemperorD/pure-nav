@@ -1463,7 +1463,7 @@ HTML 无 CDN、远程字体或在线脚本依赖，可直接打开；Ctrl+K 搜�
 
 接口改动时应更新说明源及生成器清单，再重新生成。新增公开头文件要加入清单并
 注明稳定入口还是模块扩展；不要只改生成后的附录。只改文档不要求重新运行全部
-C++ 构建；业务接口代码改动仍遵守仓库 AGENT.md 的构建验收。
+C++ 构建；业务接口代码改动仍遵守仓库 `AGENTS.md` 的构建验收。
 
 ### 12.2 模块测试与真实设备边界
 
@@ -2651,8 +2651,15 @@ namespace pure::perception {
     /// @brief 保存参数；非法参数抛 invalid_argument。
     explicit DynamicTracker(DynamicTrackerOptions options = {});
 
-    /// @brief 输入同帧世界系点云和底盘状态，返回带身份的常速度目标。
-    std::vector<core::DynamicObstacle> update(const core::TerrainInput& input);
+    /**
+     * @brief 跟踪全扫描，前景仅加速候选确认，不影响关联、滑行和静态抑制。
+     * @param[in] input 同帧世界系点云和底盘状态。
+     * @param[in] foreground 可选同帧原始点子集，仅在调用期间借用。
+     * @return 已确认的带身份常速度目标。
+     */
+    std::vector<core::DynamicObstacle> update(
+        const core::TerrainInput& input,
+        const core::PointCloudMap* foreground = nullptr);
 
     /// @brief 清空航迹、候选与静态背景，保留参数。
     void reset();
@@ -2698,11 +2705,13 @@ namespace pure::perception {
       core::Vec3d last_position{core::Vec3d::Zero()};  ///< 最近三维质心。
       double radius_m{0};                              ///< 最近聚类半径。
       double static_support_ratio{0};                  ///< 最近静态体素支持率。
-      core::DataHeader observed_header;                ///< 最近观测消息身份。
-      core::Timestamp observed_stamp_ns{0};            ///< 最近观测时刻。
+      bool moving_support{false};            ///< 最近关联的聚类有同帧遮挡证据。
+      core::DataHeader observed_header;      ///< 最近观测消息身份。
+      core::Timestamp observed_stamp_ns{0};  ///< 最近观测时刻。
     };
 
     struct Detection {
+      bool moving_support{false};       ///< 至少三个不同点且占簇内点数两成。
       core::DynamicObstacle object;     ///< 聚类检测结果。
       std::vector<core::Vec3d> points;  ///< 聚类内有限三维点。
       double static_support_ratio{0};   ///< 历史稳定静态体素支持率。
@@ -2726,6 +2735,10 @@ namespace pure::perception {
     static std::vector<Detection> cluster(const core::TerrainInput& input,
                                           const DynamicTrackerOptions& options,
                                           core::Timestamp valid_until_ns);
+    /// @brief 只匹配当前扫描原点，避免邻近的墙面或不同高度的点共享证据。
+    static void matchForeground(const core::PointCloudMap& scan,
+                                const core::PointCloudMap& foreground,
+                                std::vector<Detection>& detections);
     void predict(Track& track, core::Timestamp stamp_ns);
     void updateWithMeasurement(Track& track,
                                const core::DynamicObstacle& measurement,
@@ -3152,6 +3165,8 @@ namespace pure::app {
     core::PointCloudMap scan;             ///< 当前配准扫描，最多 20000 点。
     core::DataStatus terrain_status{core::DataStatus::kUnavailable};
     std::vector<core::DynamicObstacle> dynamic_obstacles;  ///< 当前跟踪目标。
+    core::PointCloudMap m_detector_points;  ///< M-Detector 运动前景点云。
+    std::string dynamic_source{"cluster_tracker"};  ///< 动态障碍管线模式。
     core::Trajectory global_route;  ///< 最多 2000 个全局路径点。
     core::Trajectory trajectory;    ///< 最多 2000 个局部轨迹点。
   };
@@ -3172,6 +3187,8 @@ namespace pure::app {
     std::string planner_algorithm{"grid_esdf_ego"};  ///< 两级规划使用的算法名。
     std::string controller_algorithm{"omni_pid"};    ///< 控制算法名。
     bool use_m_detector{false};  ///< 跟踪前启用 M-detector 遮挡分割。
+    perception::MotionSegmentationMode dynamic_segmentation{
+        perception::MotionSegmentationMode::kNone};  ///< 动态障碍分割模式。
     perception::DynamicTrackerOptions
         dynamic_tracker_options;  ///< 聚类跟踪器参数，来自进程配置。
     std::filesystem::path m_detector_config;  ///< 可选 M-detector 配置路径。
@@ -3285,6 +3302,7 @@ namespace pure::app {
     AutonomousModules modules_;
     core::PointCloudMap map_;
     core::PointCloudMap debug_scan_;
+    core::PointCloudMap debug_m_detector_points_;
     std::unique_ptr<core::IOccupancyMap> occupancy_mapper_;
     std::shared_ptr<const core::GridMap3D> occupancy_;
     std::shared_ptr<const core::GridMap2D>
@@ -3647,6 +3665,14 @@ namespace pure::ui {
     std::string name;   ///< ASCII 坐标系名。
     core::Pose3D pose;  ///< 相对快照参考系的完整刚体位姿，m。
   };
+  /** @brief 模块运行结果事件，供 Web 与本地 RViz 日志栏实时展示。 */
+  struct DebugEvent {
+    std::int64_t timestamp_ms{0};  ///< Unix 毫秒时间戳。
+    std::string level{"INFO"};     ///< 日志等级文本。
+    std::string component;         ///< 所属模块名。
+    std::string message;           ///< 操作执行结果说明。
+  };
+
   /** @brief 可选导航调试层；占据快照只序列化至多 20000 个已占据体素。 */
   struct SnapshotExtras {
     std::shared_ptr<const core::GridMap3D> occupancy;  ///< 只读三维占据。
@@ -3657,6 +3683,14 @@ namespace pure::ui {
     core::PointCloudMap esdf;  ///< ROG-Map 水平切片，intensity 为有符号距离 m。
     std::vector<DebugFrame> frames;  ///< 已知变换，不伪造缺失坐标系。
     core::PointCloudMap scan{};      ///< 当前配准扫描，已抽样。
+    std::vector<core::DynamicObstacle>
+        dynamic_obstacles{};                  ///< 已确认的动态障碍物航迹。
+    core::PointCloudMap m_detector_points{};  ///< M-Detector 运动前景点云。
+    std::string dynamic_source{"cluster_tracker"};  ///< 动态障碍管线模式。
+    double robot_length_m{0.62};                    ///< 车体包络长度，m。
+    double robot_width_m{0.62};                     ///< 车体包络宽度，m。
+    double robot_height_m{0.48};                    ///< 车体包络高度，m。
+    std::vector<DebugEvent> events{};               ///< 近期模块运行结果事件。
   };
   /**
    * @brief 原子发布版本 1 JSON 调试快照；失败抛异常且保留旧文件。
@@ -7159,17 +7193,36 @@ inline std::filesystem::path moduleFile(const std::filesystem::path& directory,
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <sstream>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace pure::common::log {
   /** @brief 日志等级，按详细程度到严重程度递增。 */
   enum class Level { kTrace, kDebug, kInfo, kWarn, kError, kOff };
   /** @brief 终端颜色策略；自动模式仅在 stderr 连接终端时启用颜色。 */
   enum class ColorMode { kAuto, kAlways, kNever };
+
+  /** @brief 已通过输出过滤的原始日志，时间为 Unix 纪元起的毫秒数。 */
+  struct Record {
+    std::int64_t timestamp_ms{0};
+    Level level{Level::kInfo};
+    std::string component;
+    std::string message;
+  };
+
+  /**
+   * @brief 线程安全地复制进程最近 256 条日志中符合条件的记录。
+   * @param[in] max_count 最多返回的条数，零返回空列表。
+   * @param[in] min_level 包含该等级及更高等级。
+   * @return 先筛选再取最新记录，按写入顺序排列，文本未经转义。
+   */
+  std::vector<Record> recentRecords(std::size_t max_count = 64,
+                                    Level min_level = Level::kInfo);
 
   /** @brief 日志输出配置；默认仅向终端输出 INFO 及以上日志。 */
   struct Options {
@@ -7181,6 +7234,7 @@ namespace pure::common::log {
     std::optional<Level> console_level;  ///< 终端独立等级；off 关闭终端。
     std::optional<Level> file_level;     ///< 文件独立等级；off 关闭文件记录。
     ColorMode color{ColorMode::kAuto};   ///< 只影响终端，文件始终不含颜色码。
+    bool console_component{false};  ///< 应用开启模块标签，直接配置保持旧格式。
   };
   /**
    * @brief 解析小写日志等级名称。
@@ -7199,11 +7253,24 @@ namespace pure::common::log {
   void configure(const Options& options);
   /**
    * @brief 从 PURE_NAV_LOG_* 环境变量读取公共等级、独立等级、目录和颜色。
-   * @param[in] process 进程名称；文件命名为 <process>-<pid>.log。
+   * @param[in] process 同 configureForApp()，显式指定目录时兼容旧终端和 PID
+   * 路径。
    * @throws std::invalid_argument 环境变量或进程名称无效。
    * @note 文件系统异常同 configure()，失败时保留原配置。
    */
   void configureFromEnvironment(const std::string& process);
+  /**
+   * @brief 配置带模块标签的 INFO 终端和带源码位置的 DEBUG 文件。
+   * @param[in] process 进程名，仅允许英文字母、数字、下划线和连字符。
+   * @param[in] default_log_dir 未指定 PURE_NAV_LOG_DIR 时使用，空则用
+   * run/logs。
+   * @return 本次日志绝对路径，目录环境变量为 off/none 或文件等级为 off 时为空。
+   * @throws std::invalid_argument 等级、颜色或进程名称无效。
+   * @note 文件系统异常同 configure()。尽力更新 <process>-latest.log 链接。
+   */
+  std::filesystem::path configureForApp(
+      const std::string& process,
+      const std::filesystem::path& default_log_dir = {});
   /**
    * @brief 查询指定等级是否需要输出，供宏跳过无效参数求值。
    * @param[in] level 待查询等级。
@@ -7213,12 +7280,12 @@ namespace pure::common::log {
   /**
    * @brief 同步输出一条日志，异常不会传播到调用者。
    * @param[in] level 日志等级。
-   * @param[in] component 模块名称，仅写入文件记录。
+   * @param[in] component 模块名称，终端可选择显示。
    * @param[in] message 事件描述，控制字符会转义。
    * @param[in] source 源文件路径；空指针表示未提供位置。
    * @param[in] line 源代码行号，与 source 配合使用。
    * @param[in] function 函数名称；空指针表示未提供。
-   * @note 线程安全；文件包含完整位置，终端仅显示等级与事件。
+   * @note 线程安全；文件包含完整位置，终端省略源码位置。
    */
   void write(Level level, const std::string& component,
              const std::string& message, const char* source = nullptr,
@@ -8871,6 +8938,7 @@ namespace imu_calibration {
 
 ```python
 def access_urls(host, port): ...
+def load_recent_logs(snapshot_path, limit=60): ...
 def load_snapshot(path, workspace='navigation'): ...
 class Handler(BaseHTTPRequestHandler):
     def __init__(self, *args, snapshot, parameters=None, workspace='navigation', prior_map=None, **kwargs): ...
