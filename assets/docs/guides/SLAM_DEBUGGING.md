@@ -310,6 +310,12 @@ out=$(mktemp -d)
 - 复现代码见 [filter_test.cpp](../../../src/navigation/slam/fastlio/test/filter_test.cpp)。加载 ROS Humble 环境，运行 `bash scripts/autoBuild.sh project --tests`，再执行 `ctest --test-dir build -R '^fastlio_(filter|sparse)$' -V`。两种构建的 Y 轴方差均为 0.229849。扰动 (0.2, −0.1)、中心差分步长 1e−6 时，球面雅可比差值范数从 2.18879 降为 1.1321e−10。1 行与 32 行合成观测的后验均通过检查。未验证实车轨迹影响。
 
 
+### 2026-12-27 FAST-LIO2 逐点时间、杆臂与点面更新的离线验证
+
+- 排查时先看预处理后的 `curvature`（毫秒）、帧首末时间和 IMU 时间（秒），再看 `Pose6D.offset_time`（相对帧首的秒数）。抽稀会丢掉尾点，按线提取特征也会改变点序，因此能取得原始帧末就显式传入，否则取保留点的最大偏移。跨帧右侧 IMU 只借用作插值，避免下一帧少一个样本。
+- 原版 `FAST_LIO/src/preprocess.cpp` 构造函数连续赋值两次 `disA`，而判面使用 `disA * range + disB`。学习版显式采用 `0.01 * range + 0.1` 米，合成直线能提取面点。截距是依照原注释作出的推定，未用实车标定。
+- `fastlio_pipeline` 用 0.3 米杆臂、0.1 秒内按区间中点角速度 1 rad/s 积分的三点扫描，帧末最大坐标误差为 2.69×10⁻⁹ 米。将 2 米高的合成平面抬高 4 厘米，关闭外参估计后 121 个匹配给出位置 z 为 −0.0399995 米。无重叠帧仅保留预测。这些数值只验证合成输入下的坐标、符号与时间处理，不能用于判断实车同步精度或定位精度。
+
 ### 2026-12-27 M-Detector 赛场标定、混合融合、分层日志与本地/Web RViz 调试升级
 
 - 场景 / 版本：pure-nav `main`（基于 `0c90fd0`）；覆盖 `M-detector`、`DynamicPipeline`、`pure::common::log`、`src/app/*` 及 `src/ui/{web,visual}`。
