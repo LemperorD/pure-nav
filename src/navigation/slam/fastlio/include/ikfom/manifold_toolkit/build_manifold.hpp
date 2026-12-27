@@ -88,6 +88,7 @@
 #include "src/sub_manifold.hpp"
 #include "start_index.hpp"
 
+// 先看文件末尾的入口宏，再回来追踪每个字段如何展开。
 #ifndef PARSED_BY_DOXYGEN
 
 /**
@@ -102,8 +103,8 @@
 #define MTK_TRANSFORM(macro, entries)                                  \
   BOOST_PP_SEQ_FOR_EACH_R(1, MTK_APPLY_MACRO_ON_TUPLE, macro, entries)
 
-#define MTK_CONSTRUCTOR_ARG(type, id) const type& id = type()
-#define MTK_CONSTRUCTOR_COPY(type, id) id(id)
+#define MTK_CONSTRUCTOR_ARG(type, id) const type& initial_##id = type()
+#define MTK_CONSTRUCTOR_COPY(type, id) id(initial_##id)
 /**
  * @brief 按字段切分向量。误差用 subvector，传播用带下划线的 subvector_。
  */

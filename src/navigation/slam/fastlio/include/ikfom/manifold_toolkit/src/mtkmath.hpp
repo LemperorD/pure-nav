@@ -103,8 +103,14 @@ namespace MTK {
       typedef Eigen::Matrix<scalar, DOF, DOF> matrix_type;
     };
 
+    /**
+     * @brief 单精度标量沿用一维欧氏状态的类型信息。
+     */
     template <>
     struct traits<float> : traits<Scalar<float> > {};
+    /**
+     * @brief 双精度标量也只需要一个误差分量。
+     */
     template <>
     struct traits<double> : traits<Scalar<double> > {};
 
@@ -118,10 +124,16 @@ namespace MTK {
   template <class scalar>
   inline scalar tolerance();
 
+  /**
+   * @brief 单精度分支采用较大的近零阈值。
+   */
   template <>
   inline float tolerance<float>() {
     return 1e-5f;
   }
+  /**
+   * @brief 双精度分支用于 FAST-LIO2 的状态计算。
+   */
   template <>
   inline double tolerance<double>() {
     return 1e-11;
@@ -147,6 +159,8 @@ namespace MTK {
     using std::cos;
     using std::sin;
     using std::sqrt;
+    // epsilon 是 1
+    // 与下一个可表示数的间距。连续两次开方得到原版对角度平方的分支阈值。
     static scalar const taylor_0_bound = boost::math::tools::epsilon<scalar>();
     static scalar const taylor_2_bound = sqrt(taylor_0_bound);
     static scalar const taylor_n_bound = sqrt(taylor_2_bound);
@@ -158,6 +172,7 @@ namespace MTK {
       return std::make_pair(cos(x), sin(x) / x);
     }
 
+    // 交替累加两个偶次级数。余弦从 −x²/2 开始，除以 3 就得到 sinc 的 −x²/6。
     static scalar const inv[] = {1 / 3., 1 / 4., 1 / 5., 1 / 6.,
                                  1 / 7., 1 / 8., 1 / 9.};
     scalar cosi = 1., sinc = 1;
@@ -282,6 +297,7 @@ namespace MTK {
            const vectview<const scalar, n> vec, const scalar& scale,
            bool plus_minus_periodicity) {
     scalar nv = vec.norm();
+    // 向量部趋零时轴向不确定。先处理负实轴的特殊情况，再给除数设置下界。
     if (nv < tolerance<scalar>()) {
       if (!plus_minus_periodicity && w < 0) {
         int i;

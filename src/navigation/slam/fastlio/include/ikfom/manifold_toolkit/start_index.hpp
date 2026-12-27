@@ -85,6 +85,7 @@
 #include "src/vect_view.hpp"
 
 namespace MTK {
+  // 以速度为例，&State::vel 的成员指针类型携带起点 12。函数无需读取任何状态值。
 
   /**
    * @brief 从成员指针类型推导误差起点。例如传入 &State::vel 得到 12。

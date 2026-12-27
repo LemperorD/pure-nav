@@ -97,9 +97,15 @@ namespace MTK {
     typedef Eigen::Rotation2D<scalar> base;
     typedef vect<DIM, scalar, Options> vect_type;
 
+    /**
+     * @brief 由弧度构造平面旋转，默认零角。
+     */
     SO2(const scalar& angle = 0) : base(angle) {
     }
 
+    /**
+     * @brief 从 Eigen 平面旋转复制角度。
+     */
     SO2(const base& src) : base(src) {
     }
 
@@ -108,58 +114,92 @@ namespace MTK {
      */
     SO2(const vect_type& vec) : base(atan2(vec[1], vec[0])) {};
 
+    /**
+     * @brief 计算当前旋转的逆乘目标旋转。
+     */
     SO2 operator%(const base& r) const {
       return base::inverse() * r;
     }
 
+    /**
+     * @brief 将向量逆旋转到局部坐标系。
+     */
     template <class Derived>
     vect_type operator%(const Eigen::MatrixBase<Derived>& vec) const {
       return base::inverse() * vec;
     }
 
+    /**
+     * @brief 计算当前旋转乘目标旋转的逆。
+     */
     SO2 operator/(const SO2& r) const {
       return *this * r.inverse();
     }
 
+    /**
+     * @brief 读取当前角度，单位为弧度。
+     */
     operator scalar() const {
       return base::angle();
     }
+    /**
+     * @brief 保留复合状态的统一接口。该字段不是球面，输出零矩阵。
+     */
     void S2_hat(Eigen::Matrix<scalar, 3, 3>& res) {
       res = Eigen::Matrix<scalar, 3, 3>::Zero();
     }
 
+    /**
+     * @brief 球面索引误指向此字段时终止进程，退出码为 100。
+     */
     void S2_Nx_yy(Eigen::Matrix<scalar, 2, 3>& res) {
       std::cerr << "wrong idx for S2" << std::endl;
       std::exit(100);
       res = Eigen::Matrix<scalar, 2, 3>::Zero();
     }
 
+    /**
+     * @brief 球面索引误指向此字段时终止进程，退出码为 100。
+     */
     void S2_Mx(Eigen::Matrix<scalar, 3, 2>& res,
-               MTK::vectview<const scalar, 2> delta) {
+               MTK::vectview<const scalar, 2>) {
       std::cerr << "wrong idx for S2" << std::endl;
       std::exit(100);
       res = Eigen::Matrix<scalar, 3, 2>::Zero();
     }
 
+    /**
+     * @brief 按角速度与时间间隔的乘积推进平面角。
+     */
     void oplus(MTK::vectview<const scalar, DOF> vec, scalar scale = 1) {
       base::angle() += scale * vec[0];
     }
 
+    /**
+     * @brief 把角度扰动加到当前估计。
+     */
     void boxplus(MTK::vectview<const scalar, DOF> vec, scalar scale = 1) {
       base::angle() += scale * vec[0];
     }
+    /**
+     * @brief 计算相对角并处理跨越正负 π 的情况。
+     */
     void boxminus(MTK::vectview<scalar, DOF> res,
                   const SO2<scalar>& other) const {
       res[0] = MTK::normalize(base::angle() - other.angle(), scalar(MTK::pi));
     }
 
+    /**
+     * @brief 从输入流读取弧度。
+     */
     friend std::istream& operator>>(std::istream& is, SO2<scalar>& ang) {
       return is >> ang.angle();
     }
   };
 
   /**
-   * @brief 用单位四元数表示三维旋转，局部误差用三个弧度分量表示。
+   * @brief
+   * 用单位四元数表示三维旋转，局部误差用三个弧度分量表示。
    * @pre 参与共轭求逆的四元数必须归一化。
    */
   template <class _scalar = double, int Options = Eigen::AutoAlign>
@@ -210,10 +250,16 @@ namespace MTK {
     SO3(const base& src = base::Identity()) : base(src) {
     }
 
+    /**
+     * @brief 从有效旋转矩阵构造四元数。
+     */
     template <class Derived>
     SO3(const Eigen::MatrixBase<Derived>& matrix) : base(matrix) {
     }
 
+    /**
+     * @brief 从 Eigen 三维旋转对象构造四元数。
+     */
     template <class Derived>
     SO3(const Eigen::RotationBase<Derived, 3>& rotation)
         : base(rotation.derived()) {
@@ -242,27 +288,42 @@ namespace MTK {
       *this = *this * delta;
     }
 
+    /**
+     * @brief 保留复合状态的统一接口。该字段不是球面，输出零矩阵。
+     */
     void S2_hat(Eigen::Matrix<scalar, 3, 3>& res) {
       res = Eigen::Matrix<scalar, 3, 3>::Zero();
     }
+    /**
+     * @brief 球面索引误指向此字段时终止进程，退出码为 100。
+     */
     void S2_Nx_yy(Eigen::Matrix<scalar, 2, 3>& res) {
       std::cerr << "wrong idx for S2" << std::endl;
       std::exit(100);
       res = Eigen::Matrix<scalar, 2, 3>::Zero();
     }
 
+    /**
+     * @brief 球面索引误指向此字段时终止进程，退出码为 100。
+     */
     void S2_Mx(Eigen::Matrix<scalar, 3, 2>& res,
-               MTK::vectview<const scalar, 2> delta) {
+               MTK::vectview<const scalar, 2>) {
       std::cerr << "wrong idx for S2" << std::endl;
       std::exit(100);
       res = Eigen::Matrix<scalar, 3, 2>::Zero();
     }
 
+    /**
+     * @brief 按 Eigen 顺序输出 x、y、z、w，实部排在最后。
+     */
     friend std::ostream& operator<<(std::ostream& os,
                                     const SO3<scalar, Options>& q) {
       return os << q.coeffs().transpose() << " ";
     }
 
+    /**
+     * @brief 按 x、y、z、w 读取非零四元数并归一化。
+     */
     friend std::istream& operator>>(std::istream& is, SO3<scalar, Options>& q) {
       vect<4, scalar> coeffs;
       is >> coeffs;

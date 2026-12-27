@@ -163,6 +163,7 @@ namespace MTK {
       scalar v_sin = (MTK::hat(vec) * other.vec).norm();
       scalar v_cos = vec.transpose() * other.vec;
       scalar theta = std::atan2(v_sin, v_cos);
+      // 叉积接近零既可能是同向也可能是反向，结合夹角区分，避免除以零。
       if (v_sin < MTK::tolerance<scalar>()) {
         if (std::fabs(theta) > MTK::tolerance<scalar>()) {
           res[0] = 3.1415926;
@@ -193,6 +194,7 @@ namespace MTK {
      * @brief 构造与当前方向垂直的两个单位基向量，作为三行两列的矩阵。
      */
     void S2_Bx(Eigen::Matrix<scalar, 3, 2>& res) {
+      // 选定参考轴后构造两个正交基。方向靠近反向参考轴时分母接近零，改用固定基。
       if (S2_typ == 3) {
         if (vec[2] + length > tolerance<scalar>()) {
           res << length - vec[0] * vec[0] / (length + vec[2]),
@@ -237,6 +239,7 @@ namespace MTK {
      */
     void S2_Nx(Eigen::Matrix<scalar, 2, 3>& res,
                S2<scalar, den, num, S2_typ>& subtrahend) {
+      // 对跖点没有唯一的最短旋转，不能在此处线性化。
       if ((vec + subtrahend.vec).norm() > tolerance<scalar>()) {
         Eigen::Matrix<scalar, 3, 2> Bx;
         S2_Bx(Bx);
@@ -279,25 +282,36 @@ namespace MTK {
                MTK::vectview<const scalar, 2> delta) {
       Eigen::Matrix<scalar, 3, 2> Bx;
       S2_Bx(Bx);
+      // 零扰动处直接用一阶导数，省去指数映射及其雅可比。
       if (delta.norm() < tolerance<scalar>()) {
         res = -MTK::hat(vec) * Bx;
       } else {
         vect_type Bu = Bx * delta;
         SO3_type exp_delta;
-        exp_delta.w() = MTK::exp<scalar, 3>(exp_delta.vec(), Bu, scalar(1 / 2));
+        // 四元数使用半角。写成 1 / 2 会在类型转换前截断为零。
+        exp_delta.w() = MTK::exp<scalar, 3>(exp_delta.vec(), Bu, scalar(0.5));
         res = -exp_delta.toRotationMatrix() * MTK::hat(vec)
             * MTK::A_matrix(Bu).transpose() * Bx;
       }
     }
 
+    /**
+     * @brief 只读借用三维方向，返回值的生命周期受当前对象限制。
+     */
     operator const vect_type&() const {
       return vec;
     }
 
+    /**
+     * @brief 取得带固定模长的三维向量引用。
+     */
     const vect_type& get_vect() const {
       return vec;
     }
 
+    /**
+     * @brief 对方向施加空间旋转，返回相同半径的新球面点。
+     */
     friend S2<scalar, den, num, S2_typ> operator*(
         const SO3<scalar>& rot, const S2<scalar, den, num, S2_typ>& dir) {
       S2<scalar, den, num, S2_typ> ret;
@@ -305,14 +319,23 @@ namespace MTK {
       return ret;
     }
 
+    /**
+     * @brief 读取一个笛卡尔分量，索引范围为 0 到 2。
+     */
     scalar operator[](int idx) const {
       return vec[idx];
     }
 
+    /**
+     * @brief 按三个分量的顺序输出球面点。
+     */
     friend std::ostream& operator<<(std::ostream& os,
                                     const S2<scalar, den, num, S2_typ>& vec) {
       return os << vec.vec.transpose() << " ";
     }
+    /**
+     * @brief 输入非零三维方向，重新缩放到规定半径。
+     */
     friend std::istream& operator>>(std::istream& is,
                                     S2<scalar, den, num, S2_typ>& vec) {
       for (int i = 0; i < 3; ++i) {

@@ -92,6 +92,7 @@ namespace MTK {
    */
   template <class T, int idx, int dim>
   struct SubManifold : public T {
+    // 例如速度是 SubManifold<Vec3,12,12>。12 是切片起点，长度从 Vec3 取得。
     enum { IDX = idx, INDEX = idx, DIM = dim };
 
     typedef T type;
@@ -100,12 +101,14 @@ namespace MTK {
      * @brief 显式构造时把参数传给基类。X 是输入类型，与求导无关。
      */
     template <class X>
-    explicit SubManifold(const X& t) : T(t) {};
+    explicit SubManifold(const X& t) : T(t) {
+    }
 
     /**
      * @brief 允许原流形对象隐式转换成携带下标的子状态。
      */
-    SubManifold(const T& t) : T(t) {};
+    SubManifold(const T& t) : T(t) {
+    }
 
     /**
      * @brief 引入基类赋值运算符，避免派生类的同名函数隐藏它们。

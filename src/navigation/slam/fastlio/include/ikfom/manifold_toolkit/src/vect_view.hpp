@@ -174,6 +174,9 @@ namespace MTK {
      */
     using base::operator=;
 
+    /**
+     * @brief 借用可写首地址，视图不负责释放底层内存。
+     */
     scalar* data() {
       return const_cast<scalar*>(base::data());
     }
@@ -193,13 +196,22 @@ namespace MTK {
 
     typedef typename VectviewBase::ConstType base;
 
+    /**
+     * @brief 从连续地址构造只读视图，dim_ 必须与实际长度一致。
+     */
     explicit vectview(const scalar* data, int dim_ = dim) : base(data, dim_) {
     }
 
+    /**
+     * @brief 借用列向量的连续存储，原向量不能先销毁。
+     */
     template <int options>
     vectview(const Eigen::Matrix<scalar, dim, 1, options>& m) : base(m.data()) {
     }
 
+    /**
+     * @brief 按内存顺序把行向量视为一列，不复制元素。
+     */
     template <int options, int phony>
     vectview(const Eigen::Matrix<scalar, 1, dim, options, phony>& m)
         : base(m.data()) {
@@ -211,12 +223,21 @@ namespace MTK {
     vectview(vectview<scalar, dim> x) : base(x.data()) {
     }
 
+    /**
+     * @brief 复用只读映射的地址和长度。
+     */
     vectview(const base& x) : base(x) {
     }
 
+    /**
+     * @brief 从连续的向量段借用首地址。
+     */
     template <class Base>
     vectview(Eigen::VectorBlock<Base, dim> block) : base(&block.coeffRef(0)) {
     }
+    /**
+     * @brief 单列块的元素间距必须为一个标量。
+     */
     template <class Base, bool PacketAccess>
     vectview(Eigen::Block<Base, dim, 1, PacketAccess> block)
         : base(&block.coeffRef(0)) {

@@ -79,33 +79,55 @@ namespace MTK {
     CvMat cv_mat_;
 
   public:
+    /**
+     * @brief 建立指向自身矩阵缓冲区的 CvMat 表头。
+     */
     cv_mat() {
       cv_mat_ = cvMat(rows, cols, type_, base_type::data());
     }
 
+    /**
+     * @brief 复制数值后重新绑定表头，避免指向源对象。
+     */
     cv_mat(const cv_mat& oth) : base_type(oth) {
       cv_mat_ = cvMat(rows, cols, type_, base_type::data());
     }
 
+    /**
+     * @brief 先计算矩阵表达式，再借用结果的内存。
+     */
     template <class Derived>
     cv_mat(const Eigen::MatrixBase<Derived>& value) : base_type(value) {
       cv_mat_ = cvMat(rows, cols, type_, base_type::data());
     }
 
+    /**
+     * @brief 只更新数值，保留表头与当前对象的绑定。
+     */
     template <class Derived>
     cv_mat& operator=(const Eigen::MatrixBase<Derived>& value) {
       base_type::operator=(value);
       return *this;
     }
 
+    /**
+     * @brief 复制矩阵元素，避免复制对方的数据指针。
+     */
     cv_mat& operator=(const cv_mat& value) {
       base_type::operator=(value);
       return *this;
     }
 
+    /**
+     * @brief 取地址运算返回 CvMat 表头。需要对象本身的地址时使用
+     * std::addressof。
+     */
     CvMat* operator&() {
       return &cv_mat_;
     }
+    /**
+     * @brief 只读借用表头，不能释放它管理的矩阵数据。
+     */
     const CvMat* operator&() const {
       return &cv_mat_;
     }
