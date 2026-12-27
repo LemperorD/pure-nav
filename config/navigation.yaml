@@ -15,7 +15,7 @@ occupancy_mapping: true
 web_goals: false
 # 只选择算法；参数由模块从自身目录读取。
 algorithms:
-  slam: pointlio            # superlio | pointlio | fasterlio
+  slam: pointlio            # superlio | pointlio | fasterlio | fastlio2
   planner: grid_esdf_ego    # grid_esdf_ego | grid_esdf_minco | grid_esdf_minco_opt | grid_esdf_neupan | grid_esdf_mppi | astar | astar_bspline | jps | jps_bspline
   controller: omni_pid
   dynamic_obstacles: hybrid  # hybrid | cluster_tracker | m_detector，仅自主模式

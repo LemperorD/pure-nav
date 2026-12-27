@@ -23,6 +23,7 @@ CONFIGS = {
     "pointlio": ("Point-LIO", "config/slam/pointlio.yaml", "slam:pointlio"),
     "superlio": ("Super-LIO", "config/slam/superlio.yaml", "slam:superlio"),
     "fasterlio": ("Faster-LIO", "config/slam/fasterlio.yaml", "slam:fasterlio"),
+    "fastlio2": ("FAST-LIO2", "config/slam/fastlio2.yaml", "slam:fastlio2"),
     "rog_map": ("ROG-Map 占据地图", "config/perception/rog_map.yaml", "rog_map"),
     "astar": ("A* 规划", "src/navigation/nav_common/planner/backends/astar/config.yaml", "planner:astar"),
     "astar_bspline": ("A* B-Spline 规划", "src/navigation/nav_common/planner/backends/astar_bspline/config.yaml", "planner:astar_bspline"),

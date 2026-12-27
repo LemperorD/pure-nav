@@ -73,7 +73,8 @@ namespace pure::slam::detail {
       auto& c = result.common;
       result.algorithm = value<std::string>(root, "algorithm");
       if (result.algorithm != "superlio" && result.algorithm != "pointlio"
-          && result.algorithm != "fasterlio") {
+          && result.algorithm != "fasterlio"
+          && result.algorithm != "fastlio2") {
         throw std::invalid_argument("unknown SLAM algorithm: "
                                     + result.algorithm);
       }

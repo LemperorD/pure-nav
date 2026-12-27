@@ -124,7 +124,7 @@ GROUPS = {
 OPTIONS = {
     'mode': [('mapping', '建图'), ('navigation', '导航')],
     'motion': [('remote', '遥控'), ('autonomous', '自主')],
-    'slam': [('pointlio', 'Point-LIO'), ('superlio', 'Super-LIO'), ('fasterlio', 'Faster-LIO')],
+    'slam': [('pointlio', 'Point-LIO'), ('superlio', 'Super-LIO'), ('fasterlio', 'Faster-LIO'), ('fastlio2', 'FAST-LIO2')],
     'planner': [('grid_esdf_ego', '2D ESDF + EGO Local'),
                 ('grid_esdf_minco', '2D ESDF + MINCO Local'),
                 ('grid_esdf_minco_opt', '2D ESDF + MINCO Opt Local'),

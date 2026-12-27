@@ -64,8 +64,8 @@ int main(int argc, char** argv) {
       const std::string_view argument(argv[i]);
       if (argument == "--help") {
         std::cout << "Usage: pure_nav_slam_cli [--algorithm "
-                     "superlio|pointlio|fasterlio] [--config module.yaml] "
-                     "[scan.txt ...]\n"
+                     "superlio|pointlio|fasterlio|fastlio2] [--config "
+                     "module.yaml] [scan.txt ...]\n"
                      "Algorithm and tuning parameters come exclusively from "
                      "the config files.\n";
         return 0;

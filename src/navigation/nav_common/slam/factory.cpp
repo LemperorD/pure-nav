@@ -4,7 +4,7 @@
 namespace pure::slam {
   std::filesystem::path defaultConfigPath(const std::string& algorithm) {
     if (algorithm != "superlio" && algorithm != "pointlio"
-        && algorithm != "fasterlio") {
+        && algorithm != "fasterlio" && algorithm != "fastlio2") {
       throw std::invalid_argument("unknown SLAM algorithm: " + algorithm);
     }
     return std::filesystem::path(PURE_NAV_SLAM_CONFIG_DIR)
@@ -24,6 +24,10 @@ namespace pure::slam {
       if (settings.algorithm == "fasterlio") {
         return detail::fasterFactory(std::move(settings.common),
                                      settings.profile);
+      }
+      if (settings.algorithm == "fastlio2") {
+        return detail::fastlio2Factory(std::move(settings.common),
+                                       settings.profile);
       }
       throw std::invalid_argument("unknown SLAM algorithm: "
                                   + settings.algorithm);
