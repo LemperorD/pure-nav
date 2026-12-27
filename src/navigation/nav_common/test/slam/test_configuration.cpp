@@ -57,7 +57,7 @@ void invalidConfigurations() {
   const auto broken=files.directory/"broken.yaml";
   {std::ofstream file(broken);file<<"algorithm: [";}
   rejectsWith([&]{slam::makeFactory(broken);},"SLAM config");
-  for (const auto* name:{"superlio","pointlio","fasterlio"}) {
+  for (const auto* name:{"superlio","pointlio","fasterlio","fastlio2"}) {
     auto node=withProfile(name,[](auto& p){p["noise"]["gyro_variance"]=-1;});
     rejectsWith([&]{slam::makeFactory(files.save(node));},"gyro_variance must be");
     node=withProfile(name,[](auto& p){p["solver"]["measurement_variance"]=0;});
@@ -72,7 +72,7 @@ void invalidConfigurations() {
 }
 void effectiveParameters() {
   const auto map=priorMap();
-  for (const auto* name:{"superlio","pointlio","fasterlio"}) {
+  for (const auto* name:{"superlio","pointlio","fasterlio","fastlio2"}) {
     auto config=document(name); config["frames"]["initial_pose"]["position_m"][0]=.04;
     auto configured=create(config);
     check(std::abs(configured->localize(scan(0,1)).pose.position.x()-.04)<1e-6,"initial pose configuration");
@@ -107,7 +107,7 @@ void pathsSnapshotsAndPrior() {
   std::filesystem::current_path(nested);
   auto saved_factory=slam::makeFactory(configured_path);
   check(slam::makeFactory()->createTypedProduct()!=nullptr,"default config independent of cwd");
-  for (const auto* algorithm : {"superlio", "pointlio", "fasterlio"})
+  for (const auto* algorithm : {"superlio", "pointlio", "fasterlio", "fastlio2"})
     check(slam::makeFactoryFor(algorithm)->createTypedProduct()!=nullptr,"module config independent of cwd");
   // Editing a tuning file later does not mutate the captured factory snapshot.
   {std::ofstream file(configured_path);file<<"invalid: true\n";}
@@ -118,7 +118,7 @@ void pathsSnapshotsAndPrior() {
     std::ofstream file(xyz); file<<"# map coordinates in meters\n\n";
     for (const auto& p:prior.points) file<<p.position.transpose()<<'\n';
   }
-  for (const auto* name:{"superlio","pointlio","fasterlio"}) {
+  for (const auto* name:{"superlio","pointlio","fasterlio","fastlio2"}) {
     auto localized=document(name); localized["mode"]="localization"; localized["prior_map"]="prior.xyz";
     auto estimator=create(localized);
     check(estimator->getMode()==core::ISlam::SlamMode::kLocalization,"configured localization mode");

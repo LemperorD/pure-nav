@@ -5,7 +5,7 @@
 
 int main() {
   try {
-    for (const auto* name : {"superlio", "pointlio", "fasterlio"}) {
+    for (const auto* name : {"superlio", "pointlio", "fasterlio", "fastlio2"}) {
       auto algorithm = factory(name);
       app::NavigationConfig config;
       config.output_map = configurationFiles().directory / "map.xyz";

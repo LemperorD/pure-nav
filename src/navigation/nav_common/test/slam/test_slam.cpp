@@ -2,7 +2,7 @@
 
 int main() {
   try {
-    for (const auto* name : {"superlio", "pointlio", "fasterlio"}) {
+    for (const auto* name : {"superlio", "pointlio", "fasterlio", "fastlio2"}) {
       auto algorithm_factory = factory(name);
       auto product = algorithm_factory->createTypedProduct();
       auto* p = dynamic_cast<core::ISlam*>(product.get());

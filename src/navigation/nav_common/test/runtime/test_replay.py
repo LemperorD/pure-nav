@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-replay-') as tmp:
         prior_map='', output_map='out.xyz', scans=['scan.txt'], debug_snapshot='debug.json')
     nav = root / 'navigation.yaml'
     # No per-algorithm parameter file is present beside the process config.
-    for algorithm in ('superlio', 'pointlio', 'fasterlio'):
+    for algorithm in ('superlio', 'pointlio', 'fasterlio', 'fastlio2'):
         config['algorithms']['slam'] = algorithm
         nav.write_text(json.dumps(config))
         subprocess.run([str(binary), '--config', str(nav)], cwd='/', check=True, timeout=10)
