@@ -1234,3 +1234,57 @@ MTK 的 **9 个头文件**已迁到 [manifold_toolkit](include/ikfom/manifold_to
 加载 ROS Humble 环境后，`bash scripts/autoBuild.sh project`、`bash scripts/autoBuild.sh project --tests` 和 `ctest --test-dir build -R '^fastlio_mtk$' --output-on-failure` 均通过。验证范围是 MTK 的状态运算，尚未接入完整滤波器或做实车验证。
 
 建议下一步看 `SubManifold` 的第一个枚举。先分清 **`T::DIM` 是长度，`SubManifold::DIM` 是起点**，再读 `start_index.hpp` 里的分段代码。
+
+## 第三轮 · 用户
+
+误差维度和传播维度有什么区别
+
+## 助手 · 进度
+
+我会对照你打开的 `vect_view.hpp` 和 `S2.hpp`，用重力这个例子讲清楚为什么同一个状态需要两套维度，再把这轮问答追加到 `learning.md`。
+
+## 助手 · 回复
+
+**误差维度 DOF** 问的是「要描述当前估计偏了多少，需要几个独立的数？」
+
+**传播维度 DIM** 问的是「在这套 IKFoM 实现里，过程模型要给 `oplus` 传几个数，才能把状态往前推一步？」
+
+### 先看重力为什么是 2 和 3
+
+假设重力竖直向下。把它想成一根长度固定的箭头。
+
+- 绕 X 轴转一点，箭头会倾斜。
+- 绕 Y 轴转一点，箭头也会倾斜。
+- 绕 Z 轴转一点，箭头仍然竖直向下。
+
+所以，虽然可以用三维旋转向量去转它，真正能独立改变它方向的只有两个分量。换个朝向后，那个不起作用的转轴也会跟着变，它始终沿着箭头自身。
+
+看 [S2.hpp](include/ikfom/manifold_toolkit/manifold_type/S2.hpp#L139) 就能对上这两条路径。
+
+```text
+boxplus   二维修正量  →  Bx（3×2）  →  三维旋转向量  →  旋转重力
+oplus     三维传播量  ──────────────→  三维旋转向量  →  旋转重力
+```
+
+`Bx` 的两列是与当前重力方向垂直的两个单位向量。`Bx * delta` 用二维坐标组合出三维旋转向量。两条路径都保持重力长度不变。**传播用三维是这个接口的设计选择，重力方向始终只有两个自由度。**
+
+### 再看你打开的 vect_view.hpp
+
+前七个字段各占 3 维，合计 21 维。差别全在最后的重力字段。
+
+| 模板 | 整体矩阵 | 速度行、重力列的块 |
+|---|---|---|
+| [CovBlock](include/ikfom/manifold_toolkit/src/vect_view.hpp#L17) 按 DOF | 23×23 | 3×2 |
+| [CovBlock_](include/ikfom/manifold_toolkit/src/vect_view.hpp#L32) 按 DIM | 24×24 | 3×3 |
+
+这里的下划线只是在切换分块规则。FAST-LIO2 的误差协方差 P 在预测和更新时都保持 **23×23**。
+
+还有一个容易忽略的细节。原版 [get_f()](../FAST_LIO/include/use-ikfom.hpp#L47) 虽然给重力留了最后三个位置，但它们一直是零。模型假设世界系里的重力方向恒定，所以预测时不用转动它。重力本身仍参与速度预测。
+
+想把两套维度连起来，可以看 [df_dx() 第 74 行](../FAST_LIO/include/use-ikfom.hpp#L74)。
+
+```cpp
+cov.template block<3, 2>(12, 21) = grav_matrix;
+```
+
+这里的 `cov` 是过程模型的雅可比。行对应三维速度变化率，列对应二维重力误差。这个 **3×2** 的块回答的就是「重力方向估偏了一点，会让预测的三个加速度分量分别偏多少？」
