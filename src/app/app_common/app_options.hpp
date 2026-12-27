@@ -1,5 +1,7 @@
 #pragma once
 
+#include <unistd.h>
+
 #include <algorithm>
 #include <csignal>
 #include <filesystem>
@@ -31,6 +33,8 @@ namespace pure::app {
    * @param[in] values 接受单个值的附加选项。
    * @param[in] flags 不带值的附加开关。
    * @return 配置路径、退出模式与覆盖列表。
+   * @note --help 输出 usage 与传入的默认配置路径，便于确认无参数启动时读取的
+   * YAML。
    * @throws std::invalid_argument 选项未知或缺少值。
    */
   inline AppArguments parseAppArguments(
@@ -43,6 +47,7 @@ namespace pure::app {
       const std::string arg(argv[i]);
       if (arg == "--help") {
         std::cout << "Usage: " << usage << '\n';
+        std::cout << "Default config: " << path.string() << '\n';
         args.help = true;
         break;
       }
@@ -66,14 +71,19 @@ namespace pure::app {
   /**
    * @brief 设置进程日志并报告实际文件路径。帮助和配置检查应提前返回。
    * @param[in] process 日志文件的进程名前缀。
-   * @param[in] directory 配置指定的目录；默认优先使用已有的运行目录。
+   * @param[in] directory 配置指定的目录；默认优先使用当前目录可写的 run，
+   *        否则使用编译时的项目 run 目录。
    * @note 环境变量优先级更高，错误处理见 common::log::configureForApp。
    */
   inline void configureAppLogging(const std::string& process,
                                   std::filesystem::path directory = {}) {
-    if (directory.empty() && !std::filesystem::is_directory("run")
-        && std::filesystem::is_directory(PURE_NAV_RUN_DIR)) {
-      directory = std::filesystem::path(PURE_NAV_RUN_DIR) / "logs";
+    if (directory.empty()) {
+      const std::filesystem::path local_run("run");
+      const bool local_usable = std::filesystem::is_directory(local_run)
+                             && access(local_run.c_str(), W_OK) == 0;
+      if (!local_usable && std::filesystem::is_directory(PURE_NAV_RUN_DIR)) {
+        directory = std::filesystem::path(PURE_NAV_RUN_DIR) / "logs";
+      }
     }
     const auto file = common::log::configureForApp(process, directory);
     if (!file.empty()) {
