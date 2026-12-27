@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <regex>
 #include <set>
 #include <thread>
 #include <vector>
@@ -339,6 +340,88 @@ namespace {
     }
   }
 
+  void appDefaults() {
+    EnvironmentGuard environment;
+    const auto before = std::filesystem::current_path();
+    std::filesystem::current_path(root);
+    logging::configureFromEnvironment("default");
+    std::filesystem::current_path(before);
+    const auto latest = root / "run/logs/default-latest.log";
+    CHECK(std::filesystem::is_symlink(latest));
+    const auto target = std::filesystem::read_symlink(latest);
+    CHECK(std::regex_match(
+        target.string(), std::regex("default-[0-9]{8}_[0-9]{6}-"
+                                    + std::to_string(getpid()) + R"(\.log)")));
+    const auto capture = root / "app-console.log";
+    {
+      StderrCapture redirect(capture);
+      PN_LOG_DEBUG("planner", "details");
+      PN_LOG_INFO("planner", "ready");
+      PN_LOG_WARN("line\nbreak", "warn");
+    }
+    CHECK(read(capture)
+          == "[INFO] [planner] ready\n[WARN] [line\\nbreak] warn\n");
+    CHECK(read(latest).find("[function=appDefaults] details")
+          != std::string::npos);
+
+    setenv("PURE_NAV_LOG_LEVEL", "warn", 1);
+    setenv("PURE_NAV_LOG_COLOR", "always", 1);
+    const auto file = logging::configureForApp("app", root / "preferred");
+    CHECK(file.parent_path() == root / "preferred");
+    {
+      StderrCapture redirect(capture);
+      PN_LOG_DEBUG("driver", "debug");
+      PN_LOG_INFO("driver", "info");
+      PN_LOG_WARN("driver", "warning");
+    }
+    CHECK(read(capture) == "\033[33m[WARN] [driver] warning\033[0m\n");
+    CHECK(read(file).find("debug") != std::string::npos);
+    CHECK(read(file).find('\033') == std::string::npos);
+    setenv("PURE_NAV_LOG_LEVEL", "trace", 1);
+    setenv("PURE_NAV_LOG_CONSOLE_LEVEL", "off", 1);
+    setenv("PURE_NAV_LOG_DIR", (root / "override").c_str(), 1);
+    const auto overridden = logging::configureForApp("app", root / "preferred");
+    CHECK(overridden.parent_path() == root / "override");
+    PN_LOG_TRACE("driver", "trace enabled");
+    CHECK(read(overridden).find("trace enabled") != std::string::npos);
+    for (const auto* disabled : {"off", "none"}) {
+      setenv("PURE_NAV_LOG_DIR", disabled, 1);
+      CHECK(logging::configureForApp("app", root / "unused").empty());
+      CHECK(!logging::enabled(logging::Level::kError));
+      CHECK(!std::filesystem::exists(root / "unused"));
+    }
+  }
+
+  void history() {
+    logging::Options options;
+    options.console = false;
+    options.file = root / "history.log";
+    options.level = logging::Level::kDebug;
+    logging::configure(options);
+    for (int i = 0; i < 300; ++i) {
+      if (i % 2 == 0) {
+        PN_LOG_INFO("ring", i);
+      } else {
+        PN_LOG_DEBUG("ring", i);
+      }
+    }
+    const auto all = logging::recentRecords(1000, logging::Level::kTrace);
+    CHECK(all.size() == 256);
+    CHECK(all.front().message == "44");
+    CHECK(all.back().message == "299");
+    const auto recent = logging::recentRecords();
+    CHECK(recent.size() == 64);
+    CHECK(recent.front().message == "172");
+    CHECK(recent.back().message == "298");
+    CHECK(recent.back().component == "ring");
+    CHECK(recent.back().level == logging::Level::kInfo);
+    CHECK(recent.back().timestamp_ms > 0);
+    CHECK(logging::recentRecords(0).empty());
+    CHECK(logging::recentRecords(5, logging::Level::kWarn).empty());
+    PN_LOG_ERROR("test", "multi\nline");
+    CHECK(logging::recentRecords(1).back().message == "multi\nline");
+  }
+
   void independentFallback() {
     logging::Options options;
     options.console_level = logging::Level::kError;
@@ -420,6 +503,8 @@ int main() {
   pure_nav_test::run("bounded rotation", rotation);
   pure_nav_test::run("configuration and environment", configuration);
   pure_nav_test::run("independent environment overrides", environmentOverrides);
+  pure_nav_test::run("application defaults and overrides", appDefaults);
+  pure_nav_test::run("bounded filtered history", history);
   pure_nav_test::run("file failure fallback", ioFailure);
   pure_nav_test::run("independent fallback and recovery", independentFallback);
   logging::configure(logging::Options{});
