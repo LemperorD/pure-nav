@@ -18,7 +18,7 @@
 
 | 领域 | 默认后端 | 已完整编译并可切换的后端 | 切换配置入口 |
 |---|---|---|---|
-| **定位 SLAM** | `pointlio`（24 维 `InputState`） | `fasterlio`、`superlio`，以及 `Point-LIO-new` 的 30 维抗饱和 `OutputState`（`solver.imu_model: output`） | `config/navigation.yaml` → `algorithms.slam`；`config/slam/pointlio.yaml` |
+| **定位 SLAM** | `pointlio`（24 维 `InputState`） | `fasterlio`、`superlio`，以及 `Point-LIO` 的 30 维抗饱和 `OutputState`（`solver.imu_model: output`） | `config/navigation.yaml` → `algorithms.slam`；`config/slam/pointlio.yaml` |
 | **规划 Planner** | `grid_esdf_ego` | `grid_esdf_minco`、`grid_esdf_minco_opt`、`grid_esdf_mppi`、`grid_esdf_neupan`、`astar`、`astar_bspline`、`jps`、`jps_bspline` | `config/navigation.yaml` → `algorithms.planner`；`config/simulation.yaml` `runtime.planner` |
 | **底盘控制 Controller** | 仿真 `mpc` / 实车 `omni_pid` | `mpc`（acados + HPIPM）、`omni_pid` | `config/navigation.yaml` → `algorithms.controller` |
 | **动态障碍感知** | `hybrid`（M-Detector + 聚类融合） | `cluster_tracker`、`m_detector` | `config/navigation.yaml` → `algorithms.dynamic_obstacles` |
@@ -32,7 +32,6 @@
 2. **ROG-Map 进阶特征未向下游规划器暴露**：`ROG-Map` 的 `ESDFMap::distanceSlice()` 目前仅输出到调试视图，`InfMap` 膨胀与前沿提取在 `validateConfig()` 中关闭；当前局部规划使用独立的 2D `grid_esdf`。
 3. **自瞄雷达辅助仅接入 `ConstantVelocityTracker`**：`AutoAimInput::lidar_obstacles` 尚未接入 `VehicleEkfTracker`，且 `src/app/auto_aim.cpp` 在实车链路尚未订阅导航侧动态障碍。
 4. **未参与编译的历史/冗余源码**：
-   - `src/navigation/slam/Point-LIO/`：已被 `Point-LIO-new/` 取代的旧版本目录（未进入 CMake）。
    - `src/common/common_libs/src/pure_math_tools.cpp`：未加入 `src/common/CMakeLists.txt` 且无引用。
    - `src/common/common_libs/src/filters.cpp`、`src/common/ring_buffer/ring_buffer.cpp`、`src/common/replay/timeline.hpp`：当前仅由单元测试使用。
 5. **仅作原理对照的文档条目（无独立 C++ 工厂）**：`DIJKSTRA.md`、`HYBRID_A_STAR.md`、`RRT.md`、`RRT_STAR.md` 均已在各自文档的「公式与代码逐项对应」章节明确标注为理论对照并列出仓库内最相近的实现。

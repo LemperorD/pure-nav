@@ -14,7 +14,7 @@ PDF 为作者公开预印本、出版社开放版本或上游仓库自带版本�
 | JPS，自有实现的算法基础 | Online Graph Pruning for Pathfinding on Grid Maps (2011) | [jps.pdf](jps.pdf) | [作者 PDF](https://users.cecs.anu.edu.au/~dharabor/data/papers/harabor-grastien-aaai11.pdf)；`src/navigation/planner/jps`，依据算法识别补充，原源码未给完整书目 |
 | JPS 障碍代价，注释显式提及 | Theta*: Any-Angle Path Planning on Grids (2010) | [theta-star.pdf](theta-star.pdf) | [arXiv](https://arxiv.org/abs/1401.3843)；`src/navigation/planner/jps/src/detail/jps_obstacle.cpp` 的 Theta* 注释。该注释中的代价公式尚未逐式核对，不代表实现了 Theta* 搜索 |
 | Point-LIO / Faster-LIO 的 IKFoM 依赖 | Kalman Filters on Differentiable Manifolds (2021) | [ikfom.pdf](ikfom.pdf) | [arXiv](https://arxiv.org/abs/2102.03804)、[官方 IKFoM](https://github.com/hku-mars/IKFoM)；两种 SLAM 下的 IKFoM 滤波实现 |
-| IKFoM 的 MTK 依赖，源码显式引用 | Integrating Generic Sensor Fusion Algorithms with Sound State Representations through Encapsulation of Manifolds (2011) | [manifold-toolkit.pdf](manifold-toolkit.pdf) | [arXiv](https://arxiv.org/abs/1107.1119)；Point-LIO / Faster-LIO 的 `mtk/types/*.hpp` 文件头 |
+| IKFoM 的 MTK 依赖，源码显式引用 | Integrating Generic Sensor Fusion Algorithms with Sound State Representations through Encapsulation of Manifolds (2011) | [manifold-toolkit.pdf](manifold-toolkit.pdf) | [arXiv](https://arxiv.org/abs/1107.1119)；Point-LIO 的 `mtk/types/*.hpp` 文件头，以及 Faster-LIO / Fast-LIO2 共享的 `ikfom` 流形工具 |
 | Faster-LIO 的上游算法背景 | FAST-LIO2: Fast Direct LiDAR-Inertial Odometry (2022) | [fast-lio2.pdf](fast-lio2.pdf) | [arXiv](https://arxiv.org/abs/2107.06829)；`src/navigation/slam/faster-lio/README.MD` 明确说明基于 FAST-LIO2。不是本工程第四个 SLAM 产品 |
 
 ## 算法独立教程与新增理论文献

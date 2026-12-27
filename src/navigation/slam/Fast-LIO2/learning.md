@@ -1,8 +1,8 @@
 # 2026-12-27 晚 · FAST-LIO2 学习对话
 
-> 命名迁移（2026-12-28）：IKFoM 已统一为 Fast-LIO2 的共享实现，命名空间 `MTK` → `ikfom::manifold`、`esekfom` → `ikfom`，滤波器类 `esekf` → `IteratedEkf`，类型 `vect` → `Vector`、`vectview` → `VectorView`，观测共享结构改为 `ShareData` / `DynamicShareData` / `RuntimeShareData`；`MTK_BUILD_MANIFOLD` 保留为 `IKFOM_BUILD_MANIFOLD` 的兼容别名。本文保留学习当时的旧名称和原版路径，代码对应关系见 [FASTER_LIO.md](../../../../assets/docs/slam-algorithms/FASTER_LIO.md) 与 [SLAM 调试经验](../../../../assets/docs/guides/SLAM_DEBUGGING.md)。
+> 命名迁移（2026-12-28）：Fast-LIO2 与 Faster-LIO 已共用 common/ikfom，命名空间 `MTK` → `ikfom::manifold`、`esekfom` → `ikfom`，滤波器类 `esekf` → `IteratedEkf`，类型 `vect` → `Vector`、`vectview` → `VectorView`，观测共享结构改为 `ShareData` / `DynamicShareData` / `RuntimeShareData`；`MTK_BUILD_MANIFOLD` 保留为 `IKFOM_BUILD_MANIFOLD` 的兼容别名。本文保留学习当时的旧名称和原版路径，代码对应关系见 [FASTER_LIO.md](../../../../assets/docs/slam-algorithms/FASTER_LIO.md) 与 [SLAM 调试经验](../../../../assets/docs/guides/SLAM_DEBUGGING.md)。
 
-> 迁移后请从 [manifold_toolkit](include/ikfom/manifold_toolkit/) 进入。下文保留当时的发言和行号，链接已按本文件的位置和新目录调整。第一轮说到的编译错误是迁移前的状态。
+> 迁移后请从 [manifold_toolkit](../common/ikfom/include/ikfom/manifold_toolkit/) 进入。下文保留当时的发言和行号，链接已按本文件的位置和新目录调整。第一轮说到的编译错误是迁移前的状态。
 
 ## 第一轮 · 用户
 
@@ -56,9 +56,9 @@ fastlio/include/ikfom/
 
 我也实际做了独立头文件编译检查，发现几个需要注意的地方。
 
-- [vect.hpp:22](include/ikfom/manifold_toolkit/manifold_type/Vector.hpp) 的模板参数改成了 `Dim`，但是内部仍然大量使用原版的 `D`。
+- [vect.hpp:22](../common/ikfom/include/ikfom/manifold_toolkit/manifold_type/Vector.hpp) 的模板参数改成了 `Dim`，但是内部仍然大量使用原版的 `D`。
 - `vect.hpp` 直接包含 Eigen 内部的 `Matrix.h`，独立编译会失败，建议使用 `<Eigen/Core>`。
-- [sub_manifold.hpp:19](include/ikfom/manifold_toolkit/src/sub_manifold.hpp) 的枚举定义末尾缺少分号。
+- [sub_manifold.hpp:19](../common/ikfom/include/ikfom/manifold_toolkit/src/sub_manifold.hpp) 的枚举定义末尾缺少分号。
 - 原版使用 `IDX`，你改成了 `INDEX`，后续宏和索引代码需要保持一致。
 - `start_index.hpp` 中的包含路径还没有适配你重新命名后的文件。
 
@@ -349,7 +349,7 @@ x_.boxminus(dx, x_propagated);
 
 现在回到你正在写的文件。
 
-[vect.hpp](include/ikfom/manifold_toolkit/manifold_type/Vector.hpp)
+[vect.hpp](../common/ikfom/include/ikfom/manifold_toolkit/manifold_type/Vector.hpp)
 
 #### 4.1 模板定义
 
@@ -681,7 +681,7 @@ MTK::vect<3> pos(data);
 
 这是我觉得你目前最应该彻底吃透的一部分。
 
-打开你的 [vect_view.hpp](include/ikfom/manifold_toolkit/src/VectorView.hpp)。
+打开你的 [vect_view.hpp](../common/ikfom/include/ikfom/manifold_toolkit/src/VectorView.hpp)。
 
 先考虑 FAST-LIO2 中完整的 23 维误差状态向量。
 
@@ -1058,7 +1058,7 @@ IMU 预测
 
 ### 七、顺便解答你写在 SubManifold 里的疑问
 
-我看到了你在 [sub_manifold.hpp](include/ikfom/manifold_toolkit/src/sub_manifold.hpp) 中留下的几个注释。
+我看到了你在 [sub_manifold.hpp](../common/ikfom/include/ikfom/manifold_toolkit/src/sub_manifold.hpp) 中留下的几个注释。
 
 ```cpp
 // 导数？
@@ -1229,7 +1229,7 @@ template<class Type, int index, int dim>
 
 ## 助手 · 回复
 
-MTK 的 **9 个头文件**已迁到 [manifold_toolkit](include/ikfom/manifold_toolkit/)。讲解注释用了中文，原版版权和许可声明保留原文。你在 [sub_manifold.hpp](include/ikfom/manifold_toolkit/src/sub_manifold.hpp#L94) 里写的三个疑问，我也在对应代码旁回答了。
+MTK 的 **9 个头文件**已迁到 [manifold_toolkit](../common/ikfom/include/ikfom/manifold_toolkit/)。讲解注释用了中文，原版版权和许可声明保留原文。你在 [sub_manifold.hpp](../common/ikfom/include/ikfom/manifold_toolkit/src/sub_manifold.hpp#L94) 里写的三个疑问，我也在对应代码旁回答了。
 
 今晚的对话、公式和代码示例已按顺序写入 [learning.md](learning.md)。今晚在这个会话里继续学时，我会逐轮追加。
 
@@ -1261,7 +1261,7 @@ MTK 的 **9 个头文件**已迁到 [manifold_toolkit](include/ikfom/manifold_to
 
 所以，虽然可以用三维旋转向量去转它，真正能独立改变它方向的只有两个分量。换个朝向后，那个不起作用的转轴也会跟着变，它始终沿着箭头自身。
 
-看 [S2.hpp](include/ikfom/manifold_toolkit/manifold_type/S2.hpp#L139) 就能对上这两条路径。
+看 [S2.hpp](../common/ikfom/include/ikfom/manifold_toolkit/manifold_type/S2.hpp#L139) 就能对上这两条路径。
 
 ```text
 boxplus   二维修正量  →  Bx（3×2）  →  三维旋转向量  →  旋转重力
@@ -1276,8 +1276,8 @@ oplus     三维传播量  ──────────────→  三维
 
 | 模板 | 整体矩阵 | 速度行、重力列的块 |
 |---|---|---|
-| [CovBlock](include/ikfom/manifold_toolkit/src/VectorView.hpp#L17) 按 DOF | 23×23 | 3×2 |
-| [CovBlock_](include/ikfom/manifold_toolkit/src/VectorView.hpp#L32) 按 DIM | 24×24 | 3×3 |
+| [CovBlock](../common/ikfom/include/ikfom/manifold_toolkit/src/VectorView.hpp#L17) 按 DOF | 23×23 | 3×2 |
+| [CovBlock_](../common/ikfom/include/ikfom/manifold_toolkit/src/VectorView.hpp#L32) 按 DIM | 24×24 | 3×3 |
 
 这里的下划线只是在切换分块规则。FAST-LIO2 的误差协方差 P 在预测和更新时都保持 **23×23**。
 
@@ -1345,8 +1345,8 @@ ekfom_data.h.resize(effct_feat_num);
 建议先读 [use-ikfom.hpp](include/use-ikfom.hpp#L19)。状态字段已经逐行标出索引和单位。接着沿这三处看一帧数据如何流动。
 
 1. [get_f、df_dx、df_dw](include/use-ikfom.hpp#L73) 给出 24 维传播量、24×23 状态雅可比和 24×12 噪声雅可比。
-2. [predict](include/ikfom/esekfom/esekfom.hpp#L311) 示范如何把 24 行映射到 23 维误差空间。
-3. [点面迭代更新](include/ikfom/esekfom/esekfom.hpp#L1796) 示范如何用 N 个残差和 12 列直接观测量修正 23 维状态。再回到原版 [IMU_Processing.hpp](../FAST_LIO/src/IMU_Processing.hpp#L284) 看调用方。
+2. [predict](../common/ikfom/include/ikfom/esekfom/esekfom.hpp#L311) 示范如何把 24 行映射到 23 维误差空间。
+3. [点面迭代更新](../common/ikfom/include/ikfom/esekfom/esekfom.hpp#L1796) 示范如何用 N 个残差和 12 列直接观测量修正 23 维状态。再回到原版 [IMU_Processing.hpp](../FAST_LIO/src/IMU_Processing.hpp#L284) 看调用方。
 
 学习版修了原版三处半角整数除法和稀疏更新的编译问题。默认构建和测试构建均通过，4 项相关测试全部通过。测试用的是合成数据，未验证 ROS 1 消息、绘图窗口或实车轨迹。
 
@@ -1570,3 +1570,45 @@ ROS 1 的订阅、里程计、TF、点云发布和 PCD 保存已拆到独立入�
 本机只有 ROS 2 Humble，独立的 ROS 1 入口未编译验证，也没有跑真实雷达、IMU 或录包。学习版仅支持固定时间偏差，未复刻原版自动对时和全部日志选项。原版判面参数 `disA` 连续赋值两次，我按原注释推定门限为 `0.01 × 水平距离 + 0.1` 米，尚未实车标定。
 
 今晚建议从 [checkRotation](test/pipeline_test.cpp#L56) 开始，盯住 `curvature = 50` 的中间点，跟着它走完四次坐标变换，再进 [checkMapping](test/pipeline_test.cpp#L85) 看那 4 厘米是怎么被修正的。
+
+## 2026-12-28 · 主分支整理
+
+**用户**
+
+把握现在的fastlio2作为一个当前项目可以注册的slam算法放进来
+
+让deepseek重新整理了一下，看看仙子啊我应该如何重新整理main分支
+
+**助手 · 进度**
+
+我先看 DeepSeek 整理后的目录、提交和工作区差异，再核对 FAST-LIO2 注册到了哪一步，给出整理 `main` 的具体顺序。
+
+我确认了 `fastlio2` 已经在 `main` 注册，现有 CLI 也能初始化。主要风险在仿真部分，DeepSeek 分支删除了两个你还在修改的启动文件。我会把这部分和 SLAM 重构分开列出。
+
+**助手 · 建议**
+
+保留 main 的 14be071 基线。fastlio2 已在工厂注册，现有 CLI 能加载配置，默认仍为 pointlio。refactor/repo-cleanup 领先六个提交。当前工作区原有 47 个修改、43 个删除、19 个未跟踪文件。先保留工作区，在独立 worktree 从 main 验证 SLAM 重构。df47eb7 同时切换 Point-LIO 实现并共享 IKFoM，需要对照同一录包评估。848ee5a、6add31c、4efa368 依次涉及命名、格式和记录。单独处理 ba60a9c，暂缓 5c9c811，它删除了仍有修改的 scripts/runSimulation.sh 与 scripts/simulation/arena.py。没有切换、合并或重写分支。
+
+## 2026-12-28 · 合入 SLAM 并提取公共模块
+
+**用户**
+
+好，就按你说的帮我整理一下main分支，保留我现在的仿真改动，把DeepSeek整理的slam部分合进来，然后把ikfom单独提取出来作为公共模块
+
+**助手 · 进度**
+
+我会先核对工作区和分支状态，保留仿真改动，只合入 DeepSeek 的 SLAM 部分，再提取公共 IKFoM 并跑完整构建和回归测试。
+
+DeepSeek 的 SLAM 改动已经应用，仿真启动器和 `arena.py` 都保留了。我还发现 FAST-LIO2 以前通过 `pure_nav_ikfom` 间接拿到自己的头文件目录，提取时会把这个依赖拆开，避免 Faster-LIO 继续依赖 FAST-LIO2 的私有头文件。
+
+已把核对过的 SLAM 代码单独提交到本地 `main`，没有带入 DeepSeek 的脚本删除和运行目录清理。Point-LIO 暂时保留专用滤波器，因为它的输出模型还需要独立的 IMU 更新接口。
+
+合入后的第一轮完整构建通过了。公共模块现在位于 `src/navigation/slam/common/ikfom`，我正在重新构建，并会检查 Faster-LIO 的编译参数，确认它只使用公共头文件目录。
+
+独立 CMake 验证通过了。只链接 `pure_nav_ikfom` 就能编译滤波器头文件并运行流形测试，Faster-LIO 的编译参数里也已经没有 `Fast-LIO2/include`。我还比对了仿真等原有改动和未跟踪文件，内容一致。
+
+两轮完整构建都通过了，四种 SLAM 算法也都能初始化。13 项相关测试中，12 项直接通过，Web 参数测试因沙箱禁止监听本机端口而失败，获准在沙箱外重跑后也通过了。最后我会单独提交 SLAM 文档，保留你原有的仿真文档改动。
+
+**助手 · 结果**
+
+已在本地 main 合入 DeepSeek 的 SLAM 重构并提取[公共 IKFoM](../common/ikfom/)，没有推送。原有仿真改动保留在工作区。FAST-LIO2 和 Faster-LIO 共用滤波器，Point-LIO 恢复旧实现并保留专用滤波器，默认算法仍为 pointlio。构建及 13 项相关测试通过，尚未验证实车或同一录包下的轨迹差异。详见[调试记录](../../../../assets/docs/guides/SLAM_DEBUGGING.md)。

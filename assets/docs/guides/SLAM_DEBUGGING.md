@@ -334,10 +334,32 @@ out=$(mktemp -d)
 
 - 场景 / 版本：pure-nav `main`（基于 `2366c95`）；覆盖 `src/navigation/slam/Fast-LIO2/`、`src/navigation/nav_common/slam/`、`config/slam/fastlio2.yaml`、`src/ui/web/{parameters,parameter_fields}.py` 及 SLAM/运行时/UI 测试。
 - 现象：原 `Fast-LIO2` 目录仅作为独立学习库构建且保留 `FASTLIO_USE_ROS1`、`ros1_node.cpp`、`ros1_points.cpp` 等 ROS 1 依赖，尚未注册为 `pure_nav_slam` 统一工厂算法；直接与 `faster-lio` 同时链接进 `libpure_nav_slam.a` 时，两套 `MTK` / `esekfom` 头文件存在同名弱符号（如 `MTK::S2<double, 98090, 10000, 1>::S2_Mx` 实现不同）的 ODR 冲突风险；同时 `ikd_Tree.cpp` 线程启停向 stdout 打印调试信息，会污染 CLI 输出。
-- 排查路径：对照 `Super-LIO`、`faster-lio`、`Point-LIO-new` 的 `native/` 适配器与 `LioSlam` 接口，逐一排查 `Fast-LIO2` 内的 ROS 宏/文件、符号命名空间与 `KD_TREE` 线程输出。
+- 排查路径：对照 `Super-LIO`、`faster-lio`、`Point-LIO` 的 `native/` 适配器与 `LioSlam` 接口，逐一排查 `Fast-LIO2` 内的 ROS 宏/文件、符号命名空间与 `KD_TREE` 线程输出。
 - 根因与修复：
   - 删除 `src/navigation/slam/Fast-LIO2/src/ros1_node.cpp`、`ros1_points.cpp` 及 `CMakeLists.txt` / `common_lib.h` / `preprocess.h` / `IMU_Processing.{hpp,cpp}` / `pipeline_test.cpp` 中全部 `FASTLIO_USE_ROS1` 与 `catkin`/ROS 1 依赖；
   - 在 `Fast-LIO2/include/ikfom/` 的 `MTK` 与 `esekfom` 命名空间内引入 `inline namespace fastlio2_ikfom`，保持源码调用兼容并彻底隔离与 `faster-lio` 的链接符号；移除 `ikd_Tree.cpp` 线程启停的两处 stdout `printf`；
   - 新增 `Fast-LIO2/native/{parameters.{hpp,cpp},filter.{hpp,cpp},product.cpp}`，将 `Fast-LIO2` 的 23 维流形 IKFoM 与 `KD_TREE<pcl::PointXYZ>`（ikd-Tree）接入 `LioSlam`，并新增 `config/slam/fastlio2.yaml`（`index_resolution_m: 0.2`），注册到 `factory`、`parameters`、`pure_nav_slam_cli`、Web 参数配置白名单及 `navigation.yaml` 选项。
 - 验证证据：未加载 ROS 环境下完整构建 `bash scripts/autoBuild.sh project` 与 `--tests` 通过；`ldd bin/tools/pure_nav_slam_cli bin/pure_nav_navigation_process` 确认零 ROS 动态库依赖；`nm -C build/lib/libpure_nav_slam.a` 确认 `MTK::fastlio2_ikfom` 符号隔离；`ctest` 中 `slam_products`、`slam_configuration`、`fastlio_mtk`、`fastlio_filter`、`fastlio_map`、`fastlio_pipeline`、`fastlio_sparse`、`rog_map_runtime`、`app_slam_replay`（设置 `PURE_NAV_LOG_DIR`）、`app_runtime`、`ui_parameters` 全部通过；`./bin/tools/pure_nav_slam_cli --algorithm fastlio2` 与 `./bin/pure_nav_config_check slam:fastlio2 config/slam/fastlio2.yaml` 验证通过。
 - 遗留问题：本次验证覆盖合成扫描/多帧回放/先验定位/ROG-Map/Web 校验与离线管道单测，尚未在实车 Mid-360 数据或 Gazebo 长距离小陀螺录包中对比 `fastlio2` 与 `pointlio`/`fasterlio` 的轨迹 ATE 与耗时（待实测补充）。
+
+### 2026-12-28 恢复旧 Point-LIO、共享 IKFoM 与命名整理
+
+- 场景 / 版本：pure-nav `refactor/repo-cleanup`；覆盖 `src/navigation/slam/{Point-LIO,Point-LIO-new,faster-lio,Fast-LIO2}`、`src/navigation/nav_common/slam/`、相关测试与文档。
+- 背景：当前启用的 `pointlio` 是自研模板 `Ikfom` 的 `Point-LIO-new`；旧 `Point-LIO` 使用上游 Point-LIO 的 C 宏 IKFoM 与 iVox。Faster-LIO 和 Fast-LIO2 各自带一份同源 IKFoM，曾通过 `inline namespace fastlio2_ikfom` 隔离 ODR；共享代码中的 `MTK` / `esekfom` 命名空间与 `P_`、`x_`、`h_x_` 等缩写不利于阅读。
+- 排查结论：
+  - 旧 Point-LIO 的 IKFoM 是独立 fork：`esekfom::dyn_share_modified`、`init_dyn_share_modified_2h/3h`、输出模型的 `update_iterated_dyn_share_IMU`、矩阵型 `SO3` 和 `SEn` 均不存在于 Fast-LIO2 ikfom，不能直接替换；强行合并需要重写状态、传播和输出观测路径。
+  - Faster-LIO 与 Fast-LIO2 的 IKFoM 接口兼容，唯一编译差异是观测回调类型（旧 `std::function`，新普通函数指针）；两者合并后共享一份头文件。`ikd-Tree` 仍只有 Fast-LIO2 一份。
+- 修复或参数：
+  - 删除 `Point-LIO-new` 及其专用测试，恢复旧 `Point-LIO` 进入构建；`config/slam/pointlio.yaml` 无需改动，Point-LIO 的 30 维输出模型与饱和屏蔽仍由 `slam_products` 覆盖。
+  - 删除 Faster-LIO 的 `IKFoM_toolkit`，`faster_lio_state.hpp` 包含 Fast-LIO2 的共享头文件，观测回调改为静态函数 + `thread_local`；新增共享 CMake 目标 `pure_nav_ikfom` 统一 Eigen/Boost/OpenMP。
+  - 共享 IKFoM：命名空间 `MTK` → `ikfom::manifold`、`esekfom` → `ikfom` 并移除内联命名空间；类/类型 `esekf` → `IteratedEkf`、`vect` → `Vector`、`vectview` → `VectorView`、共享数据结构改名；`P_`、`x_`、`h_x_`、`K_`、`dx_`、`seg_SO3` 等内部变量改为完整词；保留 `state_ikfom/input_ikfom/process_noise_ikfom` 字段和 `MTK_BUILD_MANIFOLD` 兼容别名；`vect.hpp`、`vect_view.hpp`、`mtkmath.hpp` 分别改名 `Vector.hpp`、`VectorView.hpp`、`manifold_math.hpp`。
+  - 旧 Point-LIO 暂时保留自己的 IKFoM fork（编译宏隔离），已在 `nav_common/slam/README.md` 和 Point-LIO 文档中注明；后续如需统一，按上述接口差异逐项移植。
+- 验证证据：`bash scripts/autoBuild.sh project --tests` 通过；`ctest` 中 `slam_products`、`slam_configuration`、`pointlio_product`、`fastlio_manifold`、`fastlio_filter`、`fastlio_map`、`fastlio_pipeline`、`fastlio_sparse`、`rog_map_runtime`、`sentry_course` 全部通过；在无显示环境并设置 `PURE_NAV_LOG_DIR` 时完整 CTest 109/109 通过。`app_slam_replay` 在根目录运行时需要该环境变量（当前环境 `/run/logs` 无写权限）。
+- 遗留问题：旧 Point-LIO 的 IKFoM 尚未与 Fast-LIO2 共享实现合并；Point-LIO 与 Faster-LIO 的 iVox 副本尚未合并；Faster-LIO 采用 Fast-LIO2 的半角修正后，实车轨迹差异仍需用同一 MCAP 与 `fastlio2`/`pointlio` 做 ATE 对照。
+
+### 2026-12-28 将 IKFoM 提取为独立公共模块
+
+- 原因与路径：检查 `pure_nav_ikfom` 的导出路径发现，Faster-LIO 为使用滤波器会同时获得 Fast-LIO2 的私有头文件，Fast-LIO2 自身也依赖该路径寻找 `common_lib.h`。
+- 调整：公共目标只公开 `src/navigation/slam/common/ikfom/include` 与 Eigen、Boost、OpenMP 依赖。Fast-LIO2 直接声明自己的头文件目录。保留 Point-LIO 的专用输出模型与宏隔离。
+- 独立验证：在工程外仅添加公共模块的 CMake 子目录并链接 `pure_nav_ikfom`，编译 `ikfom/esekfom/esekfom.hpp` 和流形测试并运行通过。检查 Faster-LIO 的 `flags.make`，可见共享目录及自身 include，未引入 Fast-LIO2 的 include。移动的 11 个头文件与提取前逐字节相同。
+- 主分支验证：加载 ROS 2 Humble 后，默认与 `--tests` 完整构建均通过。设置临时 `PURE_NAV_LOG_DIR`，CTest 筛选 `slam|fastlio|pointlio|rog_map|app_runtime|ui_parameters`，12 项直接通过，Web 参数测试因沙箱拒绝 127.0.0.1 套接字创建，单独在沙箱外重跑通过。四种 SLAM 的 CLI 初始化和 fastlio2 配置检查均通过。未做实车或同录包轨迹比较，默认仍为 pointlio。
