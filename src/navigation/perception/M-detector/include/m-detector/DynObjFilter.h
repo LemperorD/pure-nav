@@ -203,126 +203,88 @@ struct point_soph
 
 typedef std::vector<std::vector<point_soph*>>  DepthMap2D;
 
-class DepthMap
-{
+/// @brief 一张球面深度图。像素内指针由 DynObjFilter 的帧队列持有。
+class DepthMap {
 public:
-    DepthMap2D       depth_map;
-    double           time;
-    int              map_index;
-    M3D              project_R;
-    V3D              project_T;
-    std::vector<point_soph::Ptr>      point_sopth_pointer;
-    int              point_sopth_pointer_count = 0;
-    float*           min_depth_static = nullptr;
-    float*           min_depth_all = nullptr;
-    float*           max_depth_all = nullptr;
-    float*           max_depth_static = nullptr;
-    int*             max_depth_index_all = nullptr;
-    int*             min_depth_index_all = nullptr;
-    typedef std::shared_ptr<DepthMap> Ptr;
+  using Ptr = std::shared_ptr<DepthMap>;
+  DepthMap2D depth_map;
+  double time;
+  int map_index;
+  M3D project_R;
+  V3D project_T;
+  std::vector<float> min_depth_static, min_depth_all, max_depth_all,
+      max_depth_static;
+  std::vector<int> max_depth_index_all, min_depth_index_all;
 
-    DepthMap()
-    {   
-        printf("build depth map2\n");
-        depth_map.assign(MAX_2D_N, std::vector<point_soph*>());
-        
-        time = 0.;
-        project_R.setIdentity(3,3);
-        project_T.setZero(3, 1);
+  /// @brief 创建空深度图，保留上游固定像素步长和投影索引。
+  DepthMap(const M3D& rot, const V3D& transl, double cur_time, int frame)
+      : depth_map(MAX_2D_N),
+        time(cur_time),
+        map_index(frame),
+        project_R(rot),
+        project_T(transl),
+        min_depth_static(MAX_2D_N),
+        min_depth_all(MAX_2D_N),
+        max_depth_all(MAX_2D_N),
+        max_depth_static(MAX_2D_N),
+        max_depth_index_all(MAX_2D_N, -1),
+        min_depth_index_all(MAX_2D_N, -1) {
+  }
 
-        min_depth_static = new float[MAX_2D_N];
-        min_depth_all = new float[MAX_2D_N];
-        max_depth_all = new float[MAX_2D_N];
-        max_depth_static = new float[MAX_2D_N];
-        fill_n(min_depth_static, MAX_2D_N, 0.0);
-        fill_n(min_depth_all, MAX_2D_N, 0.0);
-        fill_n(max_depth_all, MAX_2D_N, 0.0);
-        fill_n(max_depth_static, MAX_2D_N, 0.0);
-        max_depth_index_all = new int[MAX_2D_N];
-        min_depth_index_all = new int[MAX_2D_N];
-        fill_n(min_depth_index_all, MAX_2D_N, -1);
-        fill_n(max_depth_index_all, MAX_2D_N, -1);
-        map_index = -1;
+  /// @brief 插入已投影的点。保留每像素最早的 limit 个回波及静态/全量深度极值。
+  void insert(point_soph* point, int limit) {
+    const int i = point->position;
+    if (i < 0 || i >= MAX_2D_N) {
+      return;
     }
-
-    DepthMap(M3D rot, V3D transl, double cur_time, int frame)
-    {   
-        depth_map.assign(MAX_2D_N, std::vector<point_soph*>());       
-        time = cur_time;
-        project_R = rot;
-        project_T = transl;
-        min_depth_static = new float[MAX_2D_N];
-        min_depth_all = new float[MAX_2D_N];
-        max_depth_all = new float[MAX_2D_N];
-        max_depth_static = new float[MAX_2D_N];
-        fill_n(min_depth_static, MAX_2D_N, 0.0);
-        fill_n(min_depth_all, MAX_2D_N, 0.0);
-        fill_n(max_depth_all, MAX_2D_N, 0.0);
-        fill_n(max_depth_static, MAX_2D_N, 0.0);
-        max_depth_index_all = new int[MAX_2D_N];
-        min_depth_index_all = new int[MAX_2D_N];
-        fill_n(min_depth_index_all, MAX_2D_N, -1);
-        fill_n(max_depth_index_all, MAX_2D_N, -1);
-        map_index = frame;
+    auto& pixel = depth_map[i];
+    const int index = static_cast<int>(pixel.size());
+    if (index >= limit) {
+      return;
     }
-
-    DepthMap(const DepthMap & cur)
-    {   
-        depth_map = cur.depth_map;       
-        time = cur.time;
-        project_R = cur.project_R;
-        project_T = cur.project_T;
-        point_sopth_pointer = cur.point_sopth_pointer;
-        min_depth_static = new float[MAX_2D_N];
-        min_depth_all = new float[MAX_2D_N];
-        max_depth_all = new float[MAX_2D_N];
-        max_depth_static = new float[MAX_2D_N];   
-        fill_n(min_depth_static, MAX_2D_N, 0.0);
-        fill_n(min_depth_all, MAX_2D_N, 0.0);
-        fill_n(max_depth_all, MAX_2D_N, 0.0);
-        fill_n(max_depth_static, MAX_2D_N, 0.0);
-        max_depth_index_all = new int[MAX_2D_N];       
-        min_depth_index_all = new int[MAX_2D_N];
-        map_index = cur.map_index;      
-        for(int i = 0; i < MAX_2D_N; i++)
-        {
-            min_depth_static[i] = cur.min_depth_static[i];
-            max_depth_static[i] = cur.max_depth_static[i];
-            min_depth_all[i] = cur.min_depth_all[i];
-            max_depth_all[i] = cur.max_depth_all[i];
-            max_depth_index_all[i] = cur.max_depth_index_all[i];
-            min_depth_index_all[i] = cur.min_depth_index_all[i];
-        }
+    if (pixel.empty()) {
+      touched_.push_back(i);
     }
-    ~DepthMap()
-    {
-        if(min_depth_static != nullptr) delete [] min_depth_static;
-        if(min_depth_all  != nullptr) delete [] min_depth_all;
-        if(max_depth_all  != nullptr) delete [] max_depth_all;
-        if(max_depth_static  != nullptr) delete [] max_depth_static;
-        if(max_depth_index_all  != nullptr) delete [] max_depth_index_all;
-        if(min_depth_index_all  != nullptr) delete [] min_depth_index_all;
+    pixel.push_back(point);
+    const float depth = point->vec(2);
+    // 即便雷达移到历史点上、投影深度为零，非空像素的索引也必须有效。
+    if (index == 0 || depth > max_depth_all[i]) {
+      max_depth_all[i] = depth;
+      max_depth_index_all[i] = index;
     }
-
-    void Reset(M3D rot, V3D transl, double cur_time, int frame)
-    {   
-        time = cur_time;
-        project_R = rot;
-        project_T = transl;
-        map_index = frame;
-        for (auto& pixel : depth_map) {
-            pixel.clear();
-        }
-        fill_n(min_depth_static, MAX_2D_N, 0.0);
-        fill_n(min_depth_all, MAX_2D_N, 0.0);
-        fill_n(max_depth_all, MAX_2D_N, 0.0);
-        fill_n(max_depth_static, MAX_2D_N, 0.0);
-        fill_n(max_depth_index_all, MAX_2D_N, -1);
-        fill_n(min_depth_index_all, MAX_2D_N, -1);
+    if (depth < min_depth_all[i] || min_depth_all[i] < 1e-4F) {
+      min_depth_all[i] = depth;
+      min_depth_index_all[i] = index;
     }
+    if (point->dyn == STATIC) {
+      if (depth < min_depth_static[i] || min_depth_static[i] < 1e-4F) {
+        min_depth_static[i] = depth;
+      }
+      max_depth_static[i] = std::max(depth, max_depth_static[i]);
+    }
+  }
 
+  /// @brief 轮换投影时只重置写过的像素，复用各像素和索引的容量。
+  void Reset(const M3D& rot, const V3D& transl, double cur_time, int frame) {
+    time = cur_time;
+    project_R = rot;
+    project_T = transl;
+    map_index = frame;
+    for (const int i : touched_) {
+      depth_map[i].clear();
+      min_depth_static[i] = 0;
+      min_depth_all[i] = 0;
+      max_depth_all[i] = 0;
+      max_depth_static[i] = 0;
+      max_depth_index_all[i] = -1;
+      min_depth_index_all[i] = -1;
+    }
+    touched_.clear();
+  }
+
+private:
+  std::vector<int> touched_;
 };
-
 
 class DynObjFilter 
 {

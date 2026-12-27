@@ -1,5 +1,8 @@
+#include <algorithm>
+#include <chrono>
 #include <iostream>
 #include <stdexcept>
+#include <vector>
 
 #include "perception/M-detector/m_detector.hpp"
 
@@ -33,10 +36,62 @@ namespace {
       throw std::runtime_error(message);
     }
   }
+
+  // 20 Hz、同一面静止墙反复跨越深度图轮换边界，防止旧像素残留。
+  void sparseHistory() {
+    pure::perception::MDetector detector;
+    std::vector<double> times;
+    for (int i = 1; i <= 100; ++i) {
+      auto input = frame(i, 4.F);
+      input.state.header.stamp_ns /= 2;
+      auto& scan = input.registered_scan;
+      scan.header = input.state.header;
+      scan.end_ns = scan.header.stamp_ns;
+      for (int j = 0; j < 1024; ++j) {
+        pure::core::LidarPoint point;
+        point.position = {6.F, (j % 128 - 64) * .09F, (j / 128) * .16F};
+        scan.points.push_back(point);
+      }
+      const auto start = std::chrono::steady_clock::now();
+      const auto moving = detector.movingPoints(input);
+      const auto elapsed = std::chrono::steady_clock::now() - start;
+      check(moving.points.empty(), "static points survived history rollover");
+      if (i > 50) {
+        times.push_back(
+            std::chrono::duration<double, std::milli>(elapsed).count());
+      }
+    }
+    std::sort(times.begin(), times.end());
+    std::cout << "20 Hz, 1141 static returns, 50 steady frames, median "
+              << times[24] << " ms, p95 " << times[47] << " ms\n";
+  }
+
+  void smallOcclusion() {
+    pure::perception::MDetector detector;
+    for (int i = 1; i <= 6; ++i) {
+      auto input = frame(i, i == 6 ? 3.7F : 4.F);
+      auto& scan = input.registered_scan;
+      scan.points.erase(std::remove_if(scan.points.begin(), scan.points.end(),
+                                       [](const auto& p) {
+                                         return std::abs(p.position.y()) > .24F
+                                             || p.position.z() < 0;
+                                       }),
+                        scan.points.end());
+      const auto moving = detector.movingPoints(input);
+      if (i < 6) {
+        check(moving.points.empty(), "static armor produced moving points");
+      } else {
+        check(moving.points.size() >= 6 && moving.end_ns == scan.end_ns,
+              "0.3 m occlusion missed after 0.5 s history");
+      }
+    }
+  }
 }  // namespace
 
 int main() {
   try {
+    sparseHistory();
+    smallOcclusion();
     pure::perception::MDetector detector;
     for (std::uint64_t i = 1; i < 17; ++i) {
       check(detector.movingPoints(frame(i, 5.F)).points.empty(),

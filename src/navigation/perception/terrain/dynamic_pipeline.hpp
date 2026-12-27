@@ -9,10 +9,11 @@
 #include "perception/terrain/dynamic_tracker.hpp"
 
 namespace pure::perception {
-  /// @brief 动态前景分割模式；两条管线共用同一份完整配准扫描。
+  /// @brief 动态前景分割模式；各模式共用同一份完整配准扫描。
   enum class MotionSegmentationMode : std::uint8_t {
     kNone,       ///< 直接对完整配准点云聚类跟踪。
     kMDetector,  ///< 先运行 M-detector 遮挡分割，再聚类跟踪运动点。
+    kHybrid,     ///< 跟踪全扫描聚类，同帧遮挡证据可加速运动确认。
   };
 
   /// @brief 动态障碍感知管线的组合配置。
@@ -64,6 +65,15 @@ namespace pure::perception {
     /// @brief 清空跟踪器与分割历史，保留累计统计。
     void reset();
 
+    /**
+     * @brief 最近一次有效扫描的 M-detector 前景，坐标系与原扫描相同。
+     * @return 借用至下一次 update 或 reset。未启用分割或重置后为空。
+     * @note 重复或不完整输入保留前一帧。有效但未检出时返回带帧头的空云。
+     */
+    const core::PointCloudMap& lastMovingPoints() const noexcept {
+      return last_moving_points_;
+    }
+
     /// @brief 读取累计诊断统计。
     const PipelineStats& stats() const noexcept {
       return stats_;
@@ -89,7 +99,7 @@ namespace pure::perception {
     std::uint64_t previous_state_session_{0};
     core::Frame previous_frame_{core::Frame::kMap};
     core::Timestamp previous_stamp_ns_{0};
-    std::uint64_t last_m_detector_sequence_{0};
+    core::PointCloudMap last_moving_points_;
   };
 
   /**

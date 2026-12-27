@@ -110,11 +110,18 @@ namespace pure::app {
     const auto dynamic_obstacles =
         algorithms["dynamic_obstacles"].as<std::string>("cluster_tracker");
     if (dynamic_obstacles != "cluster_tracker"
-        && dynamic_obstacles != "m_detector") {
+        && dynamic_obstacles != "m_detector" && dynamic_obstacles != "hybrid") {
       throw std::invalid_argument(
           "unknown dynamic obstacle segmentation algorithm");
     }
     c.use_m_detector = dynamic_obstacles == "m_detector";
+    if (dynamic_obstacles == "hybrid") {
+      c.dynamic_segmentation = perception::MotionSegmentationMode::kHybrid;
+    } else if (dynamic_obstacles == "m_detector") {
+      c.dynamic_segmentation = perception::MotionSegmentationMode::kMDetector;
+    } else {
+      c.dynamic_segmentation = perception::MotionSegmentationMode::kNone;
+    }
     if (root["dynamic_tracker_file"]) {
       const auto file = cfg::resolve(
           path, cfg::value<std::string>(root, "dynamic_tracker_file"));

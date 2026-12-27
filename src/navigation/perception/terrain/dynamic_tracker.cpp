@@ -284,6 +284,36 @@ namespace pure::perception {
     return clusters;
   }
 
+  void DynamicTracker::matchForeground(const PointCloudMap& scan,
+                                       const PointCloudMap& foreground,
+                                       std::vector<Detection>& detections) {
+    if (!foreground.complete || foreground.points.empty()
+        || foreground.header.sequence != scan.header.sequence
+        || foreground.header.session != scan.header.session
+        || foreground.header.frame != scan.header.frame
+        || foreground.header.stamp_ns != scan.header.stamp_ns
+        || foreground.end_ns != scan.end_ns) {
+      return;
+    }
+    // 分割器原样拷贝扫描点。精确匹配 XYZ 可避免按包围球匹配时把证据借给邻簇。
+    std::set<std::array<float, 3>> points;
+    for (const auto& source : foreground.points) {
+      const auto& p = source.position;
+      if (p.allFinite()) {
+        points.insert({p.x(), p.y(), p.z()});
+      }
+    }
+    for (auto& detection : detections) {
+      std::size_t matches = 0;
+      for (const auto& point : detection.points) {
+        const Vec3f p = point.cast<float>();
+        matches += points.erase({p.x(), p.y(), p.z()});
+      }
+      detection.moving_support = matches >= 3
+                              && matches * 5 >= detection.points.size();
+    }
+  }
+
   DynamicTracker::DynamicTracker(DynamicTrackerOptions options)
       : options_(options) {
     const auto confirmation = options_.confirmation;
@@ -609,9 +639,14 @@ namespace pure::perception {
       const int match = assignment[i];
       if (match >= 0) {
         used[static_cast<std::size_t>(match)] = true;
-        updateWithMeasurement(
-            tracks_[i], detections[static_cast<std::size_t>(match)].object,
-            header.stamp_ns);
+        auto& track = tracks_[i];
+        const auto& detection = detections[static_cast<std::size_t>(match)];
+        updateWithMeasurement(track, detection.object, header.stamp_ns);
+        // 有遮挡证据时最多提前一帧，仍需两次方向一致的速度估计。
+        if (detection.moving_support && track.hits >= 2
+            && track.hits >= options_.min_confirm_hits - 1) {
+          track.confirmed = true;
+        }
       } else {
         ++tracks_[i].lost_frames;
       }
@@ -781,6 +816,7 @@ namespace pure::perception {
       candidate.candidate.consecutive_hits++;
       candidate.last_position = detection.object.position;
       candidate.radius_m = detection.object.radius_m;
+      candidate.moving_support = detection.moving_support;
       candidate.static_support_ratio = detection.static_support_ratio;
       candidate.observed_header = header;
       candidate.observed_stamp_ns = header.stamp_ns;
@@ -800,6 +836,7 @@ namespace pure::perception {
       CandidateState candidate;
       candidate.last_position = detections[j].object.position;
       candidate.radius_m = detections[j].object.radius_m;
+      candidate.moving_support = detections[j].moving_support;
       candidate.static_support_ratio = detections[j].static_support_ratio;
       candidate.observed_header = header;
       candidate.observed_stamp_ns = header.stamp_ns;
@@ -832,8 +869,18 @@ namespace pure::perception {
           || header.stamp_ns - candidate.observed_stamp_ns > gap_ns) {
         continue;
       }
-      const auto evidence = evaluateMotionEvidence(candidate.candidate,
-                                                   options_);
+      auto gates = options_;
+      if (candidate.moving_support
+          && candidate.observed_stamp_ns == header.stamp_ns) {
+        // 20 Hz 的相邻两帧可给出一次速度估计。仍检查净位移、速度、
+        // 方向、残差和稳定体素，不能仅凭分割结果给静止物体分配航迹。
+        gates.confirmation_min_hits = std::min(gates.confirmation_min_hits, 2);
+        gates.confirmation_min_span_s = std::min(gates.confirmation_min_span_s,
+                                                 .05);
+        gates.confirmation_min_displacement_m = std::min(
+            gates.confirmation_min_displacement_m, .06);
+      }
+      const auto evidence = evaluateMotionEvidence(candidate.candidate, gates);
       candidate.candidate.displacement_m = evidence.displacement_m;
       candidate.candidate.direction_consistency =
           evidence.direction_consistency;
@@ -892,7 +939,7 @@ namespace pure::perception {
   }
 
   std::vector<DynamicObstacle> DynamicTracker::update(
-      const TerrainInput& input) {
+      const TerrainInput& input, const PointCloudMap* foreground) {
     using namespace core;
     ++stats_.frames;
     const auto& header = input.state.header;
@@ -923,6 +970,9 @@ namespace pure::perception {
     const Timestamp valid_until_ns = header.stamp_ns
                                    + secondsToNs(options_.prediction_valid_s);
     auto detections = cluster(input, options_, valid_until_ns);
+    if (foreground) {
+      matchForeground(input.registered_scan, *foreground, detections);
+    }
     computeStaticSupport(detections);
     std::vector<DynamicObstacle> result;
     if (options_.confirmation == ConfirmationMode::kWindow) {

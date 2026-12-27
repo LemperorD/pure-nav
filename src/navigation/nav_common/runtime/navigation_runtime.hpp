@@ -34,6 +34,8 @@ namespace pure::app {
     core::PointCloudMap scan;             ///< 当前配准扫描，最多 20000 点。
     core::DataStatus terrain_status{core::DataStatus::kUnavailable};
     std::vector<core::DynamicObstacle> dynamic_obstacles;  ///< 当前跟踪目标。
+    core::PointCloudMap m_detector_points;  ///< M-Detector 运动前景点云。
+    std::string dynamic_source{"cluster_tracker"};  ///< 动态障碍管线模式。
     core::Trajectory global_route;  ///< 最多 2000 个全局路径点。
     core::Trajectory trajectory;    ///< 最多 2000 个局部轨迹点。
   };
@@ -54,6 +56,8 @@ namespace pure::app {
     std::string planner_algorithm{"grid_esdf_ego"};  ///< 两级规划使用的算法名。
     std::string controller_algorithm{"omni_pid"};    ///< 控制算法名。
     bool use_m_detector{false};  ///< 跟踪前启用 M-detector 遮挡分割。
+    perception::MotionSegmentationMode dynamic_segmentation{
+        perception::MotionSegmentationMode::kNone};  ///< 动态障碍分割模式。
     perception::DynamicTrackerOptions
         dynamic_tracker_options;  ///< 聚类跟踪器参数，来自进程配置。
     std::filesystem::path m_detector_config;  ///< 可选 M-detector 配置路径。
@@ -167,6 +171,7 @@ namespace pure::app {
     AutonomousModules modules_;
     core::PointCloudMap map_;
     core::PointCloudMap debug_scan_;
+    core::PointCloudMap debug_m_detector_points_;
     std::unique_ptr<core::IOccupancyMap> occupancy_mapper_;
     std::shared_ptr<const core::GridMap3D> occupancy_;
     std::shared_ptr<const core::GridMap2D>

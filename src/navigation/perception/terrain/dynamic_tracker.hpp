@@ -121,8 +121,15 @@ namespace pure::perception {
     /// @brief 保存参数；非法参数抛 invalid_argument。
     explicit DynamicTracker(DynamicTrackerOptions options = {});
 
-    /// @brief 输入同帧世界系点云和底盘状态，返回带身份的常速度目标。
-    std::vector<core::DynamicObstacle> update(const core::TerrainInput& input);
+    /**
+     * @brief 跟踪全扫描，前景仅加速候选确认，不影响关联、滑行和静态抑制。
+     * @param[in] input 同帧世界系点云和底盘状态。
+     * @param[in] foreground 可选同帧原始点子集，仅在调用期间借用。
+     * @return 已确认的带身份常速度目标。
+     */
+    std::vector<core::DynamicObstacle> update(
+        const core::TerrainInput& input,
+        const core::PointCloudMap* foreground = nullptr);
 
     /// @brief 清空航迹、候选与静态背景，保留参数。
     void reset();
@@ -168,11 +175,13 @@ namespace pure::perception {
       core::Vec3d last_position{core::Vec3d::Zero()};  ///< 最近三维质心。
       double radius_m{0};                              ///< 最近聚类半径。
       double static_support_ratio{0};                  ///< 最近静态体素支持率。
-      core::DataHeader observed_header;                ///< 最近观测消息身份。
-      core::Timestamp observed_stamp_ns{0};            ///< 最近观测时刻。
+      bool moving_support{false};            ///< 最近关联的聚类有同帧遮挡证据。
+      core::DataHeader observed_header;      ///< 最近观测消息身份。
+      core::Timestamp observed_stamp_ns{0};  ///< 最近观测时刻。
     };
 
     struct Detection {
+      bool moving_support{false};       ///< 至少三个不同点且占簇内点数两成。
       core::DynamicObstacle object;     ///< 聚类检测结果。
       std::vector<core::Vec3d> points;  ///< 聚类内有限三维点。
       double static_support_ratio{0};   ///< 历史稳定静态体素支持率。
@@ -196,6 +205,10 @@ namespace pure::perception {
     static std::vector<Detection> cluster(const core::TerrainInput& input,
                                           const DynamicTrackerOptions& options,
                                           core::Timestamp valid_until_ns);
+    /// @brief 只匹配当前扫描原点，避免邻近的墙面或不同高度的点共享证据。
+    static void matchForeground(const core::PointCloudMap& scan,
+                                const core::PointCloudMap& foreground,
+                                std::vector<Detection>& detections);
     void predict(Track& track, core::Timestamp stamp_ns);
     void updateWithMeasurement(Track& track,
                                const core::DynamicObstacle& measurement,

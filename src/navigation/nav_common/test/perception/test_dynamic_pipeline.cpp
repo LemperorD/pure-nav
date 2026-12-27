@@ -130,6 +130,99 @@ namespace {
     check(any_points, "MDetector segmentation produced no foreground");
   }
 
+  TerrainInput arenaFrame(int sequence, bool wall, float y = 0) {
+    auto input = frameInput(sequence, sequence * 100000000LL, 1, 3.);
+    auto& points = input.registered_scan.points;
+    points.clear();
+    // 先扫描背景，再让一台宽 0.45 m 的步兵以 3 m/s 横穿并离开背景范围。
+    const int half = wall ? 6 : 2;
+    for (int j = -half; j <= half; ++j) {
+      for (int k = 2; k <= 5; ++k) {
+        LidarPoint p;
+        p.position = wall ? Vec3f(6.F, j * .225F, k * .18F)
+                          : Vec3f(3.F, y + j * .1125F, k * .09F);
+        points.push_back(p);
+      }
+    }
+    return input;
+  }
+
+  void arenaCrossing(MotionSegmentationMode mode) {
+    DynamicPipelineOptions options;
+    options.tracker = pure::perception::loadDynamicTrackerOptions(
+        PURE_NAV_DYNAMIC_TRACKER_CONFIG);
+    options.segmentation = mode;
+    DynamicPipeline pipeline(options);
+    for (int i = 1; i <= 8; ++i) {
+      check(pipeline.update(arenaFrame(i, true)).empty(),
+            "stationary background generated a track");
+      check(pipeline.lastMovingPoints().points.empty(),
+            "stationary wall produced foreground");
+    }
+    const bool hybrid = mode == MotionSegmentationMode::kHybrid;
+    std::uint64_t id = 0;
+    for (int j = 0; j < (hybrid ? 6 : 3); ++j) {
+      const auto input = arenaFrame(9 + j, false, (j - 1) * .3F);
+      const auto tracks = pipeline.update(input);
+      const auto& moving = pipeline.lastMovingPoints();
+      if (mode != MotionSegmentationMode::kNone) {
+        check(moving.complete
+                  && moving.header.sequence == input.state.scan_sequence,
+              "foreground identity mismatch");
+        if (j < 3) {
+          check(moving.points.size() >= 6, "crossing foreground missing");
+        }
+      } else {
+        check(!moving.complete && moving.points.empty(),
+              "tracker-only mode exposed segmentation");
+      }
+      if (j == 5) {
+        check(moving.points.empty(), "miss fixture still has foreground");
+      }
+      if (j < (hybrid ? 1 : 2)) {
+        check(tracks.empty(), "premature confirmation");
+      } else {
+        check(
+            tracks.size() == 1 && tracks.front().confirmed
+                && tracks.front().header.sequence == input.state.header.sequence
+                && tracks.front().velocity.y() > 2.,
+            "crossing target lost, coasting or confirmed late");
+        check(id == 0 || tracks.front().track_id == id,
+              "track identity changed");
+        id = tracks.front().track_id;
+      }
+    }
+    pipeline.reset();
+    check(!pipeline.lastMovingPoints().complete
+              && pipeline.lastMovingPoints().points.empty(),
+          "reset left stale foreground");
+    for (int i = 1; i <= 18; ++i) {
+      check(pipeline.update(arenaFrame(i, false)).empty(),
+            "stationary infantry generated track");
+      check(pipeline.lastMovingPoints().points.empty(),
+            "static infantry segmented");
+    }
+  }
+
+  void hybridWithoutBackground() {
+    DynamicPipelineOptions options;
+    options.segmentation = MotionSegmentationMode::kHybrid;
+    options.tracker.confirmation = pure::perception::ConfirmationMode::kWindow;
+    DynamicPipeline pipeline(options);
+    for (int i = 1; i <= 3; ++i) {
+      const auto tracks = pipeline.update(arenaFrame(i, false, .3F * i));
+      check(pipeline.lastMovingPoints().points.empty(),
+            "unexpected motion support");
+      check(tracks.size() == (i == 3 ? 1U : 0U),
+            "unsupported cluster did not use full confirmation window");
+    }
+    auto lost = arenaFrame(4, false);
+    lost.state.state = LocalizationState::kLost;
+    check(
+        pipeline.update(lost).empty() && !pipeline.lastMovingPoints().complete,
+        "hybrid tracker retained tracks across localization loss");
+  }
+
   void pipelineConfigLoading() {
     const auto loaded = pure::perception::loadDynamicTrackerOptions(
         PURE_NAV_DYNAMIC_TRACKER_CONFIG);
@@ -157,6 +250,12 @@ int main() {
     pipelineTrackingAndScanContracts();
     pipelineResetAndEmptyScan();
     pipelineMDetectorIntegration();
+    for (auto mode :
+         {MotionSegmentationMode::kNone, MotionSegmentationMode::kMDetector,
+          MotionSegmentationMode::kHybrid}) {
+      arenaCrossing(mode);
+    }
+    hybridWithoutBackground();
     pipelineConfigLoading();
     std::cout << "dynamic pipeline contracts, reset, MDetector and config "
                  "passed\n";

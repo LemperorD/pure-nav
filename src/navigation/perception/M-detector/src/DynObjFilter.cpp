@@ -125,8 +125,11 @@ void  DynObjFilter::init(const YAML::Node& parameters)
     readParameter<float>(parameters, "cluster_Voxel_revolusion", Cluster.Voxel_revolusion, 0.3f);
     readParameter<bool>(parameters, "cluster_debug_en", Cluster.debug_en, false);
     readParameter<string>(parameters, "cluster_out_file", Cluster.out_file, "");
-    readParameter<float>(parameters, "ver_resolution_max", hor_resolution_max, 0.01f);
-    readParameter<float>(parameters, "hor_resolution_max", ver_resolution_max, 0.01f);
+    // 上游 YAML 的水平、垂直键互换；保留既有配置的实际角分辨率。
+    readParameter<float>(parameters, "ver_resolution_max", hor_resolution_max,
+                         0.01f);
+    readParameter<float>(parameters, "hor_resolution_max", ver_resolution_max,
+                         0.01f);
     readParameter<float>(parameters, "buffer_dur", buffer_dur, 0.1f);
     readParameter<int>(parameters, "point_index", point_index, 0);
     readParameter<string>(parameters, "time_file", time_file, "");
@@ -244,26 +247,27 @@ void  DynObjFilter::filter(PointCloudXYZI::Ptr feats_undistort, const M3D & rot_
             is_rec_origin = true;
         }
     }
-    time_test1.reserve(size);
-    time_test1.resize(size);
-    time_test2.reserve(size);
-    time_test2.resize(size);
-    time_test3.reserve(size);
-    time_test3.resize(size);
-    time_occ_check.reserve(size);
-    time_occ_check.resize(size);
-    time_map_cons.reserve(size);
-    time_map_cons.resize(size);
-    time_proj.reserve(size);
-    time_proj.resize(size);
-    for(int i = 0; i < size; i++)
-    {
+    if (!time_breakdown_file.empty()) {
+      time_test1.reserve(size);
+      time_test1.resize(size);
+      time_test2.reserve(size);
+      time_test2.resize(size);
+      time_test3.reserve(size);
+      time_test3.resize(size);
+      time_occ_check.reserve(size);
+      time_occ_check.resize(size);
+      time_map_cons.reserve(size);
+      time_map_cons.resize(size);
+      time_proj.reserve(size);
+      time_proj.resize(size);
+      for (int i = 0; i < size; i++) {
         time_test1[i] = 0.0;
         time_test2[i] = 0.0;
         time_test3[i] = 0.0;
         time_occ_check[i] = 0.0;
         time_map_cons[i] = 0.0;
         time_proj[i] = 0.0;
+      }
     }
     int case2_num = 0;
     double t0 = monotonicSeconds();
@@ -283,55 +287,43 @@ void  DynObjFilter::filter(PointCloudXYZI::Ptr feats_undistort, const M3D & rot_
     frames.emplace_back(scan_end_time, std::vector<point_soph>(size));
     point_soph* p = frames.back().second.data();
     if(time_file != "") time_out << size << " "; //rec computation time
-    std::for_each(index.begin(), index.end(), [&](const int &i)
-    {   
-        p[i].reset();     
-        V3D p_body(feats_undistort->points[i].x, feats_undistort->points[i].y, feats_undistort->points[i].z);
-        int intensity = feats_undistort->points[i].curvature;
-        V3D p_glob(rot_end * (p_body) + pos_end);
-        p[i].glob = p_glob;        
-        p[i].dyn = STATIC;
-        p[i].rot = rot_end.transpose();
-        p[i].transl = pos_end;
-        p[i].time = scan_end_time;
-        p[i].local = p_body;
-        p[i].intensity = feats_undistort->points[i].intensity;
-        if(dataset == 0 && fabs(intensity-666) < 10E-4)
-        {
-            p[i].is_distort = true;
-        }
-        if (InvalidPointCheck(p_body, intensity))
-        {   
-            p[i].dyn = INVALID;
-            dyn_tag_origin[i] = 0;
-            dyn_tag_cluster[i] = -1;
-        }
-        else if(SelfPointCheck(p_body, p[i].dyn))
-        {
-            p[i].dyn = INVALID;
-            dyn_tag_origin[i] = 0;
-        }
-        else if (Case1(p[i]))
-        {
-            p[i].dyn = CASE1;
-            dyn_tag_origin[i] = 1;
-        }
-        else if (Case2(p[i]))
-        {
-            p[i].dyn = CASE2;
-            dyn_tag_origin[i] = 1;
-        } 
-        else if(Case3(p[i]))
-        {
-            p[i].dyn = CASE3;
-            dyn_tag_origin[i] = 1;
-        }
-        else
-        {
-            dyn_tag_origin[i] = 0;
-        }
-        points[i] = &p[i];
-    });   
+    std::for_each(index.begin(), index.end(), [&](const int& i) {
+      // frames 中的 point_soph 已由默认构造函数清空缓存。
+      V3D p_body(feats_undistort->points[i].x, feats_undistort->points[i].y,
+                 feats_undistort->points[i].z);
+      int intensity = feats_undistort->points[i].curvature;
+      V3D p_glob(rot_end * (p_body) + pos_end);
+      p[i].glob = p_glob;
+      p[i].dyn = STATIC;
+      p[i].rot = rot_end.transpose();
+      p[i].transl = pos_end;
+      p[i].time = scan_end_time;
+      p[i].local = p_body;
+      p[i].intensity = feats_undistort->points[i].intensity;
+      if (dataset == 0 && fabs(intensity - 666) < 10E-4) {
+        p[i].is_distort = true;
+      }
+      if (InvalidPointCheck(p_body, intensity)) {
+        p[i].dyn = INVALID;
+        dyn_tag_origin[i] = 0;
+        dyn_tag_cluster[i] = -1;
+      } else if (SelfPointCheck(p_body, p[i].dyn)) {
+        p[i].dyn = INVALID;
+        dyn_tag_origin[i] = 0;
+      } else if (Case1(p[i])) {
+        p[i].dyn = CASE1;
+        dyn_tag_origin[i] = 1;
+      } else if (Case2(p[i])) {
+        p[i].dyn = CASE2;
+        dyn_tag_origin[i] = 1;
+      } else if (Case3(p[i])) {
+        p[i].dyn = CASE3;
+        dyn_tag_origin[i] = 1;
+      } else {
+        dyn_tag_origin[i] = 0;
+      }
+      points[i] = &p[i];
+    });
     if(time_file != "") time_out << monotonicSeconds()-t0 << " "; //rec computation time
     for(int i = 0; i < size; i++)
     {
@@ -558,19 +550,20 @@ void  DynObjFilter::filter(PointCloudXYZI::Ptr feats_undistort, const M3D & rot_
             } 
         }
     }
-    double total_test1 = 0, total_test2 = 0, total_test3 = 0, total_proj = 0, total_occ = 0, total_map = 0;
-    for (int i = 0; i < size; i++)
-    {
+    if (!time_breakdown_file.empty()) {
+      double total_test1 = 0, total_test2 = 0, total_test3 = 0, total_proj = 0,
+             total_occ = 0, total_map = 0;
+      for (int i = 0; i < size; i++) {
         total_test1 += time_test1[i];
         total_test2 += time_test2[i];
         total_test3 += time_test3[i];
         total_proj += time_proj[i];
         total_occ += time_occ_check[i];
         total_map += time_map_cons[i];
-    }
-    if(time_breakdown_file != "") 
-    {
-        time_breakdown_out << total_test1 << " " << total_test2 << " "<< total_test3 << " " << total_proj << " " << total_occ << " " << total_map << endl;
+      }
+      time_breakdown_out << total_test1 << " " << total_test2 << " "
+                         << total_test3 << " " << total_proj << " " << total_occ
+                         << " " << total_map << endl;
     }
     frame_num_for_rec ++;
     double oldest = scan_end_time;
@@ -643,65 +636,12 @@ void  DynObjFilter::Buffer2DepthMap(double cur_time)
                     depth_map_list.push_back(new_map_pointer);
                 }
             }
-            switch (point->dyn)
-            {
-                case STATIC:
-                    SphericalProjection(*point, depth_map_list.back()->map_index, depth_map_list.back()->project_R, depth_map_list.back()->project_T, *point);
-                    if (point->position < 0 || point->position >= MAX_2D_N) {
-                        break;
-                    }
-                    if(depth_map_list.back()->depth_map[point->position].size() < max_pixel_points)
-                    {
-                        depth_map_list.back()->depth_map[point->position].push_back(point);
-                        if (point->vec(2) > depth_map_list.back()->max_depth_all[point->position])  
-                        {
-                            depth_map_list.back()->max_depth_all[point->position] = point->vec(2);
-                            depth_map_list.back()->max_depth_index_all[point->position] = depth_map_list.back()->depth_map[point->position].size()-1;
-                        }
-                        if (point->vec(2) < depth_map_list.back()->min_depth_all[point->position] ||\
-                            depth_map_list.back()->min_depth_all[point->position] < 10E-5)  
-                        {
-                            depth_map_list.back()->min_depth_all[point->position] = point->vec(2);
-                            depth_map_list.back()->min_depth_index_all[point->position] = depth_map_list.back()->depth_map[point->position].size()-1;
-                        }
-                        if (point->vec(2) < depth_map_list.back()->min_depth_static[point->position] ||\
-                            depth_map_list.back()->min_depth_static[point->position] < 10E-5)  
-                        {
-                            depth_map_list.back()->min_depth_static[point->position] = point->vec(2);
-                        }
-                        if (point->vec(2) > depth_map_list.back()->max_depth_static[point->position])  
-                        {
-                            depth_map_list.back()->max_depth_static[point->position] = point->vec(2);
-                        }                        
-                    }
-                    break;   
-                case CASE1:   
-
-                case CASE2:
-
-                case CASE3:
-                    SphericalProjection(*point, depth_map_list.back()->map_index, depth_map_list.back()->project_R, depth_map_list.back()->project_T, *point);
-                    if (point->position < 0 || point->position >= MAX_2D_N) {
-                        break;
-                    }
-                    if(depth_map_list.back()->depth_map[point->position].size() < max_pixel_points)
-                    {
-                        depth_map_list.back()->depth_map[point->position].push_back(point);
-                        if (point->vec(2) > depth_map_list.back()->max_depth_all[point->position])  
-                        {
-                            depth_map_list.back()->max_depth_all[point->position] = point->vec(2);
-                            depth_map_list.back()->max_depth_index_all[point->position] = depth_map_list.back()->depth_map[point->position].size()-1;
-                        }
-                        if (point->vec(2) < depth_map_list.back()->min_depth_all[point->position] ||\
-                            depth_map_list.back()->min_depth_all[point->position] < 10E-5)  
-                        {
-                            depth_map_list.back()->min_depth_all[point->position] = point->vec(2);
-                            depth_map_list.back()->min_depth_index_all[point->position] = depth_map_list.back()->depth_map[point->position].size()-1;
-                        }
-                    }
-                    break;
-                default:    
-                    break;
+            if (point->dyn == STATIC || point->dyn == CASE1
+                || point->dyn == CASE2 || point->dyn == CASE3) {
+              auto& map = *depth_map_list.back();
+              SphericalProjection(*point, map.map_index, map.project_R,
+                                  map.project_T, *point);
+              map.insert(point, max_pixel_points);
             }
             buffer.pop();
         }

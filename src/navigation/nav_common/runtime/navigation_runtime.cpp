@@ -32,9 +32,13 @@ namespace pure::app {
     perception::DynamicPipelineOptions makePipelineOptions(
         const NavigationConfig& config) {
       perception::DynamicPipelineOptions options;
-      options.segmentation = config.use_m_detector
-                               ? perception::MotionSegmentationMode::kMDetector
-                               : perception::MotionSegmentationMode::kNone;
+      options.segmentation =
+          config.dynamic_segmentation
+                  != perception::MotionSegmentationMode::kNone
+              ? config.dynamic_segmentation
+              : (config.use_m_detector
+                     ? perception::MotionSegmentationMode::kMDetector
+                     : perception::MotionSegmentationMode::kNone);
       options.tracker = config.dynamic_tracker_options;
       options.m_detector_config = config.m_detector_config;
       return options;
@@ -239,6 +243,10 @@ namespace pure::app {
     } else {
       terrain.dynamic_obstacles = dynamic_pipeline_.update(terrain_input);
     }
+    auto m_detector_points =
+        (!modules_.track_obstacles && !config_.debug_snapshot.empty())
+            ? sampleDebugCloud(dynamic_pipeline_.lastMovingPoints())
+            : core::PointCloudMap{};
     core::PointCloudMap esdf;
     if (occupancy_mapper_) {
       terrain.volume = occupancy_mapper_->update(terrain_input);
@@ -258,6 +266,7 @@ namespace pure::app {
     surface_ = std::move(surface);
     esdf_ = std::move(esdf);
     debug_scan_ = std::move(scan);
+    debug_m_detector_points_ = std::move(m_detector_points);
     terrain_ = std::move(terrain);
     ++terrain_epoch_;
   }
@@ -289,6 +298,11 @@ namespace pure::app {
           now_ns);
       if (requested) {
         goal = *requested;
+      }
+      const auto motion_req = goal_mailbox_.pollMotion(
+          config_.debug_snapshot.string() + ".motion.json", state, wall_ms);
+      if (motion_req) {
+        setChassisMotion(*motion_req);
       }
     }
     std::lock_guard<std::mutex> lock(snapshot_mutex_);
@@ -481,6 +495,13 @@ namespace pure::app {
     result.goal_status = result.accepts_goals ? goal_status_ : "disabled";
     result.terrain_status = terrain_.status;
     result.dynamic_obstacles = terrain_.dynamic_obstacles;
+    result.m_detector_points = debug_m_detector_points_;
+    const auto seg = dynamic_pipeline_.options().segmentation;
+    result.dynamic_source =
+        seg == perception::MotionSegmentationMode::kHybrid ? "hybrid"
+        : seg == perception::MotionSegmentationMode::kMDetector
+            ? "m_detector"
+            : "cluster_tracker";
     // 均匀抽样而非复制整幅地图，约束调试线程占锁时间与传输体积。
     result.map = sampleDebugCloud(map_);
     result.scan = debug_scan_;

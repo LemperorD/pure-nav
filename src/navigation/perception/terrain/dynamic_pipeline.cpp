@@ -27,10 +27,11 @@ namespace pure::perception {
       : options_(options),
         tracker_(std::make_unique<DynamicTracker>(options.tracker)) {
     if (options_.segmentation != MotionSegmentationMode::kNone
-        && options_.segmentation != MotionSegmentationMode::kMDetector) {
+        && options_.segmentation != MotionSegmentationMode::kMDetector
+        && options_.segmentation != MotionSegmentationMode::kHybrid) {
       throw std::invalid_argument("invalid motion segmentation mode");
     }
-    if (options_.segmentation == MotionSegmentationMode::kMDetector) {
+    if (options_.segmentation != MotionSegmentationMode::kNone) {
       segmentation_ = std::make_unique<MDetector>(options_.m_detector_config);
     }
   }
@@ -48,7 +49,7 @@ namespace pure::perception {
     previous_state_session_ = 0;
     previous_frame_ = core::Frame::kMap;
     previous_stamp_ns_ = 0;
-    last_m_detector_sequence_ = 0;
+    last_moving_points_ = {};
   }
 
   void DynamicPipeline::reset() {
@@ -71,6 +72,16 @@ namespace pure::perception {
     if (!scan.complete || scan.header.frame != header.frame) {
       ++stats_.incomplete_frames;
       return last_output_;
+    }
+    if (segmentation_) {
+      // M-detector 的时间与身份合同：扫描必须与状态严格对应。
+      if (scan.header.session != header.session
+          || scan.header.sequence != input.state.scan_sequence
+          || scan.header.session != input.state.scan_session
+          || scan.end_ns != header.stamp_ns) {
+        ++stats_.incomplete_frames;
+        return last_output_;
+      }
     }
     const bool same_stream = has_previous_
                           && scan.header.session == previous_session_
@@ -99,29 +110,27 @@ namespace pure::perception {
       resetInternal();
       ++stats_.reset_frames;
     }
-    if (segmentation_) {
-      // M-detector 的时间与身份合同：扫描必须与状态严格对应。
-      if (scan.header.session != header.session
-          || scan.header.sequence != input.state.scan_sequence
-          || scan.header.session != input.state.scan_session
-          || scan.end_ns != header.stamp_ns) {
-        ++stats_.incomplete_frames;
-        return last_output_;
-      }
-    }
     ++stats_.valid_frames;
     if (scan.points.empty()) {
       ++stats_.empty_scans;
     }
     std::vector<core::DynamicObstacle> result;
     if (segmentation_) {
-      auto moving = segmentation_->movingPoints(input);
+      last_moving_points_ = segmentation_->movingPoints(input);
       stats_.m_detector_input_points += scan.points.size();
-      stats_.m_detector_output_points += moving.points.size();
-      core::TerrainInput tracking_input = input;
-      tracking_input.registered_scan = std::move(moving);
-      result = tracker_->update(tracking_input);
-      last_m_detector_sequence_ = scan.header.sequence;
+      stats_.m_detector_output_points += last_moving_points_.points.size();
+      if (options_.segmentation == MotionSegmentationMode::kHybrid) {
+        // 初始化或失定位时没有可用的世界系观测，不能延用跨定位中断的航迹。
+        if (!last_moving_points_.complete) {
+          tracker_->reset();
+        } else {
+          result = tracker_->update(input, &last_moving_points_);
+        }
+      } else {
+        const core::TerrainInput tracking_input{
+            last_moving_points_, input.sensor_pose, input.state, input.robot};
+        result = tracker_->update(tracking_input);
+      }
     } else {
       result = tracker_->update(input);
     }

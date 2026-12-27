@@ -18,7 +18,7 @@ algorithms:
   slam: pointlio            # superlio | pointlio | fasterlio
   planner: grid_esdf_ego    # grid_esdf_ego | grid_esdf_minco | grid_esdf_minco_opt | grid_esdf_neupan | grid_esdf_mppi | astar | astar_bspline | jps | jps_bspline
   controller: omni_pid
-  dynamic_obstacles: cluster_tracker  # cluster_tracker | m_detector，仅自主模式
+  dynamic_obstacles: hybrid  # hybrid | cluster_tracker | m_detector，仅自主模式
 # 聚类动态障碍跟踪器参数（algorithms.dynamic_obstacles = cluster_tracker）。
 # 默认参数集中在 perception/dynamic_tracker.yaml；旧配置仍可直接写内联
 # dynamic_tracker: 段（缺省 confirmation 时保持 current 三帧确认兼容行为）。
