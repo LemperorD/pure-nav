@@ -61,7 +61,7 @@ const auto command = controller.control(input); // 无效输入返回零速。
 
 | API | 参数与返回 |
 | --- | --- |
-| pure::slam::defaultConfigPath(algorithm="superlio") | 模块绝对参数路径；支持 superlio / pointlio / fasterlio |
+| pure::slam::defaultConfigPath(algorithm="superlio") | 模块绝对参数路径；支持 superlio / pointlio / fasterlio / fastlio2 |
 | pure::slam::makeFactoryFor(algorithm, mode=kMapping, prior_map={}) | 按名称选择后端，用进程模式及地图覆盖算法参数 |
 | pure::slam::makeFactory(config_path=defaultConfigPath()) | 校验内部参数并创建工厂 |
 | pure::slam::makeFactory(config_path, mode, prior_map) | 指定算法文件并覆盖模式/先验 |

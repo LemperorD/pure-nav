@@ -746,7 +746,7 @@ const auto command = controller.control(input); // 无效输入返回零速。
 <tbody>
 <tr>
 <td>pure::slam::defaultConfigPath(algorithm="superlio")</td>
-<td>模块绝对参数路径；支持 superlio / pointlio / fasterlio</td>
+<td>模块绝对参数路径；支持 superlio / pointlio / fasterlio / fastlio2</td>
 </tr>
 <tr>
 <td>pure::slam::makeFactoryFor(algorithm, mode=kMapping, prior_map={})</td>
@@ -2692,7 +2692,7 @@ Pangolin，窗口退出或父进程结束负责回收 Web。Web 异常退出会�
 </tr>
 <tr>
 <td><code>bin/tools/pure_nav_slam_cli</code></td>
-<td><code>--algorithm superlio|pointlio|fasterlio --config FILE [scan.txt ...]</code>；模式/先验/输出由配置读取</td>
+<td><code>--algorithm superlio|pointlio|fasterlio|fastlio2 --config FILE [scan.txt ...]</code>；模式/先验/输出由配置读取</td>
 </tr>
 <tr>
 <td><code>bin/tools/pure_nav_simulation_cli</code></td>
@@ -2784,6 +2784,12 @@ IMU 标定 CLI 退出 0 成功、1 参数/格式/求解错误、2 输入结束�
 <td>Faster-LIO</td>
 <td><a href="../../../config/slam/fasterlio.yaml">config/slam/fasterlio.yaml</a></td>
 <td><code>slam:fasterlio</code></td>
+</tr>
+<tr>
+<td><code>fastlio2</code></td>
+<td>FAST-LIO2</td>
+<td><a href="../../../config/slam/fastlio2.yaml">config/slam/fastlio2.yaml</a></td>
+<td><code>slam:fastlio2</code></td>
 </tr>
 <tr>
 <td><code>rog_map</code></td>

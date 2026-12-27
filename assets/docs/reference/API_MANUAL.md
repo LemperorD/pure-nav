@@ -269,7 +269,7 @@ const auto command = controller.control(input); // 无效输入返回零速。
 
 | API | 参数与返回 |
 | --- | --- |
-| pure::slam::defaultConfigPath(algorithm="superlio") | 模块绝对参数路径；支持 superlio / pointlio / fasterlio |
+| pure::slam::defaultConfigPath(algorithm="superlio") | 模块绝对参数路径；支持 superlio / pointlio / fasterlio / fastlio2 |
 | pure::slam::makeFactoryFor(algorithm, mode=kMapping, prior_map={}) | 按名称选择后端，用进程模式及地图覆盖算法参数 |
 | pure::slam::makeFactory(config_path=defaultConfigPath()) | 校验内部参数并创建工厂 |
 | pure::slam::makeFactory(config_path, mode, prior_map) | 指定算法文件并覆盖模式/先验 |
@@ -1331,7 +1331,7 @@ Pangolin，窗口退出或父进程结束负责回收 Web。Web 异常退出会�
 | `bin/pure_nav_ui_process` | `--config FILE --check-config` |
 | `bin/pure_nav_config_check` | `kind candidate.yaml [original.yaml]`，供参数服务校验临时文件；kind 支持模块归属 |
 | `bin/pure_nav_sim_navigation` | 真值闭环，支持 `--config`、`--snapshot`、`--planner`、`--controller`、`--spin-rate`、`--goal`、`--duration`、`--fast`、`--trace`、`--trace-poses`、`--render-sensors`、`--require-arrival`、`--check-config`、`--autoaim-config`、`--autoaim-snapshot` |
-| `bin/tools/pure_nav_slam_cli` | `--algorithm superlio|pointlio|fasterlio --config FILE [scan.txt ...]`；模式/先验/输出由配置读取 |
+| `bin/tools/pure_nav_slam_cli` | `--algorithm superlio|pointlio|fasterlio|fastlio2 --config FILE [scan.txt ...]`；模式/先验/输出由配置读取 |
 | `bin/tools/pure_nav_simulation_cli` | `--config FILE --check-config --steps N --fast`，同步物理入口 |
 | `bin/tools/pure_nav_sim_robot` | vx/vy/yaw-rate/gimbal-yaw/gimbal-pitch/duration/output/fast/render-sensors，物理控制诊断 |
 | `bin/tools/imu_calibration_cli` | `--input CSV|- --config FILE --frame-id NAME --output FILE` |
@@ -1364,6 +1364,7 @@ IMU 标定 CLI 退出 0 成功、1 参数/格式/求解错误、2 输入结束�
 | `pointlio` | Point-LIO | [config/slam/pointlio.yaml](../../../config/slam/pointlio.yaml) | `slam:pointlio` |
 | `superlio` | Super-LIO | [config/slam/superlio.yaml](../../../config/slam/superlio.yaml) | `slam:superlio` |
 | `fasterlio` | Faster-LIO | [config/slam/fasterlio.yaml](../../../config/slam/fasterlio.yaml) | `slam:fasterlio` |
+| `fastlio2` | FAST-LIO2 | [config/slam/fastlio2.yaml](../../../config/slam/fastlio2.yaml) | `slam:fastlio2` |
 | `rog_map` | ROG-Map 占据地图 | [config/perception/rog_map.yaml](../../../config/perception/rog_map.yaml) | `rog_map` |
 | `astar` | A* 规划 | [src/navigation/nav_common/planner/backends/astar/config.yaml](../../../src/navigation/nav_common/planner/backends/astar/config.yaml) | `planner:astar` |
 | `astar_bspline` | A* B-Spline 规划 | [src/navigation/nav_common/planner/backends/astar_bspline/config.yaml](../../../src/navigation/nav_common/planner/backends/astar_bspline/config.yaml) | `planner:astar_bspline` |

@@ -329,3 +329,15 @@ out=$(mktemp -d)
   - 新增 Qt5 + OpenGL 本地 RViz 视图 `bin/pure_nav_rviz` 并升级 Web 端为真三维透视 WebGL RViz 工作台。
 - 验证证据：`test_m_detector` 静态夹具 P95 从 3.19–3.23 ms 降至 0.78–0.80 ms，0.30 m 遮挡检出通过；`test_dynamic_pipeline` 覆盖 `kNone`/`kMDetector`/`kHybrid` 与单帧漏检保持；`test_log`、`test_ui_snapshot`、`ui_web`、`ui_web_client` 及全项目构建 `bash scripts/autoBuild.sh project --tests` 验证。
 - 遗留问题：本次 M-Detector 标定与 `kHybrid` 融合基于室内夹具与单元测试验证，实车 MID360 真实动态对抗场景下的召回/误报待后续录制实车 MCAP 后复核。
+
+### 2026-12-27 FAST-LIO2 去 ROS 依赖并注册为原生 SLAM 算法（`fastlio2`）
+
+- 场景 / 版本：pure-nav `main`（基于 `2366c95`）；覆盖 `src/navigation/slam/Fast-LIO2/`、`src/navigation/nav_common/slam/`、`config/slam/fastlio2.yaml`、`src/ui/web/{parameters,parameter_fields}.py` 及 SLAM/运行时/UI 测试。
+- 现象：原 `Fast-LIO2` 目录仅作为独立学习库构建且保留 `FASTLIO_USE_ROS1`、`ros1_node.cpp`、`ros1_points.cpp` 等 ROS 1 依赖，尚未注册为 `pure_nav_slam` 统一工厂算法；直接与 `faster-lio` 同时链接进 `libpure_nav_slam.a` 时，两套 `MTK` / `esekfom` 头文件存在同名弱符号（如 `MTK::S2<double, 98090, 10000, 1>::S2_Mx` 实现不同）的 ODR 冲突风险；同时 `ikd_Tree.cpp` 线程启停向 stdout 打印调试信息，会污染 CLI 输出。
+- 排查路径：对照 `Super-LIO`、`faster-lio`、`Point-LIO-new` 的 `native/` 适配器与 `LioSlam` 接口，逐一排查 `Fast-LIO2` 内的 ROS 宏/文件、符号命名空间与 `KD_TREE` 线程输出。
+- 根因与修复：
+  - 删除 `src/navigation/slam/Fast-LIO2/src/ros1_node.cpp`、`ros1_points.cpp` 及 `CMakeLists.txt` / `common_lib.h` / `preprocess.h` / `IMU_Processing.{hpp,cpp}` / `pipeline_test.cpp` 中全部 `FASTLIO_USE_ROS1` 与 `catkin`/ROS 1 依赖；
+  - 在 `Fast-LIO2/include/ikfom/` 的 `MTK` 与 `esekfom` 命名空间内引入 `inline namespace fastlio2_ikfom`，保持源码调用兼容并彻底隔离与 `faster-lio` 的链接符号；移除 `ikd_Tree.cpp` 线程启停的两处 stdout `printf`；
+  - 新增 `Fast-LIO2/native/{parameters.{hpp,cpp},filter.{hpp,cpp},product.cpp}`，将 `Fast-LIO2` 的 23 维流形 IKFoM 与 `KD_TREE<pcl::PointXYZ>`（ikd-Tree）接入 `LioSlam`，并新增 `config/slam/fastlio2.yaml`（`index_resolution_m: 0.2`），注册到 `factory`、`parameters`、`pure_nav_slam_cli`、Web 参数配置白名单及 `navigation.yaml` 选项。
+- 验证证据：未加载 ROS 环境下完整构建 `bash scripts/autoBuild.sh project` 与 `--tests` 通过；`ldd bin/tools/pure_nav_slam_cli bin/pure_nav_navigation_process` 确认零 ROS 动态库依赖；`nm -C build/lib/libpure_nav_slam.a` 确认 `MTK::fastlio2_ikfom` 符号隔离；`ctest` 中 `slam_products`、`slam_configuration`、`fastlio_mtk`、`fastlio_filter`、`fastlio_map`、`fastlio_pipeline`、`fastlio_sparse`、`rog_map_runtime`、`app_slam_replay`（设置 `PURE_NAV_LOG_DIR`）、`app_runtime`、`ui_parameters` 全部通过；`./bin/tools/pure_nav_slam_cli --algorithm fastlio2` 与 `./bin/pure_nav_config_check slam:fastlio2 config/slam/fastlio2.yaml` 验证通过。
+- 遗留问题：本次验证覆盖合成扫描/多帧回放/先验定位/ROG-Map/Web 校验与离线管道单测，尚未在实车 Mid-360 数据或 Gazebo 长距离小陀螺录包中对比 `fastlio2` 与 `pointlio`/`fasterlio` 的轨迹 ATE 与耗时（待实测补充）。

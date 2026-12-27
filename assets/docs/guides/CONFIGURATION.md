@@ -36,7 +36,7 @@ backend: ""
 scans: []
 ```
 
-SLAM 可选 `superlio`、`pointlio`、`fasterlio`；规划可选 `grid_esdf_ego`、
+SLAM 可选 `superlio`、`pointlio`、`fasterlio`、`fastlio2`；规划可选 `grid_esdf_ego`、
 `grid_esdf_minco`、`grid_esdf_minco_opt`、`grid_esdf_neupan`、`grid_esdf_mppi`、
 `astar`、`astar_bspline`、`jps`、`jps_bspline`；控制可选 `omni_pid`、`mpc`。
 遥控建图只加载 SLAM，规划和控制在自主模式装配时加载。算法说明和回退边界见
@@ -62,6 +62,7 @@ modules: [livox, serial, hik]
 | Super-LIO | `config/slam/superlio.yaml` |
 | Point-LIO | `config/slam/pointlio.yaml` |
 | Faster-LIO | `config/slam/fasterlio.yaml` |
+| FAST-LIO2 | `config/slam/fastlio2.yaml` |
 | A* | `src/navigation/nav_common/planner/backends/astar/config.yaml` |
 | A* + B 样条 | `src/navigation/nav_common/planner/backends/astar_bspline/config.yaml` |
 | JPS | `src/navigation/nav_common/planner/backends/jps/config.yaml` |

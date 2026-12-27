@@ -2,7 +2,7 @@
 
 对外仅暴露统一工厂入口 `nav_common/slam.hpp`，调用方使用 `ISlam` 接口。
 具体产品、滤波和地图索引位于 `navigation/slam/` 对应算法目录。
-配置集中在 `config/slam/{fasterlio,pointlio,superlio}.yaml`。
+配置集中在 `config/slam/{fasterlio,fastlio2,pointlio,superlio}.yaml`。
 本目录提供输入同步、固定外参、配准输出、工厂和离线 CLI。测试在 `../test/slam`。
 
 ```cpp
@@ -75,6 +75,7 @@ point 1 0 0 20 5000000
 | Super-LIO | ESKF 与 OctVox 子体素和查表近邻搜索 | 扫描末迭代更新 |
 | [Point-LIO](../../slam/Point-LIO-new/) | 模板 IKFoM、增量体素索引、24 维输入状态或带饱和屏蔽的 30 维输出状态 | 按逐点采集时间分组更新 |
 | Faster-LIO | IKFoM 与线性 iVox | 扫描末迭代更新 |
+| [FAST-LIO2](../../slam/Fast-LIO2/) | 23 维流形 IKFoM 与 ikd-Tree 增量 k-d 树 | 扫描末迭代更新 |
 
 各产品按世界系点面残差校正状态。对外持久化地图按配置体素采样，内部索引随
 定位产品维护。先验定位由标定好的初始位姿启动局部匹配。测试覆盖配准纠正、
@@ -82,7 +83,7 @@ point 1 0 0 20 5000000
 
 ## 配置入口
 
-在 `config/navigation.yaml` 的 algorithms.slam 中选择 superlio、pointlio 或 fasterlio。
+在 `config/navigation.yaml` 的 algorithms.slam 中选择 superlio、pointlio、fasterlio 或 fastlio2。
 各算法自动读取其 `config/slam/<算法名>.yaml`，文件包含公共几何/IMU/匹配参数以及 solver/noise，
 不再使用外部 profiles 路径列表。模式和先验地图由进程传给 makeFactoryFor。
 参数目录与通用读取器见 [参数体系](../../../../assets/docs/guides/CONFIGURATION.md)。

@@ -35,7 +35,7 @@
 | 实机启动哪些进程 | `config/pure_nav.yaml` |
 | Web 端口、Pangolin、调试快照 | `config/ui.yaml` |
 | 自瞄进程的算法选择 | `config/autoaim.yaml` |
-| SLAM 外参、IMU、匹配和噪声 | `config/slam/pointlio.yaml`、`superlio.yaml`、`fasterlio.yaml` |
+| SLAM 外参、IMU、匹配和噪声 | `config/slam/pointlio.yaml`、`superlio.yaml`、`fasterlio.yaml`、`fastlio2.yaml` |
 | 占据地图参数 | `config/perception/rog_map.yaml` |
 | 动态障碍分割参数 | `config/perception/m_detector.yaml` |
 | 规划器、控制器的算法内部参数 | `src/navigation/nav_common/planner/backends/*/config.yaml`、`src/navigation/nav_common/controller/backends/*/config.yaml` |
