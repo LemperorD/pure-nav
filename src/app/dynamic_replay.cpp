@@ -14,6 +14,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "app_common/app_options.hpp"
 #include "perception/terrain/dynamic_pipeline.hpp"
 
 #ifndef PURE_NAV_DYNAMIC_TRACKER_CONFIG
@@ -25,11 +26,71 @@ namespace {
   using pure::core::LocalizationState;
   using pure::core::TerrainInput;
 
+  struct ReplayOptions {
+    std::filesystem::path capture;
+    std::filesystem::path output;
+    std::filesystem::path tracker_config{PURE_NAV_DYNAMIC_TRACKER_CONFIG};
+    std::filesystem::path m_detector_config;
+    std::vector<std::string> variants{"L0", "C0", "C1", "R0", "R1", "R2", "H0"};
+    bool help{false};
+  };
+
   struct FrameRecord {
     std::size_t frame_index{0};
     double sim_time_s{0.0};
     TerrainInput input;
   };
+
+  struct VariantSpec {
+    std::string name;
+    pure::perception::ConfirmationMode confirmation;
+    pure::perception::MotionSegmentationMode segmentation;
+    bool static_support;
+  };
+
+  ReplayOptions loadOptions(int argc, char** argv);
+  std::vector<FrameRecord> loadCapture(const std::filesystem::path& directory);
+  VariantSpec parseVariant(const std::string& name);
+  void writeVariant(const VariantSpec& spec,
+                    const std::vector<FrameRecord>& records,
+                    const pure::perception::DynamicTrackerOptions& base_options,
+                    const std::filesystem::path& output,
+                    const std::filesystem::path& m_detector_config,
+                    std::ostringstream& summary);
+}  // namespace
+
+int main(int argc, char** argv) {
+  try {
+    const auto options = loadOptions(argc, argv);
+    if (options.help) {
+      return 0;
+    }
+    pure::app::configureAppLogging("dynamic_replay");
+    const auto base_options = pure::perception::loadDynamicTrackerOptions(
+        options.tracker_config);
+    const auto records = loadCapture(options.capture);
+    std::filesystem::create_directories(options.output);
+    std::ostringstream summary;
+    summary << std::fixed << std::setprecision(9) << "{\"variants\":{";
+    for (const auto& name : options.variants) {
+      const auto spec = parseVariant(name);
+      writeVariant(spec, records, base_options, options.output,
+                   options.m_detector_config, summary);
+      PN_LOG_INFO("dynamic_replay", "replayed ", spec.name, " on ",
+                  records.size(), " frames");
+    }
+    summary << "},\"frames\":" << records.size() << "}\n";
+    std::ofstream file(options.output / "summary.json", std::ios::trunc);
+    file << summary.str();
+    std::cout << summary.str();
+    return 0;
+  } catch (const std::exception& error) {
+    PN_LOG_ERROR("dynamic_replay", error.what());
+    return 1;
+  }
+}
+
+namespace {
 
   std::vector<std::string> splitCsv(const std::string& line) {
     std::vector<std::string> fields;
@@ -178,13 +239,6 @@ namespace {
     return records;
   }
 
-  struct VariantSpec {
-    std::string name;
-    pure::perception::ConfirmationMode confirmation;
-    pure::perception::MotionSegmentationMode segmentation;
-    bool static_support;
-  };
-
   VariantSpec parseVariant(const std::string& name) {
     using pure::perception::ConfirmationMode;
     using pure::perception::MotionSegmentationMode;
@@ -211,6 +265,10 @@ namespace {
     if (name == "R2") {
       return {name, ConfirmationMode::kWindow, MotionSegmentationMode::kNone,
               true};
+    }
+    if (name == "H0" || name == "hybrid") {
+      return {name, ConfirmationMode::kWindow, MotionSegmentationMode::kHybrid,
+              false};
     }
     throw std::invalid_argument("unknown dynamic replay variant: " + name);
   }
@@ -305,72 +363,46 @@ namespace {
                                     / static_cast<double>(times.size()))
             << '}';
   }
-}  // namespace
-
-int main(int argc, char** argv) {
-  try {
-    std::filesystem::path capture;
-    std::filesystem::path output;
-    std::filesystem::path tracker_config = PURE_NAV_DYNAMIC_TRACKER_CONFIG;
-    std::filesystem::path m_detector_config;
-    std::vector<std::string> variants{"L0", "C0", "C1", "R0", "R1", "R2"};
+  ReplayOptions loadOptions(int argc, char** argv) {
+    ReplayOptions o;
     for (int i = 1; i < argc; ++i) {
       const std::string arg = argv[i];
       if (arg == "--help") {
         std::cout << "Usage: pure_nav_dynamic_replay --capture DIR "
-                     "--output DIR [--variants L0,C0,C1,R0,R1,R2] "
+                     "--output DIR [--variants L0,C0,C1,R0,R1,R2,H0] "
                      "[--tracker-config FILE] [--m-detector-config FILE]\n";
-        return 0;
+        o.help = true;
+        return o;
       }
       if (++i == argc) {
         throw std::invalid_argument("missing argument: " + arg);
       }
       if (arg == "--capture") {
-        capture = argv[i];
+        o.capture = argv[i];
       } else if (arg == "--output") {
-        output = argv[i];
+        o.output = argv[i];
       } else if (arg == "--tracker-config") {
-        tracker_config = argv[i];
+        o.tracker_config = argv[i];
       } else if (arg == "--m-detector-config") {
-        m_detector_config = argv[i];
+        o.m_detector_config = argv[i];
       } else if (arg == "--variants") {
         const std::string list = argv[i];
-        variants.clear();
+        o.variants.clear();
         std::istringstream stream(list);
         std::string name;
         while (std::getline(stream, name, ',')) {
           if (!name.empty()) {
-            variants.push_back(name);
+            o.variants.push_back(name);
           }
         }
       } else {
         throw std::invalid_argument("unknown option: " + arg);
       }
     }
-    if (capture.empty() || output.empty() || variants.empty()) {
+    if (o.capture.empty() || o.output.empty() || o.variants.empty()) {
       throw std::invalid_argument(
           "--capture and --output are required; variants must not be empty");
     }
-    const auto base_options = pure::perception::loadDynamicTrackerOptions(
-        tracker_config);
-    const auto records = loadCapture(capture);
-    std::filesystem::create_directories(output);
-    std::ostringstream summary;
-    summary << std::fixed << std::setprecision(9) << "{\"variants\":{";
-    for (const auto& name : variants) {
-      const auto spec = parseVariant(name);
-      writeVariant(spec, records, base_options, output, m_detector_config,
-                   summary);
-      std::cerr << "replayed " << spec.name << " on " << records.size()
-                << " frames\n";
-    }
-    summary << "},\"frames\":" << records.size() << "}\n";
-    std::ofstream file(output / "summary.json", std::ios::trunc);
-    file << summary.str();
-    std::cout << summary.str();
-    return 0;
-  } catch (const std::exception& error) {
-    std::cerr << "dynamic replay: " << error.what() << '\n';
-    return 1;
+    return o;
   }
-}
+}  // namespace

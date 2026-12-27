@@ -5,44 +5,78 @@
 
 #include "app_common/driver_config.hpp"
 #include "livox_driver/livox_driver.hpp"
-#include "log/log.hpp"
+#include "app_common/app_options.hpp"
 
 namespace {
-  volatile std::sig_atomic_t stopping = 0;
-
-  void onSignal(int) {
-    stopping = 1;
-  }
+  using Drivers = std::vector<std::unique_ptr<pure::core::IDriver>>;
+  struct Options {
+    pure::app::DriverConfig config;
+    bool help{false};
+    bool check{false};
+  };
+  Options loadOptions(int argc, char** argv);
+  Drivers initModules(const pure::app::DriverConfig& config);
 }  // namespace
 
 int main(int argc, char** argv) {
   try {
-    pure::common::log::configureFromEnvironment("driver");
-    std::filesystem::path path = PURE_NAV_DRIVER_CONFIG;
-    bool check = false;
-    std::vector<std::pair<std::string, std::string>> overrides;
-    for (int i = 1; i < argc; ++i) {
-      const std::string arg(argv[i]);
-      if (arg == "--help") {
-        std::cout << "Usage: pure_nav_driver_process [--config driver.yaml] "
-                     "[--check-config]\n";
-        return 0;
-      }
-      if (arg == "--check-config") {
-        check = true;
-      } else if (arg == "--config" && i + 1 < argc) {
-        path = argv[++i];
-      } else if ((arg == "--livox" || arg == "--serial" || arg == "--hik"
-                  || arg == "--baud" || arg == "--livox-shm"
-                  || arg == "--serial-shm")
-                 && i + 1 < argc) {
-        overrides.emplace_back(arg, argv[++i]);
-      } else {
-        throw std::invalid_argument("unknown option or missing value: " + arg);
-      }
+    auto options = loadOptions(argc, argv);
+    if (options.help) {
+      return 0;
+    }
+    const auto& config = options.config;
+    if (options.check) {
+      std::cout << "driver config valid; livox=" << config.use_livox
+                << " serial=" << config.use_serial << " hik=" << config.use_hik
+                << '\n';
+      return 0;
     }
 
-    auto config = pure::app::loadDriverConfig(path);
+    pure::app::configureAppLogging("driver");
+    PN_LOG_DEBUG("driver", "livox=", config.use_livox, " serial=", config.use_serial,
+                 " hik=", config.use_hik, " baud=", config.serial.baud);
+    pure::app::installStopHandlers();
+    auto drivers = initModules(config);
+    for (auto& driver : drivers) {
+      driver->init();
+    }
+
+    for (auto& driver : drivers) {
+      driver->start();
+    }
+    PN_LOG_INFO("driver", "started drivers=", drivers.size());
+
+    while (!pure::app::stopping) {
+      for (const auto& driver : drivers) {
+        if (!driver->running()) {
+          throw std::runtime_error("driver stopped unexpectedly");
+        }
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+
+    for (auto iterator = drivers.rbegin(); iterator != drivers.rend();
+         ++iterator) {
+      (*iterator)->stop();
+    }
+    PN_LOG_INFO("driver", "drivers stopped");
+    return 0;
+  } catch (const std::exception& error) {
+    PN_LOG_ERROR("driver", "driver process: ", error.what());
+    return 1;
+  }
+}
+
+namespace {
+  Options loadOptions(int argc, char** argv) {
+    const auto args = pure::app::parseAppArguments(argc, argv, PURE_NAV_DRIVER_CONFIG,
+        "pure_nav_driver_process [--config driver.yaml] [--check-config]",
+        {"--livox", "--serial", "--hik", "--baud", "--livox-shm", "--serial-shm"});
+    if (args.help) {
+      return {{}, true, false};
+    }
+    auto config = pure::app::loadDriverConfig(args.path);
+    const auto& overrides = args.overrides;
     // 命令行覆盖用于调试和部署，日常启动只读取配置文件。
     for (const auto& entry : overrides) {
       if (entry.first == "--livox" || entry.first == "--serial"
@@ -76,21 +110,15 @@ int main(int argc, char** argv) {
       }
     }
 
-    if (check) {
-      std::cout << "driver config valid; livox=" << config.use_livox
-                << " serial=" << config.use_serial << " hik=" << config.use_hik
-                << '\n';
-      return 0;
-    }
+    return {std::move(config), false, args.check};
+  }
 
+  Drivers initModules(const pure::app::DriverConfig& config) {
     const auto& livox = config.livox;
     const auto& serial = config.serial;
     const bool useLivox = config.use_livox;
     const bool useSerial = config.use_serial;
-    std::signal(SIGINT, onSignal);
-    std::signal(SIGTERM, onSignal);
-
-    std::vector<std::unique_ptr<pure::core::IDriver>> drivers;
+    Drivers drivers;
     if (config.use_hik) {
       pure::driver::HikDriverFactory factory([camera = config.hik] {
         return std::make_unique<pure::driver::HikDriver>(camera);
@@ -110,32 +138,6 @@ int main(int argc, char** argv) {
       drivers.push_back(factory.createTypedProduct());
     }
 
-    for (auto& driver : drivers) {
-      driver->init();
-    }
-
-    for (auto& driver : drivers) {
-      driver->start();
-    }
-    PN_LOG_INFO("driver", "started drivers=", drivers.size());
-
-    while (!stopping) {
-      for (const auto& driver : drivers) {
-        if (!driver->running()) {
-          throw std::runtime_error("driver stopped unexpectedly");
-        }
-      }
-      std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    }
-
-    for (auto iterator = drivers.rbegin(); iterator != drivers.rend();
-         ++iterator) {
-      (*iterator)->stop();
-    }
-    PN_LOG_INFO("driver", "drivers stopped");
-    return 0;
-  } catch (const std::exception& error) {
-    PN_LOG_ERROR("driver", "driver process: ", error.what());
-    return 1;
+    return drivers;
   }
-}
+}  // namespace

@@ -5,50 +5,28 @@
 #include <thread>
 
 #include "app_common/process_supervisor.hpp"
-#include "log/log.hpp"
+#include "app_common/app_options.hpp"
 
 namespace {
-  volatile std::sig_atomic_t stopping = 0;
-
-  void onSignal(int) {
-    stopping = 1;
-  }
+  struct Options {
+    bool help{false};
+    bool check{false};
+    std::vector<pure::app::Process> processes;
+  };
+  Options loadOptions(int argc, char** argv);
 }  // namespace
 
 int main(int argc, char** argv) {
   using namespace pure::app;
-
   std::vector<Process> processes;
   try {
-    pure::common::log::configureFromEnvironment("pure_nav");
-    std::filesystem::path config = PURE_NAV_PROCESS_CONFIG;
-    bool check = false;
-    for (int i = 1; i < argc; ++i) {
-      const std::string arg = argv[i];
-      if (arg == "--help") {
-        std::cout
-            << "Usage: pure_nav [--config pure_nav.yaml] [--check-config]\n";
-        return 0;
-      }
-      if (arg == "--check-config") {
-        check = true;
-      } else if (arg == "--config" && i + 1 < argc) {
-        config = argv[++i];
-      } else {
-        throw std::invalid_argument("unknown option or missing value: " + arg);
-      }
-    }
-
-    processes = loadProcesses(config);
-    if (check) {
-      for (const auto& p : processes) {
-        std::cout << p.name << ": " << p.args.front() << '\n';
-      }
+    auto options = loadOptions(argc, argv);
+    if (options.help || options.check) {
       return 0;
     }
-
-    std::signal(SIGINT, onSignal);
-    std::signal(SIGTERM, onSignal);
+    configureAppLogging("pure_nav");
+    processes = std::move(options.processes);
+    installStopHandlers();
     for (auto& p : processes) {
       if (stopping) {
         break;
@@ -74,3 +52,20 @@ int main(int argc, char** argv) {
     return 1;
   }
 }
+
+namespace {
+  Options loadOptions(int argc, char** argv) {
+    const auto args = pure::app::parseAppArguments(argc, argv, PURE_NAV_PROCESS_CONFIG,
+          "pure_nav [--config pure_nav.yaml] [--check-config]");
+    Options options{args.help, args.check, {}};
+    if (!args.help) {
+      options.processes = pure::app::loadProcesses(args.path);
+      if (args.check) {
+        for (const auto& process : options.processes) {
+          std::cout << process.name << ": " << process.args.front() << '\n';
+        }
+      }
+    }
+    return options;
+  }
+}  // namespace

@@ -17,6 +17,8 @@
 #include <type_traits>
 #include <vector>
 
+#include "app_common/app_options.hpp"
+#include "app_common/sim_navigation_options.hpp"
 #include "debug_snapshot.hpp"
 #ifdef PURE_NAV_SIM_AUTOAIM
 #include "simulation/bridge/autoaim_simulation.hpp"
@@ -49,6 +51,63 @@ namespace {
   void onSignal(int) {
     stopping = 1;
   }
+
+  int runSimulationNavigation(pure::app::SimNavigationOptions options);
+}  // namespace
+
+int main(int argc, char** argv) {
+  try {
+    auto options = pure::app::loadSimNavigationOptions(
+        argc, argv, PURE_NAV_SIM_NAVIGATION_CONFIG, PURE_NAV_SIM_SNAPSHOT);
+    if (options.help) {
+      return 0;
+    }
+    if (!options.check) {
+      pure::app::configureAppLogging("sim_navigation", options.log_dir);
+    }
+    return runSimulationNavigation(std::move(options));
+  } catch (const std::exception& e) {
+    PN_LOG_ERROR("sim_navigation", "simulation navigation: ", e.what());
+    return 1;
+  }
+}
+
+namespace {
+  std::vector<pure::ui::DebugEvent> recentDebugEvents() {
+    const auto records = pure::common::log::recentRecords(
+        48, pure::common::log::Level::kInfo);
+    std::vector<pure::ui::DebugEvent> events;
+    events.reserve(records.size());
+    for (const auto& r : records) {
+      const char* lvl = "INFO";
+      if (r.level == pure::common::log::Level::kWarn) {
+        lvl = "WARN";
+      } else if (r.level == pure::common::log::Level::kError) {
+        lvl = "ERROR";
+      } else if (r.level == pure::common::log::Level::kDebug) {
+        lvl = "DEBUG";
+      }
+      events.push_back({r.timestamp_ms, lvl, r.component, r.message});
+    }
+    return events;
+  }
+
+  const char* planStatusName(pure::core::PlanStatus s) {
+    switch (s) {
+      case pure::core::PlanStatus::kUnavailable:
+        return "unavailable";
+      case pure::core::PlanStatus::kReady:
+        return "ready";
+      case pure::core::PlanStatus::kArrived:
+        return "arrived";
+      case pure::core::PlanStatus::kUnreachable:
+        return "unreachable";
+      case pure::core::PlanStatus::kUnsafe:
+        return "unsafe";
+    }
+    return "unknown";
+  }
+
   pure::core::Timestamp nowNs() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(
                std::chrono::steady_clock::now().time_since_epoch())
@@ -268,316 +327,70 @@ namespace {
     }
     return "unknown";
   }
-}  // namespace
-int main(int argc, char** argv) {
-  using namespace pure;
-  try {
-    std::filesystem::path config = PURE_NAV_SIM_NAVIGATION_CONFIG;
-    std::filesystem::path snapshot = PURE_NAV_SIM_SNAPSHOT;
-    std::filesystem::path autoaim_config, autoaim_snapshot, autoaim_log;
-    common::recording::Options record_options;
-    std::string planner_name = "grid_esdf_ego";
-    std::string controller_name = "mpc";
-    std::string tracker_input = "full";
-    std::string spin_schedule_spec;
-    std::string capture_directory, capture_label{"capture"};
-    std::string ego_pattern{"none"};
-    std::string dynamic_config_path;
-    std::string localization_mode{"truth"};
-    std::string mcu_profile{"si_contract"};
-    std::string mount_log_path;
-    std::string gimbal_mode{"hold"};
-    double mcu_delay_ms = 0.0, mcu_jitter_ms = 0.0;
-    double mcu_drop_rate = 0.0, mcu_reorder_rate = 0.0;
-    double mcu_zero_bias_deg = 0.0, mcu_disconnect_at_s = -1.0;
-    double mcu_uncertainty_ms = 5.0;
-    double mount_switch_at_s = -1.0;
-    double ego_stop_at_s = -1.0;
-    double lio_scan_period_ms = 50.0;
-    double lio_imu_history_ms = 500.0;
-    double scan_time_bias_ms = 0.0;
-    int lio_point_stride = 1;
-    double gimbal_sweep_amplitude_rad = 0.6;
-    double gimbal_sweep_frequency_hz = 0.25;
-    double lidar_noise_m = 0.0;
-    std::uint64_t seed = 20261226;
-    bool drive_from_mcu = false;
-    double ego_speed = 0.08;
-    double capture_warmup_s = 0;
-    double ego_radius_m = 1.2;
-    bool dynamic_m_detector = false;
-    std::optional<double> max_yaw_rate_override;
-    core::ChassisMotion motion;
-    double duration = 0;
-    bool trace = false, trace_poses = false, render_sensors = false;
-    bool camera_smoke = false;
-    int settle_steps = 1000;
-    bool fast = false, check = false, require_arrival = false, has_goal = false;
-    bool profile = false;
+  int runSimulationNavigation(pure::app::SimNavigationOptions options) {
+    using namespace pure;
+    auto& config = options.config_path;
+    auto& snapshot = options.snapshot;
+    auto& autoaim_config = options.autoaim_config;
+    auto& autoaim_snapshot = options.autoaim_snapshot;
+    auto& autoaim_log = options.autoaim_log;
+    auto& record_options = options.record_options;
+    auto& planner_name = options.planner_name;
+    auto& controller_name = options.controller_name;
+    auto& tracker_input = options.tracker_input;
+    auto& motion_schedule = options.motion_schedule;
+    auto& capture_directory = options.capture_directory;
+    auto& capture_label = options.capture_label;
+    auto& ego_pattern = options.ego_pattern;
+    auto& dynamic_config_path = options.dynamic_config_path;
+    auto& dynamic_mode = options.dynamic_mode;
+    auto& localization_mode = options.localization_mode;
+    auto& mcu_profile = options.mcu_profile;
+    auto& mount_log_path = options.mount_log_path;
+    auto& gimbal_mode = options.gimbal_mode;
+    const double mcu_delay_ms = options.mcu_delay_ms;
+    const double mcu_jitter_ms = options.mcu_jitter_ms;
+    const double mcu_drop_rate = options.mcu_drop_rate;
+    const double mcu_reorder_rate = options.mcu_reorder_rate;
+    const double mcu_zero_bias_deg = options.mcu_zero_bias_deg;
+    const double mcu_disconnect_at_s = options.mcu_disconnect_at_s;
+    const double mcu_uncertainty_ms = options.mcu_uncertainty_ms;
+    const double mount_switch_at_s = options.mount_switch_at_s;
+    const double ego_stop_at_s = options.ego_stop_at_s;
+    const double lio_scan_period_ms = options.lio_scan_period_ms;
+    const double lio_imu_history_ms = options.lio_imu_history_ms;
+    const double scan_time_bias_ms = options.scan_time_bias_ms;
+    const int lio_point_stride = options.lio_point_stride;
+    const double gimbal_sweep_amplitude_rad =
+        options.gimbal_sweep_amplitude_rad;
+    const double gimbal_sweep_frequency_hz = options.gimbal_sweep_frequency_hz;
+    const double lidar_noise_m = options.lidar_noise_m;
+    const std::uint64_t seed = options.seed;
+    const bool drive_from_mcu = options.drive_from_mcu;
+    const double ego_speed = options.ego_speed;
+    const double capture_warmup_s = options.capture_warmup_s;
+    const double ego_radius_m = options.ego_radius_m;
+    const auto max_yaw_rate_override = options.max_yaw_rate_override;
+    auto motion = options.motion;
+    const double duration = options.duration;
+    const bool trace = options.trace;
+    const bool trace_poses = options.trace_poses;
+    const bool render_sensors = options.render_sensors;
+    const bool camera_smoke = options.camera_smoke;
+    const int settle_steps = options.settle_steps;
+    const bool fast = options.fast;
+    const bool check = options.check;
+    const bool require_arrival = options.require_arrival;
+    const bool has_goal = options.has_goal;
+    const bool profile = options.profile;
     std::map<std::string, std::vector<double>> profile_stages;
-    core::Vec3d target = core::Vec3d::Zero();
-    for (int i = 1; i < argc; ++i) {
-      const std::string arg = argv[i];
-      if (arg == "--help") {
-        std::cout
-            << "Usage: pure_nav_sim_navigation [--config simulation.yaml] "
-               "[--snapshot FILE] [--autoaim-config FILE] [--autoaim-snapshot "
-               "FILE] "
-               "[--planner "
-               "grid_esdf_ego|grid_esdf_minco|grid_esdf_minco_opt|"
-               "grid_esdf_neupan|grid_esdf_mppi|astar|astar_bspline|jps|"
-               "jps_bspline] "
-               "[--controller mpc|omni_pid] [--spin-rate RAD_PER_SEC] "
-               "[--spin-schedule SPEC] [--max-yaw-rate RAD_PER_SEC] "
-               "[--goal X Y] [--duration SECONDS] "
-               "[--tracker-input full|nonstatic] "
-               "[--fast] [--trace] [--render-sensors] [--require-arrival] "
-               "[--trace-poses] [--profile] [--check-config] "
-               "[--record DIR] [--record-stationary-stop SECONDS] "
-               "[--record-start-motion SECONDS] "
-               "[--record-event-hold SECONDS] "
-               "[--capture DIR] [--capture-label NAME] [--capture-warmup S] "
-               "[--ego-pattern none|spin|translate_spin] [--ego-speed MPS] "
-               "[--dynamic-config FILE] [--dynamic-m-detector]\n";
-        return 0;
-      }
-      if (arg == "--camera-smoke") {
-        camera_smoke = true;
-        continue;
-      }
-      if (arg == "--settle-steps") {
-        if (++i == argc) {
-          throw std::invalid_argument("--settle-steps requires a value");
-        }
-        settle_steps = std::stoi(argv[i]);
-        continue;
-      }
-      if (arg == "--render-sensors") {
-        render_sensors = true;
-        continue;
-      }
-      if (arg == "--trace") {
-        trace = true;
-        continue;
-      }
-      if (arg == "--trace-poses") {
-        trace_poses = true;
-        continue;
-      }
-      if (arg == "--profile") {
-        profile = true;
-        continue;
-      }
-      if (arg == "--fast") {
-        fast = true;
-        continue;
-      }
-      if (arg == "--check-config") {
-        check = true;
-        continue;
-      }
-      if (arg == "--require-arrival") {
-        require_arrival = true;
-        continue;
-      }
-      if (arg == "--dynamic-m-detector") {
-        dynamic_m_detector = true;
-        continue;
-      }
-      if (arg == "--drive-from-mcu") {
-        drive_from_mcu = true;
-        continue;
-      }
-      if (++i == argc) {
-        throw std::invalid_argument("missing argument: " + arg);
-      }
-      if (arg == "--config") {
-        config = argv[i];
-      } else if (arg == "--snapshot") {
-        snapshot = argv[i];
-      } else if (arg == "--autoaim-config") {
-        autoaim_config = argv[i];
-      } else if (arg == "--autoaim-snapshot") {
-        autoaim_snapshot = argv[i];
-      } else if (arg == "--autoaim-log") {
-        autoaim_log = argv[i];
-      } else if (arg == "--planner") {
-        planner_name = argv[i];
-      } else if (arg == "--controller") {
-        controller_name = argv[i];
-      } else if (arg == "--tracker-input") {
-        tracker_input = argv[i];
-        if (tracker_input != "full" && tracker_input != "nonstatic") {
-          throw std::invalid_argument(
-              "--tracker-input must be full or nonstatic");
-        }
-      } else if (arg == "--spin-rate") {
-        std::size_t parsed = 0;
-        motion = {core::ChassisMotionMode::kSpin, std::stod(argv[i], &parsed)};
-        if (argv[i][parsed] != '\0' || !motion.valid()) {
-          throw std::invalid_argument(
-              "--spin-rate requires a finite nonzero value in rad/s");
-        }
-      } else if (arg == "--spin-schedule") {
-        spin_schedule_spec = argv[i];
-      } else if (arg == "--max-yaw-rate") {
-        std::size_t parsed = 0;
-        const double rate = std::stod(argv[i], &parsed);
-        if (argv[i][parsed] != '\0' || !std::isfinite(rate) || rate <= 0.0
-            || rate > 30.0) {
-          throw std::invalid_argument(
-              "--max-yaw-rate requires a finite value in (0, 30] rad/s");
-        }
-        max_yaw_rate_override = rate;
-      } else if (arg == "--duration") {
-        duration = std::stod(argv[i]);
-      } else if (arg == "--goal") {
-        target.x() = std::stod(argv[i]);
-        if (++i == argc) {
-          throw std::invalid_argument("goal requires X Y");
-        }
-        target.y() = std::stod(argv[i]);
-        has_goal = true;
-      } else if (arg == "--record") {
-        record_options.directory = argv[i];
-      } else if (arg == "--record-stationary-stop") {
-        record_options.stationary_stop_s = std::stod(argv[i]);
-      } else if (arg == "--record-start-motion") {
-        record_options.start_motion_s = std::stod(argv[i]);
-      } else if (arg == "--record-event-hold") {
-        record_options.event_hold_s = std::stod(argv[i]);
-      } else if (arg == "--capture") {
-        capture_directory = argv[i];
-      } else if (arg == "--capture-label") {
-        capture_label = argv[i];
-      } else if (arg == "--capture-warmup") {
-        capture_warmup_s = std::stod(argv[i]);
-      } else if (arg == "--ego-pattern") {
-        ego_pattern = argv[i];
-      } else if (arg == "--ego-speed") {
-        ego_speed = std::stod(argv[i]);
-      } else if (arg == "--ego-radius") {
-        ego_radius_m = std::stod(argv[i]);
-      } else if (arg == "--dynamic-config") {
-        dynamic_config_path = argv[i];
-      } else if (arg == "--localization") {
-        localization_mode = argv[i];
-      } else if (arg == "--mcu-profile") {
-        mcu_profile = argv[i];
-      } else if (arg == "--mcu-delay-ms") {
-        mcu_delay_ms = std::stod(argv[i]);
-      } else if (arg == "--mcu-jitter-ms") {
-        mcu_jitter_ms = std::stod(argv[i]);
-      } else if (arg == "--mcu-drop-rate") {
-        mcu_drop_rate = std::stod(argv[i]);
-      } else if (arg == "--mcu-reorder-rate") {
-        mcu_reorder_rate = std::stod(argv[i]);
-      } else if (arg == "--mcu-zero-bias-deg") {
-        mcu_zero_bias_deg = std::stod(argv[i]);
-      } else if (arg == "--mcu-disconnect-at-s") {
-        mcu_disconnect_at_s = std::stod(argv[i]);
-      } else if (arg == "--mcu-uncertainty-ms") {
-        mcu_uncertainty_ms = std::stod(argv[i]);
-      } else if (arg == "--mount-log") {
-        mount_log_path = argv[i];
-      } else if (arg == "--mount-switch-at-s") {
-        mount_switch_at_s = std::stod(argv[i]);
-      } else if (arg == "--ego-stop-at-s") {
-        ego_stop_at_s = std::stod(argv[i]);
-      } else if (arg == "--lio-scan-period-ms") {
-        lio_scan_period_ms = std::stod(argv[i]);
-      } else if (arg == "--lio-point-stride") {
-        lio_point_stride = std::stoi(argv[i]);
-      } else if (arg == "--lio-imu-history-ms") {
-        lio_imu_history_ms = std::stod(argv[i]);
-      } else if (arg == "--scan-time-bias-ms") {
-        scan_time_bias_ms = std::stod(argv[i]);
-      } else if (arg == "--gimbal-mode") {
-        gimbal_mode = argv[i];
-      } else if (arg == "--gimbal-sweep-amplitude") {
-        gimbal_sweep_amplitude_rad = std::stod(argv[i]);
-      } else if (arg == "--gimbal-sweep-frequency-hz") {
-        gimbal_sweep_frequency_hz = std::stod(argv[i]);
-      } else if (arg == "--lidar-noise-m") {
-        lidar_noise_m = std::stod(argv[i]);
-      } else if (arg == "--seed") {
-        seed = std::stoull(argv[i]);
-      } else {
-        throw std::invalid_argument("unknown option: " + arg);
-      }
-    }
-    if (settle_steps < 0 || settle_steps > 100000) {
-      throw std::invalid_argument("settle-steps must be in [0, 100000]");
-    }
-    if (!target.allFinite() || !std::isfinite(duration) || duration < 0
-        || duration > 86400 || (require_arrival && (!has_goal || duration <= 0))
-        || (fast && duration <= 0) || snapshot.empty()) {
-      throw std::invalid_argument(
-          "invalid goal/duration; fast requires bounded duration; "
-          "require-arrival requires goal");
-    }
-    if (!autoaim_snapshot.empty() && autoaim_config.empty()) {
-      throw std::invalid_argument("autoaim-snapshot requires autoaim-config");
-    }
-    if (ego_pattern != "none" && ego_pattern != "spin"
-        && ego_pattern != "translate_spin" && ego_pattern != "straight"
-        && ego_pattern != "circle") {
-      throw std::invalid_argument(
-          "--ego-pattern must be none, spin, translate_spin, straight or "
-          "circle");
-    }
-    if (!std::isfinite(ego_speed) || ego_speed < 0
-        || !std::isfinite(capture_warmup_s) || capture_warmup_s < 0) {
-      throw std::invalid_argument("invalid ego speed or capture warmup");
-    }
-    if (!std::isfinite(ego_radius_m) || ego_radius_m <= 0.0) {
-      throw std::invalid_argument("--ego-radius must be positive finite");
-    }
-    if (localization_mode != "truth" && localization_mode != "imu_fixture"
-        && localization_mode != "lio") {
-      throw std::invalid_argument(
-          "--localization must be truth, imu_fixture or lio");
-    }
-    if (mcu_profile != "si_contract" && mcu_profile != "firmware_snapshot") {
-      throw std::invalid_argument(
-          "--mcu-profile must be si_contract or firmware_snapshot");
-    }
-    if (gimbal_mode != "hold" && gimbal_mode != "sweep"
-        && gimbal_mode != "fixed" && gimbal_mode != "duck") {
-      throw std::invalid_argument(
-          "--gimbal-mode must be hold, sweep, duck or fixed");
-    }
-    for (const double value :
-         {mcu_delay_ms, mcu_jitter_ms, mcu_drop_rate, mcu_reorder_rate,
-          mcu_zero_bias_deg, mcu_uncertainty_ms, lio_scan_period_ms,
-          lio_imu_history_ms, scan_time_bias_ms, gimbal_sweep_amplitude_rad,
-          gimbal_sweep_frequency_hz, lidar_noise_m}) {
-      if (!std::isfinite(value)) {
-        throw std::invalid_argument("non-finite numeric option");
-      }
-    }
-    if (mcu_delay_ms < 0 || mcu_jitter_ms < 0 || mcu_drop_rate < 0
-        || mcu_drop_rate > 1 || mcu_reorder_rate < 0 || mcu_reorder_rate > 1
-        || mcu_uncertainty_ms < 0 || lio_scan_period_ms <= 0
-        || lio_imu_history_ms <= 0 || lio_point_stride <= 0 || lidar_noise_m < 0
-        || scan_time_bias_ms < 0 || scan_time_bias_ms >= lio_scan_period_ms) {
-      throw std::invalid_argument("invalid fault injection parameters");
-    }
-    if (mcu_disconnect_at_s < -1 || mount_switch_at_s < -1
-        || ego_stop_at_s < -1) {
-      throw std::invalid_argument("invalid timed option");
-    }
-    if (localization_mode != "truth" && ego_pattern == "none") {
-      ego_pattern = "straight";
-      ego_speed = 0.0;
-    }
-    common::recording::validateOptions(record_options);
-    auto motion_schedule = simulation::MotionSchedule::parse(
-        spin_schedule_spec);
-    if (!autoaim_config.empty() && autoaim_snapshot.empty()) {
-      autoaim_snapshot = snapshot.parent_path() / "autoaim.json";
-    }
-    auto sim_config = simulation::loadConfig(config);
+    auto target = options.target;
+    auto sim_config = std::move(options.sim_config);
+    PN_LOG_DEBUG("sim_navigation", "config=", config.string(),
+                 " planner=", planner_name, " controller=", controller_name,
+                 " localization=", localization_mode,
+                 " dynamic_obstacles=", dynamic_mode, " duration_s=", duration,
+                 " fast=", fast);
     if (gimbal_mode == "duck"
         && (sim_config.backend != "gazebosim"
             || sim_config.lidar_mount != "gimbal")) {
@@ -935,11 +748,16 @@ int main(int argc, char** argv) {
       pipeline_options.tracker = perception::loadDynamicTrackerOptions(
           dynamic_config_path);
     }
-    if (dynamic_m_detector) {
-      pipeline_options.segmentation =
-          perception::MotionSegmentationMode::kMDetector;
-    }
+    pipeline_options.segmentation = app::parseDynamicMode(dynamic_mode);
     perception::DynamicPipeline dynamic_pipeline(pipeline_options);
+    PN_LOG_INFO("sim", "started (backend=", sim_config.backend,
+                ", model=", sim_config.model,
+                ", localization=", localization_mode,
+                ", planner=", planner_name, ", controller=", controller_name,
+                ", dynamic_obstacles=", dynamic_mode, ")");
+    std::size_t last_logged_obstacles = 0;
+    auto last_logged_global = core::PlanStatus::kUnavailable;
+    auto last_logged_local = core::PlanStatus::kUnavailable;
     CaptureWriter capture;
     bool capture_enabled = !capture_directory.empty();
     if (capture_enabled
@@ -1324,12 +1142,13 @@ int main(int argc, char** argv) {
         terrain = timed(profile, profile_stages, "terrain_truth",
                         [&] { return terrainTruth(state.header); });
         if (gz_sim && gimbal_mode == "duck") {
-          // 改写 kPassage 前先计算距最近限高通道的距离，避免进入后误判为开阔区。
+          // 改写 kPassage
+          // 前先计算距最近限高通道的距离，避免进入后误判为开阔区。
           double min_passage_dist_m = std::numeric_limits<double>::infinity();
           if (terrain.surface.valid()) {
             const auto pos_xy = truth.pose.position.head<2>();
-            const double normal_clear =
-                sim_config.height_m + robot.safety_margin_m;
+            const double normal_clear = sim_config.height_m
+                                      + robot.safety_margin_m;
             const double duck_clear = kDuckHeightM + robot.safety_margin_m;
             for (std::size_t y = 0; y < terrain.surface.height; ++y) {
               for (std::size_t x = 0; x < terrain.surface.width; ++x) {
@@ -1337,8 +1156,7 @@ int main(int argc, char** argv) {
                     terrain.surface.cells[y * terrain.surface.width + x];
                 if (cell.type != core::TerrainType::kPassage
                     || cell.support != core::GroundSupport::kSupported
-                    || cell.slope_rad >= .03
-                    || !std::isfinite(cell.clearance_m)
+                    || cell.slope_rad >= .03 || !std::isfinite(cell.clearance_m)
                     || cell.clearance_m < duck_clear
                     || cell.clearance_m >= normal_clear) {
                   continue;
@@ -1365,8 +1183,8 @@ int main(int argc, char** argv) {
             duck_active = false;
           }
           const double pitch = gz_sim->controlState().gimbal_pitch_rad;
-          const bool lowered =
-              std::abs(pitch - kDuckPitchRad) < kDuckPitchTolRad;
+          const bool lowered = std::abs(pitch - kDuckPitchRad)
+                             < kDuckPitchTolRad;
           const bool use_duck_envelope = duck_active && lowered;
           robot.height_m = use_duck_envelope ? kDuckHeightM
                                              : sim_config.height_m;
@@ -1421,6 +1239,13 @@ int main(int argc, char** argv) {
           terrain.dynamic_obstacles = timed(
               profile, profile_stages, "dynamic_pipeline",
               [&] { return dynamic_pipeline.update(input); });
+          if (terrain.dynamic_obstacles.size() != last_logged_obstacles) {
+            last_logged_obstacles = terrain.dynamic_obstacles.size();
+            PN_LOG_INFO("perception",
+                        "dynamic obstacles=", last_logged_obstacles,
+                        " (mode=", dynamic_mode, ", m_detector_pts=",
+                        dynamic_pipeline.lastMovingPoints().points.size(), ")");
+          }
         }
         if (cloud.complete && !cloud.points.empty()) {
           if (nonstatic_returns.complete) {
@@ -1444,6 +1269,15 @@ int main(int argc, char** argv) {
               local = {};
               controller->init();
               previous_tracking_speed = 0.;
+              PN_LOG_INFO(
+                  "decision",
+                  web_goal->task == core::NavigationTask::kHold
+                      ? "goal cancelled; holding stop"
+                      : "goal received -> ("
+                            + std::to_string(web_goal->target.position.x())
+                            + ", "
+                            + std::to_string(web_goal->target.position.y())
+                            + ")");
             }
             goal = *web_goal;
           }
@@ -1725,6 +1559,8 @@ int main(int argc, char** argv) {
           });
       if (recovery_update.phase != recovery_phase) {
         recovery_phase = recovery_update.phase;
+        PN_LOG_INFO("recovery", "phase -> ",
+                    simulation::recoveryPhaseName(recovery_phase));
         if (trace) {
           std::cerr << "recovery="
                     << simulation::recoveryPhaseName(recovery_phase)
@@ -1769,11 +1605,23 @@ int main(int argc, char** argv) {
             || global.status != core::PlanStatus::kReady) {
           global = timed(profile, profile_stages, "global_plan",
                          [&] { return planner->globalPlan(input); });
+          if (global.status != last_logged_global) {
+            last_logged_global = global.status;
+            PN_LOG_INFO("planner", "global route ",
+                        planStatusName(global.status),
+                        " (waypoints=", global.waypoints.size(), ")");
+          }
         }
         if (replan || tick % 5 == 0) {
           const auto before = std::chrono::steady_clock::now();
           local = timed(profile, profile_stages, "local_plan",
                         [&] { return planner->localPlan(input, global); });
+          if (local.status != last_logged_local) {
+            last_logged_local = local.status;
+            PN_LOG_INFO("planner", "local trajectory ",
+                        planStatusName(local.status),
+                        " (waypoints=", local.waypoints.size(), ")");
+          }
           const auto elapsed = std::chrono::steady_clock::now() - before;
           const bool planning = global.status == core::PlanStatus::kReady
                              && local.status != core::PlanStatus::kArrived;
@@ -1904,6 +1752,11 @@ int main(int argc, char** argv) {
              && local.status == core::PlanStatus::kArrived;
       if (arrived && !arrival_tick) {
         arrival_tick = tick + 1;
+        PN_LOG_INFO(
+            "controller", "goal arrived at t=", (arrival_tick - 1) * 0.02,
+            "s (err=",
+            (state.pose.position - goal.target.position).head<2>().norm(),
+            "m)");
         if (recorder) {
           recorder->recordEvent(now, "arrived", "", false);
         }
@@ -1917,9 +1770,23 @@ int main(int argc, char** argv) {
                     << '\n';
         }
         timed(profile, profile_stages, "debug_snapshot", [&] {
-          ui::writeDebugSnapshot(snapshot, state, cloud, global, local,
-                                 {occupancy, goal, !fast, goal_status, surface,
-                                  esdf, debugFrames()});
+          ui::SnapshotExtras extras;
+          extras.occupancy = occupancy;
+          extras.goal = goal;
+          extras.accepts_goals = !fast;
+          extras.goal_status = goal_status;
+          extras.surface = surface;
+          extras.esdf = esdf;
+          extras.frames = debugFrames();
+          extras.scan = cloud;
+          extras.dynamic_obstacles = terrain.dynamic_obstacles;
+          extras.m_detector_points = dynamic_pipeline.lastMovingPoints();
+          extras.dynamic_source = dynamic_mode;
+          extras.robot_length_m = robot.length_m;
+          extras.robot_width_m = robot.width_m;
+          extras.robot_height_m = robot.height_m;
+          extras.events = recentDebugEvents();
+          ui::writeDebugSnapshot(snapshot, state, cloud, global, local, extras);
         });
       }
       timed(profile, profile_stages, "physics", [&] {
@@ -1962,11 +1829,27 @@ int main(int argc, char** argv) {
         navigation_frames.odometry(final, state.header));
     state.state = core::LocalizationState::kLost;
     state.valid_until_ns = 0;
-    ui::writeDebugSnapshot(
-        snapshot, state, cloud, {}, {},
-        {occupancy, goal, false, "stopped", surface, esdf, debugFrames()});
+    ui::SnapshotExtras final_extras;
+    final_extras.occupancy = occupancy;
+    final_extras.goal = goal;
+    final_extras.accepts_goals = false;
+    final_extras.goal_status = "stopped";
+    final_extras.surface = surface;
+    final_extras.esdf = esdf;
+    final_extras.frames = debugFrames();
+    final_extras.scan = cloud;
+    final_extras.dynamic_obstacles = terrain.dynamic_obstacles;
+    final_extras.m_detector_points = dynamic_pipeline.lastMovingPoints();
+    final_extras.dynamic_source = dynamic_mode;
+    final_extras.robot_length_m = robot.length_m;
+    final_extras.robot_width_m = robot.width_m;
+    final_extras.robot_height_m = robot.height_m;
+    final_extras.events = recentDebugEvents();
+    ui::writeDebugSnapshot(snapshot, state, cloud, {}, {}, final_extras);
     path_length += (final.pose.position - previous_position).head<2>().norm();
     const double distance = (final.pose.position - target).head<2>().norm();
+    PN_LOG_INFO("sim", "finished (steps=", tick * 20, ", path=", path_length,
+                "m, goal_err=", distance, "m, valid_cmd=", valid_commands, ")");
     std::sort(local_times.begin(), local_times.end());
     const auto quantile = [&](double q) {
       return local_times.empty()
@@ -2062,8 +1945,5 @@ int main(int argc, char** argv) {
     }
     std::cout << "}\n";
     return require_arrival && (!arrived || distance > .2) ? 2 : 0;
-  } catch (const std::exception& e) {
-    std::cerr << "simulation navigation: " << e.what() << '\n';
-    return 1;
   }
-}
+}  // namespace

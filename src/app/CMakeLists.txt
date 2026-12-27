@@ -1,8 +1,9 @@
 find_package(yaml-cpp REQUIRED)
 find_package(Threads REQUIRED)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_compile_definitions(PURE_NAV_RUN_DIR="${PROJECT_SOURCE_DIR}/run")
 add_executable(pure_nav_ui_process ui.cpp)
-target_link_libraries(pure_nav_ui_process PRIVATE pure_nav_config yaml-cpp)
+target_link_libraries(pure_nav_ui_process PRIVATE pure_nav_config pure_nav_log yaml-cpp)
 target_compile_definitions(pure_nav_ui_process PRIVATE
     PURE_NAV_UI_CONFIG="${PROJECT_SOURCE_DIR}/config/ui.yaml"
     PURE_NAV_UI_SERVER="${PROJECT_SOURCE_DIR}/src/ui/web/server.py"
@@ -29,20 +30,23 @@ endif()
 
 if(TARGET pure_nav_perception)
     add_executable(pure_nav_dynamic_replay dynamic_replay.cpp)
-    target_link_libraries(pure_nav_dynamic_replay PRIVATE pure_nav_perception pure_nav_config Threads::Threads)
+    target_link_libraries(pure_nav_dynamic_replay PRIVATE pure_nav_perception pure_nav_config pure_nav_log Threads::Threads)
     target_compile_definitions(pure_nav_dynamic_replay PRIVATE
         PURE_NAV_DYNAMIC_TRACKER_CONFIG="${PROJECT_SOURCE_DIR}/config/perception/dynamic_tracker.yaml")
     pure_nav_set_executable_output_directory(pure_nav_dynamic_replay tools)
 endif()
 
 if(TARGET pure_nav_simulation)
+    add_library(pure_nav_app_sim_config STATIC app_common/simulation_config.cpp)
+    target_compile_features(pure_nav_app_sim_config PUBLIC cxx_std_17)
+    target_link_libraries(pure_nav_app_sim_config PUBLIC pure_nav_simulation pure_nav_config yaml-cpp)
     if(PURE_NAV_HAS_GAZEBO_SIM)
         add_executable(pure_nav_sim_robot sim_robot.cpp)
-        target_link_libraries(pure_nav_sim_robot PRIVATE pure_nav_simulation Threads::Threads)
+        target_link_libraries(pure_nav_sim_robot PRIVATE pure_nav_app_sim_config pure_nav_log Threads::Threads)
         pure_nav_set_executable_output_directory(pure_nav_sim_robot tools)
     endif()
     add_executable(pure_nav_simulation_cli sim.cpp)
-    target_link_libraries(pure_nav_simulation_cli PRIVATE pure_nav_simulation pure_nav_log Threads::Threads)
+    target_link_libraries(pure_nav_simulation_cli PRIVATE pure_nav_app_sim_config pure_nav_log Threads::Threads)
     pure_nav_set_executable_output_directory(pure_nav_simulation_cli tools)
     if(PURE_NAV_BUILD_TESTS)
         find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -55,8 +59,9 @@ endif()
 
 if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav_planner
    AND (PURE_NAV_HAS_GAZEBO_SIM OR PURE_NAV_HAS_GAZEBO_CLASSIC OR PURE_NAV_HAS_MUJOCO))
-    add_executable(pure_nav_sim_navigation sim_navigation.cpp)
-    target_link_libraries(pure_nav_sim_navigation PRIVATE pure_nav_simulation pure_nav_controller
+    add_executable(pure_nav_sim_navigation sim_navigation.cpp app_common/sim_navigation_options.cpp)
+    target_include_directories(pure_nav_sim_navigation PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(pure_nav_sim_navigation PRIVATE pure_nav_log pure_nav_app_sim_config pure_nav_controller
         pure_nav_planner pure_nav_runtime pure_nav_ui_snapshot Threads::Threads)
     if(TARGET pure_nav_slam)
         target_link_libraries(pure_nav_sim_navigation PRIVATE pure_nav_slam)
