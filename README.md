@@ -41,6 +41,13 @@ bin/pure_nav --check-config
 bin/pure_nav
 ```
 
+驱动进程默认启用 Livox、底盘串口和海康相机；导航进程读取 Livox 驱动进程发布的
+共享内存，不再单独打开设备。自瞄进程默认启用，但必须在
+[config/autoaim.yaml](config/autoaim.yaml) 填写实车设备后端；未接自瞄时先把
+[config/pure_nav.yaml](config/pure_nav.yaml) 的 `auto_aim.enabled` 改为
+`false`。所有进程入口无参数时读取各自的默认 YAML，`--config` 只用于覆盖，
+`--help` 会显示实际默认路径。
+
 ---
 
 ## 二、核心目录与文档入口

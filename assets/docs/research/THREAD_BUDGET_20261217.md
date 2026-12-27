@@ -144,7 +144,7 @@ RMUL 2027 已接入并完成上述测试。
 | 模块/进程 | OS 线程 | 依据与备注 |
 | --- | ---: | --- |
 | `pure_nav` 总进程 | 1 | 启动、监控、回收子进程 |
-| `driver` | 已知约 8+sdk | Livox：2 应用线程（点云/IMU）+ SDK 4 个 IO/检测线程 = 6；Hik：1 应用线程，MVS SDK 另可能有内部线程；串口：1。当前 `config/driver.yaml` 示例为 `modules: [hik]`，部署前需按实际硬件改列表 |
+| `driver` | 已知约 8+sdk | Livox：2 应用线程（点云/IMU）+ SDK 4 个 IO/检测线程 = 6；Hik：1 应用线程，MVS SDK 另可能有内部线程；串口：1。当前默认 `config/driver.yaml` 为 `modules: [livox, serial, hik]`，按实际硬件裁剪 |
 | `navigation` 自主 | 8 | 协调/输入主线程 + SLAM、预处理、地形、决策、全局规划、局部规划、控制 |
 | `navigation` 调试 | +1 | `debug_snapshot` 非空时增加 20 Hz 线程；默认配置非空 |
 | `auto_aim` 主线程 | 1 | 取帧、车辆检测、跟踪/解算、发布 |
@@ -195,8 +195,8 @@ special_targets:
   `special_targets.enabled: false`，否则保留并计入 4 个 async 线程。
 - `config/autoaim.yaml` 检测器：无 GPU 时 ONNX `num_threads: 1`；有 CUDA/TensorRT
   时优先 GPU 检测。OpenVINO 当前没有暴露线程数配置，若使用需补代码/环境约束。
-- `config/driver.yaml`：只启用实际硬件模块。当前示例 `modules: [hik]` 只开相机；
-  需要雷达/底盘时应按实际硬件加入 `livox`/`serial`。
+- `config/driver.yaml`：只启用实际硬件模块。当前默认
+  `modules: [livox, serial, hik]` 同时启用雷达、底盘串口与相机，按实际硬件裁剪。
 - 导航频率：8 线程板可先把 `local_planning_hz` 从 50 降到 20–25、`global_planning_hz`
   从 5 降到 2–3；`control` 保持 50 Hz。**这些降频省 CPU，不会减少线程数。**
 - `occupancy_mapping` 不要盲目关闭：`grid_esdf_*` 局部规划的 `terrain.volume` 来自

@@ -37,6 +37,12 @@ navigation/nav_common/
 | `sim_navigation.cpp` | `pure_nav_sim_navigation` | `config/simulation.yaml`，由 `scripts/runSimulation.sh` 启动 |
 | `../ui/config_check.cpp` | `pure_nav_config_check` | Web 参数校验时按需调用 |
 
+以上进程入口和仿真入口在未传 `--config` 时都加载自己的默认 YAML；`--config`
+只用于覆盖，`--help` 会打印实际默认路径。默认文件、模块默认加载规则和线程
+参数归属见 [config/README.md](../../config/README.md#默认参数加载)。
+当前默认进程组启用 driver、navigation、auto_aim、ui 四个进程；`auto_aim`
+需要 `config/autoaim.yaml` 配置实车设备后端后才能运行。
+
 交互仿真由 `scripts/runSimulation.sh` 启动 `pure_nav_sim_navigation` 和一个 Python Web 服务。
 Gazebo 物理、导航与可选自瞄在同一个 C++ 进程中运行，Web 的导航和自瞄端口由同一个 Python 进程监听。
 `--gui` 另外启动 Gazebo GUI。`--no-autoaim` 只监听导航端口。

@@ -89,6 +89,7 @@ scripts/autoBuild.sh project --tests
 bin/pure_nav --check-config
 bin/pure_nav_driver_process --check-config
 bin/pure_nav_navigation_process --check-config
+bin/pure_nav_auto_aim_process --check-config
 bin/pure_nav_ui_process --check-config
 ```
 
@@ -124,7 +125,7 @@ bin/pure_nav
 
 1. **图像与标定**：确认图像时间是曝光时刻，分辨率与相机内参一致；标定相机与云台轴的外参，确认装甲板物理尺寸和关键点顺序。参见[视觉几何](../autoaim/VISION_GEOMETRY.md)。
 2. **观察者状态**：将底盘位姿、曝光时刻云台角度和外参组合为相机观察姿态。底盘或云台单独转动时，静止目标在统一参考系中的估计应基本稳定。
-3. **设备后端**：在 `config/autoaim.yaml` 指定实际 `backend` 动态库。后端负责提供图像、标定、同步姿态与云台反馈，并将输出交给设备。默认 `backend: ""` 无法运行实时自瞄；总进程默认也未启用自瞄。
+3. **设备后端**：在 `config/autoaim.yaml` 指定实际 `backend` 动态库。后端负责提供图像、标定、同步姿态与云台反馈，并将输出交给设备。默认 `backend: ""` 无法运行实时自瞄；总进程默认已启用 `auto_aim` 进程，因此未接自瞄或尚未提供后端时，应先把 `config/pure_nav.yaml` 的 `auto_aim.enabled` 改为 `false`，否则总进程会因自瞄进程启动失败而退出。
 4. **检查算法配置**：执行 `bin/pure_nav_auto_aim_process --check-config`。这只检查算法参数，不加载相机、不验证网络权重，也不等同于设备闭环测试。推理 SDK、独立符模型及模型文件按检测模块说明准备。
 5. **匹配执行合同**：`gimbal` 与 `gimbal_ballistic` 输出位置参考；`gimbal_pid` 与 `gimbal_mpc` 输出角速度。确认驱动不会把诊断参考角误当速度，也不会把速度输出当角度；设备速度 / 电流内环仍需单独调稳。
 6. **逐步增加运动**：先固定底盘跟随静止目标，再测试移动目标、云台过零和底盘运动；记录丢目标、反馈过期与模式切换时的停止行为。具体约束与参数见[云台接入与调试](../guides/GIMBAL_CONTROL.md)。
