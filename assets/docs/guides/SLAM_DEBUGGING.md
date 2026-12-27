@@ -302,6 +302,14 @@ out=$(mktemp -d)
 - 本机证据目录为 `run/recordings/20261227_sentry/`。版本及参数在 `config/`。对照见 `logs/testfeedback.log`、`testfine.log`、`test_endpoint.log`、`testsynced.log`、`targets_lio.log`、`tune_*_extra.log`。修复后见 `logs/test_control.log`、`targets_final.log`、`course.log` 和 `sentry-course.mp4`。录包对比见 `logs/mcap_before.log`、`logs/mcap_final.log` 和 `bag/*.mcap`。最终 43 s 调试包含 21,501 个间隔 2 ms 的 IMU 样本、430 个状态和 215 帧扫描，首帧与首状态同在 0.1 s。
 - 限制包括已知静态场地、理想传感器、简化接触和真实速度反馈。调试包的扫描为 5 Hz，无法无损重放 10 Hz 输入。以上数据不能证明实车同步、定位精度或实际折臂净空。
 
+### 2026-12-27 FAST-LIO2 学习版的半角与稀疏更新
+
+- 环境为 pure-nav 的 `main` 分支，参考 FAST_LIO `7cc4175`，学习版见 `60a5f41` 和 `f2d054c`。以下证据来自合成数值测试，未接入车辆。
+- 静止预测能通过，但仅给姿态误差 X 轴单位方差、绕 Z 轴转 0.5 rad 后，Y 轴方差仍为 0。按右扰动基底变换，应为 sin²(0.5)，约 0.229849。检查 `predict` 的旋转、球面分支和 `S2_Mx`，发现三处把整数除法 `1/2` 的结果转成浮点数，导致指数映射的半角比例为零。学习版改为 0.5。注意此处检查的是协方差基底，不能据此断言名义姿态没转。
+- 另用 `USE_sparse` 实例化点面更新，原分支引用未声明的 `K_`、`P_inv` 和 `HTH`。改由两种存储格式共用 12×12 正规矩阵和增益计算。
+- 复现代码见 [filter_test.cpp](../../../src/navigation/slam/fastlio/test/filter_test.cpp)。加载 ROS Humble 环境，运行 `bash scripts/autoBuild.sh project --tests`，再执行 `ctest --test-dir build -R '^fastlio_(filter|sparse)$' -V`。两种构建的 Y 轴方差均为 0.229849。扰动 (0.2, −0.1)、中心差分步长 1e−6 时，球面雅可比差值范数从 2.18879 降为 1.1321e−10。1 行与 32 行合成观测的后验均通过检查。未验证实车轨迹影响。
+
+
 ### 2026-12-27 M-Detector 赛场标定、混合融合、分层日志与本地/Web RViz 调试升级
 
 - 场景 / 版本：pure-nav `main`（基于 `0c90fd0`）；覆盖 `M-detector`、`DynamicPipeline`、`pure::common::log`、`src/app/*` 及 `src/ui/{web,visual}`。

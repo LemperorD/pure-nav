@@ -1317,3 +1317,56 @@ ekfom_data.h.resize(effct_feat_num);
 ```
 
 如果下一轮只剩 300 个有效匹配，残差就变成 300 维，状态修正量依然是 23 维。
+
+## 第五轮 · 用户
+
+好我现在大概理解了ikfom内部的代码，但我发现中文注释的覆盖不完全，再检查一下，然后把include其他的部分也迁移过来我再好好看看准备进入sec部分的学习
+
+## 助手 · 进度
+
+我先对照原版 `include` 和你现在的学习目录，检查哪些代码还没迁、哪些关键分支缺中文说明。你最近手写的修改会保留，`src` 部分先留到下一阶段。
+
+原版 `include` 还包含滤波器、状态模型、ikd-Tree 和绘图工具。`common_lib.h` 依赖 ROS 1 消息，我会保留原接口的可选入口，并给本地学习版提供不依赖 ROS 1 的数据结构。你改过的 MTK 文件会在现有内容上补注释。
+
+滤波器和状态模型已经迁入。我按刚才讨论的维度关系写了测试，用 1 个和 32 个点面残差分别走两条求解分支，检查它们算出的状态修正和协方差。接下来补点云、去畸变和地图搜索相关的代码。
+
+三项测试已经通过，覆盖了 MTK、滤波器和近邻搜索到平面拟合的流程。复查时还发现，格式化把状态定义挤在了一起，原版部分循环也反复使用同名变量。我会把状态字段逐行排开，标出索引，并区分外层迭代和内层矩阵下标，方便你跟读。
+
+我发现原版有三处 `scalar(1 / 2)`，C++ 会先做整数除法，传给四元数指数映射的比例就成了零。静止测试看不出这个问题。我会用非零转角和球面数值求导验证，再把学习版与原版的差异写清楚。原版可选的稀疏分支也有未声明变量，学习版已修正并通过独立测试。
+
+非零转角测试复现了问题。修正半角后，姿态误差的 Y 轴方差从 0 变为理论值 0.229849，重力雅可比与数值差分的差值范数从 2.19 降到约 1.13×10⁻¹⁰。四项测试都通过了。我会把复现方法写进调试指南，并在 `learning.md` 留下从 `include` 读到 `src` 的入口。
+
+## 助手 · 回复
+
+已补查 MTK 的中文注释，并把原版 `include` 剩余代码迁入学习版。你手写的改动保留在工作区，原版 `FAST_LIO` 和 `src` 都没改。
+
+建议先读 [use-ikfom.hpp](include/use-ikfom.hpp#L19)。状态字段已经逐行标出索引和单位。接着沿这三处看一帧数据如何流动。
+
+1. [get_f、df_dx、df_dw](include/use-ikfom.hpp#L73) 给出 24 维传播量、24×23 状态雅可比和 24×12 噪声雅可比。
+2. [predict](include/ikfom/esekfom/esekfom.hpp#L311) 示范如何把 24 行映射到 23 维误差空间。
+3. [点面迭代更新](include/ikfom/esekfom/esekfom.hpp#L1796) 示范如何用 N 个残差和 12 列直接观测量修正 23 维状态。再回到原版 [IMU_Processing.hpp](../FAST_LIO/src/IMU_Processing.hpp#L284) 看调用方。
+
+学习版修了原版三处半角整数除法和稀疏更新的编译问题。默认构建和测试构建均通过，4 项相关测试全部通过。测试用的是合成数据，未验证 ROS 1 消息、绘图窗口或实车轨迹。
+
+### 对照原版时容易混淆的地方
+
+- [common_lib.h](include/common_lib.h) 中 `StatesGroup` 是旧的 18 维状态。原版建图程序实际实例化的是 [state_ikfom](../FAST_LIO/src/laserMapping.cpp#L131)。学习版默认使用本地 IMU 和 Pose6D 结构；若在带生成消息的 ROS 1 工程中定义 `FASTLIO_USE_ROS1`，可换回原消息。原版 `header.stamp.toSec()` 与离线样本的 `timestamp_sec` 需要在迁移调用方时衔接。
+- [Exp_mat.h](include/Exp_mat.h) 复用 [so3_math.h](include/so3_math.h)，避免两个头重复定义 Exp 和 Log。这里的 RotMtoEuler 输出弧度，use-ikfom.hpp 的 SO3ToEuler 输出近似角度值。
+- [ikd-Tree](include/ikd-Tree/ikd_Tree.h#L435) 最近邻输出距离平方，[esti_plane](include/common_lib.h#L295) 检查的是点到平面的距离，比较阈值时注意单位。
+- [matplotlibcpp.h](include/matplotlibcpp.h) 只用于可选绘图，首次阅读滤波流程可以跳过。
+- 如果这里的 sec 指时间单位，原版 [preprocess.cpp 的 SEC 分支](../FAST_LIO/src/preprocess.cpp#L54) 将秒乘 1000 换为毫秒。对照 [去畸变循环](../FAST_LIO/src/IMU_Processing.hpp#L323)，点的 curvature 除以 1000 后，才与以秒计的 offset_time 比较。
+
+### 从原版 src 追踪一帧
+
+[同步点云和 IMU](../FAST_LIO/src/laserMapping.cpp#L368) → [判断是否需要初始化](../FAST_LIO/src/IMU_Processing.hpp#L348) → [前向积分和反向去畸变](../FAST_LIO/src/IMU_Processing.hpp#L216) → [构造点面残差](../FAST_LIO/src/laserMapping.cpp#L638) → [迭代修正](../FAST_LIO/src/laserMapping.cpp#L960) → [增量更新地图](../FAST_LIO/src/laserMapping.cpp#L427)。
+
+### 本地验证
+
+```bash
+source /opt/ros/humble/setup.bash
+bash scripts/autoBuild.sh project
+bash scripts/autoBuild.sh project --tests
+ctest --test-dir build -R '^fastlio_' -V
+```
+
+[流形测试](test/manifold_test.cpp)检查切片与加减互逆，[滤波测试](test/filter_test.cpp)分别用稠密与稀疏矩阵检查两种观测规模、旋转协方差和球面雅可比，[地图测试](test/map_test.cpp)检查近邻、平面拟合与旋转存储。详见[调试记录](../../../../assets/docs/guides/SLAM_DEBUGGING.md)。
