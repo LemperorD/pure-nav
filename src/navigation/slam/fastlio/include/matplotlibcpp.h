@@ -1,0 +1,3014 @@
+#pragma once
+
+// Python.h 定义系统特性宏，必须在其他系统头之前包含。
+#include <Python.h>
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <iostream>
+#include <map>
+#include <numeric>
+#include <stdexcept>
+#include <vector>
+
+#ifndef WITHOUT_NUMPY
+#define NPY_NO_DEPRECATED_API NPY_1_7_API_VERSION
+#include <numpy/arrayobject.h>
+
+#ifdef WITH_OPENCV
+#include <opencv2/opencv.hpp>
+#endif
+
+#if CV_MAJOR_VERSION > 3
+#define CV_BGR2RGB cv::COLOR_BGR2RGB
+#define CV_BGRA2RGBA cv::COLOR_BGRA2RGBA
+#endif
+#endif
+
+#if PY_MAJOR_VERSION >= 3
+#define PyString_FromString PyUnicode_FromString
+#define PyInt_FromLong PyLong_FromLong
+#define PyString_FromString PyUnicode_FromString
+#endif
+
+namespace matplotlibcpp {
+  namespace detail {
+
+    static std::string s_backend;
+
+    /**
+     * @brief 懒加载 Python 解释器并缓存 pyplot 可调用对象。首次绘图前选好后端。
+     */
+    struct _interpreter {
+      PyObject* s_python_function_arrow;
+      PyObject* s_python_function_show;
+      PyObject* s_python_function_close;
+      PyObject* s_python_function_draw;
+      PyObject* s_python_function_pause;
+      PyObject* s_python_function_save;
+      PyObject* s_python_function_figure;
+      PyObject* s_python_function_fignum_exists;
+      PyObject* s_python_function_plot;
+      PyObject* s_python_function_quiver;
+      PyObject* s_python_function_contour;
+      PyObject* s_python_function_semilogx;
+      PyObject* s_python_function_semilogy;
+      PyObject* s_python_function_loglog;
+      PyObject* s_python_function_fill;
+      PyObject* s_python_function_fill_between;
+      PyObject* s_python_function_hist;
+      PyObject* s_python_function_imshow;
+      PyObject* s_python_function_scatter;
+      PyObject* s_python_function_boxplot;
+      PyObject* s_python_function_subplot;
+      PyObject* s_python_function_subplot2grid;
+      PyObject* s_python_function_legend;
+      PyObject* s_python_function_xlim;
+      PyObject* s_python_function_ion;
+      PyObject* s_python_function_ginput;
+      PyObject* s_python_function_ylim;
+      PyObject* s_python_function_title;
+      PyObject* s_python_function_axis;
+      PyObject* s_python_function_axvline;
+      PyObject* s_python_function_axvspan;
+      PyObject* s_python_function_xlabel;
+      PyObject* s_python_function_ylabel;
+      PyObject* s_python_function_gca;
+      PyObject* s_python_function_xticks;
+      PyObject* s_python_function_yticks;
+      PyObject* s_python_function_margins;
+      PyObject* s_python_function_tick_params;
+      PyObject* s_python_function_grid;
+      PyObject* s_python_function_cla;
+      PyObject* s_python_function_clf;
+      PyObject* s_python_function_errorbar;
+      PyObject* s_python_function_annotate;
+      PyObject* s_python_function_tight_layout;
+      PyObject* s_python_colormap;
+      PyObject* s_python_empty_tuple;
+      PyObject* s_python_function_stem;
+      PyObject* s_python_function_xkcd;
+      PyObject* s_python_function_text;
+      PyObject* s_python_function_suptitle;
+      PyObject* s_python_function_bar;
+      PyObject* s_python_function_colorbar;
+      PyObject* s_python_function_subplots_adjust;
+
+      /**
+       * @brief 用函数局部静态对象共享解释器，调用方需自行保证 Python
+       * 调用的线程安全。
+       */
+      static _interpreter& get() {
+        static _interpreter ctx;
+        return ctx;
+      }
+
+      PyObject* safe_import(PyObject* module, std::string fname) {
+        PyObject* fn = PyObject_GetAttrString(module, fname.c_str());
+
+        if (!fn) {
+          throw std::runtime_error(
+              std::string("Couldn't find required function: ") + fname);
+        }
+
+        if (!PyFunction_Check(fn)) {
+          throw std::runtime_error(
+              fname + std::string(" is unexpectedly not a PyFunction."));
+        }
+
+        return fn;
+      }
+
+    private:
+#ifndef WITHOUT_NUMPY
+#if PY_MAJOR_VERSION >= 3
+
+      void* import_numpy() {
+        import_array();
+        return NULL;
+      }
+
+#else
+
+      void import_numpy() {
+        import_array();
+      }
+
+#endif
+#endif
+
+      _interpreter() {
+#if PY_MAJOR_VERSION >= 3
+        wchar_t name[] = L"plotting";
+#else
+        char name[] = "plotting";
+#endif
+        Py_SetProgramName(name);
+        Py_Initialize();
+
+#ifndef WITHOUT_NUMPY
+        import_numpy();
+#endif
+
+        PyObject* matplotlibname = PyString_FromString("matplotlib");
+        PyObject* pyplotname = PyString_FromString("matplotlib.pyplot");
+        PyObject* cmname = PyString_FromString("matplotlib.cm");
+        PyObject* pylabname = PyString_FromString("pylab");
+        if (!pyplotname || !pylabname || !matplotlibname || !cmname) {
+          throw std::runtime_error("couldnt create string");
+        }
+
+        PyObject* matplotlib = PyImport_Import(matplotlibname);
+        Py_DECREF(matplotlibname);
+        if (!matplotlib) {
+          PyErr_Print();
+          throw std::runtime_error("Error loading module matplotlib!");
+        }
+
+        if (!s_backend.empty()) {
+          PyObject_CallMethod(matplotlib, const_cast<char*>("use"),
+                              const_cast<char*>("s"), s_backend.c_str());
+        }
+
+        PyObject* pymod = PyImport_Import(pyplotname);
+        Py_DECREF(pyplotname);
+        if (!pymod) {
+          throw std::runtime_error("Error loading module matplotlib.pyplot!");
+        }
+
+        s_python_colormap = PyImport_Import(cmname);
+        Py_DECREF(cmname);
+        if (!s_python_colormap) {
+          throw std::runtime_error("Error loading module matplotlib.cm!");
+        }
+
+        PyObject* pylabmod = PyImport_Import(pylabname);
+        Py_DECREF(pylabname);
+        if (!pylabmod) {
+          throw std::runtime_error("Error loading module pylab!");
+        }
+
+        s_python_function_arrow = safe_import(pymod, "arrow");
+        s_python_function_show = safe_import(pymod, "show");
+        s_python_function_close = safe_import(pymod, "close");
+        s_python_function_draw = safe_import(pymod, "draw");
+        s_python_function_pause = safe_import(pymod, "pause");
+        s_python_function_figure = safe_import(pymod, "figure");
+        s_python_function_fignum_exists = safe_import(pymod, "fignum_exists");
+        s_python_function_plot = safe_import(pymod, "plot");
+        s_python_function_quiver = safe_import(pymod, "quiver");
+        s_python_function_contour = safe_import(pymod, "contour");
+        s_python_function_semilogx = safe_import(pymod, "semilogx");
+        s_python_function_semilogy = safe_import(pymod, "semilogy");
+        s_python_function_loglog = safe_import(pymod, "loglog");
+        s_python_function_fill = safe_import(pymod, "fill");
+        s_python_function_fill_between = safe_import(pymod, "fill_between");
+        s_python_function_hist = safe_import(pymod, "hist");
+        s_python_function_scatter = safe_import(pymod, "scatter");
+        s_python_function_boxplot = safe_import(pymod, "boxplot");
+        s_python_function_subplot = safe_import(pymod, "subplot");
+        s_python_function_subplot2grid = safe_import(pymod, "subplot2grid");
+        s_python_function_legend = safe_import(pymod, "legend");
+        s_python_function_ylim = safe_import(pymod, "ylim");
+        s_python_function_title = safe_import(pymod, "title");
+        s_python_function_axis = safe_import(pymod, "axis");
+        s_python_function_axvline = safe_import(pymod, "axvline");
+        s_python_function_axvspan = safe_import(pymod, "axvspan");
+        s_python_function_xlabel = safe_import(pymod, "xlabel");
+        s_python_function_ylabel = safe_import(pymod, "ylabel");
+        s_python_function_gca = safe_import(pymod, "gca");
+        s_python_function_xticks = safe_import(pymod, "xticks");
+        s_python_function_yticks = safe_import(pymod, "yticks");
+        s_python_function_margins = safe_import(pymod, "margins");
+        s_python_function_tick_params = safe_import(pymod, "tick_params");
+        s_python_function_grid = safe_import(pymod, "grid");
+        s_python_function_xlim = safe_import(pymod, "xlim");
+        s_python_function_ion = safe_import(pymod, "ion");
+        s_python_function_ginput = safe_import(pymod, "ginput");
+        s_python_function_save = safe_import(pylabmod, "savefig");
+        s_python_function_annotate = safe_import(pymod, "annotate");
+        s_python_function_cla = safe_import(pymod, "cla");
+        s_python_function_clf = safe_import(pymod, "clf");
+        s_python_function_errorbar = safe_import(pymod, "errorbar");
+        s_python_function_tight_layout = safe_import(pymod, "tight_layout");
+        s_python_function_stem = safe_import(pymod, "stem");
+        s_python_function_xkcd = safe_import(pymod, "xkcd");
+        s_python_function_text = safe_import(pymod, "text");
+        s_python_function_suptitle = safe_import(pymod, "suptitle");
+        s_python_function_bar = safe_import(pymod, "bar");
+        s_python_function_colorbar = PyObject_GetAttrString(pymod, "colorbar");
+        s_python_function_subplots_adjust = safe_import(pymod,
+                                                        "subplots_adjust");
+#ifndef WITHOUT_NUMPY
+        s_python_function_imshow = safe_import(pymod, "imshow");
+#endif
+        s_python_empty_tuple = PyTuple_New(0);
+      }
+
+      ~_interpreter() {
+        Py_Finalize();
+      }
+    };
+
+  }  // namespace detail
+
+  /**
+   * @brief 选择绘图后端，需在初始化解释器前调用。
+   */
+  inline void backend(const std::string& name) {
+    detail::s_backend = name;
+  }
+
+  /**
+   * @brief 在指定坐标标注文字。
+   */
+  inline bool annotate(std::string annotation, double x, double y) {
+    detail::_interpreter::get();
+
+    PyObject* xy = PyTuple_New(2);
+    PyObject* str = PyString_FromString(annotation.c_str());
+
+    PyTuple_SetItem(xy, 0, PyFloat_FromDouble(x));
+    PyTuple_SetItem(xy, 1, PyFloat_FromDouble(y));
+
+    PyObject* kwargs = PyDict_New();
+    PyDict_SetItemString(kwargs, "xy", xy);
+
+    PyObject* args = PyTuple_New(1);
+    PyTuple_SetItem(args, 0, str);
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_annotate, args, kwargs);
+
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  namespace detail {
+
+#ifndef WITHOUT_NUMPY
+
+    /**
+     * @brief 将 C++ 数值元素类型转换为 NumPy 类型编号。
+     */
+    template <typename T>
+    struct select_npy_type {
+      const static NPY_TYPES type = NPY_NOTYPE;
+    };
+    template <>
+    struct select_npy_type<double> {
+      const static NPY_TYPES type = NPY_DOUBLE;
+    };
+    template <>
+    struct select_npy_type<float> {
+      const static NPY_TYPES type = NPY_FLOAT;
+    };
+    template <>
+    struct select_npy_type<bool> {
+      const static NPY_TYPES type = NPY_BOOL;
+    };
+    template <>
+    struct select_npy_type<int8_t> {
+      const static NPY_TYPES type = NPY_INT8;
+    };
+    template <>
+    struct select_npy_type<int16_t> {
+      const static NPY_TYPES type = NPY_SHORT;
+    };
+    template <>
+    struct select_npy_type<int32_t> {
+      const static NPY_TYPES type = NPY_INT;
+    };
+    template <>
+    struct select_npy_type<int64_t> {
+      const static NPY_TYPES type = NPY_INT64;
+    };
+    template <>
+    struct select_npy_type<uint8_t> {
+      const static NPY_TYPES type = NPY_UINT8;
+    };
+    template <>
+    struct select_npy_type<uint16_t> {
+      const static NPY_TYPES type = NPY_USHORT;
+    };
+    template <>
+    struct select_npy_type<uint32_t> {
+      const static NPY_TYPES type = NPY_ULONG;
+    };
+    template <>
+    struct select_npy_type<uint64_t> {
+      const static NPY_TYPES type = NPY_UINT64;
+    };
+
+    static_assert(sizeof(long long) == 8);
+    template <>
+    struct select_npy_type<long long> {
+      const static NPY_TYPES type = NPY_INT64;
+    };
+    static_assert(sizeof(unsigned long long) == 8);
+    template <>
+    struct select_npy_type<unsigned long long> {
+      const static NPY_TYPES type = NPY_UINT64;
+    };
+
+    /**
+     * @brief 将一维数据转换为 Python 数组，借用原内存时必须保持源容器有效。
+     */
+    template <typename Numeric>
+    PyObject* get_array(const std::vector<Numeric>& v) {
+      npy_intp vsize = v.size();
+      NPY_TYPES type = select_npy_type<Numeric>::type;
+      if (type == NPY_NOTYPE) {
+        size_t memsize = v.size() * sizeof(double);
+        double* dp = static_cast<double*>(::malloc(memsize));
+        for (size_t i = 0; i < v.size(); ++i) {
+          dp[i] = v[i];
+        }
+        PyObject* varray = PyArray_SimpleNewFromData(1, &vsize, NPY_DOUBLE, dp);
+        PyArray_UpdateFlags(reinterpret_cast<PyArrayObject*>(varray),
+                            NPY_ARRAY_OWNDATA);
+        return varray;
+      }
+
+      PyObject* varray = PyArray_SimpleNewFromData(1, &vsize, type,
+                                                   (void*)(v.data()));
+      return varray;
+    }
+
+    /**
+     * @brief 将矩形数据转换为二维数组。
+     */
+    template <typename Numeric>
+    PyObject* get_2darray(const std::vector<::std::vector<Numeric>>& v) {
+      if (v.size() < 1) {
+        throw std::runtime_error("get_2d_array v too small");
+      }
+
+      npy_intp vsize[2] = {static_cast<npy_intp>(v.size()),
+                           static_cast<npy_intp>(v[0].size())};
+
+      PyArrayObject* varray = (PyArrayObject*)PyArray_SimpleNew(2, vsize,
+                                                                NPY_DOUBLE);
+
+      double* vd_begin = static_cast<double*>(PyArray_DATA(varray));
+
+      for (const ::std::vector<Numeric>& v_row : v) {
+        if (v_row.size() != static_cast<size_t>(vsize[1])) {
+          throw std::runtime_error("Missmatched array size");
+        }
+        std::copy(v_row.begin(), v_row.end(), vd_begin);
+        vd_begin += vsize[1];
+      }
+
+      return reinterpret_cast<PyObject*>(varray);
+    }
+
+#else
+
+    /**
+     * @brief 将一维数据转换为 Python 数组，借用原内存时必须保持源容器有效。
+     */
+    template <typename Numeric>
+    PyObject* get_array(const std::vector<Numeric>& v) {
+      PyObject* list = PyList_New(v.size());
+      for (size_t i = 0; i < v.size(); ++i) {
+        PyList_SetItem(list, i, PyFloat_FromDouble(v.at(i)));
+      }
+      return list;
+    }
+
+#endif
+
+    /**
+     * @brief 将一维数据转换为 Python 数组，借用原内存时必须保持源容器有效。
+     */
+    inline PyObject* get_array(const std::vector<std::string>& strings) {
+      PyObject* list = PyList_New(strings.size());
+      for (std::size_t i = 0; i < strings.size(); ++i) {
+        PyList_SetItem(list, i, PyString_FromString(strings[i].c_str()));
+      }
+      return list;
+    }
+
+    /**
+     * @brief 构造嵌套的 Python 列表。
+     */
+    template <typename Numeric>
+    PyObject* get_listlist(const std::vector<std::vector<Numeric>>& ll) {
+      PyObject* listlist = PyList_New(ll.size());
+      for (std::size_t i = 0; i < ll.size(); ++i) {
+        PyList_SetItem(listlist, i, get_array(ll[i]));
+      }
+      return listlist;
+    }
+
+  }  // namespace detail
+
+  /**
+   * @brief 绘制曲线，显式传入横纵坐标时两者需等长。
+   */
+  template <typename Numeric>
+  bool plot(const std::vector<Numeric>& x, const std::vector<Numeric>& y,
+            const std::map<std::string, std::string>& keywords) {
+    assert(x.size() == y.size());
+
+    detail::_interpreter::get();
+
+    PyObject* xarray = detail::get_array(x);
+    PyObject* yarray = detail::get_array(y);
+
+    PyObject* args = PyTuple_New(2);
+    PyTuple_SetItem(args, 0, xarray);
+    PyTuple_SetItem(args, 1, yarray);
+
+    PyObject* kwargs = PyDict_New();
+    for (std::map<std::string, std::string>::const_iterator it =
+             keywords.begin();
+         it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyString_FromString(it->second.c_str()));
+    }
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_plot, args, kwargs);
+
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+#ifndef WITHOUT_NUMPY
+  /**
+   * @brief 绘制三维曲面。
+   */
+  template <typename Numeric>
+  void plot_surface(const std::vector<::std::vector<Numeric>>& x,
+                    const std::vector<::std::vector<Numeric>>& y,
+                    const std::vector<::std::vector<Numeric>>& z,
+                    const std::map<std::string, std::string>& keywords =
+                        std::map<std::string, std::string>()) {
+    detail::_interpreter::get();
+
+    static PyObject *mpl_toolkitsmod = nullptr, *axis3dmod = nullptr;
+    if (!mpl_toolkitsmod) {
+      detail::_interpreter::get();
+
+      PyObject* mpl_toolkits = PyString_FromString("mpl_toolkits");
+      PyObject* axis3d = PyString_FromString("mpl_toolkits.mplot3d");
+      if (!mpl_toolkits || !axis3d) {
+        throw std::runtime_error("couldnt create string");
+      }
+
+      mpl_toolkitsmod = PyImport_Import(mpl_toolkits);
+      Py_DECREF(mpl_toolkits);
+      if (!mpl_toolkitsmod) {
+        throw std::runtime_error("Error loading module mpl_toolkits!");
+      }
+
+      axis3dmod = PyImport_Import(axis3d);
+      Py_DECREF(axis3d);
+      if (!axis3dmod) {
+        throw std::runtime_error("Error loading module mpl_toolkits.mplot3d!");
+      }
+    }
+
+    assert(x.size() == y.size());
+    assert(y.size() == z.size());
+
+    PyObject* xarray = detail::get_2darray(x);
+    PyObject* yarray = detail::get_2darray(y);
+    PyObject* zarray = detail::get_2darray(z);
+
+    PyObject* args = PyTuple_New(3);
+    PyTuple_SetItem(args, 0, xarray);
+    PyTuple_SetItem(args, 1, yarray);
+    PyTuple_SetItem(args, 2, zarray);
+
+    PyObject* kwargs = PyDict_New();
+    PyDict_SetItemString(kwargs, "rstride", PyInt_FromLong(1));
+    PyDict_SetItemString(kwargs, "cstride", PyInt_FromLong(1));
+
+    PyObject* python_colormap_coolwarm = PyObject_GetAttrString(
+        detail::_interpreter::get().s_python_colormap, "coolwarm");
+
+    PyDict_SetItemString(kwargs, "cmap", python_colormap_coolwarm);
+
+    for (std::map<std::string, std::string>::const_iterator it =
+             keywords.begin();
+         it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyString_FromString(it->second.c_str()));
+    }
+
+    PyObject* fig = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_figure,
+        detail::_interpreter::get().s_python_empty_tuple);
+    if (!fig) {
+      throw std::runtime_error("Call to figure() failed.");
+    }
+
+    PyObject* gca_kwargs = PyDict_New();
+    PyDict_SetItemString(gca_kwargs, "projection", PyString_FromString("3d"));
+
+    PyObject* gca = PyObject_GetAttrString(fig, "gca");
+    if (!gca) {
+      throw std::runtime_error("No gca");
+    }
+    Py_INCREF(gca);
+    PyObject* axis = PyObject_Call(
+        gca, detail::_interpreter::get().s_python_empty_tuple, gca_kwargs);
+
+    if (!axis) {
+      throw std::runtime_error("No axis");
+    }
+    Py_INCREF(axis);
+
+    Py_DECREF(gca);
+    Py_DECREF(gca_kwargs);
+
+    PyObject* plot_surface = PyObject_GetAttrString(axis, "plot_surface");
+    if (!plot_surface) {
+      throw std::runtime_error("No surface");
+    }
+    Py_INCREF(plot_surface);
+    PyObject* res = PyObject_Call(plot_surface, args, kwargs);
+    if (!res) {
+      throw std::runtime_error("failed surface");
+    }
+    Py_DECREF(plot_surface);
+
+    Py_DECREF(axis);
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+    if (res) {
+      Py_DECREF(res);
+    }
+  }
+#endif
+
+  /**
+   * @brief 绘制空间轨迹。
+   */
+  template <typename Numeric>
+  void plot3(const std::vector<Numeric>& x, const std::vector<Numeric>& y,
+             const std::vector<Numeric>& z,
+             const std::map<std::string, std::string>& keywords =
+                 std::map<std::string, std::string>()) {
+    detail::_interpreter::get();
+
+    static PyObject *mpl_toolkitsmod = nullptr, *axis3dmod = nullptr;
+    if (!mpl_toolkitsmod) {
+      detail::_interpreter::get();
+
+      PyObject* mpl_toolkits = PyString_FromString("mpl_toolkits");
+      PyObject* axis3d = PyString_FromString("mpl_toolkits.mplot3d");
+      if (!mpl_toolkits || !axis3d) {
+        throw std::runtime_error("couldnt create string");
+      }
+
+      mpl_toolkitsmod = PyImport_Import(mpl_toolkits);
+      Py_DECREF(mpl_toolkits);
+      if (!mpl_toolkitsmod) {
+        throw std::runtime_error("Error loading module mpl_toolkits!");
+      }
+
+      axis3dmod = PyImport_Import(axis3d);
+      Py_DECREF(axis3d);
+      if (!axis3dmod) {
+        throw std::runtime_error("Error loading module mpl_toolkits.mplot3d!");
+      }
+    }
+
+    assert(x.size() == y.size());
+    assert(y.size() == z.size());
+
+    PyObject* xarray = detail::get_array(x);
+    PyObject* yarray = detail::get_array(y);
+    PyObject* zarray = detail::get_array(z);
+
+    PyObject* args = PyTuple_New(3);
+    PyTuple_SetItem(args, 0, xarray);
+    PyTuple_SetItem(args, 1, yarray);
+    PyTuple_SetItem(args, 2, zarray);
+
+    PyObject* kwargs = PyDict_New();
+
+    for (std::map<std::string, std::string>::const_iterator it =
+             keywords.begin();
+         it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyString_FromString(it->second.c_str()));
+    }
+
+    PyObject* fig = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_figure,
+        detail::_interpreter::get().s_python_empty_tuple);
+    if (!fig) {
+      throw std::runtime_error("Call to figure() failed.");
+    }
+
+    PyObject* gca_kwargs = PyDict_New();
+    PyDict_SetItemString(gca_kwargs, "projection", PyString_FromString("3d"));
+
+    PyObject* gca = PyObject_GetAttrString(fig, "gca");
+    if (!gca) {
+      throw std::runtime_error("No gca");
+    }
+    Py_INCREF(gca);
+    PyObject* axis = PyObject_Call(
+        gca, detail::_interpreter::get().s_python_empty_tuple, gca_kwargs);
+
+    if (!axis) {
+      throw std::runtime_error("No axis");
+    }
+    Py_INCREF(axis);
+
+    Py_DECREF(gca);
+    Py_DECREF(gca_kwargs);
+
+    PyObject* plot3 = PyObject_GetAttrString(axis, "plot");
+    if (!plot3) {
+      throw std::runtime_error("No 3D line plot");
+    }
+    Py_INCREF(plot3);
+    PyObject* res = PyObject_Call(plot3, args, kwargs);
+    if (!res) {
+      throw std::runtime_error("Failed 3D line plot");
+    }
+    Py_DECREF(plot3);
+
+    Py_DECREF(axis);
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+    if (res) {
+      Py_DECREF(res);
+    }
+  }
+
+  /**
+   * @brief 绘制离散样本的茎线图。
+   */
+  template <typename Numeric>
+  bool stem(const std::vector<Numeric>& x, const std::vector<Numeric>& y,
+            const std::map<std::string, std::string>& keywords) {
+    assert(x.size() == y.size());
+
+    detail::_interpreter::get();
+
+    PyObject* xarray = detail::get_array(x);
+    PyObject* yarray = detail::get_array(y);
+
+    PyObject* args = PyTuple_New(2);
+    PyTuple_SetItem(args, 0, xarray);
+    PyTuple_SetItem(args, 1, yarray);
+
+    PyObject* kwargs = PyDict_New();
+    for (std::map<std::string, std::string>::const_iterator it =
+             keywords.begin();
+         it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyString_FromString(it->second.c_str()));
+    }
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_stem, args, kwargs);
+
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 填充多边形。
+   */
+  template <typename Numeric>
+  bool fill(const std::vector<Numeric>& x, const std::vector<Numeric>& y,
+            const std::map<std::string, std::string>& keywords) {
+    assert(x.size() == y.size());
+
+    detail::_interpreter::get();
+
+    PyObject* xarray = detail::get_array(x);
+    PyObject* yarray = detail::get_array(y);
+
+    PyObject* args = PyTuple_New(2);
+    PyTuple_SetItem(args, 0, xarray);
+    PyTuple_SetItem(args, 1, yarray);
+
+    PyObject* kwargs = PyDict_New();
+    for (auto it = keywords.begin(); it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyUnicode_FromString(it->second.c_str()));
+    }
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_fill, args, kwargs);
+
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 填充两条曲线间的区域。
+   */
+  template <typename Numeric>
+  bool fill_between(const std::vector<Numeric>& x,
+                    const std::vector<Numeric>& y1,
+                    const std::vector<Numeric>& y2,
+                    const std::map<std::string, std::string>& keywords) {
+    assert(x.size() == y1.size());
+    assert(x.size() == y2.size());
+
+    detail::_interpreter::get();
+
+    PyObject* xarray = detail::get_array(x);
+    PyObject* y1array = detail::get_array(y1);
+    PyObject* y2array = detail::get_array(y2);
+
+    PyObject* args = PyTuple_New(3);
+    PyTuple_SetItem(args, 0, xarray);
+    PyTuple_SetItem(args, 1, y1array);
+    PyTuple_SetItem(args, 2, y2array);
+
+    PyObject* kwargs = PyDict_New();
+    for (std::map<std::string, std::string>::const_iterator it =
+             keywords.begin();
+         it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyUnicode_FromString(it->second.c_str()));
+    }
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_fill_between, args,
+        kwargs);
+
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 在给定位置绘制箭头。
+   */
+  template <typename Numeric>
+  bool arrow(Numeric x, Numeric y, Numeric end_x, Numeric end_y,
+             const std::string& fc = "r", const std::string ec = "k",
+             Numeric head_length = 0.25, Numeric head_width = 0.1625) {
+    PyObject* obj_x = PyFloat_FromDouble(x);
+    PyObject* obj_y = PyFloat_FromDouble(y);
+    PyObject* obj_end_x = PyFloat_FromDouble(end_x);
+    PyObject* obj_end_y = PyFloat_FromDouble(end_y);
+
+    PyObject* kwargs = PyDict_New();
+    PyDict_SetItemString(kwargs, "fc", PyString_FromString(fc.c_str()));
+    PyDict_SetItemString(kwargs, "ec", PyString_FromString(ec.c_str()));
+    PyDict_SetItemString(kwargs, "head_width", PyFloat_FromDouble(head_width));
+    PyDict_SetItemString(kwargs, "head_length",
+                         PyFloat_FromDouble(head_length));
+
+    PyObject* plot_args = PyTuple_New(4);
+    PyTuple_SetItem(plot_args, 0, obj_x);
+    PyTuple_SetItem(plot_args, 1, obj_y);
+    PyTuple_SetItem(plot_args, 2, obj_end_x);
+    PyTuple_SetItem(plot_args, 3, obj_end_y);
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_arrow, plot_args, kwargs);
+
+    Py_DECREF(plot_args);
+    Py_DECREF(kwargs);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 统计并绘制直方图。
+   */
+  template <typename Numeric>
+  bool hist(const std::vector<Numeric>& y, long bins = 10,
+            std::string color = "b", double alpha = 1.0,
+            bool cumulative = false) {
+    detail::_interpreter::get();
+
+    PyObject* yarray = detail::get_array(y);
+
+    PyObject* kwargs = PyDict_New();
+    PyDict_SetItemString(kwargs, "bins", PyLong_FromLong(bins));
+    PyDict_SetItemString(kwargs, "color", PyString_FromString(color.c_str()));
+    PyDict_SetItemString(kwargs, "alpha", PyFloat_FromDouble(alpha));
+    PyDict_SetItemString(kwargs, "cumulative", cumulative ? Py_True : Py_False);
+
+    PyObject* plot_args = PyTuple_New(1);
+
+    PyTuple_SetItem(plot_args, 0, yarray);
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_hist, plot_args, kwargs);
+
+    Py_DECREF(plot_args);
+    Py_DECREF(kwargs);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+#ifndef WITHOUT_NUMPY
+  namespace detail {
+
+    /**
+     * @brief 用数组或图像缓冲区显示像素。
+     */
+    inline void imshow(void* ptr, const NPY_TYPES type, const int rows,
+                       const int columns, const int colors,
+                       const std::map<std::string, std::string>& keywords,
+                       PyObject** out) {
+      assert(type == NPY_UINT8 || type == NPY_FLOAT);
+      assert(colors == 1 || colors == 3 || colors == 4);
+
+      detail::_interpreter::get();
+
+      npy_intp dims[3] = {rows, columns, colors};
+      PyObject* args = PyTuple_New(1);
+      PyTuple_SetItem(
+          args, 0,
+          PyArray_SimpleNewFromData(colors == 1 ? 2 : 3, dims, type, ptr));
+
+      PyObject* kwargs = PyDict_New();
+      for (std::map<std::string, std::string>::const_iterator it =
+               keywords.begin();
+           it != keywords.end(); ++it) {
+        PyDict_SetItemString(kwargs, it->first.c_str(),
+                             PyUnicode_FromString(it->second.c_str()));
+      }
+
+      PyObject* res = PyObject_Call(
+          detail::_interpreter::get().s_python_function_imshow, args, kwargs);
+      Py_DECREF(args);
+      Py_DECREF(kwargs);
+      if (!res) {
+        throw std::runtime_error("Call to imshow() failed");
+      }
+      if (out) {
+        *out = res;
+      } else {
+        Py_DECREF(res);
+      }
+    }
+
+  }  // namespace detail
+
+  /**
+   * @brief 用数组或图像缓冲区显示像素。
+   */
+  inline void imshow(const unsigned char* ptr, const int rows,
+                     const int columns, const int colors,
+                     const std::map<std::string, std::string>& keywords = {},
+                     PyObject** out = nullptr) {
+    detail::imshow((void*)ptr, NPY_UINT8, rows, columns, colors, keywords, out);
+  }
+
+  /**
+   * @brief 用数组或图像缓冲区显示像素。
+   */
+  inline void imshow(const float* ptr, const int rows, const int columns,
+                     const int colors,
+                     const std::map<std::string, std::string>& keywords = {},
+                     PyObject** out = nullptr) {
+    detail::imshow((void*)ptr, NPY_FLOAT, rows, columns, colors, keywords, out);
+  }
+
+#ifdef WITH_OPENCV
+  /**
+   * @brief 用数组或图像缓冲区显示像素。
+   */
+  void imshow(const cv::Mat& image,
+              const std::map<std::string, std::string>& keywords = {}) {
+    cv::Mat image2;
+    NPY_TYPES npy_type = NPY_UINT8;
+    switch (image.type() & CV_MAT_DEPTH_MASK) {
+      case CV_8U:
+        image2 = image;
+        break;
+      case CV_32F:
+        image2 = image;
+        npy_type = NPY_FLOAT;
+        break;
+      default:
+        image.convertTo(image2, CV_MAKETYPE(CV_8U, image.channels()));
+    }
+
+    switch (image2.channels()) {
+      case 3:
+        cv::cvtColor(image2, image2, CV_BGR2RGB);
+        break;
+      case 4:
+        cv::cvtColor(image2, image2, CV_BGRA2RGBA);
+    }
+
+    detail::imshow(image2.data, npy_type, image2.rows, image2.cols,
+                   image2.channels(), keywords);
+  }
+#endif
+#endif
+
+  /**
+   * @brief 绘制散点图。
+   */
+  template <typename NumericX, typename NumericY>
+  bool scatter(const std::vector<NumericX>& x, const std::vector<NumericY>& y,
+               const double s = 1.0,
+               const std::map<std::string, std::string>& keywords = {}) {
+    detail::_interpreter::get();
+
+    assert(x.size() == y.size());
+
+    PyObject* xarray = detail::get_array(x);
+    PyObject* yarray = detail::get_array(y);
+
+    PyObject* kwargs = PyDict_New();
+    PyDict_SetItemString(kwargs, "s", PyLong_FromLong(s));
+    for (const auto& it : keywords) {
+      PyDict_SetItemString(kwargs, it.first.c_str(),
+                           PyString_FromString(it.second.c_str()));
+    }
+
+    PyObject* plot_args = PyTuple_New(2);
+    PyTuple_SetItem(plot_args, 0, xarray);
+    PyTuple_SetItem(plot_args, 1, yarray);
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_scatter, plot_args,
+        kwargs);
+
+    Py_DECREF(plot_args);
+    Py_DECREF(kwargs);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 绘制箱线图。
+   */
+  template <typename Numeric>
+  bool boxplot(const std::vector<std::vector<Numeric>>& data,
+               const std::vector<std::string>& labels = {},
+               const std::map<std::string, std::string>& keywords = {}) {
+    detail::_interpreter::get();
+
+    PyObject* listlist = detail::get_listlist(data);
+    PyObject* args = PyTuple_New(1);
+    PyTuple_SetItem(args, 0, listlist);
+
+    PyObject* kwargs = PyDict_New();
+
+    if (!labels.empty() && labels.size() == data.size()) {
+      PyDict_SetItemString(kwargs, "labels", detail::get_array(labels));
+    }
+
+    for (const auto& it : keywords) {
+      PyDict_SetItemString(kwargs, it.first.c_str(),
+                           PyString_FromString(it.second.c_str()));
+    }
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_boxplot, args, kwargs);
+
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 绘制箱线图。
+   */
+  template <typename Numeric>
+  bool boxplot(const std::vector<Numeric>& data,
+               const std::map<std::string, std::string>& keywords = {}) {
+    detail::_interpreter::get();
+
+    PyObject* vector = detail::get_array(data);
+    PyObject* args = PyTuple_New(1);
+    PyTuple_SetItem(args, 0, vector);
+
+    PyObject* kwargs = PyDict_New();
+    for (const auto& it : keywords) {
+      PyDict_SetItemString(kwargs, it.first.c_str(),
+                           PyString_FromString(it.second.c_str()));
+    }
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_boxplot, args, kwargs);
+
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 绘制柱状图。
+   */
+  template <typename Numeric>
+  bool bar(const std::vector<Numeric>& x, const std::vector<Numeric>& y,
+           std::string ec = "black", std::string ls = "-", double lw = 1.0,
+           const std::map<std::string, std::string>& keywords = {}) {
+    detail::_interpreter::get();
+
+    PyObject* xarray = detail::get_array(x);
+    PyObject* yarray = detail::get_array(y);
+
+    PyObject* kwargs = PyDict_New();
+
+    PyDict_SetItemString(kwargs, "ec", PyString_FromString(ec.c_str()));
+    PyDict_SetItemString(kwargs, "ls", PyString_FromString(ls.c_str()));
+    PyDict_SetItemString(kwargs, "lw", PyFloat_FromDouble(lw));
+
+    for (std::map<std::string, std::string>::const_iterator it =
+             keywords.begin();
+         it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyUnicode_FromString(it->second.c_str()));
+    }
+
+    PyObject* plot_args = PyTuple_New(2);
+    PyTuple_SetItem(plot_args, 0, xarray);
+    PyTuple_SetItem(plot_args, 1, yarray);
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_bar, plot_args, kwargs);
+
+    Py_DECREF(plot_args);
+    Py_DECREF(kwargs);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 绘制柱状图。
+   */
+  template <typename Numeric>
+  bool bar(const std::vector<Numeric>& y, std::string ec = "black",
+           std::string ls = "-", double lw = 1.0,
+           const std::map<std::string, std::string>& keywords = {}) {
+    using T = typename std::remove_reference<decltype(y)>::type::value_type;
+
+    detail::_interpreter::get();
+
+    std::vector<T> x;
+    for (std::size_t i = 0; i < y.size(); i++) {
+      x.push_back(i);
+    }
+
+    return bar(x, y, ec, ls, lw, keywords);
+  }
+
+  /**
+   * @brief 设置子图间距和边距。
+   */
+  inline bool subplots_adjust(
+      const std::map<std::string, double>& keywords = {}) {
+    detail::_interpreter::get();
+
+    PyObject* kwargs = PyDict_New();
+    for (std::map<std::string, double>::const_iterator it = keywords.begin();
+         it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyFloat_FromDouble(it->second));
+    }
+
+    PyObject* plot_args = PyTuple_New(0);
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_subplots_adjust,
+        plot_args, kwargs);
+
+    Py_DECREF(plot_args);
+    Py_DECREF(kwargs);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 统计并绘制直方图。
+   */
+  template <typename Numeric>
+  bool named_hist(std::string label, const std::vector<Numeric>& y,
+                  long bins = 10, std::string color = "b", double alpha = 1.0) {
+    detail::_interpreter::get();
+
+    PyObject* yarray = detail::get_array(y);
+
+    PyObject* kwargs = PyDict_New();
+    PyDict_SetItemString(kwargs, "label", PyString_FromString(label.c_str()));
+    PyDict_SetItemString(kwargs, "bins", PyLong_FromLong(bins));
+    PyDict_SetItemString(kwargs, "color", PyString_FromString(color.c_str()));
+    PyDict_SetItemString(kwargs, "alpha", PyFloat_FromDouble(alpha));
+
+    PyObject* plot_args = PyTuple_New(1);
+    PyTuple_SetItem(plot_args, 0, yarray);
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_hist, plot_args, kwargs);
+
+    Py_DECREF(plot_args);
+    Py_DECREF(kwargs);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 绘制曲线，显式传入横纵坐标时两者需等长。
+   */
+  template <typename NumericX, typename NumericY>
+  bool plot(const std::vector<NumericX>& x, const std::vector<NumericY>& y,
+            const std::string& s = "") {
+    assert(x.size() == y.size());
+
+    detail::_interpreter::get();
+
+    PyObject* xarray = detail::get_array(x);
+    PyObject* yarray = detail::get_array(y);
+
+    PyObject* pystring = PyString_FromString(s.c_str());
+
+    PyObject* plot_args = PyTuple_New(3);
+    PyTuple_SetItem(plot_args, 0, xarray);
+    PyTuple_SetItem(plot_args, 1, yarray);
+    PyTuple_SetItem(plot_args, 2, pystring);
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_plot, plot_args);
+
+    Py_DECREF(plot_args);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 绘制等值线。
+   */
+  template <typename NumericX, typename NumericY, typename NumericZ>
+  bool contour(const std::vector<NumericX>& x, const std::vector<NumericY>& y,
+               const std::vector<NumericZ>& z,
+               const std::map<std::string, std::string>& keywords = {}) {
+    assert(x.size() == y.size() && x.size() == z.size());
+
+    PyObject* xarray = get_array(x);
+    PyObject* yarray = get_array(y);
+    PyObject* zarray = get_array(z);
+
+    PyObject* plot_args = PyTuple_New(3);
+    PyTuple_SetItem(plot_args, 0, xarray);
+    PyTuple_SetItem(plot_args, 1, yarray);
+    PyTuple_SetItem(plot_args, 2, zarray);
+
+    PyObject* kwargs = PyDict_New();
+    for (std::map<std::string, std::string>::const_iterator it =
+             keywords.begin();
+         it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyUnicode_FromString(it->second.c_str()));
+    }
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_contour, plot_args,
+        kwargs);
+
+    Py_DECREF(kwargs);
+    Py_DECREF(plot_args);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 绘制二维向量场。
+   */
+  template <typename NumericX, typename NumericY, typename NumericU,
+            typename NumericW>
+  bool quiver(const std::vector<NumericX>& x, const std::vector<NumericY>& y,
+              const std::vector<NumericU>& u, const std::vector<NumericW>& w,
+              const std::map<std::string, std::string>& keywords = {}) {
+    assert(x.size() == y.size() && x.size() == u.size()
+           && u.size() == w.size());
+
+    detail::_interpreter::get();
+
+    PyObject* xarray = detail::get_array(x);
+    PyObject* yarray = detail::get_array(y);
+    PyObject* uarray = detail::get_array(u);
+    PyObject* warray = detail::get_array(w);
+
+    PyObject* plot_args = PyTuple_New(4);
+    PyTuple_SetItem(plot_args, 0, xarray);
+    PyTuple_SetItem(plot_args, 1, yarray);
+    PyTuple_SetItem(plot_args, 2, uarray);
+    PyTuple_SetItem(plot_args, 3, warray);
+
+    PyObject* kwargs = PyDict_New();
+    for (std::map<std::string, std::string>::const_iterator it =
+             keywords.begin();
+         it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyUnicode_FromString(it->second.c_str()));
+    }
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_quiver, plot_args,
+        kwargs);
+
+    Py_DECREF(kwargs);
+    Py_DECREF(plot_args);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 绘制离散样本的茎线图。
+   */
+  template <typename NumericX, typename NumericY>
+  bool stem(const std::vector<NumericX>& x, const std::vector<NumericY>& y,
+            const std::string& s = "") {
+    assert(x.size() == y.size());
+
+    detail::_interpreter::get();
+
+    PyObject* xarray = detail::get_array(x);
+    PyObject* yarray = detail::get_array(y);
+
+    PyObject* pystring = PyString_FromString(s.c_str());
+
+    PyObject* plot_args = PyTuple_New(3);
+    PyTuple_SetItem(plot_args, 0, xarray);
+    PyTuple_SetItem(plot_args, 1, yarray);
+    PyTuple_SetItem(plot_args, 2, pystring);
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_stem, plot_args);
+
+    Py_DECREF(plot_args);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 绘制横轴为对数刻度的曲线。
+   */
+  template <typename NumericX, typename NumericY>
+  bool semilogx(const std::vector<NumericX>& x, const std::vector<NumericY>& y,
+                const std::string& s = "") {
+    assert(x.size() == y.size());
+
+    detail::_interpreter::get();
+
+    PyObject* xarray = detail::get_array(x);
+    PyObject* yarray = detail::get_array(y);
+
+    PyObject* pystring = PyString_FromString(s.c_str());
+
+    PyObject* plot_args = PyTuple_New(3);
+    PyTuple_SetItem(plot_args, 0, xarray);
+    PyTuple_SetItem(plot_args, 1, yarray);
+    PyTuple_SetItem(plot_args, 2, pystring);
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_semilogx, plot_args);
+
+    Py_DECREF(plot_args);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 绘制纵轴为对数刻度的曲线。
+   */
+  template <typename NumericX, typename NumericY>
+  bool semilogy(const std::vector<NumericX>& x, const std::vector<NumericY>& y,
+                const std::string& s = "") {
+    assert(x.size() == y.size());
+
+    detail::_interpreter::get();
+
+    PyObject* xarray = detail::get_array(x);
+    PyObject* yarray = detail::get_array(y);
+
+    PyObject* pystring = PyString_FromString(s.c_str());
+
+    PyObject* plot_args = PyTuple_New(3);
+    PyTuple_SetItem(plot_args, 0, xarray);
+    PyTuple_SetItem(plot_args, 1, yarray);
+    PyTuple_SetItem(plot_args, 2, pystring);
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_semilogy, plot_args);
+
+    Py_DECREF(plot_args);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 绘制双对数曲线。
+   */
+  template <typename NumericX, typename NumericY>
+  bool loglog(const std::vector<NumericX>& x, const std::vector<NumericY>& y,
+              const std::string& s = "") {
+    assert(x.size() == y.size());
+
+    detail::_interpreter::get();
+
+    PyObject* xarray = detail::get_array(x);
+    PyObject* yarray = detail::get_array(y);
+
+    PyObject* pystring = PyString_FromString(s.c_str());
+
+    PyObject* plot_args = PyTuple_New(3);
+    PyTuple_SetItem(plot_args, 0, xarray);
+    PyTuple_SetItem(plot_args, 1, yarray);
+    PyTuple_SetItem(plot_args, 2, pystring);
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_loglog, plot_args);
+
+    Py_DECREF(plot_args);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 绘制带误差棒的数据点。
+   */
+  template <typename NumericX, typename NumericY>
+  bool errorbar(const std::vector<NumericX>& x, const std::vector<NumericY>& y,
+                const std::vector<NumericX>& yerr,
+                const std::map<std::string, std::string>& keywords = {}) {
+    assert(x.size() == y.size());
+
+    detail::_interpreter::get();
+
+    PyObject* xarray = detail::get_array(x);
+    PyObject* yarray = detail::get_array(y);
+    PyObject* yerrarray = detail::get_array(yerr);
+
+    PyObject* kwargs = PyDict_New();
+    for (std::map<std::string, std::string>::const_iterator it =
+             keywords.begin();
+         it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyString_FromString(it->second.c_str()));
+    }
+
+    PyDict_SetItemString(kwargs, "yerr", yerrarray);
+
+    PyObject* plot_args = PyTuple_New(2);
+    PyTuple_SetItem(plot_args, 0, xarray);
+    PyTuple_SetItem(plot_args, 1, yarray);
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_errorbar, plot_args,
+        kwargs);
+
+    Py_DECREF(kwargs);
+    Py_DECREF(plot_args);
+
+    if (res) {
+      Py_DECREF(res);
+    } else {
+      throw std::runtime_error("Call to errorbar() failed.");
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 绘制曲线，显式传入横纵坐标时两者需等长。
+   */
+  template <typename Numeric>
+  bool named_plot(const std::string& name, const std::vector<Numeric>& y,
+                  const std::string& format = "") {
+    detail::_interpreter::get();
+
+    PyObject* kwargs = PyDict_New();
+    PyDict_SetItemString(kwargs, "label", PyString_FromString(name.c_str()));
+
+    PyObject* yarray = detail::get_array(y);
+
+    PyObject* pystring = PyString_FromString(format.c_str());
+
+    PyObject* plot_args = PyTuple_New(2);
+
+    PyTuple_SetItem(plot_args, 0, yarray);
+    PyTuple_SetItem(plot_args, 1, pystring);
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_plot, plot_args, kwargs);
+
+    Py_DECREF(kwargs);
+    Py_DECREF(plot_args);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 绘制曲线，显式传入横纵坐标时两者需等长。
+   */
+  template <typename Numeric>
+  bool named_plot(const std::string& name, const std::vector<Numeric>& x,
+                  const std::vector<Numeric>& y,
+                  const std::string& format = "") {
+    detail::_interpreter::get();
+
+    PyObject* kwargs = PyDict_New();
+    PyDict_SetItemString(kwargs, "label", PyString_FromString(name.c_str()));
+
+    PyObject* xarray = detail::get_array(x);
+    PyObject* yarray = detail::get_array(y);
+
+    PyObject* pystring = PyString_FromString(format.c_str());
+
+    PyObject* plot_args = PyTuple_New(3);
+    PyTuple_SetItem(plot_args, 0, xarray);
+    PyTuple_SetItem(plot_args, 1, yarray);
+    PyTuple_SetItem(plot_args, 2, pystring);
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_plot, plot_args, kwargs);
+
+    Py_DECREF(kwargs);
+    Py_DECREF(plot_args);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 绘制横轴为对数刻度的曲线。
+   */
+  template <typename Numeric>
+  bool named_semilogx(const std::string& name, const std::vector<Numeric>& x,
+                      const std::vector<Numeric>& y,
+                      const std::string& format = "") {
+    detail::_interpreter::get();
+
+    PyObject* kwargs = PyDict_New();
+    PyDict_SetItemString(kwargs, "label", PyString_FromString(name.c_str()));
+
+    PyObject* xarray = detail::get_array(x);
+    PyObject* yarray = detail::get_array(y);
+
+    PyObject* pystring = PyString_FromString(format.c_str());
+
+    PyObject* plot_args = PyTuple_New(3);
+    PyTuple_SetItem(plot_args, 0, xarray);
+    PyTuple_SetItem(plot_args, 1, yarray);
+    PyTuple_SetItem(plot_args, 2, pystring);
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_semilogx, plot_args,
+        kwargs);
+
+    Py_DECREF(kwargs);
+    Py_DECREF(plot_args);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 绘制纵轴为对数刻度的曲线。
+   */
+  template <typename Numeric>
+  bool named_semilogy(const std::string& name, const std::vector<Numeric>& x,
+                      const std::vector<Numeric>& y,
+                      const std::string& format = "") {
+    detail::_interpreter::get();
+
+    PyObject* kwargs = PyDict_New();
+    PyDict_SetItemString(kwargs, "label", PyString_FromString(name.c_str()));
+
+    PyObject* xarray = detail::get_array(x);
+    PyObject* yarray = detail::get_array(y);
+
+    PyObject* pystring = PyString_FromString(format.c_str());
+
+    PyObject* plot_args = PyTuple_New(3);
+    PyTuple_SetItem(plot_args, 0, xarray);
+    PyTuple_SetItem(plot_args, 1, yarray);
+    PyTuple_SetItem(plot_args, 2, pystring);
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_semilogy, plot_args,
+        kwargs);
+
+    Py_DECREF(kwargs);
+    Py_DECREF(plot_args);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 绘制双对数曲线。
+   */
+  template <typename Numeric>
+  bool named_loglog(const std::string& name, const std::vector<Numeric>& x,
+                    const std::vector<Numeric>& y,
+                    const std::string& format = "") {
+    detail::_interpreter::get();
+
+    PyObject* kwargs = PyDict_New();
+    PyDict_SetItemString(kwargs, "label", PyString_FromString(name.c_str()));
+
+    PyObject* xarray = detail::get_array(x);
+    PyObject* yarray = detail::get_array(y);
+
+    PyObject* pystring = PyString_FromString(format.c_str());
+
+    PyObject* plot_args = PyTuple_New(3);
+    PyTuple_SetItem(plot_args, 0, xarray);
+    PyTuple_SetItem(plot_args, 1, yarray);
+    PyTuple_SetItem(plot_args, 2, pystring);
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_loglog, plot_args,
+        kwargs);
+
+    Py_DECREF(kwargs);
+    Py_DECREF(plot_args);
+    if (res) {
+      Py_DECREF(res);
+    }
+
+    return res;
+  }
+
+  /**
+   * @brief 绘制曲线，显式传入横纵坐标时两者需等长。
+   */
+  template <typename Numeric>
+  bool plot(const std::vector<Numeric>& y, const std::string& format = "") {
+    std::vector<Numeric> x(y.size());
+    for (size_t i = 0; i < x.size(); ++i) {
+      x.at(i) = i;
+    }
+    return plot(x, y, format);
+  }
+
+  /**
+   * @brief 绘制曲线，显式传入横纵坐标时两者需等长。
+   */
+  template <typename Numeric>
+  bool plot(const std::vector<Numeric>& y,
+            const std::map<std::string, std::string>& keywords) {
+    std::vector<Numeric> x(y.size());
+    for (size_t i = 0; i < x.size(); ++i) {
+      x.at(i) = i;
+    }
+    return plot(x, y, keywords);
+  }
+
+  /**
+   * @brief 绘制离散样本的茎线图。
+   */
+  template <typename Numeric>
+  bool stem(const std::vector<Numeric>& y, const std::string& format = "") {
+    std::vector<Numeric> x(y.size());
+    for (size_t i = 0; i < x.size(); ++i) {
+      x.at(i) = i;
+    }
+    return stem(x, y, format);
+  }
+
+  /**
+   * @brief 在图内放置文字。
+   */
+  template <typename Numeric>
+  void text(Numeric x, Numeric y, const std::string& s = "") {
+    detail::_interpreter::get();
+
+    PyObject* args = PyTuple_New(3);
+    PyTuple_SetItem(args, 0, PyFloat_FromDouble(x));
+    PyTuple_SetItem(args, 1, PyFloat_FromDouble(y));
+    PyTuple_SetItem(args, 2, PyString_FromString(s.c_str()));
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_text, args);
+    if (!res) {
+      throw std::runtime_error("Call to text() failed.");
+    }
+
+    Py_DECREF(args);
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 为颜色映射添加色标。
+   */
+  inline void colorbar(PyObject* mappable = NULL,
+                       const std::map<std::string, float>& keywords = {}) {
+    if (mappable == NULL) {
+      throw std::runtime_error(
+          "Must call colorbar with PyObject* returned from an image, contour, "
+          "surface, etc.");
+    }
+
+    detail::_interpreter::get();
+
+    PyObject* args = PyTuple_New(1);
+    PyTuple_SetItem(args, 0, mappable);
+
+    PyObject* kwargs = PyDict_New();
+    for (std::map<std::string, float>::const_iterator it = keywords.begin();
+         it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyFloat_FromDouble(it->second));
+    }
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_colorbar, args, kwargs);
+    if (!res) {
+      throw std::runtime_error("Call to colorbar() failed.");
+    }
+
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 创建或选择指定编号的图窗。
+   */
+  inline long figure(long number = -1) {
+    detail::_interpreter::get();
+
+    PyObject* res;
+    if (number == -1) {
+      res = PyObject_CallObject(
+          detail::_interpreter::get().s_python_function_figure,
+          detail::_interpreter::get().s_python_empty_tuple);
+    } else {
+      assert(number > 0);
+
+      detail::_interpreter::get();
+
+      PyObject* args = PyTuple_New(1);
+      PyTuple_SetItem(args, 0, PyLong_FromLong(number));
+      res = PyObject_CallObject(
+          detail::_interpreter::get().s_python_function_figure, args);
+      Py_DECREF(args);
+    }
+
+    if (!res) {
+      throw std::runtime_error("Call to figure() failed.");
+    }
+
+    PyObject* num = PyObject_GetAttrString(res, "number");
+    if (!num) {
+      throw std::runtime_error(
+          "Could not get number attribute of figure object");
+    }
+    const long figureNumber = PyLong_AsLong(num);
+
+    Py_DECREF(num);
+    Py_DECREF(res);
+
+    return figureNumber;
+  }
+
+  /**
+   * @brief 查询编号对应的图窗是否存在。
+   */
+  inline bool fignum_exists(long number) {
+    detail::_interpreter::get();
+
+    PyObject* args = PyTuple_New(1);
+    PyTuple_SetItem(args, 0, PyLong_FromLong(number));
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_fignum_exists, args);
+    if (!res) {
+      throw std::runtime_error("Call to fignum_exists() failed.");
+    }
+
+    bool ret = PyObject_IsTrue(res);
+    Py_DECREF(res);
+    Py_DECREF(args);
+
+    return ret;
+  }
+
+  /**
+   * @brief 指定图窗的像素尺寸。
+   */
+  inline void figure_size(size_t w, size_t h) {
+    detail::_interpreter::get();
+
+    const size_t dpi = 100;
+    PyObject* size = PyTuple_New(2);
+    PyTuple_SetItem(size, 0, PyFloat_FromDouble((double)w / dpi));
+    PyTuple_SetItem(size, 1, PyFloat_FromDouble((double)h / dpi));
+
+    PyObject* kwargs = PyDict_New();
+    PyDict_SetItemString(kwargs, "figsize", size);
+    PyDict_SetItemString(kwargs, "dpi", PyLong_FromSize_t(dpi));
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_figure,
+        detail::_interpreter::get().s_python_empty_tuple, kwargs);
+
+    Py_DECREF(kwargs);
+
+    if (!res) {
+      throw std::runtime_error("Call to figure_size() failed.");
+    }
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 显示曲线图例。
+   */
+  inline void legend() {
+    detail::_interpreter::get();
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_legend,
+        detail::_interpreter::get().s_python_empty_tuple);
+    if (!res) {
+      throw std::runtime_error("Call to legend() failed.");
+    }
+
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 显示曲线图例。
+   */
+  inline void legend(const std::map<std::string, std::string>& keywords) {
+    detail::_interpreter::get();
+
+    PyObject* kwargs = PyDict_New();
+    for (std::map<std::string, std::string>::const_iterator it =
+             keywords.begin();
+         it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyString_FromString(it->second.c_str()));
+    }
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_legend,
+        detail::_interpreter::get().s_python_empty_tuple, kwargs);
+    if (!res) {
+      throw std::runtime_error("Call to legend() failed.");
+    }
+
+    Py_DECREF(kwargs);
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 访问纵轴显示范围。
+   */
+  template <typename Numeric>
+  void ylim(Numeric left, Numeric right) {
+    detail::_interpreter::get();
+
+    PyObject* list = PyList_New(2);
+    PyList_SetItem(list, 0, PyFloat_FromDouble(left));
+    PyList_SetItem(list, 1, PyFloat_FromDouble(right));
+
+    PyObject* args = PyTuple_New(1);
+    PyTuple_SetItem(args, 0, list);
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_ylim, args);
+    if (!res) {
+      throw std::runtime_error("Call to ylim() failed.");
+    }
+
+    Py_DECREF(args);
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 访问横轴显示范围。
+   */
+  template <typename Numeric>
+  void xlim(Numeric left, Numeric right) {
+    detail::_interpreter::get();
+
+    PyObject* list = PyList_New(2);
+    PyList_SetItem(list, 0, PyFloat_FromDouble(left));
+    PyList_SetItem(list, 1, PyFloat_FromDouble(right));
+
+    PyObject* args = PyTuple_New(1);
+    PyTuple_SetItem(args, 0, list);
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_xlim, args);
+    if (!res) {
+      throw std::runtime_error("Call to xlim() failed.");
+    }
+
+    Py_DECREF(args);
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 访问横轴显示范围。
+   */
+  inline double* xlim() {
+    detail::_interpreter::get();
+
+    PyObject* args = PyTuple_New(0);
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_xlim, args);
+    PyObject* left = PyTuple_GetItem(res, 0);
+    PyObject* right = PyTuple_GetItem(res, 1);
+
+    double* arr = new double[2];
+    arr[0] = PyFloat_AsDouble(left);
+    arr[1] = PyFloat_AsDouble(right);
+
+    if (!res) {
+      throw std::runtime_error("Call to xlim() failed.");
+    }
+
+    Py_DECREF(res);
+    return arr;
+  }
+
+  /**
+   * @brief 访问纵轴显示范围。
+   */
+  inline double* ylim() {
+    detail::_interpreter::get();
+
+    PyObject* args = PyTuple_New(0);
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_ylim, args);
+    PyObject* left = PyTuple_GetItem(res, 0);
+    PyObject* right = PyTuple_GetItem(res, 1);
+
+    double* arr = new double[2];
+    arr[0] = PyFloat_AsDouble(left);
+    arr[1] = PyFloat_AsDouble(right);
+
+    if (!res) {
+      throw std::runtime_error("Call to ylim() failed.");
+    }
+
+    Py_DECREF(res);
+    return arr;
+  }
+
+  /**
+   * @brief 设置横轴刻度和标签。
+   */
+  template <typename Numeric>
+  inline void xticks(const std::vector<Numeric>& ticks,
+                     const std::vector<std::string>& labels = {},
+                     const std::map<std::string, std::string>& keywords = {}) {
+    assert(labels.size() == 0 || ticks.size() == labels.size());
+
+    detail::_interpreter::get();
+
+    PyObject* ticksarray = detail::get_array(ticks);
+
+    PyObject* args;
+    if (labels.size() == 0) {
+      args = PyTuple_New(1);
+      PyTuple_SetItem(args, 0, ticksarray);
+    } else {
+      PyObject* labelstuple = PyTuple_New(labels.size());
+      for (size_t i = 0; i < labels.size(); i++) {
+        PyTuple_SetItem(labelstuple, i,
+                        PyUnicode_FromString(labels[i].c_str()));
+      }
+
+      args = PyTuple_New(2);
+      PyTuple_SetItem(args, 0, ticksarray);
+      PyTuple_SetItem(args, 1, labelstuple);
+    }
+
+    PyObject* kwargs = PyDict_New();
+    for (std::map<std::string, std::string>::const_iterator it =
+             keywords.begin();
+         it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyString_FromString(it->second.c_str()));
+    }
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_xticks, args, kwargs);
+
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+    if (!res) {
+      throw std::runtime_error("Call to xticks() failed");
+    }
+
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 设置横轴刻度和标签。
+   */
+  template <typename Numeric>
+  inline void xticks(const std::vector<Numeric>& ticks,
+                     const std::map<std::string, std::string>& keywords) {
+    xticks(ticks, {}, keywords);
+  }
+
+  /**
+   * @brief 设置纵轴刻度和标签。
+   */
+  template <typename Numeric>
+  inline void yticks(const std::vector<Numeric>& ticks,
+                     const std::vector<std::string>& labels = {},
+                     const std::map<std::string, std::string>& keywords = {}) {
+    assert(labels.size() == 0 || ticks.size() == labels.size());
+
+    detail::_interpreter::get();
+
+    PyObject* ticksarray = detail::get_array(ticks);
+
+    PyObject* args;
+    if (labels.size() == 0) {
+      args = PyTuple_New(1);
+      PyTuple_SetItem(args, 0, ticksarray);
+    } else {
+      PyObject* labelstuple = PyTuple_New(labels.size());
+      for (size_t i = 0; i < labels.size(); i++) {
+        PyTuple_SetItem(labelstuple, i,
+                        PyUnicode_FromString(labels[i].c_str()));
+      }
+
+      args = PyTuple_New(2);
+      PyTuple_SetItem(args, 0, ticksarray);
+      PyTuple_SetItem(args, 1, labelstuple);
+    }
+
+    PyObject* kwargs = PyDict_New();
+    for (std::map<std::string, std::string>::const_iterator it =
+             keywords.begin();
+         it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyString_FromString(it->second.c_str()));
+    }
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_yticks, args, kwargs);
+
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+    if (!res) {
+      throw std::runtime_error("Call to yticks() failed");
+    }
+
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 设置纵轴刻度和标签。
+   */
+  template <typename Numeric>
+  inline void yticks(const std::vector<Numeric>& ticks,
+                     const std::map<std::string, std::string>& keywords) {
+    yticks(ticks, {}, keywords);
+  }
+
+  /**
+   * @brief 调整数据周围留白。
+   */
+  template <typename Numeric>
+  inline void margins(Numeric margin) {
+    PyObject* args = PyTuple_New(1);
+    PyTuple_SetItem(args, 0, PyFloat_FromDouble(margin));
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_margins, args);
+    if (!res) {
+      throw std::runtime_error("Call to margins() failed.");
+    }
+
+    Py_DECREF(args);
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 调整数据周围留白。
+   */
+  template <typename Numeric>
+  inline void margins(Numeric margin_x, Numeric margin_y) {
+    PyObject* args = PyTuple_New(2);
+    PyTuple_SetItem(args, 0, PyFloat_FromDouble(margin_x));
+    PyTuple_SetItem(args, 1, PyFloat_FromDouble(margin_y));
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_margins, args);
+    if (!res) {
+      throw std::runtime_error("Call to margins() failed.");
+    }
+
+    Py_DECREF(args);
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 设置刻度样式。
+   */
+  inline void tick_params(const std::map<std::string, std::string>& keywords,
+                          const std::string axis = "both") {
+    detail::_interpreter::get();
+
+    PyObject* args;
+    args = PyTuple_New(1);
+    PyTuple_SetItem(args, 0, PyString_FromString(axis.c_str()));
+
+    PyObject* kwargs = PyDict_New();
+    for (std::map<std::string, std::string>::const_iterator it =
+             keywords.begin();
+         it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyString_FromString(it->second.c_str()));
+    }
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_tick_params, args,
+        kwargs);
+
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+    if (!res) {
+      throw std::runtime_error("Call to tick_params() failed");
+    }
+
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 在规则网格内选择子图。
+   */
+  inline void subplot(long nrows, long ncols, long plot_number) {
+    detail::_interpreter::get();
+
+    PyObject* args = PyTuple_New(3);
+    PyTuple_SetItem(args, 0, PyFloat_FromDouble(nrows));
+    PyTuple_SetItem(args, 1, PyFloat_FromDouble(ncols));
+    PyTuple_SetItem(args, 2, PyFloat_FromDouble(plot_number));
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_subplot, args);
+    if (!res) {
+      throw std::runtime_error("Call to subplot() failed.");
+    }
+
+    Py_DECREF(args);
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 创建可跨越多行多列的子图。
+   */
+  inline void subplot2grid(long nrows, long ncols, long rowid = 0,
+                           long colid = 0, long rowspan = 1, long colspan = 1) {
+    detail::_interpreter::get();
+
+    PyObject* shape = PyTuple_New(2);
+    PyTuple_SetItem(shape, 0, PyLong_FromLong(nrows));
+    PyTuple_SetItem(shape, 1, PyLong_FromLong(ncols));
+
+    PyObject* loc = PyTuple_New(2);
+    PyTuple_SetItem(loc, 0, PyLong_FromLong(rowid));
+    PyTuple_SetItem(loc, 1, PyLong_FromLong(colid));
+
+    PyObject* args = PyTuple_New(4);
+    PyTuple_SetItem(args, 0, shape);
+    PyTuple_SetItem(args, 1, loc);
+    PyTuple_SetItem(args, 2, PyLong_FromLong(rowspan));
+    PyTuple_SetItem(args, 3, PyLong_FromLong(colspan));
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_subplot2grid, args);
+    if (!res) {
+      throw std::runtime_error("Call to subplot2grid() failed.");
+    }
+
+    Py_DECREF(shape);
+    Py_DECREF(loc);
+    Py_DECREF(args);
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 设置当前子图标题。
+   */
+  inline void title(const std::string& titlestr,
+                    const std::map<std::string, std::string>& keywords = {}) {
+    detail::_interpreter::get();
+
+    PyObject* pytitlestr = PyString_FromString(titlestr.c_str());
+    PyObject* args = PyTuple_New(1);
+    PyTuple_SetItem(args, 0, pytitlestr);
+
+    PyObject* kwargs = PyDict_New();
+    for (auto it = keywords.begin(); it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyUnicode_FromString(it->second.c_str()));
+    }
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_title, args, kwargs);
+    if (!res) {
+      throw std::runtime_error("Call to title() failed.");
+    }
+
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 设置整幅图的标题。
+   */
+  inline void suptitle(
+      const std::string& suptitlestr,
+      const std::map<std::string, std::string>& keywords = {}) {
+    detail::_interpreter::get();
+
+    PyObject* pysuptitlestr = PyString_FromString(suptitlestr.c_str());
+    PyObject* args = PyTuple_New(1);
+    PyTuple_SetItem(args, 0, pysuptitlestr);
+
+    PyObject* kwargs = PyDict_New();
+    for (auto it = keywords.begin(); it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyUnicode_FromString(it->second.c_str()));
+    }
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_suptitle, args, kwargs);
+    if (!res) {
+      throw std::runtime_error("Call to suptitle() failed.");
+    }
+
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 控制坐标轴显示方式。
+   */
+  inline void axis(const std::string& axisstr) {
+    detail::_interpreter::get();
+
+    PyObject* str = PyString_FromString(axisstr.c_str());
+    PyObject* args = PyTuple_New(1);
+    PyTuple_SetItem(args, 0, str);
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_axis, args);
+    if (!res) {
+      throw std::runtime_error("Call to title() failed.");
+    }
+
+    Py_DECREF(args);
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 绘制竖直参考线。
+   */
+  inline void axvline(double x, double ymin = 0., double ymax = 1.,
+                      const std::map<std::string, std::string>& keywords =
+                          std::map<std::string, std::string>()) {
+    detail::_interpreter::get();
+
+    PyObject* args = PyTuple_New(3);
+    PyTuple_SetItem(args, 0, PyFloat_FromDouble(x));
+    PyTuple_SetItem(args, 1, PyFloat_FromDouble(ymin));
+    PyTuple_SetItem(args, 2, PyFloat_FromDouble(ymax));
+
+    PyObject* kwargs = PyDict_New();
+    for (std::map<std::string, std::string>::const_iterator it =
+             keywords.begin();
+         it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyString_FromString(it->second.c_str()));
+    }
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_axvline, args, kwargs);
+
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+
+    if (res) {
+      Py_DECREF(res);
+    }
+  }
+
+  /**
+   * @brief 标记横轴上的区间。
+   */
+  inline void axvspan(double xmin, double xmax, double ymin = 0.,
+                      double ymax = 1.,
+                      const std::map<std::string, std::string>& keywords =
+                          std::map<std::string, std::string>()) {
+    PyObject* args = PyTuple_New(4);
+    PyTuple_SetItem(args, 0, PyFloat_FromDouble(xmin));
+    PyTuple_SetItem(args, 1, PyFloat_FromDouble(xmax));
+    PyTuple_SetItem(args, 2, PyFloat_FromDouble(ymin));
+    PyTuple_SetItem(args, 3, PyFloat_FromDouble(ymax));
+
+    PyObject* kwargs = PyDict_New();
+    for (std::map<std::string, std::string>::const_iterator it =
+             keywords.begin();
+         it != keywords.end(); ++it) {
+      if (it->first == "linewidth" || it->first == "alpha") {
+        PyDict_SetItemString(kwargs, it->first.c_str(),
+                             PyFloat_FromDouble(std::stod(it->second)));
+      } else {
+        PyDict_SetItemString(kwargs, it->first.c_str(),
+                             PyString_FromString(it->second.c_str()));
+      }
+    }
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_axvspan, args, kwargs);
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+
+    if (res) {
+      Py_DECREF(res);
+    }
+  }
+
+  /**
+   * @brief 设置横轴标签。
+   */
+  inline void xlabel(const std::string& str,
+                     const std::map<std::string, std::string>& keywords = {}) {
+    detail::_interpreter::get();
+
+    PyObject* pystr = PyString_FromString(str.c_str());
+    PyObject* args = PyTuple_New(1);
+    PyTuple_SetItem(args, 0, pystr);
+
+    PyObject* kwargs = PyDict_New();
+    for (auto it = keywords.begin(); it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyUnicode_FromString(it->second.c_str()));
+    }
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_xlabel, args, kwargs);
+    if (!res) {
+      throw std::runtime_error("Call to xlabel() failed.");
+    }
+
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 设置纵轴标签。
+   */
+  inline void ylabel(const std::string& str,
+                     const std::map<std::string, std::string>& keywords = {}) {
+    detail::_interpreter::get();
+
+    PyObject* pystr = PyString_FromString(str.c_str());
+    PyObject* args = PyTuple_New(1);
+    PyTuple_SetItem(args, 0, pystr);
+
+    PyObject* kwargs = PyDict_New();
+    for (auto it = keywords.begin(); it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyUnicode_FromString(it->second.c_str()));
+    }
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_ylabel, args, kwargs);
+    if (!res) {
+      throw std::runtime_error("Call to ylabel() failed.");
+    }
+
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 设置第三轴标签。
+   */
+  inline void set_zlabel(
+      const std::string& str,
+      const std::map<std::string, std::string>& keywords = {}) {
+    detail::_interpreter::get();
+
+    static PyObject *mpl_toolkitsmod = nullptr, *axis3dmod = nullptr;
+    if (!mpl_toolkitsmod) {
+      PyObject* mpl_toolkits = PyString_FromString("mpl_toolkits");
+      PyObject* axis3d = PyString_FromString("mpl_toolkits.mplot3d");
+      if (!mpl_toolkits || !axis3d) {
+        throw std::runtime_error("couldnt create string");
+      }
+
+      mpl_toolkitsmod = PyImport_Import(mpl_toolkits);
+      Py_DECREF(mpl_toolkits);
+      if (!mpl_toolkitsmod) {
+        throw std::runtime_error("Error loading module mpl_toolkits!");
+      }
+
+      axis3dmod = PyImport_Import(axis3d);
+      Py_DECREF(axis3d);
+      if (!axis3dmod) {
+        throw std::runtime_error("Error loading module mpl_toolkits.mplot3d!");
+      }
+    }
+
+    PyObject* pystr = PyString_FromString(str.c_str());
+    PyObject* args = PyTuple_New(1);
+    PyTuple_SetItem(args, 0, pystr);
+
+    PyObject* kwargs = PyDict_New();
+    for (auto it = keywords.begin(); it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyUnicode_FromString(it->second.c_str()));
+    }
+
+    PyObject* ax = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_gca,
+        detail::_interpreter::get().s_python_empty_tuple);
+    if (!ax) {
+      throw std::runtime_error("Call to gca() failed.");
+    }
+    Py_INCREF(ax);
+
+    PyObject* zlabel = PyObject_GetAttrString(ax, "set_zlabel");
+    if (!zlabel) {
+      throw std::runtime_error("Attribute set_zlabel not found.");
+    }
+    Py_INCREF(zlabel);
+
+    PyObject* res = PyObject_Call(zlabel, args, kwargs);
+    if (!res) {
+      throw std::runtime_error("Call to set_zlabel() failed.");
+    }
+    Py_DECREF(zlabel);
+
+    Py_DECREF(ax);
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+    if (res) {
+      Py_DECREF(res);
+    }
+  }
+
+  /**
+   * @brief 控制网格显示。
+   */
+  inline void grid(bool flag) {
+    detail::_interpreter::get();
+
+    PyObject* pyflag = flag ? Py_True : Py_False;
+    Py_INCREF(pyflag);
+
+    PyObject* args = PyTuple_New(1);
+    PyTuple_SetItem(args, 0, pyflag);
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_grid, args);
+    if (!res) {
+      throw std::runtime_error("Call to grid() failed.");
+    }
+
+    Py_DECREF(args);
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 显示图窗，阻塞模式下等待用户关闭。
+   */
+  inline void show(const bool block = true) {
+    detail::_interpreter::get();
+
+    PyObject* res;
+    if (block) {
+      res = PyObject_CallObject(
+          detail::_interpreter::get().s_python_function_show,
+          detail::_interpreter::get().s_python_empty_tuple);
+    } else {
+      PyObject* kwargs = PyDict_New();
+      PyDict_SetItemString(kwargs, "block", Py_False);
+      res = PyObject_Call(detail::_interpreter::get().s_python_function_show,
+                          detail::_interpreter::get().s_python_empty_tuple,
+                          kwargs);
+      Py_DECREF(kwargs);
+    }
+
+    if (!res) {
+      throw std::runtime_error("Call to show() failed.");
+    }
+
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 关闭当前图窗。
+   */
+  inline void close() {
+    detail::_interpreter::get();
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_close,
+        detail::_interpreter::get().s_python_empty_tuple);
+
+    if (!res) {
+      throw std::runtime_error("Call to close() failed.");
+    }
+
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 切换手绘风格。
+   */
+  inline void xkcd() {
+    detail::_interpreter::get();
+
+    PyObject* res;
+    PyObject* kwargs = PyDict_New();
+
+    res = PyObject_Call(detail::_interpreter::get().s_python_function_xkcd,
+                        detail::_interpreter::get().s_python_empty_tuple,
+                        kwargs);
+
+    Py_DECREF(kwargs);
+
+    if (!res) {
+      throw std::runtime_error("Call to show() failed.");
+    }
+
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 请求重绘当前图窗。
+   */
+  inline void draw() {
+    detail::_interpreter::get();
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_draw,
+        detail::_interpreter::get().s_python_empty_tuple);
+
+    if (!res) {
+      throw std::runtime_error("Call to draw() failed.");
+    }
+
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 让图形事件循环运行给定秒数。
+   */
+  template <typename Numeric>
+  inline void pause(Numeric interval) {
+    detail::_interpreter::get();
+
+    PyObject* args = PyTuple_New(1);
+    PyTuple_SetItem(args, 0, PyFloat_FromDouble(interval));
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_pause, args);
+    if (!res) {
+      throw std::runtime_error("Call to pause() failed.");
+    }
+
+    Py_DECREF(args);
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 将当前图形写入文件。
+   */
+  inline void save(const std::string& filename) {
+    detail::_interpreter::get();
+
+    PyObject* pyfilename = PyString_FromString(filename.c_str());
+
+    PyObject* args = PyTuple_New(1);
+    PyTuple_SetItem(args, 0, pyfilename);
+    std::cout << "args:" << filename.c_str() << std::endl;
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_save, args);
+    if (!res) {
+      throw std::runtime_error("Call to save() failed.");
+    }
+
+    Py_DECREF(args);
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 清空当前图窗。
+   */
+  inline void clf() {
+    detail::_interpreter::get();
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_clf,
+        detail::_interpreter::get().s_python_empty_tuple);
+
+    if (!res) {
+      throw std::runtime_error("Call to clf() failed.");
+    }
+
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 清空当前坐标轴。
+   */
+  inline void cla() {
+    detail::_interpreter::get();
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_cla,
+        detail::_interpreter::get().s_python_empty_tuple);
+
+    if (!res) {
+      throw std::runtime_error("Call to cla() failed.");
+    }
+
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 启用交互绘图。
+   */
+  inline void ion() {
+    detail::_interpreter::get();
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_ion,
+        detail::_interpreter::get().s_python_empty_tuple);
+
+    if (!res) {
+      throw std::runtime_error("Call to ion() failed.");
+    }
+
+    Py_DECREF(res);
+  }
+
+  /**
+   * @brief 获取用户点击的坐标。
+   */
+  inline std::vector<std::array<double, 2>> ginput(
+      const int numClicks = 1,
+      const std::map<std::string, std::string>& keywords = {}) {
+    detail::_interpreter::get();
+
+    PyObject* args = PyTuple_New(1);
+    PyTuple_SetItem(args, 0, PyLong_FromLong(numClicks));
+
+    PyObject* kwargs = PyDict_New();
+    for (std::map<std::string, std::string>::const_iterator it =
+             keywords.begin();
+         it != keywords.end(); ++it) {
+      PyDict_SetItemString(kwargs, it->first.c_str(),
+                           PyUnicode_FromString(it->second.c_str()));
+    }
+
+    PyObject* res = PyObject_Call(
+        detail::_interpreter::get().s_python_function_ginput, args, kwargs);
+
+    Py_DECREF(kwargs);
+    Py_DECREF(args);
+    if (!res) {
+      throw std::runtime_error("Call to ginput() failed.");
+    }
+
+    const size_t len = PyList_Size(res);
+    std::vector<std::array<double, 2>> out;
+    out.reserve(len);
+    for (size_t i = 0; i < len; i++) {
+      PyObject* current = PyList_GetItem(res, i);
+      std::array<double, 2> position;
+      position[0] = PyFloat_AsDouble(PyTuple_GetItem(current, 0));
+      position[1] = PyFloat_AsDouble(PyTuple_GetItem(current, 1));
+      out.push_back(position);
+    }
+    Py_DECREF(res);
+
+    return out;
+  }
+
+  /**
+   * @brief 自动调整子图布局。
+   */
+  inline void tight_layout() {
+    detail::_interpreter::get();
+
+    PyObject* res = PyObject_CallObject(
+        detail::_interpreter::get().s_python_function_tight_layout,
+        detail::_interpreter::get().s_python_empty_tuple);
+
+    if (!res) {
+      throw std::runtime_error("Call to tight_layout() failed.");
+    }
+
+    Py_DECREF(res);
+  }
+
+  namespace detail {
+
+    template <typename T>
+    using is_function = typename std::is_function<
+        std::remove_pointer<std::remove_reference<T>>>::type;
+
+    template <bool obj, typename T>
+    struct is_callable_impl;
+
+    template <typename T>
+    struct is_callable_impl<false, T> {
+      typedef is_function<T> type;
+    };
+
+    template <typename T>
+    struct is_callable_impl<true, T> {
+      struct Fallback {
+        void operator()();
+      };
+      struct Derived : T, Fallback {};
+
+      template <typename U, U>
+      struct Check;
+
+      template <typename U>
+      static std::true_type test(...);
+
+      template <typename U>
+      static std::false_type test(Check<void (Fallback::*)(), &U::operator()>*);
+
+    public:
+      typedef decltype(test<Derived>(nullptr)) type;
+      typedef decltype(&Fallback::operator()) dtype;
+      static constexpr bool value = type::value;
+    };
+
+    template <typename T>
+    struct is_callable {
+      typedef typename is_callable_impl<std::is_class<T>::value, T>::type type;
+    };
+
+    template <typename IsYDataCallable>
+    struct plot_impl {};
+
+    template <>
+    struct plot_impl<std::false_type> {
+      template <typename IterableX, typename IterableY>
+      bool operator()(const IterableX& x, const IterableY& y,
+                      const std::string& format) {
+        using std::begin;
+        using std::distance;
+        using std::end;
+
+        auto xs = distance(begin(x), end(x));
+        auto ys = distance(begin(y), end(y));
+        assert(xs == ys
+               && "x and y data must have the same number of elements!");
+
+        PyObject* xlist = PyList_New(xs);
+        PyObject* ylist = PyList_New(ys);
+        PyObject* pystring = PyString_FromString(format.c_str());
+
+        auto itx = begin(x), ity = begin(y);
+        for (size_t i = 0; i < xs; ++i) {
+          PyList_SetItem(xlist, i, PyFloat_FromDouble(*itx++));
+          PyList_SetItem(ylist, i, PyFloat_FromDouble(*ity++));
+        }
+
+        PyObject* plot_args = PyTuple_New(3);
+        PyTuple_SetItem(plot_args, 0, xlist);
+        PyTuple_SetItem(plot_args, 1, ylist);
+        PyTuple_SetItem(plot_args, 2, pystring);
+
+        PyObject* res = PyObject_CallObject(
+            detail::_interpreter::get().s_python_function_plot, plot_args);
+
+        Py_DECREF(plot_args);
+        if (res) {
+          Py_DECREF(res);
+        }
+
+        return res;
+      }
+    };
+
+    template <>
+    struct plot_impl<std::true_type> {
+      template <typename Iterable, typename Callable>
+      bool operator()(const Iterable& ticks, const Callable& f,
+                      const std::string& format) {
+        if (begin(ticks) == end(ticks)) {
+          return true;
+        }
+
+        std::vector<double> y;
+        for (auto x : ticks) {
+          y.push_back(f(x));
+        }
+        return plot_impl<std::false_type>()(ticks, y, format);
+      }
+    };
+
+  }  // namespace detail
+
+  /**
+   * @brief 绘制曲线，显式传入横纵坐标时两者需等长。
+   */
+  template <typename... Args>
+  bool plot() {
+    return true;
+  }
+
+  /**
+   * @brief 绘制曲线，显式传入横纵坐标时两者需等长。
+   */
+  template <typename A, typename B, typename... Args>
+  bool plot(const A& a, const B& b, const std::string& format, Args... args) {
+    return detail::plot_impl<typename detail::is_callable<B>::type>()(a, b,
+                                                                      format)
+        && plot(args...);
+  }
+
+  /**
+   * @brief 绘制曲线，显式传入横纵坐标时两者需等长。
+   */
+  inline bool plot(const std::vector<double>& x, const std::vector<double>& y,
+                   const std::string& format = "") {
+    return plot<double, double>(x, y, format);
+  }
+
+  /**
+   * @brief 绘制曲线，显式传入横纵坐标时两者需等长。
+   */
+  inline bool plot(const std::vector<double>& y,
+                   const std::string& format = "") {
+    return plot<double>(y, format);
+  }
+
+  /**
+   * @brief 绘制曲线，显式传入横纵坐标时两者需等长。
+   */
+  inline bool plot(const std::vector<double>& x, const std::vector<double>& y,
+                   const std::map<std::string, std::string>& keywords) {
+    return plot<double>(x, y, keywords);
+  }
+
+  /**
+   * @brief 保留曲线对象，连续显示轨迹时只更新采样数据。
+   */
+  class Plot {
+  public:
+    /**
+     * @brief 创建带名称、初始坐标和格式的曲线。
+     */
+    template <typename Numeric>
+    Plot(const std::string& name, const std::vector<Numeric>& x,
+         const std::vector<Numeric>& y, const std::string& format = "") {
+      detail::_interpreter::get();
+
+      assert(x.size() == y.size());
+
+      PyObject* kwargs = PyDict_New();
+      if (name != "") {
+        PyDict_SetItemString(kwargs, "label",
+                             PyString_FromString(name.c_str()));
+      }
+
+      PyObject* xarray = detail::get_array(x);
+      PyObject* yarray = detail::get_array(y);
+
+      PyObject* pystring = PyString_FromString(format.c_str());
+
+      PyObject* plot_args = PyTuple_New(3);
+      PyTuple_SetItem(plot_args, 0, xarray);
+      PyTuple_SetItem(plot_args, 1, yarray);
+      PyTuple_SetItem(plot_args, 2, pystring);
+
+      PyObject* res = PyObject_Call(
+          detail::_interpreter::get().s_python_function_plot, plot_args,
+          kwargs);
+
+      Py_DECREF(kwargs);
+      Py_DECREF(plot_args);
+
+      if (res) {
+        line = PyList_GetItem(res, 0);
+
+        if (line) {
+          set_data_fct = PyObject_GetAttrString(line, "set_data");
+        } else {
+          Py_DECREF(line);
+        }
+        Py_DECREF(res);
+      }
+    }
+
+    /**
+     * @brief 以空数据创建曲线。
+     */
+    Plot(const std::string& name = "", const std::string& format = "")
+        : Plot(name, std::vector<double>(), std::vector<double>(), format) {
+    }
+
+    /**
+     * @brief 替换横纵坐标，两组数据应等长。
+     */
+    template <typename Numeric>
+    bool update(const std::vector<Numeric>& x, const std::vector<Numeric>& y) {
+      assert(x.size() == y.size());
+      if (set_data_fct) {
+        PyObject* xarray = detail::get_array(x);
+        PyObject* yarray = detail::get_array(y);
+
+        PyObject* plot_args = PyTuple_New(2);
+        PyTuple_SetItem(plot_args, 0, xarray);
+        PyTuple_SetItem(plot_args, 1, yarray);
+
+        PyObject* res = PyObject_CallObject(set_data_fct, plot_args);
+        if (res) {
+          Py_DECREF(res);
+        }
+        return res;
+      }
+      return false;
+    }
+
+    bool clear() {
+      return update(std::vector<double>(), std::vector<double>());
+    }
+
+    /**
+     * @brief 从坐标轴移除当前曲线。
+     */
+    void remove() {
+      if (line) {
+        auto remove_fct = PyObject_GetAttrString(line, "remove");
+        PyObject* args = PyTuple_New(0);
+        PyObject* res = PyObject_CallObject(remove_fct, args);
+        if (res) {
+          Py_DECREF(res);
+        }
+      }
+      decref();
+    }
+
+    /**
+     * @brief 释放当前对象持有的 Python 引用。
+     */
+    ~Plot() {
+      decref();
+    }
+
+  private:
+    void decref() {
+      if (line) {
+        Py_DECREF(line);
+      }
+      if (set_data_fct) {
+        Py_DECREF(set_data_fct);
+      }
+    }
+
+    PyObject* line = nullptr;
+    PyObject* set_data_fct = nullptr;
+  };
+
+}  // namespace matplotlibcpp
