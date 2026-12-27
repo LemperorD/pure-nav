@@ -98,25 +98,34 @@ element('mapDecay').value = '0';
 element('mapDecay').onchange();
 element('view').value = '3d'; element('elevation').value = '45';
 assert.notEqual(vm.runInContext('screen([0,0,0])[1]',context),vm.runInContext('screen([0,0,1])[1]',context));
-// The default 3D view must enter a usable picking mode with one click.
+// The default 3D view must enter a usable picking mode with one click without forcing a view jump.
 element('pickGoal').onclick();
-assert.equal(element('view').value,'top');
+assert.equal(element('view').value,'3d');
 assert.equal(vm.runInContext('pickingGoal',context),true);
 assert.match(element('pickGoal').textContent,/正在选点/);
-assert.match(element('viewHint').textContent,/选点模式/);
-// Dragging a goal changes heading, not the camera; the selected pose belongs
+assert.match(element('viewHint').textContent,/2D Nav Goal/);
+// Dragging a goal in 3D or 2D changes heading, not the camera; the selected pose belongs
 // to the current localization session and is cleared by a session change.
+element('autoSendGoal').checked = false;
 element('view').value='top';
 vm.runInContext('pickingGoal=true; measuring=false',context);
 const originalCenter=vm.runInContext('JSON.stringify(center)',context);
-handlers.get('map:pointerdown')({clientX:400,clientY:250,pointerId:1});
-handlers.get('map:pointermove')({clientX:460,clientY:250,pointerId:1});
-handlers.get('map:pointerup')({clientX:460,clientY:250,pointerId:1});
+handlers.get('map:pointerdown')({clientX:400,clientY:250,pointerId:1,button:0});
+handlers.get('map:pointermove')({clientX:460,clientY:250,pointerId:1,button:0});
+handlers.get('map:pointerup')({clientX:460,clientY:250,pointerId:1,button:0});
 assert.equal(vm.runInContext('selectedGoal.yaw',context),0);
 assert.equal(vm.runInContext('pickingGoal',context),false);
 assert.match(element('goalStatus').textContent,/已选择目标/);
 assert.equal(vm.runInContext('JSON.stringify(center)',context),originalCenter);
 assert.equal(vm.runInContext('goalIdentity',context),'1/1');
+// Dynamic obstacles and M-Detector foreground layers render and update telemetry cleanly.
+context.snapshot.dynamic_obstacles = [{id: 7, position: [2, 1, 0], velocity: [0.8, 0, 0], radius_m: 0.35, source: 'hybrid'}];
+context.snapshot.m_detector_points = {frame: 1, points: [[2, 1, 0.3]]};
+context.snapshot.events = [{timestamp_ms: 1735230000000, level: 'INFO', component: 'planner', message: 'global route ready'}];
+vm.runInContext('update(snapshot)', context);
+assert.equal(element('obstaclesStatus').textContent, '1 航迹');
+assert.equal(element('mdetectorStatus').textContent, '1');
+assert.equal(element('headerObstacles').textContent, '动态障碍 1');
 let submitted;
 context.fetch=async(url,options)=>{submitted={url,options};return {ok:true,json:async()=>({task_id:'123'})};};
 async function goalRequests() {
@@ -148,7 +157,7 @@ async function goalRequests() {
   element('view').value='3d';
   await vm.runInContext('sendGoal("go")',context);
   assert.equal(submitted,null,'sending without a point must enter picking, not submit a default coordinate');
-  assert.equal(element('view').value,'top');
+  assert.equal(element('view').value,'3d');
   assert.equal(vm.runInContext('pickingGoal',context),true);
   const instructions=element('goalStatus').textContent;
   vm.runInContext('update(data)',context);

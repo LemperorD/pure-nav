@@ -1,4 +1,90 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pure Nav · 自瞄工作台</title><link rel="stylesheet" href="/style.css"></head><body>
-<header><div class="brand"><b>PURE<span>NAV</span></b><span>自瞄调试工作台</span></div><span id="connection" role="status">等待自瞄数据</span><a href="/parameters">打开自瞄参数调试 →</a></header>
-<main><section class="workspace"><div class="toolbar"><div><h1>自瞄 Debug 图像</h1><p>实时输入图像叠加同帧检测框、类别和关键点。</p></div><div class="actions"><select id="rate" aria-label="刷新频率"><option value="50">20 Hz</option><option value="100">10 Hz</option><option value="200">5 Hz</option></select><button id="pause">暂停显示</button><button id="download">下载快照</button></div></div><div class="viewport autoaim-viewport"><canvas id="detection" aria-label="实时自瞄图像、检测框与关键点"></canvas></div><div class="toolbar"><h2>预测轨迹 · XY 平面（m）</h2><span id="frame">等待参考系</span></div><div class="viewport autoaim-viewport"><canvas id="prediction" aria-label="目标预测轨迹"></canvas></div><footer><span id="stats">等待数据</span><span>只读诊断 · 参数保存后重启生效</span></footer></section>
-<aside><section><h2>输入与运行状态</h2><dl id="input"></dl></section><section><h2>跟踪与预测</h2><dl id="tracking"></dl></section><section><h2>云台反馈与解算</h2><dl id="solution"></dl></section><section><h2>本帧检测</h2><dl id="detections"></dl><p class="note">预测坐标继承目标参考系。解算输出表示进程计算结果，不能证明设备已执行。</p></section></aside></main><script src="/app.js"></script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>自瞄调试台 · Pure Nav RViz</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/workbench.css">
+</head>
+<body class="autoaim-page rviz-theme">
+<header class="workbench-header">
+  <div class="brand-mark">
+    <span class="brand-dot" aria-hidden="true"></span>
+    <h1>Pure Nav <span>AutoAim</span></h1>
+  </div>
+  <nav class="workbench-tabs" aria-label="自瞄调试台视图">
+    <a href="/" aria-current="page">视觉与预测</a>
+    <a href="/parameters">参数修改</a>
+    <a id="navLink" href="http://127.0.0.1:8080" target="_blank" rel="noopener">导航 RViz ↗</a>
+  </nav>
+  <div class="header-metrics">
+    <span id="fireBadge" class="metric-chip">发射许可 —</span>
+    <span id="connection" role="status">等待自瞄数据</span>
+  </div>
+</header>
+<main>
+  <section class="workspace">
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <p>实时视觉检测 · 关键点 PnP · 目标轨迹预测与弹道解算</p>
+      </div>
+      <div class="actions">
+        <select id="rate" aria-label="刷新频率">
+          <option value="50">20 Hz</option>
+          <option value="100">10 Hz</option>
+          <option value="200">5 Hz</option>
+        </select>
+        <button id="pause">暂停显示</button>
+        <button id="download">导出快照</button>
+      </div>
+    </div>
+    <div class="autoaim-split">
+      <div class="autoaim-pane">
+        <div class="autoaim-pane-bar">
+          <span>实时相机与检测叠加</span>
+          <span id="stats">等待数据</span>
+        </div>
+        <div class="viewport autoaim-viewport">
+          <canvas id="detection" aria-label="实时自瞄图像、检测框与关键点"></canvas>
+        </div>
+      </div>
+      <div class="autoaim-pane">
+        <div class="autoaim-pane-bar">
+          <span>预测轨迹 · XY 平面（m）</span>
+          <span id="frame">等待参考系</span>
+        </div>
+        <div class="viewport autoaim-viewport">
+          <canvas id="prediction" aria-label="目标预测轨迹"></canvas>
+        </div>
+      </div>
+    </div>
+    <footer class="status-bar">
+      <span>只读诊断工作台 · 参数保存后重启生效</span>
+    </footer>
+  </section>
+  <aside>
+    <details class="rviz-panel" open>
+      <summary><span>输入与运行状态</span></summary>
+      <div class="panel-body"><dl id="input"></dl></div>
+    </details>
+    <details class="rviz-panel" open>
+      <summary><span>跟踪与预测</span></summary>
+      <div class="panel-body"><dl id="tracking"></dl></div>
+    </details>
+    <details class="rviz-panel" open>
+      <summary><span>云台反馈与解算</span></summary>
+      <div class="panel-body"><dl id="solution"></dl></div>
+    </details>
+    <details class="rviz-panel" open>
+      <summary><span>本帧检测</span></summary>
+      <div class="panel-body">
+        <dl id="detections"></dl>
+        <p class="note">预测坐标继承目标参考系。解算输出表示进程计算结果，不能证明设备已执行。</p>
+      </div>
+    </details>
+  </aside>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

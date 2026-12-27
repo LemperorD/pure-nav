@@ -107,6 +107,10 @@ class WebTest(unittest.TestCase):
             self.assertIn(f'href="{route}" aria-current="page"', page)
         with urlopen(self.base + '/workbench.css') as response:
             self.assertEqual(response.headers.get_content_type(), 'text/css')
+        with urlopen(self.base + '/api/logs') as response:
+            payload = json.load(response)
+            self.assertIn('records', payload)
+            self.assertIsInstance(payload['records'], list)
 
     def post_goal(self, goal, headers=None):
         return urlopen(Request(self.base + "/api/goal", data=json.dumps(goal).encode(),

@@ -16,38 +16,81 @@
   <nav class="workbench-tabs" aria-label="调试台视图">
     <a href="/" aria-current="page">可视化</a>
     <a href="/parameters">参数修改</a>
+    <a id="autoaimLink" href="http://127.0.0.1:8081" target="_blank" rel="noopener">自瞄工作台 ↗</a>
   </nav>
-  <div id="connection" role="status">等待导航数据</div>
+  <div class="header-metrics">
+    <span id="headerObstacles" class="metric-chip" title="动态障碍物航迹数">动态障碍 0</span>
+    <span id="headerLocalization" class="metric-chip" title="定位状态">定位 —</span>
+    <div id="connection" role="status">等待导航数据</div>
+  </div>
 </header>
+
 <main id="navigationLayout">
 <aside id="debugSidebar" aria-label="导航调试设置">
   <details class="rviz-panel" open aria-labelledby="mapHeading">
-    <summary id="mapHeading">图层 / Displays</summary>
+    <summary id="mapHeading"><span>图层树 / Displays</span><span id="layerActiveBadge" class="summary-chip">0</span></summary>
     <div class="panel-body">
       <div class="layers map-options">
         <label><input id="points" type="checkbox" checked><span class="swatch swatch-points"></span>点云地图<span id="pointsStatus" class="layer-status">—</span></label>
         <label><input id="scan" type="checkbox" checked><span class="swatch swatch-scan"></span>当前配准扫描<span id="scanStatus" class="layer-status">—</span></label>
+        <label><input id="mdetector" type="checkbox" checked><span class="swatch swatch-mdet"></span>M-Detector 动点<span id="mdetectorStatus" class="layer-status">—</span></label>
+        <label><input id="obstacles" type="checkbox" checked><span class="swatch swatch-obs"></span>动态障碍航迹<span id="obstaclesStatus" class="layer-status">—</span></label>
         <label><input id="occupancy" type="checkbox" checked><span class="swatch swatch-occ"></span>三维占据体素<span id="occupancyStatus" class="layer-status">—</span></label>
         <label><input id="surface" type="checkbox" checked><span class="swatch swatch-surface"></span>规划地形<span id="surfaceStatus" class="layer-status">—</span></label>
         <label><input id="esdf" type="checkbox" checked><span class="swatch swatch-esdf"></span>ESDF 切片<span id="esdfStatus" class="layer-status">—</span></label>
         <label><input id="prior" type="checkbox" checked><span class="swatch swatch-prior"></span>先验二维栅格<span id="priorStatus" class="layer-status">读取中</span></label>
       </div>
-      <label class="layer-decay">多帧保留
-        <select id="mapDecay">
-          <option value="0">仅最新帧</option>
-          <option value="250">0.25 s</option>
-          <option value="500">0.5 s</option>
-          <option value="1000">1 s</option>
-          <option value="2000">2 s</option>
-          <option value="5000">5 s</option>
-        </select>
-      </label>
-      <p class="note">地形：平地绿 / 坡面黄 / 台阶橙 / 坑洞红；ESDF：红近蓝远；点云按 Z 高度着色。</p>
+      <div class="display-subcontrols">
+        <label>点云配色
+          <select id="colorMode">
+            <option value="turbo" selected>Z 高度 · Turbo</option>
+            <option value="viridis">Z 高度 · Viridis</option>
+            <option value="flat">单色 · 冰蓝</option>
+          </select>
+        </label>
+        <label>多帧保留
+          <select id="mapDecay">
+            <option value="0">仅最新帧</option>
+            <option value="250">0.25 s</option>
+            <option value="500">0.5 s</option>
+            <option value="1000">1 s</option>
+            <option value="2000">2 s</option>
+            <option value="5000">5 s</option>
+          </select>
+        </label>
+      </div>
+      <p class="note">地形：绿平 / 黄坡 / 橙阶 / 红坑；ESDF：红近蓝远；品红点为 M-Detector 运动前景。</p>
     </div>
   </details>
 
   <details class="rviz-panel" open>
-    <summary><span>运行状态 / Telemetry</span><span id="mode" class="summary-chip">—</span></summary>
+    <summary><span>导航目标 / 2D Nav Goal</span><span id="goalBadge" class="summary-chip">待命</span></summary>
+    <div class="panel-body">
+      <div class="tools tools-row">
+        <button id="pickGoal" aria-pressed="false" title="快捷键 G（支持直接在 3D 视角选点拖动设航向）">🎯 3D/2D 选点设航向 (G)</button>
+      </div>
+      <div class="goal-fields">
+        <label>X (m)<input id="goalX" type="number" step="0.1" value="0"></label>
+        <label>Y (m)<input id="goalY" type="number" step="0.1" value="0"></label>
+        <label>Z (m)<input id="goalZ" type="number" step="0.1" value="0"></label>
+        <label>Yaw (°)<input id="goalYaw" type="number" step="1" value="0"></label>
+      </div>
+      <label class="quick-toggle"><input id="autoSendGoal" type="checkbox" checked>松开鼠标后自动发送目标（RViz 风格）</label>
+      <div class="tools tools-split">
+        <button id="sendGoal" class="btn-primary">发送目标</button>
+        <button id="cancelGoal">取消并停车</button>
+      </div>
+      <div class="motion-bar">
+        <button id="modeNormal">常规导航</button>
+        <button id="modeSpin">小陀螺</button>
+        <label class="spin-input" title="自旋角速度 rad/s"><input id="spinRate" type="number" step="0.5" value="4.0"><span>rad/s</span></label>
+      </div>
+      <p id="goalStatus" role="status">等待自主导航状态。</p>
+    </div>
+  </details>
+
+  <details class="rviz-panel" open>
+    <summary><span>运行遥测 / Telemetry</span><span id="mode" class="summary-chip">—</span></summary>
     <div class="panel-body">
       <dl class="telemetry-grid">
         <div><dt>定位</dt><dd id="localization">—</dd></div>
@@ -63,41 +106,16 @@
   </details>
 
   <details class="rviz-panel" open>
-    <summary>导航目标 / Goal &amp; Motion</summary>
-    <div class="panel-body">
-      <div class="tools tools-row">
-        <button id="pickGoal" aria-pressed="false" title="快捷键 G">选点 / 拖动设航向</button>
-      </div>
-      <div class="goal-fields">
-        <label>X (m)<input id="goalX" type="number" step="0.1" value="0"></label>
-        <label>Y (m)<input id="goalY" type="number" step="0.1" value="0"></label>
-        <label>Z (m)<input id="goalZ" type="number" step="0.1" value="0"></label>
-        <label>Yaw (°)<input id="goalYaw" type="number" step="1" value="0"></label>
-      </div>
-      <div class="tools tools-split">
-        <button id="sendGoal" class="btn-primary">发送目标</button>
-        <button id="cancelGoal">取消并停车</button>
-      </div>
-      <div class="motion-bar">
-        <button id="modeNormal">常规导航</button>
-        <button id="modeSpin">小陀螺</button>
-        <label class="spin-input" title="自旋角速度 rad/s"><input id="spinRate" type="number" step="0.5" value="4.0"><span>rad/s</span></label>
-      </div>
-      <p id="goalStatus" role="status">等待自主导航状态。</p>
-    </div>
-  </details>
-
-  <details class="rviz-panel" open>
-    <summary>视图与网格 / View &amp; Grid</summary>
+    <summary><span>视图与路径 / View &amp; Paths</span></summary>
     <div class="panel-body">
       <div class="selectors">
-        <label>视角
+        <label>相机模式
           <select id="view">
-            <option value="top">俯视 · 选点 (V)</option>
-            <option value="3d" selected>三维 · 旋转 (V)</option>
+            <option value="3d" selected>3D 透视轨道 (V)</option>
+            <option value="top">2D 正交俯视 (V)</option>
           </select>
         </label>
-        <label>刷新
+        <label>刷新频率
           <select id="refresh">
             <option value="50">20 Hz</option>
             <option value="100">10 Hz</option>
@@ -105,60 +123,90 @@
           </select>
         </label>
         <label>点大小<input id="pointSize" type="range" min="1" max="8" value="3"></label>
-        <label>俯仰角<input id="elevation" type="range" min="10" max="85" value="45"></label>
+        <label>俯仰角<input id="elevation" type="range" min="8" max="88" value="42"></label>
       </div>
       <div class="layers compact-grid">
-        <label><input id="trail" type="checkbox" checked><span class="swatch swatch-trail"></span>轨迹</label>
-        <label><input id="global" type="checkbox" checked><span class="swatch swatch-global"></span>全局</label>
-        <label><input id="local" type="checkbox" checked><span class="swatch swatch-local"></span>局部</label>
-        <label><input id="grid" type="checkbox" checked><span class="swatch swatch-grid"></span>网格</label>
+        <label><input id="trail" type="checkbox" checked><span class="swatch swatch-trail"></span>历史轨迹</label>
+        <label><input id="global" type="checkbox" checked><span class="swatch swatch-global"></span>全局路径</label>
+        <label><input id="local" type="checkbox" checked><span class="swatch swatch-local"></span>局部轨迹</label>
+        <label><input id="robotBox" type="checkbox" checked><span class="swatch swatch-robot"></span>车体包络</label>
+        <label><input id="grid" type="checkbox" checked><span class="swatch swatch-grid"></span>地面网格</label>
       </div>
     </div>
   </details>
 
   <details class="rviz-panel">
-    <summary>坐标系 / TF Axes</summary>
+    <summary><span>坐标系 / TF Tree</span></summary>
     <div class="panel-body">
       <div id="frameLayers" class="layers compact-grid"></div>
     </div>
   </details>
 
   <details class="rviz-panel">
-    <summary>调试工具 / Tools</summary>
+    <summary><span>调试工具 / Tools</span></summary>
     <div class="panel-body">
       <div class="tools tools-split">
-        <button id="measure" aria-pressed="false" title="快捷键 M">两点测距</button>
+        <button id="measure" aria-pressed="false" title="快捷键 M">两点测距 (M)</button>
         <button id="clear">清除测距</button>
       </div>
       <div class="tools tools-row">
         <button id="export">导出当前快照 JSON</button>
       </div>
-      <p id="measurement">开启测距后在地图上选择两个点。</p>
-      <p class="note">快捷键：G 选点 · M 测距 · F 跟随 · R 适应 · V 2D/3D · 空格 暂停 · Esc 退出工具</p>
+      <p id="measurement">开启测距后在 3D/2D 地图上点击两点。</p>
+      <p class="note">快捷键：G 选点 · M 测距 · F 跟随 · R 重置视角 · V 2D/3D · 空格 暂停 · Esc 退出工具</p>
     </div>
   </details>
 </aside>
 
 <section class="workspace">
-  <div class="toolbar">
+  <div class="toolbar rviz-toolbar">
     <div class="toolbar-left">
-      <button id="toggleSidebar" class="icon-btn" aria-controls="debugSidebar" aria-expanded="true" title="展开/收起侧栏">收起侧栏</button>
-      <p id="viewHint">三维视图 · 左键旋转 / 右键平移 / 滚轮缩放</p>
+      <button id="toggleSidebar" class="icon-btn" aria-controls="debugSidebar" aria-expanded="true" title="展开/收起侧栏">☰ 图层</button>
+      <div class="tool-group" role="group" aria-label="RViz 交互工具">
+        <button id="toolInteract" aria-pressed="true" title="常规视角交互 (Esc)">↖ 交互</button>
+        <button id="toolGoal" aria-pressed="false" title="2D Nav Goal (G)">🎯 设目标</button>
+        <button id="toolMeasure" aria-pressed="false" title="两点测距 (M)">📏 测距</button>
+      </div>
+      <p id="viewHint">3D 透视视图 · 左键旋转 / 右键或 Shift 平移 / 滚轮缩放</p>
     </div>
     <div class="actions">
-      <button id="fit" title="快捷键 R">适应地图</button>
-      <button id="follow" aria-pressed="false" title="快捷键 F">跟随车辆</button>
-      <button id="pause" aria-pressed="false" title="快捷键 空格">暂停显示</button>
+      <div class="tool-group" role="group" aria-label="快捷视角">
+        <button id="camIso" title="等轴测 3D 视角">ISO</button>
+        <button id="camTop" title="正交俯视">Top</button>
+        <button id="fit" title="适应全图 (R)">适应 (R)</button>
+        <button id="follow" aria-pressed="false" title="跟随车辆 (F)">跟随 (F)</button>
+      </div>
+      <button id="pause" aria-pressed="false" title="暂停/恢复 (Space)">暂停</button>
+      <button id="toggleConsole" aria-pressed="true" title="展开/收起模块运行结果面板">日志</button>
     </div>
   </div>
+
   <div class="viewport">
     <canvas id="mapLayers" aria-hidden="true"></canvas>
     <canvas id="scene" aria-hidden="true"></canvas>
-    <canvas id="map" aria-label="交互式导航地图，拖动平移，滚轮缩放，开启测距后点击两点" tabindex="0"></canvas>
-    <div id="empty">等待导航快照<p>启动导航进程后，地图与位姿将自动显示。</p></div>
+    <canvas id="map" aria-label="交互式 3D 导航视口：左键旋转，右键平移，滚轮缩放，G 键设目标，M 键测距" tabindex="0"></canvas>
+    <canvas id="gizmo" width="96" height="96" aria-hidden="true" title="点击切换标准视角"></canvas>
+    <div id="empty">等待导航快照<p>启动导航或仿真进程后，3D 地图、动态障碍与模块状态将自动显示。</p></div>
     <div id="coordinates" class="hud-pill">X — / Y —</div>
-    <div id="scale" class="hud-pill">比例尺 —</div>
+    <div id="scale" class="hud-pill">网格 —</div>
   </div>
+
+  <section id="consoleDrawer" class="console-drawer" aria-label="模块运行结果与日志">
+    <div class="console-header">
+      <span class="console-title">模块运行结果 / Module Events</span>
+      <div class="console-filters" role="group" aria-label="日志等级过滤">
+        <button class="log-filter active" data-level="ALL">全部</button>
+        <button class="log-filter" data-level="INFO">结果</button>
+        <button class="log-filter" data-level="WARN">警告</button>
+        <button class="log-filter" data-level="ERROR">错误</button>
+      </div>
+      <span id="consoleLogPath" class="console-path">本地全量日志：等待连接</span>
+    </div>
+    <div id="consoleEntries" class="console-entries" role="log" aria-live="polite">
+      <div class="console-empty">等待模块执行结果…（支持实时接收仿真/导航关键事件与本地日志流）</div>
+    </div>
+  </section>
+
   <footer class="status-bar">
     <span id="renderStats">等待地图</span>
     <span class="sep"></span>
@@ -169,6 +217,7 @@
       <span><i class="global"></i>全局</span>
       <span><i class="local"></i>局部</span>
       <span><i class="trail-dot"></i>轨迹</span>
+      <span><i class="obs-dot"></i>动障</span>
       <span><i class="goal-dot"></i>目标</span>
     </span>
   </footer>

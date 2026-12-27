@@ -48,6 +48,42 @@ def access_urls(host, port):
     return [f"http://{ip}:{port}" for ip in sorted(addresses)]
 
 
+def load_recent_logs(snapshot_path, limit=60):
+    """读取本地最新全量日志尾部，供网页端模块运行结果面板展示。"""
+    candidates = []
+    snap_parent = Path(snapshot_path).resolve().parent
+    for log_dir in (snap_parent / "logs", Path.cwd() / "run" / "logs"):
+        if not log_dir.is_dir():
+            continue
+        for latest in sorted(log_dir.glob("*-latest.log")):
+            candidates.append(latest)
+        if not candidates:
+            logs = sorted(log_dir.glob("*.log"), key=lambda p: p.stat().st_mtime, reverse=True)
+            candidates.extend(logs[:2])
+        if candidates:
+            break
+    if not candidates:
+        return {"file": "", "records": []}
+    target = candidates[0]
+    try:
+        lines = target.read_text(encoding="utf-8", errors="replace").splitlines()[-limit:]
+    except OSError:
+        return {"file": str(target), "records": []}
+    records = []
+    for line in lines:
+        # Format: 2026-12-27T02:30:00.123+0800 [INFO] [component] [pid=...] ... message
+        parts = line.split("] ", 4)
+        if len(parts) >= 4 and "[" in parts[0]:
+            ts_part, lvl = parts[0].split(" [", 1)
+            comp = parts[1].lstrip("[")
+            msg = parts[-1]
+            records.append({"time": ts_part[11:19] if len(ts_part) >= 19 else ts_part,
+                            "level": lvl.strip(), "component": comp.strip(), "message": msg})
+        elif line.strip():
+            records.append({"time": "--:--:--", "level": "INFO", "component": "log", "message": line.strip()})
+    return {"file": str(target), "records": records}
+
+
 def load_snapshot(path, workspace="navigation"):
     """拒绝截断、非标准 JSON 和不兼容版本，不把旧帧冒充实时帧。"""
     with path.open("rb") as source:
@@ -268,6 +304,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.parameter_response(400, {"error": str(error)})
         elif route == "/api/prior-map":
             self.parameter_response(200, self.prior_map or {"unavailable": True})
+        elif route == "/api/logs":
+            self.parameter_response(200, load_recent_logs(self.snapshot))
         elif route == "/api/snapshot":
             try:
                 data = load_snapshot(self.snapshot, self.workspace)
