@@ -477,7 +477,7 @@ def _load_anchors():
 def _spawn_for(world_name, team):
     poses_path = ASSETS / 'reference/spawn_poses.yaml'
     poses = yaml.safe_load(poses_path.read_text())
-    if world_name == 'empty':
+    if world_name is None:
         return dict(name=f'{team}_standard_robot1', x_pose=0.0, y_pose=0.0,
                     z_pose=.2, yaw=0.0)
     if world_name in poses.get('robots', {}):
@@ -518,7 +518,7 @@ def prepare(world_name, robot_name, team, output, render_sensors=False,
             rune_phase=0.0, rune_blade_states=None,
             target_model=None, outpost_anchor=None, rune_anchor=None,
             lidar_mount=None):
-    '''Generate a normalized world/config pair. Returns output YAML path.'''
+    '''Generate a normalized world/config pair. Use None for a flat test fixture.'''
     if team not in ('red', 'blue'):
         raise ValueError('team must be red or blue')
     if lidar_mount is None:
@@ -526,23 +526,19 @@ def prepare(world_name, robot_name, team, output, render_sensors=False,
     if lidar_mount not in ('chassis', 'gimbal'):
         raise ValueError('lidar_mount must be chassis or gimbal')
     opponent = 'blue' if team == 'red' else 'red'
-    if world_name not in WORLD_SPECS:
-        raise ValueError(f'unknown world: {world_name}')
     if robot_name not in ROBOT_NAMES:
         raise ValueError(f'unknown robot: {robot_name}')
-    spec = WORLD_SPECS[world_name]
-    world = world_catalog.normalize_world(world_catalog.load_world(spec),
-                                          spec)
-    # The legacy default/ignition worlds embed a placeholder box named robot;
-    # the checked-in expanded rmul_2026.sdf entry also embeds a generated robot.
-    if spec.adapter == 'legacy':
-        for placeholder in list(world.findall("model[@name='robot']")):
-            world.remove(placeholder)
-    for previous in list(world.findall('model')):
-        if previous.get('name') in ('red_standard_robot1',
-                                    'blue_standard_robot1',
-                                    'autoaim_target_robot'):
-            world.remove(previous)
+    if world_name is None:
+        # 受控实验只需要原点附近的平地，不把测试夹具注册成可选地图。
+        from scenario import load_world_template
+        _, world = load_world_template('pure_nav_fixture', fixtures=())
+    else:
+        if world_name not in WORLD_SPECS:
+            if world_name == 'rmuc2027_official':
+                raise FileNotFoundError('缺少本地 RMUC 2027 资源，见 assets/docs/guides/SIMULATION_ASSETS.md')
+            raise ValueError(f'unknown world: {world_name}')
+        spec = WORLD_SPECS[world_name]
+        world = world_catalog.normalize_world(world_catalog.load_world(spec), spec)
 
     robot = copy.deepcopy(
         ET.parse(ROBOTS / f'{robot_name}.sdf').getroot().find('model'))

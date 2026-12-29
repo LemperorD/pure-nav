@@ -18,7 +18,6 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / 'assets' / 'simulation'
 ROBOTS = ASSETS / 'robots'
-WORLDS = ASSETS / 'worlds'
 
 EGO_MODEL = 'red_sentry'
 TARGET_MODEL = 'dynamic_infantry'
@@ -174,17 +173,35 @@ def add_fixture(world, name, kind, center, dimensions, color):
             child(item, 'visibility_flags', '1')
 
 
-def load_world_template(world_name):
-    root = ET.parse(WORLDS / 'empty_world.sdf').getroot()
-    world = root.find('world')
-    world.set('name', world_name)
-    for plugin in list(world.findall('plugin')):
-        world.remove(plugin)
-    for physics in list(world.findall('physics')):
-        world.remove(physics)
+def load_world_template(world_name, *, fixtures=FIXTURES):
+    root = ET.Element('sdf', version='1.7')
+    world = ET.SubElement(root, 'world', name=world_name)
+    child(world, 'gravity', '0 0 -9.81')
     physics = ET.SubElement(world, 'physics', name='default', type='ignored')
     child(physics, 'max_step_size', '0.001')
     child(physics, 'real_time_factor', '1')
+    scene = ET.SubElement(world, 'scene')
+    child(scene, 'ambient', '0.6 0.6 0.6 1')
+    child(scene, 'background', '0.35 0.38 0.42 1')
+    child(scene, 'shadows', 'false')
+    light = ET.SubElement(world, 'light', type='directional', name='sun')
+    child(light, 'cast_shadows', 'false')
+    child(light, 'pose', '0 0 10 0 0 0')
+    child(light, 'diffuse', '0.9 0.9 0.9 1')
+    child(light, 'specular', '0.2 0.2 0.2 1')
+    child(light, 'direction', '-0.3 0.2 -1')
+    ground = ET.SubElement(world, 'model', name='ground_plane')
+    child(ground, 'static', 'true')
+    glink = ET.SubElement(ground, 'link', name='link')
+    for tag in ('collision', 'visual'):
+        item = ET.SubElement(glink, tag, name=tag)
+        plane = ET.SubElement(ET.SubElement(item, 'geometry'), 'plane')
+        child(plane, 'normal', '0 0 1')
+        child(plane, 'size', '100 100')
+        if tag == 'visual':
+            mat = ET.SubElement(item, 'material')
+            child(mat, 'ambient', '0.5 0.5 0.5 1')
+            child(mat, 'diffuse', '0.6 0.6 0.6 1')
     for system, filename in [
         ('Physics', 'physics'),
         ('UserCommands', 'user-commands'),
@@ -197,7 +214,7 @@ def load_world_template(world_name):
             name=f'gz::sim::systems::{system}')
         if system == 'Sensors':
             child(plugin, 'render_engine', 'ogre2')
-    for fixture in FIXTURES:
+    for fixture in fixtures:
         add_fixture(world, *fixture)
     return root, world
 

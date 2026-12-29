@@ -1,8 +1,0 @@
-# 原点使用仿真 Map=World 坐标：原 guganav 地图原点加上红方出生平移 (-3.0, 2.8)。
-image: room_207.pgm
-mode: trinary
-resolution: 0.05
-origin: [-6.5, -4.1, 0]
-negate: 0
-occupied_thresh: 0.65
-free_thresh: 0.25

@@ -58,7 +58,7 @@ def write_slope_ramp(sdf_path: Path) -> None:
     tree.write(sdf_path, encoding='utf-8', xml_declaration=True)
 
 
-def prepare_scene(root: Path, mount: str, scene: str, world_name: str,
+def prepare_scene(root: Path, mount: str, scene: str, world_name: str | None,
                   slope: bool = False) -> dict[str, str]:
     scene_dir = root / 'scenes' / mount / scene
     scene_dir.mkdir(parents=True, exist_ok=True)
@@ -72,7 +72,7 @@ def prepare_scene(root: Path, mount: str, scene: str, world_name: str,
         'sdf': str(config.with_suffix('.sdf')),
         'vehicle_frames': str(config.with_name('vehicle_frames.yaml')),
         'root': str(scene_dir),
-        'world': world_name,
+        'world': world_name or scene,
     }
 
 
@@ -223,7 +223,7 @@ def run_experiments(root: Path, only: set[str], seeds: list[int]) -> None:
             root, mount, 'rmul', 'rmul_2026')
         if 'kin' in only:
             scenes[f'{mount}/slope'] = prepare_scene(
-                root, mount, 'slope', 'empty', slope=True)
+                root, mount, 'slope', None, slope=True)
         if 'lio' in only:
             scenes[f'{mount}/rmuc'] = prepare_scene(
                 root, mount, 'rmuc', 'rmuc2027_official')

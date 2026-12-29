@@ -20,11 +20,12 @@ def static_box(world, name, x, z, size):
 
 
 root = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(root / 'scripts/simulation'))
+from prepareGuganavSimulation import prepare
+
 with tempfile.TemporaryDirectory(prefix='pure-nav-recovery-') as directory:
     config = Path(directory) / 'simulation.yaml'
-    subprocess.run([sys.executable, str(root / 'scripts/simulation/prepareGuganavSimulation.py'),
-                    '--world', 'empty', '--output', str(config)],
-                   check=True, capture_output=True, timeout=10)
+    prepare(None, 'lidar_chassis_robot', 'red', config)
     sdf = config.with_suffix('.sdf')
     tree = ET.parse(sdf)
     world = tree.getroot().find('world')

@@ -1,19 +1,9 @@
 # E3 视觉实验矩阵描述；实验脚本按此生成场景与评分。
 version: 1
 worlds:
-  - empty
-  - room_207
-  - rmul_2024
-  - rmul_2025
   - rmul_2026
-  - rmul_2027
-  - rmuc_2024
-  - rmuc_2025
   - rmuc_2026
   - rmuc2027_official
-  - rmul_2026_embedded
-  - default
-  - ignition
 teams: [red, blue]
 vehicle:
   distances_m: [1.5, 3.0, 5.0]

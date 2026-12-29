@@ -28,11 +28,7 @@ import score_vision as score  # noqa: E402
 
 EXPERIMENT_ID = 'vision_sim_20261226'
 BINARY = ROOT / 'bin/pure_nav_sim_navigation'
-WORLD_ORDER = [
-    'empty', 'room_207', 'rmul_2024', 'rmul_2025', 'rmul_2026',
-    'rmul_2027', 'rmuc_2024', 'rmuc_2025', 'rmuc_2026',
-    'rmuc2027_official', 'rmul_2026_embedded', 'default', 'ignition',
-]
+WORLD_ORDER = prepare.WORLD_NAMES
 
 
 def hash_file(path):
@@ -276,7 +272,7 @@ def run_world_smoke(output_root, reports):
             log_dir.mkdir(parents=True, exist_ok=True)
             extra = {}
             if world == 'rmuc2027_official':
-                extra['outpost'] = True
+                extra.update(outpost=True, rune=True)
             config = prepare.prepare(
                 world, 'lidar_chassis_robot', team,
                 case_dir / 'simulation.yaml', render_sensors=True, **extra)
@@ -335,10 +331,10 @@ def run_vehicle(output_root, reports):
             log_dir = logs / case
             log_dir.mkdir(parents=True, exist_ok=True)
             config = prepare.prepare(
-                'empty', 'lidar_chassis_robot', player,
+                None, 'lidar_chassis_robot', player,
                 case_dir / 'simulation.yaml', render_sensors=True,
                 target_robot=True, target_distance=distance)
-            spawn = prepare._spawn_for('empty', player)
+            spawn = prepare._spawn_for(None, player)
             yaw = float(spawn['yaw'])
             tx = float(spawn['x_pose']) + distance * math.cos(yaw)
             ty = float(spawn['y_pose']) + distance * math.sin(yaw)
@@ -436,7 +432,7 @@ def run_outpost(output_root, reports):
             log_dir = logs / case
             log_dir.mkdir(parents=True, exist_ok=True)
             config = prepare.prepare(
-                'empty', 'lidar_chassis_robot', 'red',
+                None, 'lidar_chassis_robot', 'red',
                 case_dir / 'simulation.yaml', render_sensors=True,
                 outpost=True, outpost_height_mode=height_mode,
                 outpost_team='blue', outpost_direction=direction,
@@ -575,7 +571,7 @@ def run_rune(output_root, reports):
         log_dir = logs / case
         log_dir.mkdir(parents=True, exist_ok=True)
         config = prepare.prepare(
-            'empty', 'lidar_chassis_robot', 'red',
+            None, 'lidar_chassis_robot', 'red',
             case_dir / 'simulation.yaml', render_sensors=True,
             rune=True, rune_team='blue',
             rune_anchor=[4.5, 0.0, 0.88, 0.0, 0.0, math.pi],
@@ -734,7 +730,7 @@ def main():
 def write_report(output, reports):
     lines = ['# 实验组 E3 赛场级视觉仿真闭环实验报告', '',
              f'> 产物目录：`run/experiments/{EXPERIMENT_ID}/`', '',
-             '## E3-Map 全 13 地图红蓝双方渲染冒烟', '',
+             '## E3-Map 已安装赛场红蓝双方渲染冒烟', '',
              '| 地图 | 阵营 | brightness_p99 | 像素标准差 | 黑屏 | 图像 |',
              '|---|---|---:|---:|---|---|']
     for row in reports.get('worlds', []):
