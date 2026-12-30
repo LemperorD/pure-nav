@@ -99,6 +99,13 @@ class ParameterTest(unittest.TestCase):
         self.assertEqual((self.root / result['backup']).read_text(), original)
         self.assertEqual(self.request('/api/parameters/save', body)[0], 409)
 
+    def test_pct_planner_form(self):
+        body = self.form_body('navigation', ['algorithms', 'planner'], 'pct')
+        code, result = self.request('/api/parameters/validate', body)
+        self.assertEqual(code, 200, result)
+        body = self.form_body('pct', ['cruise_speed_mps'], 0)
+        self.assertEqual(self.request('/api/parameters/validate', body)[0], 400)
+
     def test_mppi_planner_form(self):
         key = 'grid_esdf_mppi'
         body = self.form_body('navigation', ['algorithms', 'planner'], key)

@@ -131,7 +131,7 @@ OPTIONS = {
                 ('grid_esdf_neupan', '2D ESDF + NeuPAN Local'),
                 ('grid_esdf_mppi', '2D ESDF + MPPI Local'),
                 ('astar', 'A*'), ('astar_bspline', 'A* B-Spline'),
-                ('jps', 'JPS'), ('jps_bspline', 'JPS B-Spline')],
+                ('pct', 'PCT 分层规划'), ('jps', 'JPS'), ('jps_bspline', 'JPS B-Spline')],
     'controller': [('omni_pid', '全向 PID'), ('mpc', 'MPC')],
     'dynamic_obstacles': [('cluster_tracker', '地面聚类跟踪'), ('m_detector', 'M-detector 遮挡分割')],
     'imu_model': [('input', '24 维输入状态'), ('output', '30 维输出状态')],

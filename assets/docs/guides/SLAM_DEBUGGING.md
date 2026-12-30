@@ -363,3 +363,20 @@ out=$(mktemp -d)
 - 调整：公共目标只公开 `src/navigation/slam/common/ikfom/include` 与 Eigen、Boost、OpenMP 依赖。Fast-LIO2 直接声明自己的头文件目录。保留 Point-LIO 的专用输出模型与宏隔离。
 - 独立验证：在工程外仅添加公共模块的 CMake 子目录并链接 `pure_nav_ikfom`，编译 `ikfom/esekfom/esekfom.hpp` 和流形测试并运行通过。检查 Faster-LIO 的 `flags.make`，可见共享目录及自身 include，未引入 Fast-LIO2 的 include。移动的 11 个头文件与提取前逐字节相同。
 - 主分支验证：加载 ROS 2 Humble 后，默认与 `--tests` 完整构建均通过。设置临时 `PURE_NAV_LOG_DIR`，CTest 筛选 `slam|fastlio|pointlio|rog_map|app_runtime|ui_parameters`，12 项直接通过，Web 参数测试因沙箱拒绝 127.0.0.1 套接字创建，单独在沙箱外重跑通过。四种 SLAM 的 CLI 初始化和 fastlio2 配置检查均通过。未做实车或同录包轨迹比较，默认仍为 pointlio。
+
+### 2026-12-31 PCT 仿真足底与射线地面的高度差
+
+- 在 pure-nav 的 MuJoCo 场景使用真值定位和 MPC，从 (−4.8, 3.5) 前往
+  (−3.8, 3.5)。初版 PCT 返回 unsafe。对照状态和地表快照，足底 Z 为
+  0.474 m，射线地面约 0.500 m。端点匹配要求足底不低于支撑面，误拒了
+  0.026 m 偏差。改为按车辆上台阶和下落差能力限制端点高度偏差，保留净空检查。
+  `nav_pct` 验证在上台阶限制 0.05 m 时接受 0.026 m，拒绝 0.06 m。
+- 代码 `357f0a1`，复现见[规划模块](../../../src/navigation/nav_common/planner/README.md)。
+  首条命令改用 `config/simulation/mujoco.yaml` 可复测直线。MuJoCo 直线和
+  Gazebo 分别在 2.4 s 和 2.6 s 首次到达，10 s 结束时误差分别为 0.0934 m
+  和 0.0964 m。Gazebo 首次到达后触发了一次后退恢复，终态仍在容差内。
+  MuJoCo STEP 底盘绕障场景在 18.4 s 首次到达，25 s 行驶 8.85857 m，
+  终点误差 0.0929 m，局部规划可用 184/184 次。
+- 本机证据在 `run/pct/` 的 `final-mujoco.log`、`final-gazebo-ui.log` 和
+  `final-ctest.log`。均为单层地形真值闭环，跨层搜索仅在合成体素上验证。
+  未验证实车、在线点云建图或跨层控制。

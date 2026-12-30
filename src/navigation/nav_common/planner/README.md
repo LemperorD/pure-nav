@@ -17,7 +17,7 @@ auto local = planner.localPlan(input, global);
 
 链接 `pure_nav_planner` 即可获得公共头及 core 接口。
 `nav_common/planner` 提供工厂、配置和构建入口，算法实现放在
-[`src/navigation/planner`](../../planner/) 下的 `astar/`、`jps/`、`grid_local/`、
+[`src/navigation/planner`](../../planner/) 下的 `pct/`、`astar/`、`jps/`、`grid_local/`、
 `ego_planner/`、`minco/`、`neupan/` 和 `mppi/`。
 全局样条使用[感知层的二维距离变换](../../perception/grid_esdf/)，输入由规划器按车体能力生成的通行栅格。
 B 样条优化位于 `src/common/bspline`，由公共库 `pure_nav_bspline` 提供，
@@ -44,6 +44,9 @@ B 样条优化位于 `src/common/bspline`，由公共库 `pure_nav_bspline` 提�
 - `algorithm: grid_esdf_mppi`（实验）：原生 C++ 全向局部规划器。局部 JPS 引导采样，
   用二维距离场给贴障轨迹加代价，输出 20 段各 0.1 s 的平移指令。复核失败时停车。
   仿真使用 `--planner grid_esdf_mppi`。详见 [MPPI 参数与验证](../../../../assets/docs/planning-algorithms/MPPI.md)。
+- `algorithm: pct`（实验）：按 [PCT Planner](https://github.com/byangw/PCT_planner)
+  的点云断层思路实现原生 C++ 全局搜索。直接消费 `TerrainMap` 的地表与三维体素，
+  省去离线 PCD 转换。局部沿用 EGO 和三维动态障碍复核，未移植上游轨迹优化器。
 - `algorithm: astar`：八邻域 A*，全局与局部保留逐格路径点。直行/对角边长分别
   为 1 和 √2，使用 octile 启发式；两个正交邻格均安全才允许对角移动。
 - `algorithm: astar_bspline`：全局 A*；局部 A* 后复用 B 样条优化。逐格输出
@@ -103,3 +106,28 @@ PID/MPC 控制器均基于最新地形重算退出方向，限制平移速度至
 并将整段命令有效时间内的位移限制在已验证退出线内。一次脱困最多 8 s、累计离起点
 不超过 1 m；持续无进展则停车，退出障碍包络后恢复常规规划。任务取消、失定位或
 轨迹/地形租约失效仍输出无效零速。这不替代正常路径的足迹与扫掠检查。
+
+## PCT 使用与边界
+
+在 `config/navigation.yaml` 设置 `algorithms.planner: pct`，或运行以下仿真。
+参数位于 [backends/pct/config.yaml](backends/pct/config.yaml)。其中
+`smoothing_samples` 为公共配置兼容字段，PCT 全局搜索保留逐格高程。
+
+```bash
+bin/pure_nav_sim_navigation --config config/simulation.yaml \
+  --planner pct --goal -3.8 3.5 --duration 10 --fast --require-arrival
+bin/pure_nav_sim_navigation --config assets/simulation/mujoco/step_chassis/navigation.yaml \
+  --planner pct --goal 0.6 -2.3 --duration 25 --fast --require-arrival
+ctest --test-dir build -R 'pct' --output-on-failure
+```
+
+每个可通行地表格按世界坐标覆盖体素列。连续空闲区间必须有明确占据支撑，
+未知或混合证据会截断净空。八邻域 A* 按三维距离、地表通行代价与低净空惩罚
+选路，只有净空重叠且高差满足台阶或坡度能力的相邻层可以连通。起终点 Z
+使用足底高程。缺少体素、快照过期或会话不符时拒绝移动规划。
+
+同一 XY 的不同层共享地表语义与通行代价。全局可搜索跨层路线，局部只接受
+当前地表可表达的路线，跨层执行需要感知和控制链提供对应层的支撑证据。
+`nav_pct` 的合成双层场景覆盖同 XY 上下楼、断开台阶、净空不足及错层拒绝。
+Gazebo 和 MuJoCo 使用单层真值地形，结果见
+[仿真记录](../../../../assets/docs/guides/SLAM_DEBUGGING.md)。

@@ -27,6 +27,7 @@ CONFIGS = {
     "rog_map": ("ROG-Map 占据地图", "config/perception/rog_map.yaml", "rog_map"),
     "astar": ("A* 规划", "src/navigation/nav_common/planner/backends/astar/config.yaml", "planner:astar"),
     "astar_bspline": ("A* B-Spline 规划", "src/navigation/nav_common/planner/backends/astar_bspline/config.yaml", "planner:astar_bspline"),
+    "pct": ("PCT 分层规划", "src/navigation/nav_common/planner/backends/pct/config.yaml", "planner:pct"),
     "jps": ("JPS 规划", "src/navigation/nav_common/planner/backends/jps/config.yaml", "planner:jps"),
     "grid_esdf_ego": ("2D ESDF + EGO 局部规划", "src/navigation/nav_common/planner/backends/grid_esdf_ego/config.yaml", "planner:grid_esdf_ego"),
     "grid_esdf_minco": ("2D ESDF + MINCO 局部规划", "src/navigation/nav_common/planner/backends/grid_esdf_minco/config.yaml", "planner:grid_esdf_minco"),

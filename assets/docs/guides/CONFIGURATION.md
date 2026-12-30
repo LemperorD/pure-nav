@@ -38,7 +38,7 @@ scans: []
 
 SLAM 可选 `superlio`、`pointlio`、`fasterlio`、`fastlio2`；规划可选 `grid_esdf_ego`、
 `grid_esdf_minco`、`grid_esdf_minco_opt`、`grid_esdf_neupan`、`grid_esdf_mppi`、
-`astar`、`astar_bspline`、`jps`、`jps_bspline`；控制可选 `omni_pid`、`mpc`。
+`pct`、`astar`、`astar_bspline`、`jps`、`jps_bspline`；控制可选 `omni_pid`、`mpc`。
 遥控建图只加载 SLAM，规划和控制在自主模式装配时加载。算法说明和回退边界见
 [规划产品](../../../src/navigation/nav_common/planner/README.md)与
 [导航流程](../navigation/NAVIGATION_FLOW.md)。
@@ -65,6 +65,7 @@ modules: [livox, serial, hik]
 | FAST-LIO2 | `config/slam/fastlio2.yaml` |
 | A* | `src/navigation/nav_common/planner/backends/astar/config.yaml` |
 | A* + B 样条 | `src/navigation/nav_common/planner/backends/astar_bspline/config.yaml` |
+| PCT 分层全局搜索 + EGO 局部规划 | `src/navigation/nav_common/planner/backends/pct/config.yaml` |
 | JPS | `src/navigation/nav_common/planner/backends/jps/config.yaml` |
 | JPS + B 样条 | `src/navigation/nav_common/planner/backends/jps_bspline/config.yaml` |
 | 2D ESDF + EGO | `src/navigation/nav_common/planner/backends/grid_esdf_ego/config.yaml` |
