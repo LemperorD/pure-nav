@@ -7,6 +7,7 @@ set -Eeuo pipefail
 SIM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SIM_GUI=1
 SIM_RVIZ=0
+SIM_ROS2_BRIDGE=0
 SIM_AUTOAIM=1
 SIM_VIRTUAL_CAMERA=0
 SIM_SELECTION=()
@@ -28,7 +29,7 @@ while (( $# )); do
     -h|--help)
       cat <<'EOF'
 用法：bash scripts/runSimulation.sh [选项] [导航参数]
-  --world NAME         场地（默认 rmul_2026）
+  --world NAME         场地（rmul_2026 / rmuc_2026 / rmuc2027_official，默认 rmul_2026）
   --robot NAME         整车模型（默认 lidar_chassis_robot）
   --team red|blue      出生方（默认 red）
   --target-distance M 自瞄目标车距离（默认 1.2 m）
@@ -36,6 +37,7 @@ while (( $# )); do
   --no-autoaim        只运行导航工作台
   --gui               打开 Gazebo GUI 和渲染传感器
   --rviz              同时启动本地 Qt5/OpenGL RViz 风格 3D 调试窗口 (bin/pure_nav_rviz)
+  --ros2-bridge       同时启动 ROS 2 RViz2 显示转发桥 (bin/pure_nav_ros2_bridge)
   --virtual-camera    自瞄退回理想虚拟相机，不启用 Gazebo 渲染相机
   --spin-rate RAD_S   移动任务中持续自转，非零 rad/s，正值逆时针，默认普通模式
 导航参数如 --goal X Y、--duration SECONDS、--planner 和 --controller。
@@ -47,6 +49,8 @@ EOF
     --gui) SIM_GUI=1; shift ;;
     --rviz) SIM_RVIZ=1; shift ;;
     --no-rviz) SIM_RVIZ=0; shift ;;
+    --ros2-bridge) SIM_ROS2_BRIDGE=1; shift ;;
+    --no-ros2-bridge) SIM_ROS2_BRIDGE=0; shift ;;
     --virtual-camera) SIM_VIRTUAL_CAMERA=1; shift ;;
     --world|--robot|--team|--target-distance)
       [[ $# -ge 2 ]] || { echo "$1 缺少参数" >&2; exit 1; }
@@ -91,6 +95,9 @@ done
 source "$SIM_ROOT/scripts/simulation/guganavResources.sh"
 python3 "$SIM_ROOT/scripts/simulation/prepareGuganavVisuals.py"
 if (( ! SIM_CUSTOM_CONFIG )); then
+  if [[ "$SIM_WORLD" == "rmuc_2026" || "$SIM_WORLD" == "rmuc2027_official" ]]; then
+    SIM_SELECTION+=(--outpost --rune)
+  fi
   if (( SIM_AUTOAIM )); then SIM_SELECTION+=(--target-robot); fi
   if (( SIM_GUI || (SIM_AUTOAIM && ! SIM_VIRTUAL_CAMERA) )); then
     SIM_SELECTION+=(--render-sensors)
@@ -131,6 +138,10 @@ if (( SIM_GUI )); then
 fi
 if (( SIM_RVIZ )) && [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && [[ -x "$SIM_ROOT/bin/pure_nav_rviz" ]]; then
   "$SIM_ROOT/bin/pure_nav_rviz" --snapshot "$SIM_RUN_DIR/navigation.json" &
+  SIM_CHILDREN+=("$!")
+fi
+if (( SIM_ROS2_BRIDGE )) && [[ -x "$SIM_ROOT/bin/pure_nav_ros2_bridge" ]]; then
+  "$SIM_ROOT/bin/pure_nav_ros2_bridge" --snapshot "$SIM_RUN_DIR/navigation.json" &
   SIM_CHILDREN+=("$!")
 fi
 # 自瞄默认走 Gazebo 渲染相机；启动后若数秒内仍无相机帧，提示回退虚拟相机。

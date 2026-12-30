@@ -1,15 +1,19 @@
 #include "visual/qt_viewer.hpp"
 
 #include <unistd.h>
-#include <yaml-cpp/yaml.h>
 
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
+#include <QByteArray>
 #include <QDockWidget>
 #include <QDoubleSpinBox>
+#include <QFile>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QPlainTextEdit>
 #include <QSlider>
@@ -23,6 +27,7 @@
 #include <csignal>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <sstream>
 
 #include "visual/gl_viewport.hpp"
@@ -35,15 +40,19 @@ namespace pure::ui {
       qt_stopping = 1;
     }
 
-    bool parseVec3(const YAML::Node& node, core::Vec3d& out) {
-      if (!node || !node.IsSequence() || node.size() != 3) {
+    bool parseVec3(const QJsonValue& node, core::Vec3d& out) {
+      if (!node.isArray()) {
+        return false;
+      }
+      const auto arr = node.toArray();
+      if (arr.size() != 3) {
         return false;
       }
       for (int i = 0; i < 3; ++i) {
-        if (!node[i].IsScalar()) {
+        if (!arr[i].isDouble()) {
           return false;
         }
-        const double v = node[i].as<double>();
+        const double v = arr[i].toDouble();
         if (!std::isfinite(v)) {
           return false;
         }
@@ -52,17 +61,21 @@ namespace pure::ui {
       return true;
     }
 
-    bool parseQuat(const YAML::Node& node, core::Quaterniond& out) {
-      if (!node || !node.IsSequence() || node.size() != 4) {
+    bool parseQuat(const QJsonValue& node, core::Quaterniond& out) {
+      if (!node.isArray()) {
+        return false;
+      }
+      const auto arr = node.toArray();
+      if (arr.size() != 4) {
         return false;
       }
       double vals[4]{};
       double norm = 0.0;
       for (int i = 0; i < 4; ++i) {
-        if (!node[i].IsScalar()) {
+        if (!arr[i].isDouble()) {
           return false;
         }
-        vals[i] = node[i].as<double>();
+        vals[i] = arr[i].toDouble();
         if (!std::isfinite(vals[i])) {
           return false;
         }
@@ -75,14 +88,12 @@ namespace pure::ui {
       return true;
     }
 
-    void parseCloud(const YAML::Node& node, std::vector<core::Vec3d>& out) {
+    void parseCloud(const QJsonObject& node, std::vector<core::Vec3d>& out) {
       out.clear();
-      if (!node || !node["points"] || !node["points"].IsSequence()) {
-        return;
-      }
-      out.reserve(node["points"].size());
+      const auto arr = node.value("points").toArray();
+      out.reserve(static_cast<std::size_t>(arr.size()));
       core::Vec3d p;
-      for (const auto& item : node["points"]) {
+      for (const auto& item : arr) {
         if (parseVec3(item, p)) {
           out.push_back(p);
         }
@@ -91,115 +102,125 @@ namespace pure::ui {
 
     bool loadSnapshotFile(const std::filesystem::path& path,
                           ViewerFrame& frame) {
-      std::ifstream file(path, std::ios::binary | std::ios::ate);
-      if (!file) {
+      QFile file(QString::fromStdString(path.string()));
+      if (!file.open(QIODevice::ReadOnly)) {
         return false;
       }
-      const auto size = file.tellg();
-      if (size <= 0 || size > 8 * 1024 * 1024) {
+      const qint64 size = file.size();
+      if (size <= 0 || size > 16 * 1024 * 1024) {
         return false;
       }
-      file.seekg(0);
-      const auto root = YAML::Load(file);
-      if (!root || root["version"].as<int>(0) != 1) {
+      QJsonParseError err{};
+      const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &err);
+      if (err.error != QJsonParseError::NoError || !doc.isObject()) {
         return false;
       }
-      const auto state = root["state"];
-      if (!state || !parseVec3(state["position"], frame.position)
-          || !parseQuat(state["orientation"], frame.orientation)) {
+      const QJsonObject root = doc.object();
+      if (root.value("version").toInt(0) != 1) {
         return false;
       }
-      parseVec3(state["velocity"], frame.velocity);
-      frame.state_status = state["status"].as<int>(0);
-      frame.state_frame = state["frame"].as<int>(0);
-      frame.session = state["session"].as<std::string>("");
-      frame.sequence = state["sequence"].as<std::string>("");
-      frame.published_ms = root["published_ms"].as<std::int64_t>(0);
-      frame.state_age_ms = root["state_age_ms"].as<double>(0.0);
+      const QJsonObject state = root.value("state").toObject();
+      if (!parseVec3(state.value("position"), frame.position)
+          || !parseQuat(state.value("orientation"), frame.orientation)) {
+        return false;
+      }
+      parseVec3(state.value("velocity"), frame.velocity);
+      frame.state_status = state.value("status").toInt(0);
+      frame.state_frame = state.value("frame").toInt(0);
+      frame.session = state.value("session").toString().toStdString();
+      frame.sequence = state.value("sequence").toString().toStdString();
+      frame.published_ms = static_cast<std::int64_t>(
+          root.value("published_ms").toDouble(0.0));
+      frame.state_age_ms = root.value("state_age_ms").toDouble(0.0);
       const auto wall_ms =
           std::chrono::duration_cast<std::chrono::milliseconds>(
               std::chrono::system_clock::now().time_since_epoch())
               .count();
       const auto age = static_cast<double>(wall_ms - frame.published_ms);
       frame.stale = (age > 3000.0) || (frame.state_age_ms + age > 3000.0);
-      frame.accepts_goals = root["accepts_goals"].as<bool>(false);
-      if (const auto fp = root["robot_footprint"]) {
-        frame.robot_length_m = fp["length_m"].as<double>(0.62);
-        frame.robot_width_m = fp["width_m"].as<double>(0.62);
-        frame.robot_height_m = fp["height_m"].as<double>(0.48);
+      frame.accepts_goals = root.value("accepts_goals").toBool(false);
+      if (root.value("robot_footprint").isObject()) {
+        const auto fp = root.value("robot_footprint").toObject();
+        frame.robot_length_m = fp.value("length_m").toDouble(0.62);
+        frame.robot_width_m = fp.value("width_m").toDouble(0.62);
+        frame.robot_height_m = fp.value("height_m").toDouble(0.48);
       }
-      if (const auto g = root["goal"]) {
-        frame.goal_task = g["task"].as<int>(0);
-        frame.goal_status = g["status"].as<std::string>("");
-        parseVec3(g["target"], frame.goal_target);
+      if (root.value("goal").isObject()) {
+        const auto g = root.value("goal").toObject();
+        frame.goal_task = g.value("task").toInt(0);
+        frame.goal_status = g.value("status").toString().toStdString();
+        parseVec3(g.value("target"), frame.goal_target);
       }
-      parseCloud(root["map"], frame.map_points);
-      parseCloud(root["scan"], frame.scan_points);
-      parseCloud(root["m_detector_points"], frame.m_detector_points);
-      if (const auto occ = root["occupancy"]) {
-        frame.occupancy_resolution_m = occ["resolution_m"].as<double>(0.1);
+      parseCloud(root.value("map").toObject(), frame.map_points);
+      parseCloud(root.value("scan").toObject(), frame.scan_points);
+      parseCloud(root.value("m_detector_points").toObject(),
+                 frame.m_detector_points);
+      if (root.value("occupancy").isObject()) {
+        const auto occ = root.value("occupancy").toObject();
+        frame.occupancy_resolution_m = occ.value("resolution_m").toDouble(0.1);
         parseCloud(occ, frame.occupancy_points);
       }
-      if (const auto surf = root["surface"]) {
-        frame.surface_resolution_m = surf["resolution_m"].as<double>(0.2);
+      if (root.value("surface").isObject()) {
+        const auto surf = root.value("surface").toObject();
+        frame.surface_resolution_m = surf.value("resolution_m").toDouble(0.2);
         parseCloud(surf, frame.surface_points);
-        if (surf["types"] && surf["types"].IsSequence()) {
-          for (const auto& t : surf["types"]) {
-            frame.surface_types.push_back(t.as<int>(0));
-          }
+        const auto types = surf.value("types").toArray();
+        frame.surface_types.reserve(static_cast<std::size_t>(types.size()));
+        for (const auto& t : types) {
+          frame.surface_types.push_back(t.toInt(0));
         }
       }
-      if (const auto esdf = root["esdf"]) {
+      if (root.value("esdf").isObject()) {
+        const auto esdf = root.value("esdf").toObject();
         parseCloud(esdf, frame.esdf_points);
-        if (esdf["distances_m"] && esdf["distances_m"].IsSequence()) {
-          for (const auto& d : esdf["distances_m"]) {
-            frame.esdf_distances.push_back(d.as<double>(0.0));
-          }
+        const auto dists = esdf.value("distances_m").toArray();
+        frame.esdf_distances.reserve(static_cast<std::size_t>(dists.size()));
+        for (const auto& d : dists) {
+          frame.esdf_distances.push_back(d.toDouble(0.0));
         }
       }
-      if (const auto gr = root["global_route"]) {
-        frame.global_status = gr["status"].as<int>(0);
+      if (root.value("global_route").isObject()) {
+        const auto gr = root.value("global_route").toObject();
+        frame.global_status = gr.value("status").toInt(0);
         parseCloud(gr, frame.global_route);
       }
-      if (const auto tr = root["trajectory"]) {
-        frame.local_status = tr["status"].as<int>(0);
-        frame.recovering = tr["recovering"].as<bool>(false);
+      if (root.value("trajectory").isObject()) {
+        const auto tr = root.value("trajectory").toObject();
+        frame.local_status = tr.value("status").toInt(0);
+        frame.recovering = tr.value("recovering").toBool(false);
         parseCloud(tr, frame.local_trajectory);
       }
-      if (const auto obs_list = root["dynamic_obstacles"];
-          obs_list && obs_list.IsSequence()) {
-        for (const auto& item : obs_list) {
-          ViewerFrame::Obstacle o;
-          if (!parseVec3(item["position"], o.position)) {
-            continue;
-          }
-          parseVec3(item["velocity"], o.velocity);
-          o.id = item["id"].as<std::uint64_t>(0);
-          o.radius_m = item["radius_m"].as<double>(0.35);
-          o.source = item["source"].as<std::string>("");
-          frame.dynamic_obstacles.push_back(std::move(o));
+      for (const auto& item : root.value("dynamic_obstacles").toArray()) {
+        const auto obj = item.toObject();
+        ViewerFrame::Obstacle o;
+        if (!parseVec3(obj.value("position"), o.position)) {
+          continue;
         }
+        parseVec3(obj.value("velocity"), o.velocity);
+        o.id = static_cast<std::uint64_t>(obj.value("id").toDouble(0.0));
+        o.radius_m = obj.value("radius_m").toDouble(0.35);
+        o.source = obj.value("source").toString().toStdString();
+        frame.dynamic_obstacles.push_back(std::move(o));
       }
-      if (const auto fl = root["frames"]; fl && fl.IsSequence()) {
-        for (const auto& item : fl) {
-          ViewerFrame::FramePose fp;
-          if (!parseVec3(item["position"], fp.position)
-              || !parseQuat(item["orientation"], fp.orientation)) {
-            continue;
-          }
-          fp.name = item["name"].as<std::string>("");
-          frame.frames.push_back(std::move(fp));
+      for (const auto& item : root.value("frames").toArray()) {
+        const auto obj = item.toObject();
+        ViewerFrame::FramePose fp;
+        if (!parseVec3(obj.value("position"), fp.position)
+            || !parseQuat(obj.value("orientation"), fp.orientation)) {
+          continue;
         }
+        fp.name = obj.value("name").toString().toStdString();
+        frame.frames.push_back(std::move(fp));
       }
-      if (const auto evs = root["events"]; evs && evs.IsSequence()) {
-        for (const auto& item : evs) {
-          ViewerFrame::EventRow e;
-          e.timestamp_ms = item["timestamp_ms"].as<std::int64_t>(0);
-          e.level = item["level"].as<std::string>("INFO");
-          e.component = item["component"].as<std::string>("");
-          e.message = item["message"].as<std::string>("");
-          frame.events.push_back(std::move(e));
-        }
+      for (const auto& item : root.value("events").toArray()) {
+        const auto obj = item.toObject();
+        ViewerFrame::EventRow e;
+        e.timestamp_ms = static_cast<std::int64_t>(
+            obj.value("timestamp_ms").toDouble(0.0));
+        e.level = obj.value("level").toString("INFO").toStdString();
+        e.component = obj.value("component").toString().toStdString();
+        e.message = obj.value("message").toString().toStdString();
+        frame.events.push_back(std::move(e));
       }
       frame.valid = true;
       return true;
@@ -476,12 +497,23 @@ namespace pure::ui {
     if (paused_) {
       return;
     }
+    std::error_code ec;
+    const auto mtime = std::filesystem::last_write_time(snapshot_, ec);
+    if (ec) {
+      status_badge_->setText("等待快照");
+      return;
+    }
+    if (has_mtime_ && mtime == last_mtime_) {
+      return;
+    }
     try {
       ViewerFrame frame;
       if (!loadSnapshotFile(snapshot_, frame)) {
         status_badge_->setText("等待快照");
         return;
       }
+      last_mtime_ = mtime;
+      has_mtime_ = true;
       if (frame.published_ms == last_published_ms_) {
         return;
       }

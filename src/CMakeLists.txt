@@ -17,6 +17,10 @@ if(PURE_NAV_BUILD_SIMULATION)
 endif()
 add_subdirectory(app)
 
+if(PURE_NAV_UI_ROS2_BRIDGE AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ui/ros2_bridge/CMakeLists.txt")
+    add_subdirectory(ui/ros2_bridge)
+endif()
+
 # 自主模式的决策回调由设备后端提供。
 if(PURE_NAV_BUILD_TESTS)
     add_subdirectory(test)

@@ -22,6 +22,8 @@ from prior_map import load_prior_map
 from parameters import ParameterStore, ConflictError, MAX_CONFIG_BYTES
 
 GOAL_INIT_LOCK = threading.Lock()
+SNAPSHOT_CACHE_LOCK = threading.Lock()
+SNAPSHOT_CACHE = {}
 MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024
 ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
           "/parameters": ("parameters.html", "text/html; charset=utf-8"),
@@ -86,6 +88,17 @@ def load_recent_logs(snapshot_path, limit=60):
 
 def load_snapshot(path, workspace="navigation"):
     """拒绝截断、非标准 JSON 和不兼容版本，不把旧帧冒充实时帧。"""
+    stat = path.stat()
+    cache_key = (str(path), workspace)
+    sig = (stat.st_mtime_ns, stat.st_size)
+    with SNAPSHOT_CACHE_LOCK:
+        cached = SNAPSHOT_CACHE.get(cache_key)
+    if cached and cached[0] == sig:
+        data = dict(cached[1])
+        state_age = data.get("state_age_ms", 0)
+        data["age_ms"] = max(0, time.time() * 1000 - data["published_ms"])
+        data["stale"] = data["age_ms"] + state_age > 3000
+        return data
     with path.open("rb") as source:
         raw = source.read(MAX_SNAPSHOT_BYTES + 1)
     if len(raw) > MAX_SNAPSHOT_BYTES:
@@ -107,6 +120,8 @@ def load_snapshot(path, workspace="navigation"):
                 or not isinstance(data.get("prediction"), dict)
                 or not isinstance(data.get("solution"), dict)):
             raise ValueError("invalid autoaim snapshot")
+        with SNAPSHOT_CACHE_LOCK:
+            SNAPSHOT_CACHE[cache_key] = (sig, dict(data))
         data["age_ms"] = max(0, time.time() * 1000 - data["published_ms"])
         data["stale"] = data["age_ms"] + state_age > 3000
         return data
@@ -117,6 +132,8 @@ def load_snapshot(path, workspace="navigation"):
         layer = data.get(name)
         if not isinstance(layer, dict) or not isinstance(layer.get("points"), list):
             raise ValueError("missing layer: " + name)
+    with SNAPSHOT_CACHE_LOCK:
+        SNAPSHOT_CACHE[cache_key] = (sig, dict(data))
     data["age_ms"] = max(0, time.time() * 1000 - data["published_ms"])
     data["stale"] = data["age_ms"] + state_age > 3000
     return data

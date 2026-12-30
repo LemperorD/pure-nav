@@ -57,6 +57,8 @@ namespace pure::ui {
     QAction* act_follow_{nullptr};
     QAction* act_pause_{nullptr};
     bool paused_{false};
+    std::filesystem::file_time_type last_mtime_{};
+    bool has_mtime_{false};
     std::int64_t last_published_ms_{0};
     std::int64_t last_goal_id_{0};
     std::string last_session_;

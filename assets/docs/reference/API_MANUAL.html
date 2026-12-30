@@ -5404,6 +5404,8 @@ namespace pure::simulation {
     bool render_sensors{false};  ///&lt; 启用 GPU 雷达/相机，需要 Ogre2 渲染环境。
     std::string lidar_link;  ///&lt; Gazebo Sim 扫描原点 link；空时使用虚拟挂载。
     std::string lidar_mount{&quot;chassis&quot;};  ///&lt; 雷达物理挂载：chassis | gimbal。
+    std::string lidar_scan_pattern{
+        &quot;non_repetitive&quot;};  ///&lt; Mid-360 扫描模式：non_repetitive | repetitive。
     std::filesystem::path
         vehicle_frames;  ///&lt; 可选 SDF 一致的整车标定 YAML 路径。
     double length_m{.5};
@@ -8278,6 +8280,7 @@ namespace pure::simulation {
 #include &lt;optional&gt;
 
 #include &quot;data/nav_ds.hpp&quot;
+#include &quot;simulation/common/mid360_scan_pattern.hpp&quot;
 
 namespace pure::simulation {
   /**
@@ -8309,6 +8312,34 @@ namespace pure::simulation {
   core::PointCloudMap projectLidarScan(const gz::msgs::LaserScan&amp; scan,
                                        const core::Pose3D&amp; map_from_lidar,
                                        const core::DataHeader&amp; header);
+
+  /**
+   * @brief 在 GPU 球面深度图上按 Livox Mid-360 非重复花瓣轨迹采样并投影到 Map。
+   * @param[in] scan Gazebo GPU 球面深度扫描。
+   * @param[in] map_from_lidar 扫描时刻雷达在 Map 系下的位姿。
+   * @param[in] header 应用层采样身份，必须为 Map。
+   * @param[in] source_time_s 仿真采样时刻（s），用于跨帧推进非重复棱镜相位。
+   * @param[in] config Mid-360 非重复扫描参数。
+   * @return 完整非重复扫描点云；连续表面采用保边 1/r 双线性插值，深度跳变处
+   *         退回最近有效栅格，不产生前景-背景飞点。
+   */
+  core::PointCloudMap projectLidarScanNonRepetitive(
+      const gz::msgs::LaserScan&amp; scan, const core::Pose3D&amp; map_from_lidar,
+      const core::DataHeader&amp; header, double source_time_s,
+      const Mid360ScanConfig&amp; config = {});
+
+  /**
+   * @brief 在 GPU 球面深度图上按 Livox Mid-360
+   * 非重复花瓣轨迹提取局部系原始扫描。
+   * @param[in] scan Gazebo GPU 球面深度扫描。
+   * @param[in] header 应用层采样身份；输出 frame 固定为 kLidar。
+   * @param[in] source_time_s 仿真采样时刻（s），用于跨帧推进非重复棱镜相位。
+   * @param[in] config Mid-360 非重复扫描参数。
+   * @return 雷达局部坐标系非重复扫描；非法扫描返回 incomplete。
+   */
+  core::PointCloudMap extractRawLidarScanNonRepetitive(
+      const gz::msgs::LaserScan&amp; scan, const core::DataHeader&amp; header,
+      double source_time_s, const Mid360ScanConfig&amp; config = {});
 }  // namespace pure::simulation
 #endif
 </code></pre>

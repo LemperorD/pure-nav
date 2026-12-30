@@ -156,5 +156,9 @@ namespace pure::ui {
     core::Vec3d goal_start_{core::Vec3d::Zero()};
     double goal_yaw_{0.0};
     std::vector<core::Vec3d> measure_pts_;
+    std::vector<float> map_xyz_;
+    std::vector<float> map_rgba_;
+    std::vector<float> scan_xyz_;
+    std::vector<float> mdetector_xyz_;
   };
 }  // namespace pure::ui

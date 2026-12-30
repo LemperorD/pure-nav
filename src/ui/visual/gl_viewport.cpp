@@ -115,6 +115,36 @@ namespace pure::ui {
       has_fit_ = false;
     }
     frame_ = frame;
+    // 预构建连续 float 顶点/颜色缓冲，paintGL 用 glDrawArrays
+    // 批量提交，避免十万次立即模式调用。
+    map_xyz_.clear();
+    map_rgba_.clear();
+    map_xyz_.reserve(frame_.map_points.size() * 3);
+    map_rgba_.reserve(frame_.map_points.size() * 4);
+    for (const auto& p : frame_.map_points) {
+      map_xyz_.push_back(static_cast<float>(p.x()));
+      map_xyz_.push_back(static_cast<float>(p.y()));
+      map_xyz_.push_back(static_cast<float>(p.z()));
+      const auto c = turboColor(p.z() * 0.32 + 0.22);
+      map_rgba_.push_back(c[0]);
+      map_rgba_.push_back(c[1]);
+      map_rgba_.push_back(c[2]);
+      map_rgba_.push_back(0.85F);
+    }
+    scan_xyz_.clear();
+    scan_xyz_.reserve(frame_.scan_points.size() * 3);
+    for (const auto& p : frame_.scan_points) {
+      scan_xyz_.push_back(static_cast<float>(p.x()));
+      scan_xyz_.push_back(static_cast<float>(p.y()));
+      scan_xyz_.push_back(static_cast<float>(p.z()));
+    }
+    mdetector_xyz_.clear();
+    mdetector_xyz_.reserve(frame_.m_detector_points.size() * 3);
+    for (const auto& p : frame_.m_detector_points) {
+      mdetector_xyz_.push_back(static_cast<float>(p.x()));
+      mdetector_xyz_.push_back(static_cast<float>(p.y()));
+      mdetector_xyz_.push_back(static_cast<float>(p.z()));
+    }
     if (frame_.valid && frame_.state_status == 1
         && frame_.sequence != last_sequence_) {
       trail_.push_back(frame_.position);
@@ -349,33 +379,32 @@ namespace pure::ui {
   }
 
   void GlViewport::drawMapPoints() const {
-    if (layers_.map && !frame_.map_points.empty()) {
+    if (layers_.map && !map_xyz_.empty()) {
       glPointSize(layers_.point_size);
-      glBegin(GL_POINTS);
-      for (const auto& p : frame_.map_points) {
-        const auto c = turboColor(p.z() * 0.32 + 0.22);
-        glColor4f(c[0], c[1], c[2], 0.85F);
-        glVertex3dv(p.data());
-      }
-      glEnd();
+      glEnableClientState(GL_VERTEX_ARRAY);
+      glEnableClientState(GL_COLOR_ARRAY);
+      glVertexPointer(3, GL_FLOAT, 0, map_xyz_.data());
+      glColorPointer(4, GL_FLOAT, 0, map_rgba_.data());
+      glDrawArrays(GL_POINTS, 0, static_cast<GLsizei>(map_xyz_.size() / 3));
+      glDisableClientState(GL_COLOR_ARRAY);
+      glDisableClientState(GL_VERTEX_ARRAY);
     }
-    if (layers_.scan && !frame_.scan_points.empty()) {
+    if (layers_.scan && !scan_xyz_.empty()) {
       glPointSize(layers_.point_size + 0.8F);
       glColor4f(0.35F, 0.96F, 1.0F, 0.95F);
-      glBegin(GL_POINTS);
-      for (const auto& p : frame_.scan_points) {
-        glVertex3dv(p.data());
-      }
-      glEnd();
+      glEnableClientState(GL_VERTEX_ARRAY);
+      glVertexPointer(3, GL_FLOAT, 0, scan_xyz_.data());
+      glDrawArrays(GL_POINTS, 0, static_cast<GLsizei>(scan_xyz_.size() / 3));
+      glDisableClientState(GL_VERTEX_ARRAY);
     }
-    if (layers_.m_detector && !frame_.m_detector_points.empty()) {
+    if (layers_.m_detector && !mdetector_xyz_.empty()) {
       glPointSize(layers_.point_size + 2.5F);
       glColor4f(1.0F, 0.28F, 0.56F, 1.0F);
-      glBegin(GL_POINTS);
-      for (const auto& p : frame_.m_detector_points) {
-        glVertex3dv(p.data());
-      }
-      glEnd();
+      glEnableClientState(GL_VERTEX_ARRAY);
+      glVertexPointer(3, GL_FLOAT, 0, mdetector_xyz_.data());
+      glDrawArrays(GL_POINTS, 0,
+                   static_cast<GLsizei>(mdetector_xyz_.size() / 3));
+      glDisableClientState(GL_VERTEX_ARRAY);
     }
   }
 

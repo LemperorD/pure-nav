@@ -79,18 +79,27 @@ namespace pure::ui {
       out << '"';
     }
 
-    void cloud(std::ostream& out, const core::PointCloudMap& value) {
+    void cloud(std::ostream& out, const core::PointCloudMap& value,
+               std::size_t max_points = 6000) {
       out << '{';
       header(out, value.header);
       out << ",\"points\":[";
+      // 调试可视化点云采用均匀步长抽稀与毫米级紧凑精度，避免数十万点阻塞主循环。
+      const auto prev_precision = out.precision();
+      out << std::setprecision(5);
+      const std::size_t count = value.points.size();
+      const std::size_t stride = (max_points > 0 && count > max_points)
+                                   ? (count + max_points - 1) / max_points
+                                   : 1;
       bool first = true;
-      for (const auto& point : value.points) {
+      for (std::size_t i = 0; i < count; i += stride) {
         if (!first) {
           out << ',';
         }
-        vector(out, point.position);
+        vector(out, value.points[i].position);
         first = false;
       }
+      out << std::setprecision(prev_precision);
       out << "]}";
     }
   }  // namespace

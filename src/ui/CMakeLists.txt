@@ -51,6 +51,8 @@ if(PURE_NAV_UI_VISUAL)
     endif()
 endif()
 
+option(PURE_NAV_UI_ROS2_BRIDGE "在检测到 ROS 2 时构建独立 RViz2 显示转发桥 (bin/pure_nav_ros2_bridge)" ON)
+
 if(PURE_NAV_BUILD_TESTS)
     add_executable(test_ui_debug_image test/test_debug_image.cpp)
     target_link_libraries(test_ui_debug_image PRIVATE pure_nav_ui_snapshot JPEG::JPEG)
