@@ -1,0 +1,32 @@
+Internal ctest changing into directory: /home/ld/pure-nav/build
+Test project /home/ld/pure-nav/build
+      Start  6: common_recording
+ 1/13 Test  #6: common_recording ......................   Passed    0.00 sec
+      Start 22: dynamic_tracker
+ 2/13 Test #22: dynamic_tracker .......................   Passed    0.00 sec
+      Start 24: autoaim_gimbal_control
+ 3/13 Test #24: autoaim_gimbal_control ................   Passed    0.03 sec
+      Start 37: gazebosim_autoaim_closed_loop
+ 4/13 Test #37: gazebosim_autoaim_closed_loop .........   Passed    4.30 sec
+      Start 38: gazebosim_autoaim_lidar_closed_loop
+ 5/13 Test #38: gazebosim_autoaim_lidar_closed_loop ...   Passed    4.05 sec
+      Start 41: gazebosim_navigation_arrival
+ 6/13 Test #41: gazebosim_navigation_arrival ..........   Passed    9.38 sec
+      Start 42: gazebosim_navigation_minco_opt
+ 7/13 Test #42: gazebosim_navigation_minco_opt ........   Passed   10.70 sec
+      Start 43: gazebosim_navigation_recovery
+ 8/13 Test #43: gazebosim_navigation_recovery .........   Passed   12.77 sec
+      Start 44: gazebosim_navigation_recording
+ 9/13 Test #44: gazebosim_navigation_recording ........   Passed   15.40 sec
+      Start 80: grid_esdf_ego
+10/13 Test #80: grid_esdf_ego .........................   Passed    0.07 sec
+      Start 81: grid_esdf_minco
+11/13 Test #81: grid_esdf_minco .......................   Passed    0.07 sec
+      Start 82: grid_esdf_minco_opt
+12/13 Test #82: grid_esdf_minco_opt ...................   Passed    0.36 sec
+      Start 83: grid_esdf_mppi
+13/13 Test #83: grid_esdf_mppi ........................   Passed    0.13 sec
+
+100% tests passed, 0 tests failed out of 13
+
+Total Test time (real) =  57.26 sec
