@@ -5,6 +5,7 @@ add_test(NAME nav_astar COMMAND test_nav_astar)
 add_executable(test_motion_factories test_motion_factories.cpp)
 target_link_libraries(test_motion_factories PRIVATE pure_nav_planner pure_nav_controller)
 add_test(NAME motion_factories COMMAND test_motion_factories)
+add_test(NAME nav_pct COMMAND test_motion_factories pct)
 add_test(NAME motion_factories_astar COMMAND test_motion_factories astar)
 add_test(NAME motion_factories_astar_bspline COMMAND test_motion_factories astar_bspline)
 

@@ -69,6 +69,88 @@ PlanningInput fixture() {
   return in;
 }
 
+void checkPct() {
+  auto product = pure::planner::makeFactoryFor("pct")->createTypedProduct();
+  product->init();
+  auto& planner = dynamic_cast<IPlan&>(*product);
+  auto in = fixture();
+  auto& g = in.terrain.surface;
+  CHECK(planner.globalPlan(in).status == PlanStatus::kUnsafe);
+
+  auto volume = std::make_shared<GridMap3D>();
+  in.terrain.volume = volume;
+  volume->header = g.header;
+  volume->width = g.width;
+  volume->height = g.height;
+  volume->depth = 14;
+  volume->resolution_m = g.resolution_m;
+  volume->origin.z() = -.1;
+  const auto plane = g.cells.size();
+  volume->cells.assign(plane * volume->depth, Occupancy::kFree);
+  std::fill_n(volume->cells.begin(), plane, Occupancy::kOccupied);
+
+  // 足底和射线测量允许存在车体能力以内的偏差。
+  in.robot.max_step_up_m = .05;
+  in.state.pose.position.z() = -.026;
+  CHECK(planner.globalPlan(in).status == PlanStatus::kReady);
+  in.state.pose.position.z() = -.06;
+  CHECK(planner.globalPlan(in).status == PlanStatus::kUnsafe);
+  in.state.pose.position.z() = 0;
+  volume->header.session++;
+  CHECK(planner.globalPlan(in).status == PlanStatus::kUnsafe);
+  volume->header = g.header;
+
+  // 地表仍显示平地，体素中的低梁与未知列都必须阻断直行。
+  for (const auto evidence : {Occupancy::kOccupied, Occupancy::kUnknown}) {
+    for (std::size_t y = 0; y < g.height; ++y) {
+      volume->cells[3 * plane + y * g.width + 20] = evidence;
+    }
+    CHECK(planner.globalPlan(in).status == PlanStatus::kUnreachable);
+  }
+  std::fill(volume->cells.begin() + plane, volume->cells.end(),
+            Occupancy::kFree);
+  // 楼板覆盖北半区。起终点 XY 完全重叠，必须先向南走出楼板，
+  // 再经东侧六级台阶上楼，最后从上层返回起点正上方。
+  in.state.pose.position = {1.05, 2.55, 0};
+  in.goal.target.position = {1.05, 2.55, .6};
+  in.robot.length_m = in.robot.width_m = .04;
+  in.robot.max_step_up_m = in.robot.max_drop_down_m = .1;
+  for (int y = 20; y < 50; ++y) {
+    for (int x = 0; x < 50; ++x) {
+      volume->cells[6 * plane + y * g.width + x] = Occupancy::kOccupied;
+    }
+  }
+  CHECK(planner.globalPlan(in).status == PlanStatus::kUnreachable);
+  for (int y = 0; y < 20; ++y) {
+    for (int x = 16; x < 50; ++x) {
+      for (int z = 1; z <= std::min(6, x - 15); ++z) {
+        volume->cells[z * plane + y * g.width + x] = Occupancy::kOccupied;
+      }
+    }
+  }
+  auto route = planner.globalPlan(in);
+  CHECK(route.status == PlanStatus::kReady);
+  CHECK(route.waypoints.front().pose.position == in.state.pose.position);
+  CHECK(route.waypoints.back().pose.position == in.goal.target.position);
+  bool used_stairs = false;
+  for (std::size_t i = 1; i < route.waypoints.size(); ++i) {
+    const auto& prev = route.waypoints[i - 1];
+    const auto& next = route.waypoints[i];
+    CHECK(next.time_from_start_s > prev.time_from_start_s);
+    CHECK(std::abs(next.pose.position.z() - prev.pose.position.z()) <= .100001);
+    if (next.pose.position.y() < 2 && next.pose.position.z() > .25) {
+      used_stairs = true;
+    }
+  }
+  CHECK(used_stairs);
+  CHECK(planner.localPlan(in, route).diagnostic.reason
+        == PlanRejectReason::kInvalidRoute);
+  in.robot.max_step_up_m = .05;
+  CHECK(planner.globalPlan(in).status == PlanStatus::kUnreachable);
+  volume->cells.pop_back();
+  CHECK(planner.globalPlan(in).status == PlanStatus::kUnsafe);
+}
+
 void checkTimedVelocity(IControl& controller, const PlanningInput& in) {
   controller.init();
   const Timestamp start = in.state.header.stamp_ns;
@@ -255,6 +337,10 @@ void checkChassisMotion(IControl& controller, const PlanningInput& in) {
 int main(int argc, char** argv) {
   try {
     const std::string algorithm = argc > 1 ? argv[1] : "jps_bspline";
+    if (algorithm == "pct") {
+      checkPct();
+      return 0;
+    }
     auto pf = pure::planner::makeFactoryFor(algorithm);
     CHECK(pure::planner::makeFactoryFor("jps")->createTypedProduct()
           != nullptr);

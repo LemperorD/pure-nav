@@ -10,6 +10,7 @@
 #include "grid_local/grid_local.hpp"
 #include "jps_planner/jps_algorithm.hpp"
 #include "nav_common/planner.hpp"
+#include "planner/pct/pct.hpp"
 #include "recovery.hpp"
 #include "terrain_guard.hpp"
 
@@ -24,12 +25,14 @@ namespace pure::planner {
       int samples;
       bool smooth;
       bool astar;
+      bool pct;
       std::optional<detail::LocalTrajectory> grid_local;
       detail::MppiConfig mppi;
       detail::MincoOptConfig minco_opt;
     };
     bool supported(std::string_view algorithm) {
-      constexpr std::array<std::string_view, 9> algorithms{
+      constexpr std::array<std::string_view, 10> algorithms{
+          "pct",
           "jps",
           "jps_bspline",
           "astar",
@@ -56,6 +59,9 @@ namespace pure::planner {
         return c_.frequency;
       }
       Trajectory globalPlan(const PlanningInput& in) override {
+        if (c_.pct) {
+          return plan(in, false, true);
+        }
         // 先保留历史外接方形策略；仅当方角误拒导致全局规划失败时，
         // 回退到与任意航向一致的外接圆盘策略，避免已有可行路线被改变。
         Trajectory legacy = plan(in, c_.grid_local.has_value(), true, false);
@@ -81,6 +87,7 @@ namespace pure::planner {
             || route.header.frame != in.goal.header.frame
             || route.terrain_session != in.terrain.surface.header.session
             || !fresh(route.header, route.valid_until_ns, now)
+            || (c_.pct && !detail::onCurrentSurface(in, route))
             || route.waypoints.empty()) {
           out.diagnostic.reason = PlanRejectReason::kInvalidRoute;
           out.diagnostic.detail = PlanRejectReason::kInvalidRoute;
@@ -145,7 +152,7 @@ namespace pure::planner {
         const auto goal = in.goal.task == NavigationTask::kHold
                             ? start
                             : in.goal.target.position;
-        if (!guard.point(start.x(), start.y())
+        if (!c_.pct && !guard.point(start.x(), start.y())
             && in.goal.task != NavigationTask::kHold) {
           if (const auto exit = recoveryExit(g, in.robot, now, c_.cell_age,
                                              start)) {
@@ -162,7 +169,8 @@ namespace pure::planner {
           }
           return out;
         }
-        if (!guard.point(goal.x(), goal.y())) {
+        if ((!c_.pct || in.goal.task == NavigationTask::kHold)
+            && !guard.point(goal.x(), goal.y())) {
           return out;
         }
         if (in.goal.task == NavigationTask::kHold) {
@@ -184,6 +192,14 @@ namespace pure::planner {
         const auto gridY = [&](double y) {
           return static_cast<int>((y - g.origin.y) / g.resolution_m);
         };
+        if (c_.pct) {
+          std::vector<Vec3d> points;
+          out.status = detail::pctPath(in, c_.cell_age, points);
+          if (out.status == PlanStatus::kReady) {
+            fillRoute(in, points, speed, out);
+          }
+          return out;
+        }
         const std::size_t start_col = gridX(start.x());
         const std::size_t start_row = gridY(start.y());
         std::vector<unsigned char> costs(g.cells.size(), 254);
@@ -218,7 +234,8 @@ namespace pure::planner {
               {}, state, gridX(start.x()), gridY(start.y()), gridX(goal.x()),
               gridY(goal.y()), path);
           // JPS allows a diagonal with one blocked side; replace it with an
-          // orthogonal detour before continuous checks. A* already forbids it.
+          // orthogonal detour before continuous checks. A* already forbids
+          // it.
           if (found) {
             path = jps_planner::JPSAlgorithm::detourCornerHuggingDiagonals(
                 path, costs.data(), width, height, false);
@@ -231,9 +248,9 @@ namespace pure::planner {
         auto convert = [&](const auto& points) {
           std::vector<Vec3d> result{start};
           // Start/goal cell centers are search anchors, not motion targets.
-          // Keeping the first center makes frequent replans pull an off-center
-          // robot back to its own cell indefinitely. Connect the exact poses to
-          // interior nodes.
+          // Keeping the first center makes frequent replans pull an
+          // off-center robot back to its own cell indefinitely. Connect the
+          // exact poses to interior nodes.
           for (std::size_t i = 1; i + 1 < points.size(); ++i) {
             const auto& p = points[i];
             const double x = g.origin.x + p.first * g.resolution_m,
@@ -285,6 +302,14 @@ namespace pure::planner {
             }
           }
         }
+        fillRoute(in, points, speed, out);
+        return out;
+      }
+      void fillRoute(const PlanningInput& in, const std::vector<Vec3d>& points,
+                     double speed, Trajectory& out) const {
+        const auto& g = in.terrain.surface;
+        const auto& start = in.state.pose.position;
+        const auto& goal = in.goal.target.position;
         double elapsed = 0;
         for (std::size_t i = 0; i < points.size(); ++i) {
           if (i && (points[i] - points[i - 1]).norm() < 1e-9) {
@@ -300,7 +325,9 @@ namespace pure::planner {
                      / speed;
           }
           p.time_from_start_s = elapsed;
-          p.terrain = g.at(gridX(points[i].x()), gridY(points[i].y())).type;
+          p.terrain = g.at((points[i].x() - g.origin.x) / g.resolution_m,
+                           (points[i].y() - g.origin.y) / g.resolution_m)
+                          .type;
           out.waypoints.push_back(p);
         }
         const double angle = std::remainder(
@@ -313,7 +340,6 @@ namespace pure::planner {
                           && heading_ready
                        ? PlanStatus::kArrived
                        : PlanStatus::kReady;
-        return out;
       }
       Config c_;
       std::unique_ptr<detail::NeuPanSolver> solver_;
@@ -412,7 +438,7 @@ namespace pure::planner {
             "planner duration or sample count out of range");
       }
       std::optional<detail::LocalTrajectory> grid_local;
-      if (algorithm == "grid_esdf_ego") {
+      if (algorithm == "grid_esdf_ego" || algorithm == "pct") {
         grid_local = detail::LocalTrajectory::kEgo;
       } else if (algorithm == "grid_esdf_minco") {
         grid_local = detail::LocalTrajectory::kMinco;
@@ -431,6 +457,7 @@ namespace pure::planner {
           samples,
           algorithm == "jps_bspline" || algorithm == "astar_bspline",
           algorithm == "astar" || algorithm == "astar_bspline",
+          algorithm == "pct",
           grid_local,
           mppi,
           minco_opt};

@@ -4,8 +4,8 @@
 #include <iostream>
 #include <stdexcept>
 
-#include "simulation_config.hpp"
 #include "config/yaml.hpp"
+#include "simulation_config.hpp"
 
 namespace pure::app {
   namespace {
@@ -16,7 +16,7 @@ namespace pure::app {
              "FILE] "
              "[--planner "
              "grid_esdf_ego|grid_esdf_minco|grid_esdf_minco_opt|"
-             "grid_esdf_neupan|grid_esdf_mppi|astar|astar_bspline|jps|"
+             "grid_esdf_neupan|grid_esdf_mppi|pct|astar|astar_bspline|jps|"
              "jps_bspline] "
              "[--controller mpc|omni_pid] [--spin-rate RAD_PER_SEC] "
              "[--spin-schedule SPEC] [--max-yaw-rate RAD_PER_SEC] "

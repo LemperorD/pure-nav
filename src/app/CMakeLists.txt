@@ -83,6 +83,11 @@ if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav
                 --goal -3.8 3.5 --duration 10 --fast --require-arrival
                 --snapshot "${CMAKE_CURRENT_BINARY_DIR}/test_gazebosim_navigation.json")
             set_tests_properties(gazebosim_navigation_arrival PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
+            add_test(NAME gazebosim_navigation_arrival_pct COMMAND pure_nav_sim_navigation
+                --config "${PROJECT_SOURCE_DIR}/config/simulation.yaml"
+                --planner pct --goal -3.8 3.5 --duration 10 --fast --require-arrival
+                --snapshot "${CMAKE_CURRENT_BINARY_DIR}/test_gazebosim_navigation_pct.json")
+            set_tests_properties(gazebosim_navigation_arrival_pct PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
             add_test(NAME gazebosim_navigation_minco_opt COMMAND pure_nav_sim_navigation
                 --config "${PROJECT_SOURCE_DIR}/config/simulation.yaml"
                 --planner grid_esdf_minco_opt --goal -3.8 3.5 --duration 12 --fast
@@ -145,6 +150,11 @@ if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav
                 --goal 0.6 -2.3 --duration 25 --fast --require-arrival
                 --snapshot "${CMAKE_CURRENT_BINARY_DIR}/test_step_chassis.json")
             set_tests_properties(mujoco_step_chassis_detour PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
+            add_test(NAME mujoco_step_chassis_detour_pct COMMAND pure_nav_sim_navigation
+                --config "${PROJECT_SOURCE_DIR}/assets/simulation/mujoco/step_chassis/navigation.yaml"
+                --planner pct --goal 0.6 -2.3 --duration 25 --fast --require-arrival
+                --snapshot "${CMAKE_CURRENT_BINARY_DIR}/test_step_chassis_pct.json")
+            set_tests_properties(mujoco_step_chassis_detour_pct PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
         endif()
     endif()
 endif()

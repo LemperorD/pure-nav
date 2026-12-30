@@ -1,0 +1,8 @@
+# PCT 分层全局搜索 + EGO 局部规划。
+version: 1
+algorithm: pct
+frequency_hz: 50
+validity_s: 0.5
+max_cell_age_s: 1.0
+cruise_speed_mps: 0.5
+smoothing_samples: 100

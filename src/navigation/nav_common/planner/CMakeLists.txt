@@ -8,6 +8,7 @@ set(PURE_NAV_EGO_ROOT "${PURE_NAV_PLANNER_ALGORITHM_ROOT}/ego_planner")
 set(PURE_NAV_MINCO_ROOT "${PURE_NAV_PLANNER_ALGORITHM_ROOT}/minco")
 add_library(pure_nav_planner STATIC
     factory.cpp
+    ${PURE_NAV_PLANNER_ALGORITHM_ROOT}/pct/pct.cpp
     ${PURE_NAV_PLANNER_ALGORITHM_ROOT}/neupan/src/solver.cpp
     ${PURE_NAV_PLANNER_ALGORITHM_ROOT}/mppi/src/mppi.cpp
     ${PURE_NAV_ASTAR_ROOT}/src/astar_algorithm.cpp
