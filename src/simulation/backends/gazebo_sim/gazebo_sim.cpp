@@ -8,6 +8,7 @@
 #include "rotor_control.hpp"
 #include "scenario_control.hpp"
 #include "scene_ray.hpp"
+#include "simulation/common/mid360_scan_pattern.hpp"
 #include "simulation/common/volume_truth.hpp"
 #include "terrain_truth.hpp"
 #ifdef PURE_NAV_HAS_GAZEBO_SIM
@@ -424,6 +425,12 @@ namespace pure::simulation {
         meta->source_time_s = time;
         meta->source_sequence = sequence;
       }
+      if (impl_->config.lidar_scan_pattern == "non_repetitive") {
+        Mid360ScanConfig pattern_cfg;
+        pattern_cfg.samples_per_frame = 20000;
+        return projectLidarScanNonRepetitive(m, *sensor, header, time,
+                                             pattern_cfg);
+      }
       return projectLidarScan(m, *sensor, header);
     }
     const auto sensor = impl_->bridge->sensorPose();
@@ -437,6 +444,37 @@ namespace pure::simulation {
     const gz::math::Pose3d pose({p.x(), p.y(), p.z()},
                                 {q.w(), q.x(), q.y(), q.z()});
     const auto origin = pose.Pos();
+    if (impl_->config.lidar_scan_pattern == "non_repetitive") {
+      constexpr double min_range = 0.1;
+      constexpr double max_range = 40.0;
+      Mid360ScanConfig cpu_cfg;
+      cpu_cfg.samples_per_frame = 5760;
+      const double frame_time_s = state().time_s;
+      scan.points.reserve(cpu_cfg.samples_per_frame);
+      for (std::size_t i = 0; i < cpu_cfg.samples_per_frame; ++i) {
+        const Mid360Ray ray = sampleMid360Ray(frame_time_s, i, cpu_cfg);
+        const core::Vec3d local_dir = mid360RayDirection(ray);
+        const auto direction = pose.Rot().RotateVector(
+            gz::math::Vector3d(local_dir.x(), local_dir.y(), local_dir.z()));
+        impl_->ray->SetPoints(origin, origin + max_range * direction);
+        double distance = max_range;
+        std::string entity;
+        impl_->ray->GetIntersection(distance, entity);
+        if (entity.empty() || distance < min_range || distance >= max_range
+            || entity.find(impl_->config.model + "::") == 0) {
+          continue;
+        }
+        const auto point = origin + distance * direction;
+        core::LidarPoint pt;
+        pt.position = {static_cast<float>(point.X()),
+                       static_cast<float>(point.Y()),
+                       static_cast<float>(point.Z())};
+        pt.intensity = 1.f;
+        pt.offset_ns = ray.offset_ns;
+        scan.points.push_back(pt);
+      }
+      return scan;
+    }
     constexpr double range = 20.;
     const double pi = std::acos(-1.);
     for (int row = 0; row < 16; ++row) {
@@ -496,42 +534,53 @@ namespace pure::simulation {
       if (time > state().time_s + .01 || state().time_s - time > .3) {
         return std::nullopt;
       }
-      const auto count = static_cast<std::uint64_t>(m.count())
-                       * m.vertical_count();
-      if (count == 0 || count > 1000000
-          || count != static_cast<std::uint64_t>(m.ranges_size())
-          || !std::isfinite(m.angle_min()) || !std::isfinite(m.angle_step())
-          || !std::isfinite(m.vertical_angle_min())
-          || !std::isfinite(m.vertical_angle_step())
-          || !std::isfinite(m.range_min()) || !std::isfinite(m.range_max())
-          || m.range_min() < 0 || m.range_max() <= m.range_min()) {
-        return std::nullopt;
-      }
-      scan.points.reserve(count);
-      for (uint32_t row = 0; row < m.vertical_count(); ++row) {
-        const double elevation = m.vertical_angle_min()
-                               + row * m.vertical_angle_step();
-        for (uint32_t col = 0; col < m.count(); ++col) {
-          const auto index = row * m.count() + col;
-          const double range = m.ranges(index);
-          if (!std::isfinite(range) || range < m.range_min()
-              || range >= m.range_max()) {
-            continue;
-          }
-          const double angle = m.angle_min() + col * m.angle_step();
-          core::LidarPoint point;
-          point.position = {
-              static_cast<float>(range * std::cos(elevation) * std::cos(angle)),
-              static_cast<float>(range * std::cos(elevation) * std::sin(angle)),
-              static_cast<float>(range * std::sin(elevation))};
-          point.intensity = index < static_cast<uint32_t>(m.intensities_size())
-                              ? static_cast<float>(m.intensities(index))
-                              : 1.f;
-          point.offset_ns = 0;
-          scan.points.push_back(point);
+      if (impl_->config.lidar_scan_pattern == "non_repetitive") {
+        Mid360ScanConfig pattern_cfg;
+        pattern_cfg.samples_per_frame = 20000;
+        scan = extractRawLidarScanNonRepetitive(m, header, time, pattern_cfg);
+        if (!scan.complete) {
+          return std::nullopt;
         }
+      } else {
+        const auto count = static_cast<std::uint64_t>(m.count())
+                         * m.vertical_count();
+        if (count == 0 || count > 1000000
+            || count != static_cast<std::uint64_t>(m.ranges_size())
+            || !std::isfinite(m.angle_min()) || !std::isfinite(m.angle_step())
+            || !std::isfinite(m.vertical_angle_min())
+            || !std::isfinite(m.vertical_angle_step())
+            || !std::isfinite(m.range_min()) || !std::isfinite(m.range_max())
+            || m.range_min() < 0 || m.range_max() <= m.range_min()) {
+          return std::nullopt;
+        }
+        scan.points.reserve(count);
+        for (uint32_t row = 0; row < m.vertical_count(); ++row) {
+          const double elevation = m.vertical_angle_min()
+                                 + row * m.vertical_angle_step();
+          for (uint32_t col = 0; col < m.count(); ++col) {
+            const auto index = row * m.count() + col;
+            const double range = m.ranges(index);
+            if (!std::isfinite(range) || range < m.range_min()
+                || range >= m.range_max()) {
+              continue;
+            }
+            const double angle = m.angle_min() + col * m.angle_step();
+            core::LidarPoint point;
+            point.position = {static_cast<float>(range * std::cos(elevation)
+                                                 * std::cos(angle)),
+                              static_cast<float>(range * std::cos(elevation)
+                                                 * std::sin(angle)),
+                              static_cast<float>(range * std::sin(elevation))};
+            point.intensity = index < static_cast<uint32_t>(
+                                  m.intensities_size())
+                                ? static_cast<float>(m.intensities(index))
+                                : 1.f;
+            point.offset_ns = 0;
+            scan.points.push_back(point);
+          }
+        }
+        scan.complete = true;
       }
-      scan.complete = true;
       if (meta) {
         meta->from_gpu = true;
         meta->source_time_s = time;
@@ -554,6 +603,44 @@ namespace pure::simulation {
     constexpr double pi = 3.14159265358979323846;
     constexpr double min_range = 0.1;
     constexpr double max_range = 40.0;
+    if (impl_->config.lidar_scan_pattern == "non_repetitive") {
+      Mid360ScanConfig raw_cfg;
+      raw_cfg.samples_per_frame = 10000;
+      const double frame_time_s = state().time_s;
+      scan.points.reserve(raw_cfg.samples_per_frame);
+      for (std::size_t i = 0; i < raw_cfg.samples_per_frame; ++i) {
+        const Mid360Ray ray = sampleMid360Ray(frame_time_s, i, raw_cfg);
+        const core::Vec3d local_dir = mid360RayDirection(ray);
+        const gz::math::Vector3d local_direction(local_dir.x(), local_dir.y(),
+                                                 local_dir.z());
+        const auto world_direction = pose.Rot().RotateVector(local_direction);
+        impl_->ray->SetPoints(origin, origin + max_range * world_direction);
+        double distance = max_range;
+        std::string entity;
+        impl_->ray->GetIntersection(distance, entity);
+        if (entity.empty() || distance < min_range || distance >= max_range
+            || entity.find(impl_->config.model + "::") == 0) {
+          continue;
+        }
+        core::LidarPoint point;
+        point.position = {static_cast<float>(distance * local_direction.X()),
+                          static_cast<float>(distance * local_direction.Y()),
+                          static_cast<float>(distance * local_direction.Z())};
+        point.intensity = 1.f;
+        point.offset_ns = 0;
+        scan.points.push_back(point);
+      }
+      scan.complete = true;
+      if (meta) {
+        meta->from_gpu = false;
+        meta->source_time_s = state().time_s;
+        meta->source_sequence = 0;
+        meta->instantaneous_scan = true;
+        meta->subscan_time_bias_s = 0.0;
+        meta->local_frame = true;
+      }
+      return scan;
+    }
     constexpr int rows = 32;
     constexpr int cols = 360;
     const double min_elevation = -0.12217304764;

@@ -6,6 +6,7 @@
 #include <optional>
 
 #include "data/nav_ds.hpp"
+#include "simulation/common/mid360_scan_pattern.hpp"
 
 namespace pure::simulation {
   /**
@@ -37,5 +38,33 @@ namespace pure::simulation {
   core::PointCloudMap projectLidarScan(const gz::msgs::LaserScan& scan,
                                        const core::Pose3D& map_from_lidar,
                                        const core::DataHeader& header);
+
+  /**
+   * @brief 在 GPU 球面深度图上按 Livox Mid-360 非重复花瓣轨迹采样并投影到 Map。
+   * @param[in] scan Gazebo GPU 球面深度扫描。
+   * @param[in] map_from_lidar 扫描时刻雷达在 Map 系下的位姿。
+   * @param[in] header 应用层采样身份，必须为 Map。
+   * @param[in] source_time_s 仿真采样时刻（s），用于跨帧推进非重复棱镜相位。
+   * @param[in] config Mid-360 非重复扫描参数。
+   * @return 完整非重复扫描点云；连续表面采用保边 1/r 双线性插值，深度跳变处
+   *         退回最近有效栅格，不产生前景-背景飞点。
+   */
+  core::PointCloudMap projectLidarScanNonRepetitive(
+      const gz::msgs::LaserScan& scan, const core::Pose3D& map_from_lidar,
+      const core::DataHeader& header, double source_time_s,
+      const Mid360ScanConfig& config = {});
+
+  /**
+   * @brief 在 GPU 球面深度图上按 Livox Mid-360
+   * 非重复花瓣轨迹提取局部系原始扫描。
+   * @param[in] scan Gazebo GPU 球面深度扫描。
+   * @param[in] header 应用层采样身份；输出 frame 固定为 kLidar。
+   * @param[in] source_time_s 仿真采样时刻（s），用于跨帧推进非重复棱镜相位。
+   * @param[in] config Mid-360 非重复扫描参数。
+   * @return 雷达局部坐标系非重复扫描；非法扫描返回 incomplete。
+   */
+  core::PointCloudMap extractRawLidarScanNonRepetitive(
+      const gz::msgs::LaserScan& scan, const core::DataHeader& header,
+      double source_time_s, const Mid360ScanConfig& config = {});
 }  // namespace pure::simulation
 #endif

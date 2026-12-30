@@ -7,6 +7,7 @@
 #include <string>
 #include <utility>
 
+#include "simulation/common/mid360_scan_pattern.hpp"
 #include "simulation/common/volume_truth.hpp"
 
 #ifdef PURE_NAV_HAS_MUJOCO
@@ -107,11 +108,10 @@ namespace pure::simulation {
     if (std::abs(impl_->m->opt.timestep - impl_->config.step_size_s) > 1e-12) {
       mj_deleteModel(impl_->m);
       impl_->m = nullptr;
-      throw std::invalid_argument(
-          "MJCF timestep must match simulation config");
+      throw std::invalid_argument("MJCF timestep must match simulation config");
     }
-    impl_->chassis =
-        mj_name2id(impl_->m, mjOBJ_BODY, impl_->config.model.c_str());
+    impl_->chassis = mj_name2id(impl_->m, mjOBJ_BODY,
+                                impl_->config.model.c_str());
     if (impl_->chassis < 0) {
       mj_deleteModel(impl_->m);
       impl_->m = nullptr;
@@ -251,16 +251,54 @@ namespace pure::simulation {
     const core::Quaterniond q(quat[0], quat[1], quat[2], quat[3]);
     const core::Vec3d base{pos[0], pos[1], pos[2]};
     const core::Vec3d origin = base + q * impl_->lidar_local;
+    if (impl_->config.lidar_scan_pattern == "non_repetitive") {
+      constexpr double min_range = 0.1;
+      constexpr double max_range = 40.0;
+      Mid360ScanConfig pattern_cfg;
+      pattern_cfg.samples_per_frame = 5760;
+      scan.points.reserve(pattern_cfg.samples_per_frame);
+      for (std::size_t i = 0; i < pattern_cfg.samples_per_frame; ++i) {
+        const Mid360Ray ray = sampleMid360Ray(truth.time_s, i, pattern_cfg);
+        const core::Vec3d dir = q * mid360RayDirection(ray);
+        const core::Vec3d vec = dir * max_range;
+        const double pnt[3] = {origin.x(), origin.y(), origin.z()};
+        const double v[3] = {vec.x(), vec.y(), vec.z()};
+        int geom = -1;
+        const double x = castRay(impl_->m, impl_->d, pnt, v, impl_->chassis,
+                                 nullptr, &geom);
+        if (x < 0) {
+          continue;
+        }
+        const double distance = x * max_range;
+        if (distance < min_range || distance >= max_range) {
+          continue;
+        }
+        const core::Vec3d point = origin + x * vec;
+        core::LidarPoint p;
+        p.position = {static_cast<float>(point.x()),
+                      static_cast<float>(point.y()),
+                      static_cast<float>(point.z())};
+        p.intensity = 1.f;
+        p.offset_ns = ray.offset_ns;
+        scan.points.push_back(p);
+        if (nonstatic_returns && geom >= 0
+            && impl_->m->body_weldid[impl_->m->geom_bodyid[geom]] != 0) {
+          nonstatic_returns->points.push_back(p);
+        }
+      }
+      return scan;
+    }
     constexpr double range = 20.;
     const double pi = std::acos(-1.);
     for (int row = 0; row < 16; ++row) {
       const double elevation = (-30. + row * 3.) * pi / 180.;
       for (int col = 0; col < 360; ++col) {
         const double azimuth = col * pi / 180.;
-        const core::Vec3d dir = q * core::Vec3d(
-                                       std::cos(elevation) * std::cos(azimuth),
-                                       std::cos(elevation) * std::sin(azimuth),
-                                       std::sin(elevation));
+        const core::Vec3d dir = q
+                              * core::Vec3d(
+                                    std::cos(elevation) * std::cos(azimuth),
+                                    std::cos(elevation) * std::sin(azimuth),
+                                    std::sin(elevation));
         const core::Vec3d vec = dir * range;
         const double pnt[3] = {origin.x(), origin.y(), origin.z()};
         const double v[3] = {vec.x(), vec.y(), vec.z()};
@@ -309,9 +347,8 @@ namespace pure::simulation {
     double miny = center[1] - radius, maxy = center[1] + radius;
     double minz = center[2] - radius, maxz = center[2] + radius;
     if (!std::isfinite(minx) || !std::isfinite(maxx) || !std::isfinite(miny)
-        || !std::isfinite(maxy) || !std::isfinite(minz)
-        || !std::isfinite(maxz) || maxx <= minx || maxy <= miny
-        || maxz <= minz) {
+        || !std::isfinite(maxy) || !std::isfinite(minz) || !std::isfinite(maxz)
+        || maxx <= minx || maxy <= miny || maxz <= minz) {
       minx = miny = -8;
       maxx = maxy = 8;
       minz = -2;
@@ -324,8 +361,7 @@ namespace pure::simulation {
       throw std::runtime_error("static scene exceeds terrain sampling bounds");
     }
     g.cells.resize(g.width * g.height);
-    const double ground =
-        truth.pose.position.z() - impl_->config.base_height_m;
+    const double ground = truth.pose.position.z() - impl_->config.base_height_m;
     const double top_z = maxz + 1.;
     const double length = maxz - minz + 2.;
     for (std::size_t y = 0; y < g.height; ++y) {

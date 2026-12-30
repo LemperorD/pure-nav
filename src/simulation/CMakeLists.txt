@@ -28,7 +28,8 @@ add_library(pure_nav_simulation STATIC
     bridge/navigation_frames.cpp
     bridge/sentry_chassis_bridge.cpp
     bridge/sim_mcu.cpp
-    bridge/stuck_recovery.cpp)
+    bridge/stuck_recovery.cpp
+    common/mid360_scan_pattern.cpp)
 target_include_directories(pure_nav_simulation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(pure_nav_simulation PUBLIC pure_nav_core pure_nav_sentry_protocol PRIVATE pure_nav_config)
 target_compile_definitions(pure_nav_simulation PRIVATE

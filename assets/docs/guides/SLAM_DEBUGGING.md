@@ -330,6 +330,18 @@ out=$(mktemp -d)
 - 验证证据：`test_m_detector` 静态夹具 P95 从 3.19–3.23 ms 降至 0.78–0.80 ms，0.30 m 遮挡检出通过；`test_dynamic_pipeline` 覆盖 `kNone`/`kMDetector`/`kHybrid` 与单帧漏检保持；`test_log`、`test_ui_snapshot`、`ui_web`、`ui_web_client` 及全项目构建 `bash scripts/autoBuild.sh project --tests` 验证。
 - 遗留问题：本次 M-Detector 标定与 `kHybrid` 融合基于室内夹具与单元测试验证，实车 MID360 真实动态对抗场景下的召回/误报待后续录制实车 MCAP 后复核。
 
+### 2026-12-27 仿真 Mid-360 雷达改为非重复扫描（GPU / CPU / MuJoCo 统一接入）
+
+- 场景 / 版本：pure-nav `main`（基于 `e71c757`）；覆盖 `src/simulation/common/mid360_scan_pattern.{hpp,cpp}`、`lidar_projection.{hpp,cpp}`、`gazebo_sim.cpp`、`mujoco.cpp`、`scripts/simulation/arena.py`。
+- 现象：原 Gazebo/MuJoCo 仿真 Mid-360 采用规则等间隔水平机械扫描环（GPU `1875×32`/`900×32`、CPU `16×360`/`32×360`），每帧重复相同俯仰层，与真实 Livox Mid-360 非重复花瓣/螺旋扫描特性不符。
+- 排查路径与根因：Gazebo Sim 8 原生 `gpu_lidar` 输出的是固定角网格 `gz::msgs::LaserScan`；此前 `projectLidarScan()`、`GazeboSim::rawScan()` 及 CPU/MuJoCo 射线后端均直接按行列规则展开，缺少跨帧连续推进的双频不可通约棱镜扫描模型。
+- 修复或参数：
+  - 新增 `Mid360ScanConfig` 与 `sampleMid360Ray()`（水平 360°、俯仰 `[-7°, +52°]`，方位 373.29 Hz、俯仰 289.17 Hz、棱镜进动 19.73 Hz），按全局仿真时间连续推进相位，单帧 0.1 s 形成连续花瓣扫描线并携带逐点 `offset_ns`，多帧互补加密（1°×1° 视场覆盖率：0.1 s 约 45%、0.5 s 约 96%、1.0 s 达 99.8%）。
+  - 在 `SimulationConfig` 中新增 `lidar_scan_pattern`（默认 `non_repetitive`，可配置回退 `repetitive`）。
+  - GPU 路径在 `projectLidarScanNonRepetitive()` / `extractRawLidarScanNonRepetitive()` 中对球面深度图做保边 `1/r` 双线性插值（深度跳变处退回最近有效栅格，杜绝前景-背景飞点），并将 `arena.py` 交互深度图调整为 `450×64`（总 GPU 射线数不变、纵向分辨率提升 2 倍至 0.92°）；CPU 回退和 MuJoCo 后端直接沿非重复射线方向求交。
+- 验证证据：`simulation_lidar_projection`（验证视场边界、0.1 s→1.0 s 非重复覆盖率及 2 m/10 m 台阶零飞点）、`gazebosim_contracts`、`mujoco_contracts`、`gazebosim_navigation_arrival`、`guganav_asset_scenarios` 全部通过；实测 GPU Ogre2 渲染测试 `bin/test/test_gazebo_sensors` 通过。
+- 遗留问题：Gazebo 单帧 GPU 球面深度图仍属于瞬时快照（`instantaneous_scan=true`），尚未模拟真实 Mid-360 在 100 ms 窗口内随底盘高速小陀螺滚动采集导致的帧内运动畸变；高转速 LIO 抗畸变仍需以实车或分段子扫描数据复核。
+
 ### 2026-12-27 FAST-LIO2 去 ROS 依赖并注册为原生 SLAM 算法（`fastlio2`）
 
 - 场景 / 版本：pure-nav `main`（基于 `2366c95`）；覆盖 `src/navigation/slam/Fast-LIO2/`、`src/navigation/nav_common/slam/`、`config/slam/fastlio2.yaml`、`src/ui/web/{parameters,parameter_fields}.py` 及 SLAM/运行时/UI 测试。

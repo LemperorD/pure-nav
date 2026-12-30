@@ -107,6 +107,11 @@ namespace pure::simulation {
         || config.step_size_s > 0.1) {
       throw std::invalid_argument("step_size_s must be in [1e-6, 0.1]");
     }
+    if (config.lidar_scan_pattern != "non_repetitive"
+        && config.lidar_scan_pattern != "repetitive") {
+      throw std::invalid_argument(
+          "lidar_scan_pattern must be non_repetitive or repetitive");
+    }
     if (!std::isfinite(config.max_yaw_rate_rps)
         || config.max_yaw_rate_rps <= 0.0 || config.max_yaw_rate_rps > 30.0) {
       throw std::invalid_argument("max_yaw_rate_rps must be in (0, 30]");
@@ -120,7 +125,7 @@ namespace pure::simulation {
               {"version", "backend", "world", "model", "step_size_s",
                "base_height_m", "lidar_link", "chassis_link", "render_sensors",
                "navigation_envelope", "max_yaw_rate_rps", "scenario", "rotors",
-               "lidar_mount", "vehicle_frames"},
+               "lidar_mount", "lidar_scan_pattern", "vehicle_frames"},
               "simulation");
     cfg::version(root);
     const auto backend = cfg::value<std::string>(root, "backend");
@@ -152,6 +157,10 @@ namespace pure::simulation {
         throw std::invalid_argument(
             "simulation.lidar_mount must be chassis or gimbal");
       }
+    }
+    if (root["lidar_scan_pattern"]) {
+      config.lidar_scan_pattern = cfg::value<std::string>(root,
+                                                          "lidar_scan_pattern");
     }
     if (root["vehicle_frames"]) {
       config.vehicle_frames = cfg::resolve(
