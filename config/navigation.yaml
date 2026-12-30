@@ -35,9 +35,9 @@ backend: ""
 # 离线调试填 SLAM CLI 格式扫描文件；空列表表示使用 backend 提供实时输入
 scans: []
 
-# 导航进程直接创建 MID360 输入，读取 driver/livox.yaml 的共享内存参数；
+# 导航进程从 /pure_nav_livox 共享内存读取 MID360 数据，不直接打开设备；
+# 需要 driver 进程的 modules 包含 livox 来生产该共享内存。
 # 使用 MID360 内置 IMU，LIO 内部 base 为 IMU 坐标系（不是底盘中心）。
-# driver.yaml 不要同时启用 livox，避免重复打开设备。
 input:
   type: livox
   driver_config: driver/livox.yaml

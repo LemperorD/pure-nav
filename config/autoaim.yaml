@@ -6,6 +6,7 @@ algorithms:
   gimbal: gimbal                    # gimbal 几何角度 / gimbal_pid PID / gimbal_mpc MPC / gimbal_ballistic 弹道与发射许可
 # 可选设备后端动态库；提供图像、标定、同步观察者与云台输出。
 # 与导航后端互斥，导出 pure_nav_create_autoaim_backend / destroy。
+# 实车运行必须在下面填写后端库路径；留空启动会直接报错。
 backend: ""
 
 # 四路预测始终更新，输出由设备 AutoAimInput.mode 显式选择。

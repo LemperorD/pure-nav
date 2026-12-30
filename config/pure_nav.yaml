@@ -1,5 +1,7 @@
 # 实机进程组。Gazebo 导航仿真从 scripts/runSimulation.sh 启动。
 # 进程与参数文件对应关系见 config/README.md。
+# 自瞄默认启用，但必须在 config/autoaim.yaml 配置实车设备后端动态库；
+# 未接自瞄硬件时可把 auto_aim.enabled 改为 false。
 
 processes:
   - name: driver
@@ -11,7 +13,7 @@ processes:
     executable: pure_nav_navigation_process
     config: navigation.yaml
   - name: auto_aim
-    enabled: false  # 实时运行需要相机与云台后端
+    enabled: true
     executable: pure_nav_auto_aim_process
     config: autoaim.yaml
   - name: ui

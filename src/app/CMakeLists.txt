@@ -237,3 +237,19 @@ endif()
 if(PURE_NAV_HAS_MUJOCO AND TARGET pure_nav_planner AND TARGET pure_nav_slam)
     add_subdirectory(../simulation/sentry sentry)
 endif()
+
+if(PURE_NAV_BUILD_TESTS
+   AND TARGET pure_nav_driver_process
+   AND TARGET pure_nav_navigation_process
+   AND TARGET pure_nav_auto_aim_process
+   AND TARGET pure_nav_sim_navigation)
+    add_test(NAME app_default_configs COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/app_common/test/test_default_configs.py
+        $<TARGET_FILE:pure_nav>
+        $<TARGET_FILE:pure_nav_driver_process>
+        $<TARGET_FILE:pure_nav_navigation_process>
+        $<TARGET_FILE:pure_nav_auto_aim_process>
+        $<TARGET_FILE:pure_nav_ui_process>
+        $<TARGET_FILE:pure_nav_sim_navigation>)
+    set_tests_properties(app_default_configs PROPERTIES TIMEOUT 120)
+endif()

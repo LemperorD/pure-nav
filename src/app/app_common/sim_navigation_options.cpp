@@ -9,7 +9,7 @@
 
 namespace pure::app {
   namespace {
-    void printUsage() {
+    void printUsage(const std::filesystem::path& default_config) {
       std::cout
           << "Usage: pure_nav_sim_navigation [--config simulation.yaml] "
              "[--snapshot FILE] [--autoaim-config FILE] [--autoaim-snapshot "
@@ -31,7 +31,8 @@ namespace pure::app {
              "[--record-event-hold SECONDS] "
              "[--capture DIR] [--capture-label NAME] [--capture-warmup S] "
              "[--ego-pattern none|spin|translate_spin] [--ego-speed MPS] "
-             "[--dynamic-config FILE]\n";
+             "[--dynamic-config FILE]\n"
+          << "Default config: " << default_config.string() << '\n';
     }
 
     void applyRuntimeYaml(const YAML::Node& runtime,
@@ -110,7 +111,7 @@ namespace pure::app {
     for (int i = 1; i < argc; ++i) {
       const std::string arg = argv[i];
       if (arg == "--help") {
-        printUsage();
+        printUsage(default_config);
         o.help = true;
         return o;
       }

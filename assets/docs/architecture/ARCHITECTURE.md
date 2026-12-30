@@ -19,7 +19,7 @@
 | `bin/pure_nav` | `config/pure_nav.yaml` | 进程组管理器：负责按配置拉起、监测和优雅退出子进程，自身不跑算法 |
 | `bin/pure_nav_driver_process` | `config/driver.yaml` | 独占物理传感器（Livox 雷达、海康相机、串口），只做采集、打包与协议收发，**不写任何业务算法** |
 | `bin/pure_nav_navigation_process` | `config/navigation.yaml` | 导航主进程：遥控建图或自主闭环（定位、地形感知、决策、全局/局部规划、底盘控制与可选 MCAP 录包） |
-| `bin/pure_nav_auto_aim_process` | `config/autoaim.yaml` | 自瞄主进程：目标检测、PnP 几何估计、目标跟踪预测与云台解算（默认未在总配置启用，需接实车设备后端） |
+| `bin/pure_nav_auto_aim_process` | `config/autoaim.yaml` | 自瞄主进程：目标检测、PnP 几何估计、目标跟踪预测与云台解算（默认在总配置启用，但需在 `config/autoaim.yaml` 配置实车设备后端） |
 | `bin/pure_nav_ui_process` | `config/ui.yaml` | 可视化与参数工作台：启动 Web（导航 8080 / 自瞄 8081）和可选 Pangolin 三维界面；只读快照，崩溃绝不影响控制 |
 | `bin/pure_nav_sim_navigation` | `config/simulation.yaml` | 独立仿真入口：在单进程内直接驱动 Gazebo Sim / MuJoCo 物理引擎、导航规划控制工厂与虚拟相机自瞄 |
 

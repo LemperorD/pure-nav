@@ -22,7 +22,7 @@
 | **规划 Planner** | `grid_esdf_ego` | `grid_esdf_minco`、`grid_esdf_minco_opt`、`grid_esdf_mppi`、`grid_esdf_neupan`、`astar`、`astar_bspline`、`jps`、`jps_bspline` | `config/navigation.yaml` → `algorithms.planner`；`config/simulation.yaml` `runtime.planner` |
 | **底盘控制 Controller** | 仿真 `mpc` / 实车 `omni_pid` | `mpc`（acados + HPIPM）、`omni_pid` | `config/navigation.yaml` → `algorithms.controller` |
 | **动态障碍感知** | `hybrid`（M-Detector + 聚类融合） | `cluster_tracker`、`m_detector` | `config/navigation.yaml` → `algorithms.dynamic_obstacles` |
-| **自瞄检测/预测/云台** | `onnxruntime` + `vehicle_ekf` + `gimbal`（`pure_nav.yaml` 默认关闭自瞄进程） | `color_detector`、`cuda`（TensorRT）、`openvino`；`constant_velocity`（含雷达辅助速度保持）、`outpost`、`rune_small`、`rune_large`；`gimbal_pid`、`gimbal_mpc`、`gimbal_ballistic` | `config/autoaim.yaml`、`config/pure_nav.yaml` |
+| **自瞄检测/预测/云台** | `onnxruntime` + `vehicle_ekf` + `gimbal`（`pure_nav.yaml` 默认启用自瞄进程，需在 `config/autoaim.yaml` 配置设备后端） | `color_detector`、`cuda`（TensorRT）、`openvino`；`constant_velocity`（含雷达辅助速度保持）、`outpost`、`rune_small`、`rune_large`；`gimbal_pid`、`gimbal_mpc`、`gimbal_ballistic` | `config/autoaim.yaml`、`config/pure_nav.yaml` |
 | **仿真后端** | `gazebosim`（Gazebo Harmonic） | `mujoco`、`classic`（Gazebo Classic），以及独立哨兵双通道动力学工具 `bin/pure_nav_sentry` | `config/simulation/*.yaml`、`scripts/runSimulation.sh` |
 | **自动录包 & 标定工具** | 录包默认注释关闭；标定为独立 CLI | `pure_nav_recording`（MCAP 自动录包）、`bin/tools/imu_calibration_cli`、`bin/tools/pure_nav_dynamic_replay`、`bin/tools/pure_nav_slam_cli` | `config/navigation.yaml` `recording:` 段；`bin/tools/` |
 

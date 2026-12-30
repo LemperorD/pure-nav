@@ -13,9 +13,15 @@
 |---|---|
 | `config/pure_nav.yaml` | 实机进程启用、可执行文件、各进程配置 |
 | `config/navigation.yaml` | 建图/导航模式、算法选择、地图与回放数据、后端库、调试快照和[自动录包](RECORDING_AND_PROFILING.md) |
-| `config/driver.yaml` | 驱动进程启用的模块；默认 `[hik]`，MID360 由 `navigation.yaml` 的 `input` 接入 |
+| `config/driver.yaml` | 驱动进程启用的模块；默认 `[livox, serial, hik]`，Livox 数据由 driver 进程生产、导航进程消费共享内存 |
 | `config/autoaim.yaml` | 自瞄算法、运行模式与设备后端选择 |
 | `config/ui.yaml` | Pangolin 与 Web 同时运行的开关、共用快照和局域网监听地址，见 [UI 说明](../../../src/ui/README.md) |
+
+所有进程入口和仿真入口都内置默认 YAML，无参数启动时直接加载；`--config FILE`
+仅用于覆盖，`--help` 输出实际默认路径。算法和模块工厂在创建时读取模块自带的
+默认参数文件，导航 worker 线程不再各自维护一套 YAML，调度参数见
+`config/navigation.yaml` 的 `scheduling`，其余线程参数来自模块默认配置。
+完整默认路径表见 [参数目录索引](../../../config/README.md#默认参数加载)。
 
 导航模式先按[建图 / 导航与半自主 / 自主](../navigation/NAVIGATION_OVERVIEW.md#navigation-modes)理解。`motion: autonomous` 是规划控制闭环开关，也用于人工目标的半自主调试；目标由 Web 还是裁判决策产生是另一件事。
 
@@ -128,6 +134,8 @@ Gazebo 导航仿真由 `bash scripts/runSimulation.sh` 启动。自定义总入�
 该进程和实机导航之间的数据适配由自定义后端提供。
 默认场景是 `config/simulation.yaml`，其他后端为
 `config/simulation/classic.yaml`、`ignition.yaml` 和 `mujoco.yaml`。
-当前自瞄进程已有实现，但默认未启用，实时运行还需要相机与云台设备后端；
-UI 的 Web 与三维界面按自身配置启用。首次运行分别参见
+当前自瞄进程默认启用，但实时运行需要相机与云台设备后端：先在
+`config/autoaim.yaml` 填写 `backend` 动态库；未接自瞄或缺少后端时把
+`config/pure_nav.yaml` 的 `auto_aim.enabled` 改为 `false`。UI 的 Web 与三维
+界面按自身配置启用。首次运行分别参见
 [仿真上手](../getting-started/SIMULATION_QUICK_START.md)和[实车上手](../getting-started/HARDWARE_QUICK_START.md)。

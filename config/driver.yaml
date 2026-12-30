@@ -1,3 +1,4 @@
 # 只选择驱动进程启用的模块，不配置模块参数文件路径。
-# 默认总入口只启用海康相机；MID360 由 navigation.yaml 的 input 自行接入。
-modules: [hik]
+# 实车默认同时启用 Livox 雷达、底盘串口和海康相机。
+# 导航进程通过 /pure_nav_livox 共享内存消费 Livox 数据，不直接打开设备。
+modules: [livox, serial, hik]
