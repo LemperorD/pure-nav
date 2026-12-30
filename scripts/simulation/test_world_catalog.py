@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify discovery, include expansion and generation for all 13 worlds."""
+"""Verify discovery, include expansion, generation and UC rotating targets."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -14,13 +14,10 @@ sys.path.insert(0, str(ROOT / 'scripts/simulation'))
 
 import armor_materials  # noqa: E402
 import prepareGuganavSimulation as prepare  # noqa: E402
+import rotating_targets  # noqa: E402
 import world_catalog  # noqa: E402
 
-EXPECTED = {
-    'empty', 'room_207', 'rmul_2024', 'rmul_2025', 'rmul_2026',
-    'rmul_2027', 'rmuc_2024', 'rmuc_2025', 'rmuc_2026',
-    'rmuc2027_official', 'rmul_2026_embedded', 'default', 'ignition',
-}
+EXPECTED = {'rmul_2026', 'rmuc_2026', 'rmuc2027_official'}
 
 
 def main():
@@ -36,7 +33,7 @@ def main():
             assert bars[0].findtext('geometry/mesh/uri').endswith('/small_armor_light_bar.dae')
     specs = world_catalog.discover_worlds(ROOT)
     assert set(specs) == EXPECTED, sorted(specs)
-    assert len(specs) == 13
+    assert len(specs) == 3
     for name, spec in specs.items():
         assert spec.source.is_file(), spec
         world = world_catalog.load_world(spec)
@@ -58,10 +55,9 @@ def main():
             for key in ('ego', 'enemy', 'outpost', 'rune'):
                 assert len(block[key]) == 6, (name, team, key)
             assert block['source'], (name, team)
-    # Empty fixture values must not be blindly copied to every arena.
     non_empty_ego = {tuple(anchors['worlds'][name]['red']['ego'])
-                     for name in EXPECTED - {'empty', 'default', 'ignition'}}
-    assert len(non_empty_ego) > 1
+                     for name in EXPECTED}
+    assert len(non_empty_ego) == len(EXPECTED)
 
     # Official static outpost armor replacement and base armor retention.
     assert len(specs['rmuc2027_official'].replace_models) == 6
@@ -78,7 +74,7 @@ def main():
                 root = ET.parse(output.with_suffix('.sdf')).getroot()
                 world = root.find('world')
                 assert world is not None
-                assert world.find("scene/ambient").text is not None
+                assert world.find('scene/ambient').text is not None
                 model = world.find(f"model[@name='{team}_standard_robot1']")
                 assert model is not None
                 # Team light bar material and official sticker references.
@@ -99,26 +95,38 @@ def main():
                 assert world.find(".//visual[@name='autoaim_calibration_armor']"
                                   ) is None
 
-        official = prepare.prepare(
-            'rmuc2027_official', 'lidar_chassis_robot', 'red',
-            directory / 'official_outpost.yaml', outpost=True, rune=True)
-        world = ET.parse(official.with_suffix('.sdf')).getroot().find('world')
-        names = {model.get('name') for model in world.findall('model')}
-        assert 'pn_outpost_red' in names and 'pn_outpost_blue' in names
-        assert 'pn_rune' in names
-        assert not any('outpost_armor_' in name for name in names)
-        # Base armors stay in the official arena.
-        assert sum('base_armor_' in name for name in names) == 6
-        config = yaml.safe_load(official.read_text())
-        assert len(config['rotors']) == 3
+        # Verify both UC arenas mount dual rotating outposts + dual rotating runes.
+        for uc_world in ('rmuc_2026', 'rmuc2027_official'):
+            uc_cfg = prepare.prepare(
+                uc_world, 'lidar_chassis_robot', 'red',
+                directory / f'{uc_world}_rotors.yaml',
+                outpost=True, rune=True)
+            world = ET.parse(uc_cfg.with_suffix('.sdf')).getroot().find('world')
+            names = {model.get('name') for model in world.findall('model')}
+            expected_rotors = {
+                'pn_outpost_red', 'pn_outpost_blue',
+                'pn_rune_red', 'pn_rune_blue',
+            }
+            assert expected_rotors.issubset(names), (uc_world, sorted(names))
+            assert 'pn_rune_pylon' in names
+            config = yaml.safe_load(uc_cfg.read_text())
+            rotor_models = {r['model_name'] for r in config['rotors']}
+            assert rotor_models == expected_rotors, (uc_world, rotor_models)
+            if uc_world == 'rmuc2027_official':
+                assert not any('outpost_armor_' in n for n in names)
+                # Base armors stay in the official arena.
+                assert sum('base_armor_' in n for n in names) == 6
+                field_model = world.find("model[@name='rmuc2027_official']")
+                link_names = {link.get('name') for link in field_model.findall('link')}
+                assert not (link_names & rotating_targets.OFFICIAL_STATIC_OUTPOST_LINKS)
+                assert not (link_names & rotating_targets.OFFICIAL_STATIC_RUNE_LINKS)
 
         explicit = prepare.prepare(
-            'empty', 'lidar_chassis_robot', 'blue',
+            'rmul_2026', 'lidar_chassis_robot', 'blue',
             directory / 'calibration.yaml', target_robot=True,
             calibration_plate=True)
         world = ET.parse(explicit.with_suffix('.sdf')).getroot().find('world')
-        plate = world.find(
-            ".//visual[@name='autoaim_calibration_armor']")
+        plate = world.find(".//visual[@name='autoaim_calibration_armor']")
         assert plate is not None
         target = world.find("model[@name='autoaim_target_robot']")
         assert target is not None
@@ -131,11 +139,10 @@ def main():
 
         # Default target robot has no calibration plate.
         plain = prepare.prepare(
-            'empty', 'lidar_chassis_robot', 'red',
+            'rmul_2026', 'lidar_chassis_robot', 'red',
             directory / 'plain_target.yaml', target_robot=True)
         world = ET.parse(plain.with_suffix('.sdf')).getroot().find('world')
-        assert world.find(".//visual[@name='autoaim_calibration_armor']"
-                          ) is None
+        assert world.find(".//visual[@name='autoaim_calibration_armor']") is None
 
         # Idempotent team material application and large_num2 avoidance.
         for name in prepare.ROBOT_NAMES:
@@ -154,8 +161,8 @@ def main():
         assert (prepare.ASSETS / 'models' /
                 uri.removeprefix('model://')).is_file()
 
-    print(f'world_catalog: {len(specs)} worlds discovered and generated; '
-          'official outpost replacement verified.')
+    print(f'world_catalog: {len(specs)} official worlds verified; '
+          'UC dual rotating outposts and dual rotating runes verified.')
 
 
 if __name__ == '__main__':

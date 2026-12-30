@@ -19,7 +19,9 @@ from armor_materials import (apply_calibration_plate, apply_team,
                              remove_calibration_plate, validate_sticker_references)
 from prepareGuganavVisuals import visual_uri
 from rotating_targets import (extract_official_outposts, inject_outpost,
-                              inject_rune, outpost_height_offsets,
+                              inject_rune, inject_static_pillar,
+                              outpost_height_offsets,
+                              strip_official_static_targets,
                               OUTPOST_RADIUS_M, OUTPOST_SPEED_RADPS,
                               RUNE_SMALL_SPEED_RADPS, write_model_files)
 import world_catalog
@@ -604,15 +606,35 @@ def prepare(world_name, robot_name, team, output, render_sensors=False,
 
     outpost_team_value = outpost_team or opponent
     if outpost:
-        if world_name == 'rmuc2027_official' and spec.adapter == 'official':
+        if world_name == 'rmuc2027_official' and spec.adapter == 'official' \
+                and outpost_anchor is None:
             extracted = extract_official_outposts(world)
+            strip_official_static_targets(world, strip_outpost=True)
             for fit_team, fit in extracted.items():
                 name = f'pn_outpost_{fit_team}'
                 cx, cy, cz = fit['center']
-                model = inject_outpost(
+                # Clean static pedestal from floor (0.34 m) up to 1.12 m,
+                # keeping >= 17 cm vertical clearance under rotating armors.
+                inject_static_pillar(
+                    world, f'{name}_pedestal', cx, cy, 0.34, 1.12, radius=0.20)
+                inject_outpost(
                     world, name, (cx, cy, cz, 0, 0, 0), team=fit_team,
                     height_offsets=fit['heights'], radius=fit['radius'],
                     initial_phase_rad=fit['phase0'])
+                rotors.append(_make_rotor_config(
+                    'outpost', name, constant_speed=OUTPOST_SPEED_RADPS,
+                    direction=outpost_direction))
+        elif world_name == 'rmuc_2026' and outpost_anchor is None:
+            # Both red and blue outposts on the carved RMUC 2026 arena rotate
+            # above their intact static pedestals (carved above z=1.63 m).
+            uc_outposts = (
+                ('red', (3.063, 3.876, 1.88, 0.0, 0.0, 0.0)),
+                ('blue', (-3.063, -3.850, 1.88, 0.0, 0.0, 0.0)),
+            )
+            for fit_team, pose in uc_outposts:
+                name = f'pn_outpost_{fit_team}'
+                inject_outpost(world, name, pose, team=fit_team,
+                               height_mode=outpost_height_mode)
                 rotors.append(_make_rotor_config(
                     'outpost', name, constant_speed=OUTPOST_SPEED_RADPS,
                     direction=outpost_direction))
@@ -628,23 +650,49 @@ def prepare(world_name, robot_name, team, output, render_sensors=False,
 
     rune_team_value = rune_team or opponent
     if rune:
-        pose = list(rune_anchor) if rune_anchor is not None else \
-            _anchor(world_name, team, 'rune')
-        name = 'pn_rune'
-        inject_rune(world, name, pose, team=rune_team_value,
-                    blade_states=rune_blade_states)
-        if rune_mode == 'small':
-            rotors.append(_make_rotor_config(
-                'rune_small', name,
-                constant_speed=RUNE_SMALL_SPEED_RADPS,
-                direction=rune_direction))
-        elif rune_mode == 'large':
-            rotors.append(_make_rotor_config(
-                'rune_large', name, direction=rune_direction,
-                amplitude=rune_amplitude, frequency=rune_frequency,
-                phase=rune_phase))
+        def _append_rune_rotor(model_name):
+            if rune_mode == 'small':
+                rotors.append(_make_rotor_config(
+                    'rune_small', model_name,
+                    constant_speed=RUNE_SMALL_SPEED_RADPS,
+                    direction=rune_direction))
+            elif rune_mode == 'large':
+                rotors.append(_make_rotor_config(
+                    'rune_large', model_name, direction=rune_direction,
+                    amplitude=rune_amplitude, frequency=rune_frequency,
+                    phase=rune_phase))
+            else:
+                raise ValueError('rune_mode must be small or large')
+
+        if world_name in ('rmuc2027_official', 'rmuc_2026') \
+                and rune_anchor is None:
+            if world_name == 'rmuc2027_official':
+                strip_official_static_targets(world, strip_rune=True)
+                inject_static_pillar(
+                    world, 'pn_rune_pylon', 0.0, 0.0, 0.20, 2.70, radius=0.11)
+                uc_runes = (
+                    ('red', (-0.25, 0.25, 2.60, 0.0, 0.0, 2.3561945)),
+                    ('blue', (0.25, -0.25, 2.60, 0.0, 0.0, -0.7853982)),
+                )
+            else:
+                inject_static_pillar(
+                    world, 'pn_rune_pylon', 0.0, 0.0, 0.40, 3.05, radius=0.11)
+                uc_runes = (
+                    ('red', (0.25, -0.25, 3.00, 0.0, 0.0, -0.7853982)),
+                    ('blue', (-0.25, 0.25, 3.00, 0.0, 0.0, 2.3561945)),
+                )
+            for r_team, pose in uc_runes:
+                name = f'pn_rune_{r_team}'
+                inject_rune(world, name, pose, team=r_team,
+                            blade_states=rune_blade_states)
+                _append_rune_rotor(name)
         else:
-            raise ValueError('rune_mode must be small or large')
+            pose = list(rune_anchor) if rune_anchor is not None else \
+                _anchor(world_name, team, 'rune')
+            name = 'pn_rune'
+            inject_rune(world, name, pose, team=rune_team_value,
+                        blade_states=rune_blade_states)
+            _append_rune_rotor(name)
 
     world_path = output.with_suffix('.sdf')
     root = ET.Element('sdf', version='1.7')

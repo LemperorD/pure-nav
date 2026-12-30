@@ -29,9 +29,7 @@ import score_vision as score  # noqa: E402
 EXPERIMENT_ID = 'vision_sim_20261226'
 BINARY = ROOT / 'bin/pure_nav_sim_navigation'
 WORLD_ORDER = [
-    'empty', 'room_207', 'rmul_2024', 'rmul_2025', 'rmul_2026',
-    'rmul_2027', 'rmuc_2024', 'rmuc_2025', 'rmuc_2026',
-    'rmuc2027_official', 'rmul_2026_embedded', 'default', 'ignition',
+    'rmul_2026', 'rmuc_2026', 'rmuc2027_official',
 ]
 
 
@@ -335,10 +333,10 @@ def run_vehicle(output_root, reports):
             log_dir = logs / case
             log_dir.mkdir(parents=True, exist_ok=True)
             config = prepare.prepare(
-                'empty', 'lidar_chassis_robot', player,
+                'rmul_2026', 'lidar_chassis_robot', player,
                 case_dir / 'simulation.yaml', render_sensors=True,
                 target_robot=True, target_distance=distance)
-            spawn = prepare._spawn_for('empty', player)
+            spawn = prepare._spawn_for('rmul_2026', player)
             yaw = float(spawn['yaw'])
             tx = float(spawn['x_pose']) + distance * math.cos(yaw)
             ty = float(spawn['y_pose']) + distance * math.sin(yaw)
@@ -436,7 +434,7 @@ def run_outpost(output_root, reports):
             log_dir = logs / case
             log_dir.mkdir(parents=True, exist_ok=True)
             config = prepare.prepare(
-                'empty', 'lidar_chassis_robot', 'red',
+                'rmul_2026', 'lidar_chassis_robot', 'red',
                 case_dir / 'simulation.yaml', render_sensors=True,
                 outpost=True, outpost_height_mode=height_mode,
                 outpost_team='blue', outpost_direction=direction,
@@ -575,7 +573,7 @@ def run_rune(output_root, reports):
         log_dir = logs / case
         log_dir.mkdir(parents=True, exist_ok=True)
         config = prepare.prepare(
-            'empty', 'lidar_chassis_robot', 'red',
+            'rmul_2026', 'lidar_chassis_robot', 'red',
             case_dir / 'simulation.yaml', render_sensors=True,
             rune=True, rune_team='blue',
             rune_anchor=[4.5, 0.0, 0.88, 0.0, 0.0, math.pi],

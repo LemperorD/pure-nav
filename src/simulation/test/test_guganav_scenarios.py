@@ -33,7 +33,7 @@ def pgm_size(path):
 with tempfile.TemporaryDirectory(prefix='pure-nav-guganav-') as directory:
     directory = Path(directory)
     default = prepare.prepare('rmul_2026', 'lidar_chassis_robot', 'red', directory / 'sim.yaml')
-    assert default.with_suffix('.sdf').read_bytes() == (ROOT / 'assets/simulation/worlds/rmul_2026.sdf').read_bytes()
+    assert default.with_suffix('.sdf').read_bytes() == (ROOT / 'assets/simulation/fixtures/rmul_2026.sdf').read_bytes()
     # Check all combinations and both team spawn choices without launching ROS.
     for world in prepare.WORLD_NAMES:
         for robot in prepare.ROBOT_NAMES:

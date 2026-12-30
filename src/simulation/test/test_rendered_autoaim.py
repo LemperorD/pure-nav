@@ -18,7 +18,7 @@ from prepareGuganavSimulation import prepare
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('binary')
-    parser.add_argument('--world',default='empty')
+    parser.add_argument('--world',default='rmul_2026')
     parser.add_argument('--output',type=Path)
     args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='pure-nav-rendered-aim-') as temp:

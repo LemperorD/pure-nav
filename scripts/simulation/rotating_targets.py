@@ -625,6 +625,52 @@ def extract_official_outposts(world: ET.Element):
     return result
 
 
+OFFICIAL_STATIC_OUTPOST_LINKS = frozenset({'cad_13', 'cad_14', 'cad_15', 'cad_16'})
+OFFICIAL_STATIC_RUNE_LINKS = frozenset({'cad_2', 'cad_3'})
+
+
+def strip_official_static_targets(world: ET.Element, *,
+                                  strip_outpost: bool = False,
+                                  strip_rune: bool = False) -> list[str]:
+    """Remove frozen static outpost/rune CAD links from rmuc2027_official."""
+    targets = set()
+    if strip_outpost:
+        targets |= OFFICIAL_STATIC_OUTPOST_LINKS
+    if strip_rune:
+        targets |= OFFICIAL_STATIC_RUNE_LINKS
+    if not targets:
+        return []
+    removed = []
+    for model in world.findall('model'):
+        if model.get('name') != 'rmuc2027_official':
+            continue
+        for link in list(model.findall('link')):
+            name = link.get('name', '')
+            if name in targets:
+                model.remove(link)
+                removed.append(name)
+    return removed
+
+
+def inject_static_pillar(world: ET.Element, name: str, x: float, y: float,
+                         z_bottom: float, z_top: float,
+                         radius: float = 0.14) -> ET.Element:
+    """Add a clean static support column beneath rotating UC mechanisms."""
+    length = max(0.05, float(z_top) - float(z_bottom))
+    zc = 0.5 * (float(z_bottom) + float(z_top))
+    model = ET.SubElement(world, 'model', name=name)
+    _child(model, 'static', 'true')
+    _pose(model, (x, y, zc, 0, 0, 0))
+    link = ET.SubElement(model, 'link', name='pillar')
+    _cylinder_collision(link, 'collision', (0, 0, 0, 0, 0, 0), radius, length)
+    _cylinder_visual(link, 'visual', (0, 0, 0, 0, 0, 0), radius, length, {
+        'ambient': '0.16 0.17 0.20 1',
+        'diffuse': '0.24 0.26 0.30 1',
+        'specular': '0.20 0.20 0.22 1',
+    })
+    return model
+
+
 if __name__ == '__main__':
     write_model_files()
     print('Wrote pn_outpost and pn_rune model definitions')

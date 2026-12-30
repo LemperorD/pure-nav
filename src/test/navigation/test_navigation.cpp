@@ -110,15 +110,15 @@ TEST(Navigation, GameGateStaleAndMissingScan) {
 #include <filesystem>
 #include <fstream>
 TEST(MapIO, OriginalMapAndOrigin) {
-    auto map = loadMap(std::string(PURE_NAV_SOURCE_DIR)
-                       + "/assets/simulation/maps/rmul_2025.yaml");
-    EXPECT_NEAR(map.resolution, .05, 1e-9);
-    EXPECT_NEAR(map.origin_x, -1.25, 1e-9);
-    EXPECT_NEAR(map.origin_y, -7.55, 1e-9);
-    const auto center = map.center(3, 7);
-    EXPECT_EQ(map.cellX(center.x), 3);
-    EXPECT_EQ(map.cellY(center.y), 7);
-    EXPECT_TRUE(map.blocked(map.origin_x - .01, map.origin_y));
+  auto map = loadMap(std::string(PURE_NAV_SOURCE_DIR)
+                     + "/assets/simulation/maps/rmul_2026.yaml");
+  EXPECT_NEAR(map.resolution, .05, 1e-9);
+  EXPECT_NEAR(map.origin_x, -6.05, 1e-9);
+  EXPECT_NEAR(map.origin_y, -4.5, 1e-9);
+  const auto center = map.center(3, 7);
+  EXPECT_EQ(map.cellX(center.x), 3);
+  EXPECT_EQ(map.cellY(center.y), 7);
+  EXPECT_TRUE(map.blocked(map.origin_x - .01, map.origin_y));
 }
 TEST(MapIO, PixelOrientationUnknownAndTruncation) {
     auto dir = std::filesystem::temp_directory_path() / "pure_nav_map_test";

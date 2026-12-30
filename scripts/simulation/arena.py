@@ -25,7 +25,10 @@ def save_yaml(path, values):
 
 
 def map_bundle(field, directory):
-    """Sample the static field STL in the same world frame as the PGM."""
+    """Sample the static field STL in the same world frame as the PGM when available."""
+    if not field.get('grid') or not field.get('mesh'):
+        return dict(grid=None, pointcloud=None, frame='world',
+                    points=0, bounds_xy=None)
     grid = ASSETS / field['grid']
     meta = yaml.safe_load(grid.read_text())
     from PIL import Image
@@ -49,8 +52,10 @@ def map_bundle(field, directory):
     cloud = np.concatenate(samples).astype('<f4')
     origin = np.array(meta['origin'][:2])
     end = origin + meta['resolution'] * np.array(raster.shape[::-1])
+    # Allow outer perimeter wall thickness on full-size RMUC STL meshes.
+    bound_tol = max(1.0, 2 * meta['resolution'])
     if max(abs(cloud[:, :2].min(0)-origin).max(),
-           abs(cloud[:, :2].max(0)-end).max()) > 2 * meta['resolution']:
+           abs(cloud[:, :2].max(0)-end).max()) > bound_tol:
         raise ValueError('world and occupancy grid bounds disagree')
     for key in ('spawn', 'goal'):
         x, y = np.floor((field[key][:2] - origin)/meta['resolution']).astype(int)
@@ -184,7 +189,8 @@ def generate(settings, directory, render=True, record=False):
     elif settings['backend'] == 'gazebosim':
         sim.prepare(settings['world'], vehicle, 'red', output,
                     render_sensors=render, lidar_mount=mount, outpost=True,
-                    rune=True, outpost_anchor=field['outpost'], rune_anchor=field['rune'])
+                    rune=True, outpost_anchor=field.get('outpost'),
+                    rune_anchor=field.get('rune'))
         config = yaml.safe_load(output.read_text())
         tree = ET.parse(output.with_suffix('.sdf'))
         world = tree.find('world')
@@ -202,8 +208,35 @@ def generate(settings, directory, render=True, record=False):
         if record:
             cameras(world, ego, field)
         else:
-            ET.SubElement(ego.find(".//sensor[@type='camera']"), 'topic').text = (
+            cam_sensor = ego.find(".//sensor[@type='camera']")
+            ET.SubElement(cam_sensor, 'topic').text = (
                 f"/model/{config['model']}/camera/image")
+            # 交互调试模式下将相机与激光采样对齐算法实际输入（640x480@15Hz、900x32@10Hz），
+            # 显著降低 Ogre2 渲染与 ROG-Map 射线计算负载，录像模式保持原高分辨率。
+            cam_rate = cam_sensor.find('update_rate')
+            if cam_rate is not None:
+                cam_rate.text = '15'
+            cam_img = cam_sensor.find('camera/image')
+            if cam_img is not None:
+                w = cam_img.find('width')
+                h = cam_img.find('height')
+                if w is not None:
+                    w.text = '640'
+                if h is not None:
+                    h.text = '480'
+            lidar_sensor = ego.find(".//sensor[@type='gpu_lidar']")
+            if lidar_sensor is not None:
+                l_rate = lidar_sensor.find('update_rate')
+                if l_rate is not None:
+                    l_rate.text = '10.0'
+                # 450x64 球面深度图（与 900x32 等射线数）提供 0.92° 纵向分辨率，
+                # 供 Mid-360 非重复花瓣轨迹做保边插值而不增加 Ogre2 GPU 渲染负担。
+                h_samples = lidar_sensor.find('ray/scan/horizontal/samples')
+                if h_samples is not None:
+                    h_samples.text = '450'
+                v_samples = lidar_sensor.find('ray/scan/vertical/samples')
+                if v_samples is not None:
+                    v_samples.text = '64'
         if settings.get('gate'):
             add_gate(world, ego, field['clearance_m'])
         style_field(world)
@@ -327,6 +360,7 @@ def main():
     parser.add_argument('--seed', type=int)
     parser.add_argument('--gui', action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument('--rviz', action=argparse.BooleanOptionalAction, default=False)
+    parser.add_argument('--ros2-bridge', action=argparse.BooleanOptionalAction, default=False)
     parser.add_argument('--gate', action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument('--duck', action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument('--no-autoaim', action='store_true')
@@ -365,9 +399,11 @@ def main():
     if settings['duck']:
         cmd += ['--gimbal-mode', 'duck']
     web = ['python3', str(ROOT/'src/ui/web/server.py'), '--snapshot',
-           str(directory/'navigation.json'), '--prior-map', str(ASSETS/field['grid']),
+           str(directory/'navigation.json'),
            '--host', os.getenv('PURE_NAV_SIM_HOST', '127.0.0.1'),
            '--port', os.getenv('PURE_NAV_SIM_PORT', '8080')]
+    if field.get('grid'):
+        web += ['--prior-map', str(ASSETS/field['grid'])]
     if vision:
         aim = ['--autoaim-snapshot', str(directory/'autoaim.json')]
         cmd += aim + ['--autoaim-config', str(ROOT/'config/simulation/vision_rendered.yaml'),
@@ -379,33 +415,64 @@ def main():
     if args.video_dir:
         world = ET.parse(output.with_suffix('.sdf')).find('world')
         recorder = Cameras(directory, yaml.safe_load(output.read_text())['model'], world.get('name'))
-    children = []
+    services = []
+    process = None
     try:
         if not args.no_web:
-            children.append(subprocess.Popen(web))
+            services.append(('web', subprocess.Popen(web), 'service'))
         if gui:
-            children.append(subprocess.Popen(['gz', 'sim', '-g', '--gui-config',
-                                              str(ASSETS/'gui/gui.config')]))
+            services.append(('gazebo_gui', subprocess.Popen(
+                ['gz', 'sim', '-g', '--gui-config', str(ASSETS/'gui/gui.config')]), 'gui'))
         rviz_bin = ROOT/'bin/pure_nav_rviz'
         if args.rviz and (os.getenv('DISPLAY') or os.getenv('WAYLAND_DISPLAY')) and rviz_bin.is_file():
-            children.append(subprocess.Popen([str(rviz_bin), '--snapshot', str(directory/'navigation.json')]))
+            services.append(('pure_nav_rviz', subprocess.Popen(
+                [str(rviz_bin), '--snapshot', str(directory/'navigation.json')]), 'rviz'))
+        ros2_bin = ROOT/'bin/pure_nav_ros2_bridge'
+        if args.ros2_bridge and ros2_bin.is_file():
+            services.append(('pure_nav_ros2_bridge', subprocess.Popen(
+                [str(ros2_bin), '--snapshot', str(directory/'navigation.json')]), 'service'))
         with (directory/'navigation.log').open('w') as log:
             process = subprocess.Popen(cmd+nav, stdout=log)
-            children.append(process)
+            user_closed_gui = False
             while process.poll() is None:
-                if any(p.poll() is not None for p in children[:-1]):
-                    raise RuntimeError('GUI or web service exited')
+                for idx in list(range(len(services))):
+                    name, proc, kind = services[idx]
+                    rc = proc.poll()
+                    if rc is None:
+                        continue
+                    if rc == 0 and kind == 'rviz' and any(k == 'gui' and p.poll() is None for _, p, k in services):
+                        print('[arena] pure_nav_rviz 已关闭，仿真继续运行（关闭 Gazebo 或 Ctrl-C 退出）。', flush=True)
+                        services.pop(idx)
+                        break
+                    if rc == 0 and kind in ('gui', 'rviz'):
+                        print(f'[arena] {name} 已关闭，正在停止仿真...', flush=True)
+                        user_closed_gui = True
+                        break
+                    raise RuntimeError(f'{name} exited with code {rc}')
+                if user_closed_gui:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+                    break
                 time.sleep(.2)
-            if process.returncode:
+            if not user_closed_gui and process.returncode:
                 raise RuntimeError(f'navigation exited {process.returncode}')
-        print((directory/'navigation.log').read_text().splitlines()[-1])
-        if recorder:
+        lines = (directory/'navigation.log').read_text().splitlines()
+        if lines:
+            print(lines[-1])
+        if recorder and not user_closed_gui:
             recorder.encode()
+    except KeyboardInterrupt:
+        print('\n[arena] 收到中断信号，正在停止仿真...', flush=True)
     finally:
-        for child in children:
+        all_children = [p for _, p, _ in services] + ([process] if process else [])
+        for child in all_children:
             if child.poll() is None:
                 child.terminate()
-        for child in children:
+        for child in all_children:
             try:
                 child.wait(timeout=5)
             except subprocess.TimeoutExpired:

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Unified registry and loader for all simulation world entry points.
+"""Unified registry and loader for official competition simulation worlds.
 
-The repository has thirteen physical world files (``*.sdf`` / ``*.world``
-containing ``<world>``).  This module discovers exactly those files, expands
-nested ``<include>`` resources recursively with cycle/duplicate detection and
-normalizes them for the native Gazebo Sim backend.
+The repository retains three official competition arena worlds
+(``rmul_2026``, ``rmuc_2026`` and ``rmuc2027_official``).  This module
+discovers exactly those files, expands nested ``<include>`` resources
+recursively with cycle/duplicate detection and normalizes them for the
+native Gazebo Sim backend.
 """
 from __future__ import annotations
 
@@ -33,22 +34,12 @@ class WorldSpec:
 
 
 _SPECS = {
-    'empty': ('empty_world.sdf', 'native', ()),
-    'room_207': ('room_207_world.sdf', 'native', ()),
-    'rmul_2024': ('rmul_2024_world.sdf', 'native', ()),
-    'rmul_2025': ('rmul_2025_world.sdf', 'native', ()),
     'rmul_2026': ('rmul_2026_world.sdf', 'native', ()),
-    'rmul_2027': ('rmul_2027_world.sdf', 'native', ()),
-    'rmuc_2024': ('rmuc_2024_world.sdf', 'native', ()),
-    'rmuc_2025': ('rmuc_2025_world.sdf', 'native', ()),
     'rmuc_2026': ('rmuc_2026_world.sdf', 'native', ()),
     'rmuc2027_official': (
         'rmuc2027_official.sdf', 'official',
         tuple(f'{team}_outpost_armor_{i}_model'
               for team in ('red', 'blue') for i in range(3))),
-    'rmul_2026_embedded': ('rmul_2026.sdf', 'embedded', ()),
-    'default': ('default.world', 'legacy', ()),
-    'ignition': ('ignition.sdf', 'legacy', ()),
 }
 
 
