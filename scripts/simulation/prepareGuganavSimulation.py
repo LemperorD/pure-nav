@@ -535,8 +535,9 @@ def prepare(world_name, robot_name, team, output, render_sensors=False,
         _, world = load_world_template('pure_nav_fixture', fixtures=())
     else:
         if world_name not in WORLD_SPECS:
-            if world_name == 'rmuc2027_official':
-                raise FileNotFoundError('缺少本地 RMUC 2027 资源，见 assets/docs/guides/SIMULATION_ASSETS.md')
+            if world_name in ('rmuc2027_official', 'rmuc2027_mjarena'):
+                raise FileNotFoundError(
+                    f'缺少本地 {world_name} 资源，见 assets/docs/guides/SIMULATION_ASSETS.md')
             raise ValueError(f'unknown world: {world_name}')
         spec = WORLD_SPECS[world_name]
         world = world_catalog.normalize_world(world_catalog.load_world(spec), spec)
@@ -599,19 +600,26 @@ def prepare(world_name, robot_name, team, output, render_sensors=False,
             apply_calibration_plate(target, opponent)
         world.append(target)
 
-    uc = world_name in ('rmuc2027_official', 'rmuc_2026')
+    uc = world_name in ('rmuc2027_official', 'rmuc2027_mjarena', 'rmuc_2026')
     official = world_name == 'rmuc2027_official'
+    mjarena = world_name == 'rmuc2027_mjarena'
     if outpost is None:
         outpost = uc
     if rune is None:
-        rune = uc
+        # rmuc2027_mjarena 保留原生高保真能量机关模型，默认不替换为简化旋转能量机关。
+        rune = uc and not mjarena
 
     if outpost:
         if uc and outpost_anchor is None:
-            # 2026 的场地网格保留底座，2027 的静态 CAD 包含整座前哨站。
+            # 2026 的场地网格保留底座，2027 official 移除静态前哨站，2027 mjarena 保留静态底座与顶盖并挂载真实转子。
             if official:
                 extracted = extract_official_outposts(world)
                 strip_official_static_targets(world, strip_outpost=True)
+            mj_rotors = None
+            if mjarena:
+                import json
+                mj_meta = ASSETS / 'models/rmuc2027_mjarena/outpost_rotors.json'
+                mj_rotors = json.loads(mj_meta.read_text(encoding='utf-8'))
             for side in ('red', 'blue'):
                 name = f'pn_outpost_{side}'
                 if official:
@@ -621,6 +629,11 @@ def prepare(world_name, robot_name, team, output, render_sensors=False,
                                          0.34, 1.12, radius=0.20)
                     inject_outpost(world, name, (cx, cy, cz, 0, 0, 0), team=side,
                                    radius=fit['radius'], official_armors=fit['armors'])
+                elif mjarena:
+                    fit = mj_rotors[side]
+                    cx, cy, cz = fit['center']
+                    inject_outpost(world, name, (cx, cy, cz, 0, 0, 0), team=side,
+                                   radius=fit['radius'], mjarena_rotor=fit)
                 else:
                     inject_outpost(world, name, _anchor(world_name, side, 'outpost'),
                                    team=side, height_mode=outpost_height_mode)

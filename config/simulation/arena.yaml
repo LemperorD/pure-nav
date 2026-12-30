@@ -1,5 +1,5 @@
 # bash scripts/runSimulation.sh；命令行可覆盖此处的默认值。
-# 可用正式赛场（--world）：rmul_2026 / rmuc_2026 / rmuc2027_official
+# 可用正式赛场（--world）：rmul_2026 / rmuc_2026 / rmuc2027_mjarena / rmuc2027_official
 backend: gazebosim            # gazebosim / mujoco（运动学导航，仅 rmul_2026）
 vehicle: lidar_chassis_robot  # 或 lidar_bigyaw_robot，大 Yaw 雷达
 gui: true                     # Gazebo 三维窗口；无显示器用 --no-gui
@@ -49,6 +49,20 @@ fields:
       - [4.0, -2.5, 0.55, 1.10]
       - [-4.0, 2.5, 0.55, 1.10]
     # 自动移除官方静态前哨站与静态能量机关，并替换为红蓝双方旋转前哨站与双面旋转能量机关
+    outpost: null
+    rune: null
+    wide: [0.0, -10.5, 12.5, 0, 0.82, 1.57079633]
+  rmuc2027_mjarena:
+    grid: null
+    mesh: null
+    clearance_m: 0.64
+    spawn: [-6.0, -3.89, 0.25, 0, 0, 0.0]
+    goal: [-3.0, -1.5]
+    patrols:
+      - [6.0, 3.89, 0.65, 1.25]
+      - [4.0, -2.5, 0.55, 1.10]
+      - [-4.0, 2.5, 0.55, 1.10]
+    # 保留 rmuc2027_mjarena 原生真实底座、基地与能量机关；红蓝前哨站转子独立挂载 spin_joint 旋转
     outpost: null
     rune: null
     wide: [0.0, -10.5, 12.5, 0, 0.82, 1.57079633]

@@ -29,7 +29,7 @@ while (( $# )); do
     -h|--help)
       cat <<'EOF'
 用法：bash scripts/runSimulation.sh [选项] [导航参数]
-  --world NAME         场地（rmul_2026 / rmuc_2026 / rmuc2027_official，默认 rmul_2026）
+  --world NAME         场地（rmul_2026 / rmuc_2026 / rmuc2027_mjarena / rmuc2027_official，默认 rmul_2026）
   --rune-mode MODE     能量机关模式 small（匀速）或 large（变速）
   --robot NAME         整车模型（默认 lidar_chassis_robot）
   --team red|blue      出生方（默认 red）
@@ -96,7 +96,7 @@ done
 source "$SIM_ROOT/scripts/simulation/guganavResources.sh"
 python3 "$SIM_ROOT/scripts/simulation/prepareGuganavVisuals.py"
 if (( ! SIM_CUSTOM_CONFIG )); then
-  if [[ "$SIM_WORLD" == "rmuc_2026" || "$SIM_WORLD" == "rmuc2027_official" ]]; then
+  if [[ "$SIM_WORLD" == "rmuc_2026" || "$SIM_WORLD" == "rmuc2027_official" || "$SIM_WORLD" == "rmuc2027_mjarena" ]]; then
     SIM_SELECTION+=(--outpost --rune)
   fi
   if (( SIM_AUTOAIM )); then SIM_SELECTION+=(--target-robot); fi

@@ -13,11 +13,12 @@ sys.path.insert(0, str(ROOT / 'scripts/simulation'))
 import arena
 
 
-def verify_motion(records):
+def verify_motion(records, expect_rune=True):
     first, last = records[0], records[-1]
     start = {r['model_name']: r for r in first['rotors']}
     end = {r['model_name']: r for r in last['rotors']}
-    expected = {f'pn_{kind}_{side}' for kind in ('outpost', 'rune')
+    kinds = ('outpost', 'rune') if expect_rune else ('outpost',)
+    expected = {f'pn_{kind}_{side}' for kind in kinds
                 for side in ('red', 'blue')}
     assert set(start) == set(end) == expected
     for name, a in start.items():
@@ -44,7 +45,7 @@ def main(binary):
     settings = yaml.safe_load((ROOT / 'config/simulation/arena.yaml').read_text())
     settings.update(backend='gazebosim', blue_count=0)
     with tempfile.TemporaryDirectory(prefix='pure-nav-rotors-') as tmp:
-        for world in ('rmuc_2026', 'rmuc2027_official'):
+        for world in ('rmuc_2026', 'rmuc2027_official', 'rmuc2027_mjarena'):
             if world not in arena.sim.WORLD_NAMES:
                 print(f'Skipping uninstalled local arena {world}')
                 continue
@@ -56,8 +57,9 @@ def main(binary):
                 binary, '--config', str(config), '--duration', '0.4', '--fast',
                 '--autoaim-config', str(ROOT / 'config/simulation/autoaim.yaml'),
                 '--autoaim-snapshot', str(directory / 'aim.json'),
-                '--autoaim-log', str(log)], check=True, timeout=80)
-            verify_motion([json.loads(line) for line in log.read_text().splitlines()])
+                '--autoaim-log', str(log)], check=True, timeout=120)
+            verify_motion([json.loads(line) for line in log.read_text().splitlines()],
+                          expect_rune=(world != 'rmuc2027_mjarena'))
 
 
 if __name__ == '__main__':

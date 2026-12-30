@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Unified registry and loader for official competition simulation worlds.
 
-The repository retains three official competition arena worlds
-(``rmul_2026``, ``rmuc_2026`` and ``rmuc2027_official``).  This module
+The repository retains official competition arena worlds (``rmul_2026``,
+``rmuc_2026``, ``rmuc2027_official``, and ``rmuc2027_mjarena``).  This module
 discovers the installed files, expands nested ``<include>`` resources
 recursively with cycle/duplicate detection and normalizes them for the
 native Gazebo Sim backend.
@@ -40,6 +40,7 @@ _SPECS = {
         'rmuc2027_official.sdf', 'official',
         tuple(f'{team}_outpost_armor_{i}_model'
               for team in ('red', 'blue') for i in range(3))),
+    'rmuc2027_mjarena': ('rmuc2027_mjarena.sdf', 'mjarena', ()),
 }
 
 
@@ -60,7 +61,7 @@ def discover_worlds(root: Path | str | None = None) -> dict[str, WorldSpec]:
     for name, (filename, adapter, replace) in _SPECS.items():
         source = worlds_dir / filename
         # 2027 的衍生 CAD 仅在本地安装，缺少它时其他赛场仍应可用。
-        if adapter == 'official' and not source.exists():
+        if adapter in ('official', 'mjarena') and not source.exists():
             continue
         if not source.is_file():
             raise FileNotFoundError(source)

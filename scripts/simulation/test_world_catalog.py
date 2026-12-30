@@ -17,7 +17,7 @@ import prepareGuganavSimulation as prepare  # noqa: E402
 import rotating_targets  # noqa: E402
 import world_catalog  # noqa: E402
 
-EXPECTED = {'rmul_2026', 'rmuc_2026', 'rmuc2027_official'}
+EXPECTED = {'rmul_2026', 'rmuc_2026', 'rmuc2027_official', 'rmuc2027_mjarena'}
 
 
 def main():
@@ -35,6 +35,8 @@ def main():
     available = {'rmul_2026', 'rmuc_2026'}
     if (world_catalog.WORLDS / 'rmuc2027_official.sdf').exists():
         available.add('rmuc2027_official')
+    if (world_catalog.WORLDS / 'rmuc2027_mjarena.sdf').exists():
+        available.add('rmuc2027_mjarena')
     assert set(specs) == available, sorted(specs)
     for pattern in ('maps/*.yaml', 'maps/*.pgm', 'pointclouds/*.pcd.gz'):
         assert {p.name.split('.')[0] for p in world_catalog.ASSETS.glob(pattern)} == {
@@ -61,8 +63,8 @@ def main():
                 assert len(block[key]) == 6, (name, team, key)
             assert block['source'], (name, team)
     non_empty_ego = {tuple(anchors['worlds'][name]['red']['ego'])
-                     for name in EXPECTED}
-    assert len(non_empty_ego) == len(EXPECTED)
+                     for name in ('rmul_2026', 'rmuc_2026', 'rmuc2027_official')}
+    assert len(non_empty_ego) == 3
 
     # Official static outpost armor replacement and base armor retention.
     if 'rmuc2027_official' in specs:
@@ -101,19 +103,23 @@ def main():
                 assert world.find(".//visual[@name='autoaim_calibration_armor']"
                                   ) is None
 
-        # Verify both UC arenas mount dual rotating outposts + dual rotating runes.
+        # Verify UC arenas mount rotating outposts (and dual runes where enabled).
         for uc_world in sorted(set(specs) - {'rmul_2026'}):
             uc_cfg = prepare.prepare(
                 uc_world, 'lidar_chassis_robot', 'red',
                 directory / f'{uc_world}_rotors.yaml')
             world = ET.parse(uc_cfg.with_suffix('.sdf')).getroot().find('world')
             names = {model.get('name') for model in world.findall('model')}
-            expected_rotors = {
-                'pn_outpost_red', 'pn_outpost_blue',
-                'pn_rune_red', 'pn_rune_blue',
-            }
+            if uc_world == 'rmuc2027_mjarena':
+                expected_rotors = {'pn_outpost_red', 'pn_outpost_blue'}
+            else:
+                expected_rotors = {
+                    'pn_outpost_red', 'pn_outpost_blue',
+                    'pn_rune_red', 'pn_rune_blue',
+                }
             assert expected_rotors.issubset(names), (uc_world, sorted(names))
-            assert 'pn_rune_pylon' in names
+            if uc_world != 'rmuc2027_mjarena':
+                assert 'pn_rune_pylon' in names
             config = yaml.safe_load(uc_cfg.read_text())
             rotor_models = {r['model_name'] for r in config['rotors']}
             assert rotor_models == expected_rotors, (uc_world, rotor_models)
@@ -125,6 +131,12 @@ def main():
                 assert spin.findtext('child') == 'rotor'
                 assert spin.findtext('axis/xyz') == (
                     '0 0 1' if 'outpost' in name else '1 0 0')
+            if uc_world == 'rmuc2027_mjarena':
+                for side in ('red', 'blue'):
+                    post = world.find(f"model[@name='pn_outpost_{side}']")
+                    rotor_link = post.find("link[@name='rotor']")
+                    assert len(rotor_link.findall('visual')) >= 1
+                    assert len(post.findall("link/visual[@name='sticker_visual']")) == 3
             if uc_world == 'rmuc2027_official':
                 assert not any('outpost_armor_' in n for n in names)
                 # Base armors stay in the official arena.

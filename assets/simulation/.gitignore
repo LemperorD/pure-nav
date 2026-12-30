@@ -9,7 +9,10 @@ cache/
 
 # RM27_DRONE local assets include CAD derivatives and textures with separate rights.
 /models/rmuc2027_official/
+/models/rmuc2027_mjarena/
 /models/rmuc2027_energy_unit/
 /models/rm_field/
+/mujoco/rmuc2027_mjarena/
 /reference/rmuc2027_official/
 /worlds/rmuc2027_official.sdf
+/worlds/rmuc2027_mjarena.sdf

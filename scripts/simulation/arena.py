@@ -189,7 +189,8 @@ def generate(settings, directory, render=True, record=False):
     elif settings['backend'] == 'gazebosim':
         sim.prepare(settings['world'], vehicle, 'red', output,
                     render_sensors=render, lidar_mount=mount, outpost=True,
-                    rune=True, rune_mode=settings.get('rune_mode', 'small'),
+                    rune=(settings['world'] != 'rmuc2027_mjarena'),
+                    rune_mode=settings.get('rune_mode', 'small'),
                     rune_direction=settings.get('rune_direction', 1),
                     outpost_direction=settings.get('outpost_direction', 1),
                     outpost_anchor=field.get('outpost'),

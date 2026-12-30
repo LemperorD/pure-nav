@@ -162,7 +162,8 @@ def build_outpost_model(team: str = 'blue', name: str = 'pn_outpost',
                         height_offsets=(0.0, 0.0, 0.0),
                         initial_phase_rad: float = 0.0,
                         joint_name: str = 'spin_joint',
-                        official_armors=None) -> ET.Element:
+                        official_armors=None,
+                        mjarena_rotor: dict | None = None) -> ET.Element:
     """Create a rotating three-armor outpost with equal/tiered heights."""
     team = str(team).lower()
     if team not in TEAM_MATERIALS:
@@ -180,13 +181,14 @@ def build_outpost_model(team: str = 'blue', name: str = 'pn_outpost',
     stator = ET.SubElement(model, 'link', name='stator')
     _pose(stator, (0, 0, 0, 0, 0, 0))
     _inertial(stator, 8.0, 0.5, 0.5, 0.2, pose=(0, 0, -0.5, 0, 0, 0))
-    _cylinder_collision(stator, 'support_collision', (0, 0, -0.5, 0, 0, 0),
-                        0.09, 1.0)
-    _cylinder_visual(stator, 'support_visual', (0, 0, -0.5, 0, 0, 0),
-                     0.09, 1.0, {
-                         'ambient': '0.12 0.12 0.14 1',
-                         'diffuse': '0.18 0.18 0.20 1',
-                         'specular': '0.25 0.25 0.25 1'})
+    if mjarena_rotor is None:
+        _cylinder_collision(stator, 'support_collision', (0, 0, -0.5, 0, 0, 0),
+                            0.09, 1.0)
+        _cylinder_visual(stator, 'support_visual', (0, 0, -0.5, 0, 0, 0),
+                         0.09, 1.0, {
+                             'ambient': '0.12 0.12 0.14 1',
+                             'diffuse': '0.18 0.18 0.20 1',
+                             'specular': '0.25 0.25 0.25 1'})
 
     anchor = ET.SubElement(model, 'joint', name='anchor_joint', type='fixed')
     _child(anchor, 'parent', 'world')
@@ -197,11 +199,24 @@ def build_outpost_model(team: str = 'blue', name: str = 'pn_outpost',
     _inertial(rotor, 2.5, 0.08, 0.08, 0.10)
     _cylinder_collision(rotor, 'rotor_collision', (0, 0, 0, 0, 0, 0),
                         0.06, 0.08)
-    _cylinder_visual(rotor, 'upper_platform', (0, 0, 0, 0, 0, 0),
-                     0.06, 0.05, dark)
-    # A small central hub visual makes rotation visibly obvious.
-    _cylinder_visual(rotor, 'hub_light', (0, 0, 0.03, 0, 0, 0),
-                     0.035, 0.012, light)
+    if mjarena_rotor is not None:
+        for vis in mjarena_rotor.get('visuals', []):
+            r, g, b, a = vis['rgba']
+            mat = {
+                'ambient': f'{r * 0.55:.4f} {g * 0.55:.4f} {b * 0.55:.4f} {a:.3f}',
+                'diffuse': f'{r:.4f} {g:.4f} {b:.4f} {a:.3f}',
+                'specular': '0.18 0.18 0.18 1',
+            }
+            if (r > 0.85 and g < 0.15 and b < 0.15) or (b > 0.85 and r < 0.15 and g < 0.15):
+                mat['emissive'] = f'{r * 0.75:.4f} {g * 0.75:.4f} {b * 0.75:.4f} 1'
+            _mesh_visual(rotor, vis['name'], (0, 0, 0, 0, 0, 0),
+                         vis['uri'], (1, 1, 1), mat)
+    else:
+        _cylinder_visual(rotor, 'upper_platform', (0, 0, 0, 0, 0, 0),
+                         0.06, 0.05, dark)
+        # A small central hub visual makes rotation visibly obvious.
+        _cylinder_visual(rotor, 'hub_light', (0, 0, 0.03, 0, 0, 0),
+                         0.035, 0.012, light)
 
     spin = ET.SubElement(model, 'joint', name=joint_name, type='revolute')
     _pose(spin, (0, 0, 0, 0, 0, 0), relative_to='stator')
@@ -227,18 +242,23 @@ def build_outpost_model(team: str = 'blue', name: str = 'pn_outpost',
             local_pose, source = official_armors[i]
             x, y, height = local_pose[:3]
             angle = math.atan2(y, x)
+        elif mjarena_rotor is not None:
+            local_pose = mjarena_rotor['armor_poses'][i]
+            x, y, height = local_pose[:3]
+            angle = math.atan2(y, x)
         # Connect the three tiers to the rotating hub, including the vertical
         # offset of each target. A bare fixed joint has no rendered geometry.
-        span = math.hypot(radius, height)
-        _box_visual(rotor, f'arm_{i}',
-                    (x / 2, y / 2, height / 2, 0,
-                     -math.atan2(height, radius), angle),
-                    (span, 0.038, 0.035), dark)
+        if mjarena_rotor is None:
+            span = math.hypot(radius, height)
+            _box_visual(rotor, f'arm_{i}',
+                        (x / 2, y / 2, height / 2, 0,
+                         -math.atan2(height, radius), angle),
+                        (span, 0.038, 0.035), dark)
         joint = ET.SubElement(model, 'joint',
                               name=f'armor_{i}_joint', type='fixed')
         joint_pose = (x, y, height - 0.0625, 0, 0, angle)
         link_z = 0.0
-        if official_armors is not None:
+        if official_armors is not None or mjarena_rotor is not None:
             # 评分器按装甲下边缘向上 62.5 mm 计算中心，偏移沿板的局部 Z。
             joint_pose = local_pose
             link_z = -0.0625
@@ -249,6 +269,15 @@ def build_outpost_model(team: str = 'blue', name: str = 'pn_outpost',
         _pose(armor, (0, 0, link_z, 0, 0, 0), relative_to=f'armor_{i}_joint')
         _inertial(armor, 0.1, 0.0003065, 0.0001422, 0.0001670,
                   pose=(0, 0, 0.0625, 0, 0, 0))
+        if mjarena_rotor is not None:
+            # 真实 CAD 视觉由 rotor 网格承载，此处补充薄碰撞体与官方前哨站贴纸。
+            _box_collision(armor, 'collision', (-0.0065, 0, 0.0625, 0, 0, 0),
+                           (0.013, 0.1408, 0.125))
+            _sticker_visual(
+                armor, 'sticker_visual',
+                'model://rm21_armor_module/materials/textures/small_outpost.png',
+                (0.004, 0, 0.0625, math.pi / 2.0, 0, math.pi / 2.0))
+            continue
         if official_armors is not None:
             # 原 CAD 的背板与支架是同一网格。重建背板，原灯条和贴纸随关节运动。
             backing = (-0.0065, 0, 0.0625, 0, 0, 0)
@@ -537,14 +566,16 @@ def inject_outpost(world: ET.Element, name: str, pose, team: str = 'blue',
                    height_mode: str = 'tiered',
                    height_offsets=None, radius: float = OUTPOST_RADIUS_M,
                    initial_phase_rad: float = 0.0,
-                   official_armors=None) -> ET.Element:
+                   official_armors=None,
+                   mjarena_rotor: dict | None = None) -> ET.Element:
     if height_offsets is None:
         height_offsets = outpost_height_offsets(height_mode)
     model = build_outpost_model(
         team=team, name=name, radius=radius,
         height_offsets=height_offsets,
         initial_phase_rad=initial_phase_rad,
-        official_armors=official_armors).find('model')
+        official_armors=official_armors,
+        mjarena_rotor=mjarena_rotor).find('model')
     model.find('pose').text = ' '.join(f'{float(v):.9g}' for v in pose)
     world.append(model)
     return model
