@@ -16,13 +16,13 @@
 - **官方贴纸纹理校验**：自动解析并验证 `small_num1..5`、`large_num{1,3,4,5}`、`large_sentry`、`small_outpost`、`small_base`/`large_base`，避免引用仓库中不存在的 `large_num2.png`；
 - **默认移除假蓝块**：真实视觉模式自动删除 `autoaim_calibration_armor`，仅在显式 `--calibration-plate` 时保留以兼容历史契约测试。
 
-### 2.2 全 13 地图统一注册与黑屏检测（`world_catalog.py`）
+### 2.2 赛场注册与黑屏检测（`world_catalog.py`）
 
-`scripts/simulation/world_catalog.py` 统一发现并规范化仓库全部 13 个 `<world>` 文件（`empty`、`room_207`、`rmul_2024..2027`、`rmuc_2024..2026`、`rmuc2027_official`、`rmul_2026_embedded`、`default`、`ignition`）：
+`scripts/simulation/world_catalog.py` 加载 RMUL 2026、RMUC 2026 及本地安装的 RMUC 2027。第 4 节的 13 张地图属于当时的实验集。
 
 - 递归展开嵌套 `<include>` 并检测循环与重名；
 - 统一补齐 `<scene><ambient>` 与前向补光 `arena_fill`，消除无环境光导致的黑屏；
-- 在 `rmuc2027_official` 中自动将红蓝共 6 块静态前哨站装甲板替换为物理旋转模型 `pn_outpost`，保留基地装甲板；
+- 在 `rmuc2027_official` 中自动将红蓝共 6 块静态前哨站装甲板挂到两个旋转前哨站上，启用双面旋转能量机关，保留基地装甲板；
 - `AutoAimSimulation` 持续统计帧亮度 `brightness_p99` 与 `brightness_std`，当连续 30 帧有效图像 `brightness_p99 < 8` 或首帧超时时自动发出明确诊断告警。
 
 ### 2.3 物理关节旋转目标与解析积分驱动（`RotorControl`）

@@ -69,7 +69,7 @@ src/simulation/
 | lidar_chassis_robot | chassis | 常态车高包络 0.60 m，不能低头 |
 | lidar_bigyaw_robot | 大 Yaw | 常态 0.55 m，低头到位后 0.40 m |
 
-均另留 0.10 m 余量。这些是仿真实验参数。多车赛场已配置 RMUL 2026。其他世界可用 `--single` 和 `--team red|blue` 选择原出生点。详见[快速上手](../../assets/docs/getting-started/SIMULATION_QUICK_START.md)。
+均另留 0.10 m 余量。这些是仿真实验参数。多车赛场支持 RMUL 2026、RMUC 2026 和本地安装的 RMUC 2027。单车可用 `--single` 和 `--team red|blue` 选择原出生点。详见[快速上手](../../assets/docs/getting-started/SIMULATION_QUICK_START.md)。
 
 ## 材质异常：证据、修正与残余差异
 
@@ -236,7 +236,7 @@ bash scripts/autoBuild.sh project -D PURE_NAV_WITH_GAZEBO_SIM=ON
 bash scripts/autoBuild.sh project --tests
 bash scripts/runSimulation.sh --world rmul_2026 --gui
 # 可切换整车及原出生点
-bash scripts/runSimulation.sh --single --world rmuc_2025 --robot lidar_chassis_robot --team blue --gui
+bash scripts/runSimulation.sh --single --world rmuc_2026 --robot lidar_chassis_robot --team blue --gui
 ```
 
 Web 访问 [本机调试页面](http://127.0.0.1:8080)，选点按钮自动切到俯视。
@@ -403,7 +403,7 @@ ctest --test-dir build/ignition -R '^ignition_gazebo_contracts$' --output-on-fai
   --config config/simulation/ignition.yaml --steps 1000 --fast
 ```
 
-需要 `libignition-gazebo6-dev`。示例世界 `assets/simulation/worlds/ignition.sdf`
+需要 `libignition-gazebo6-dev`。示例世界 `assets/simulation/fixtures/ignition.sdf`
 包含本地地面和箱形机器人，不下载外部模型。可在配置中指定其他 Fortress SDF，
 并设置对应的 `model`、`chassis_link` 和匹配世界物理设置的 `step_size_s`；
 外部模型的资源路径沿用 Fortress 的 `IGN_GAZEBO_RESOURCE_PATH` 设置。
@@ -422,9 +422,9 @@ ctest --test-dir build/ignition -R '^ignition_gazebo_contracts$' --output-on-fai
 ```bash
 bash scripts/runSimulation.sh --single --world rmuc_2026 --gui
 # 无 GUI 的 Ogre2/EGL 渲染也可用：
-bash scripts/runSimulation.sh --single --world rmuc_2025 --render-sensors
-# 空场景便于单独调试自瞄；目标车距离可调（默认 1.2 m）：
-bash scripts/runSimulation.sh --world empty --gui --target-distance 3
+bash scripts/runSimulation.sh --single --world rmuc2027_official --no-gui
+# 单车模式下目标车距离可调，默认 1.2 m
+bash scripts/runSimulation.sh --single --world rmul_2026 --gui --target-distance 3
 ```
 
 统一入口在受控车前方生成独立动态物理车 `autoaim_target_robot`，移除其传感器，

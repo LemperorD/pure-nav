@@ -14,19 +14,19 @@
 | `ignition.yaml` | Ignition Gazebo 后端配置 |
 | `mujoco.yaml` | MuJoCo 运动学导航配置 |
 
-配置中的 `world` 相对配置文件所在目录解析：顶层入口使用 `../assets/simulation/worlds/`，
-子目录配置使用 `../../assets/simulation/worlds/`。手动启动命令应使用上述路径。
+场地菜单保留 RMUL 2026、RMUC 2026 和本地安装的 RMUC 2027。默认使用 RMUL 2026。
+直接启动二进制时，配置中的 `world` 相对配置文件所在目录解析。后端测试使用 `fixtures/` 下的样例。
 
 | 目录 | 内容 | 维护方式 |
 | --- | --- | --- |
 | `models/` | 场地、机器人、传感器、裁判模块的网格、贴图及模型定义 | 保持模型内部相对路径和原始字节 |
-| `worlds/` | 原始场景及本项目适配场景 | `*_world.sdf` 为生成器输入，`rmul_2026.sdf` 为默认适配场景；另含 `ignition.sdf`、`default.world` |
+| `worlds/` | RM 比赛场地 | 仅注册已安装的赛场，启动时生成带车和关节的 SDF |
 | `robots/` | BUAA 2026 和大 Yaw 两种整车 SDF | BUAA 保留 xmacro，大 Yaw 由 `prepareMujocoSentryRobot.py` 生成 |
 | `maps/` | PGM + YAML 二维地图 | `image` 路径相对 YAML 文件；`origin` 使用仿真 Map=World 坐标 |
-| `pointclouds/` | 五份点云的无损 gzip 归档及本地解压文件 | 归档纳入版本管理，解压后的 PCD 忽略 |
+| `pointclouds/` | 两份 2026 赛场点云的无损 gzip 归档及本地解压文件 | 归档纳入版本管理，解压后的 PCD 忽略 |
 | `gui/` | 当前 GUI 配置和原 Fortress 配置 | 启动加载 `gui.config`；`fortress.config` 保留作参考 |
 | `reference/` | 出生位姿及机器人描述参数 | 场景生成器读取 `spawn_poses.yaml` |
-| `fixtures/` | 仿真测试静态样本 | 测试通过 CMake 定位 |
+| `fixtures/` | 后端测试样例 | 含 `rmul_2026.sdf`、`ignition.sdf`、`default.world` |
 | `cache/` | 可再生成的视觉网格法向量缓存 | Git 忽略，构建和启动时自动准备 |
 
 `manifest.json` 保留原资源来源、大小和 SHA-256；路径相对 `assets/simulation/`。
@@ -46,10 +46,9 @@
 
 自定义配置若引用旧的 `assets/guganav/` 或 `assets/simulation/guganav/`，
 应改为 `assets/simulation/`；旧 GUI 参考文件改为 `gui/fortress.config`。
-RMUL 2025 导航地图统一使用 `assets/simulation/maps/rmul_2025.yaml`。
 检测器权重在 `assets/models/`，文档截图在 `assets/docs/simulation_render/`。
 
-## RMUC 2027 静态场地
+## RMUC 2027 旋转前哨站和能量机关
 
 本地资源来自 [RM27_DRONE 的固定版本](https://github.com/abing-coder/RM27_DRONE/tree/7d5e2cc55b02d864d338c3730a9f726f87ea77ef)。
 STEP 衍生网格和 DJI 贴图保留各自的来源及权利声明，相关文件仅存放在本地工作区。
@@ -62,13 +61,19 @@ STEP 衍生网格和 DJI 贴图保留各自的来源及权利声明，相关文�
 | `models/rmuc2027_energy_unit/`、`models/rm_field/` | 独立能量单元、场景使用的面板网格和贴图 |
 | `reference/rmuc2027_official/field_map_official.yaml` | 场地尺寸、三维障碍盒和地面三角面，使用上游 YAML 格式 |
 
-Harmonic 场景用 SDF 材质加载 PNG 贴图和灯条颜色，静态几何沿用上游位姿。
-在仓库根目录运行以下命令可预览场地。
+从仓库根目录启动动态赛场。Gazebo 按仿真时间驱动关节，暂停时停转。
 
 ```bash
-source scripts/simulation/guganavResources.sh
-gz sim -r assets/simulation/worlds/rmuc2027_official.sdf
+bash scripts/runSimulation.sh --world rmuc2027_official
+# 大能量机关变速，两类机关反向旋转
+bash scripts/runSimulation.sh --world rmuc2027_official --rune-mode large --rune-direction -1 --outpost-direction -1
 ```
+
+默认两座前哨站各绕竖直轴以 0.4 转/秒旋转。能量机关两面各带 5 片扇叶，默认小能量机关每 6 秒一圈。方向按各面朝外的局部 X 轴取正。中心 R 标志和立柱固定。
+这些转速沿用项目的仿真参数。
+
+生成器以原场地六块装甲的位置拟合两条转轴，保留装甲姿态、贴纸和灯条。原 CAD 将支架和活动件合并在一起，生成时移除相应静态网格，用独立的底座和关节模型替代。基地装甲保持不动。
+直接用 `gz sim` 打开源 SDF 只能预览静态场地。RMUC 2027 没有配套的 PGM 和单个场地 STL，启动时跳过二维先验底图与静态点云采样。
 
 ## 资源验证
 

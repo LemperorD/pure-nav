@@ -826,7 +826,7 @@ CPU 模式通过静态碰撞网格 BVH 生成瞬时扫描，360 方位×16 俯�
 `--gui` 同时启用渲染传感器，需要 Ogre2 和可用图形环境。
 
 ```bash
-bash scripts/runSimulation.sh --world rmuc_2025 --robot pb2025_sentry_robot --team blue --gui
+bash scripts/runSimulation.sh --single --world rmuc_2026 --robot lidar_chassis_robot --team blue --gui
 bin/tools/pure_nav_simulation_cli --config config/simulation.yaml --steps 100 --fast
 bin/tools/pure_nav_sim_robot --vx 0.1 --gimbal-yaw 0.5 --duration 5 --output /tmp/robot.csv
 bin/pure_nav_sim_navigation --duration 10 --fast --snapshot /tmp/pure-nav-sim-check.json

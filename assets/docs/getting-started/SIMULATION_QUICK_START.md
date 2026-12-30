@@ -101,6 +101,8 @@ bin/pure_nav_sim_navigation --check-config
 
 ```bash
 bash scripts/runSimulation.sh
+# 已安装本地 RMUC 2027 资源时，红蓝前哨站和双面能量机关自动旋转
+bash scripts/runSimulation.sh --world rmuc2027_official
 bash scripts/runSimulation.sh --vehicle lidar_bigyaw_robot --no-gui
 # 在新目录内录制同一场景的车载相机和第三人称俯视相机
 bash scripts/runSimulation.sh --no-gui --no-web --duration 11 --fast --video-dir run/demo
@@ -108,9 +110,11 @@ bash scripts/runSimulation.sh --no-gui --no-web --duration 11 --fast --video-dir
 bash scripts/runSimulation.sh --vehicle lidar_bigyaw_robot --gate --duck --blue-count 0 --no-autoaim --duration 10 --no-web --no-gui --fast
 ```
 
-三维窗口默认开启，无显示器时自动跳过。关闭窗口渲染选项后，视觉和录像仍需 Ogre2/EGL。打开[导航工作台](http://127.0.0.1:8080)和[自瞄工作台](http://127.0.0.1:8081)查看状态。可用 `--goal X Y` 指定目标、`--no-autoaim` 关闭自瞄、`--no-web` 关闭工作台。按 Ctrl+C 退出。旧场景用 `bash scripts/runSimulation.sh --single --world rmuc_2025 --team blue`。旧入口的 `--virtual-camera` 用于理想相机对照。
+三维窗口默认开启，无显示器时自动跳过。关闭窗口渲染选项后，视觉和录像仍需 Ogre2/EGL。打开[导航工作台](http://127.0.0.1:8080)和[自瞄工作台](http://127.0.0.1:8081)查看状态。可用 `--goal X Y` 指定目标、`--no-autoaim` 关闭自瞄、`--no-web` 关闭工作台。按 Ctrl+C 退出。蓝方单车用 `bash scripts/runSimulation.sh --single --world rmuc_2026 --team blue`。单车入口的 `--virtual-camera` 用于理想相机对照。
 
-默认导航使用真值位姿与地形，起点 (0.48, -3.15)，目标 (0.48, -0.85)。`--prepare-only` 只生成场景和配置。默认目录 `run/match/` 内的 `arena.yaml` 记录世界文件、世界系静态点云和二维栅格路径。生成时检查点云与栅格边界以及起终点自由空间。栅格用于工作台底图，点云供后续定位实验，均不含动态车辆。限高门是可选的世界碰撞体。
+RMUC 2027 可加 `--rune-mode large` 启用变速模式。该赛场不加载二维先验地图，模型来源和转向选项见[仿真资源指南](../guides/SIMULATION_ASSETS.md)。
+
+RMUL 2026 默认导航使用真值位姿与地形，起点 (0.48, -3.15)，目标 (0.48, -0.85)。`--prepare-only` 只生成场景和配置。默认目录 `run/match/` 内的 `arena.yaml` 记录世界文件、世界系静态点云和二维栅格路径。生成时检查点云与栅格边界以及起终点自由空间。栅格用于工作台底图，点云供后续定位实验，均不含动态车辆。限高门是可选的世界碰撞体。
 
 生成器需要系统 Python 的 NumPy、PyYAML、Pillow。录像另需 gz.transport13、gz.msgs10 和 ffmpeg。录像目录内含 `first_person.mp4`、`third_person.mp4`、`poses.csv`、`navigation.log` 及开启视觉时的 `vision.jsonl`。两路视频按共同仿真时间戳采样，包含物理稳定阶段。复跑请换新目录。
 
