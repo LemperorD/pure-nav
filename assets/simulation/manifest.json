@@ -5,8 +5,10 @@
     {
       "path": "models/rmuc_2026/meshes/rmuc_2026.stl",
       "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmuc_2026/meshes/rmuc_2026.stl",
-      "sha256": "5652a54926ced2c9849bfd01508f8c688e53c8d2fc31755fe015b745fd438acf",
-      "size": 6305134
+      "sha256": "73241ca61924b6aa12dc5796b67b7cb2851c751d9ea90c3fba670bf0b62b39dd",
+      "size": 4835284,
+      "source_sha256": "5652a54926ced2c9849bfd01508f8c688e53c8d2fc31755fe015b745fd438acf",
+      "source_size": 6305134
     },
     {
       "path": "models/rmuc_2026/model.config",

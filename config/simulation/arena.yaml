@@ -1,9 +1,10 @@
 # bash scripts/runSimulation.sh；命令行可覆盖此处的默认值。
-backend: gazebosim            # gazebosim / mujoco（运动学导航）
-vehicle: lidar_chassis_robot # 或 lidar_bigyaw_robot，大 Yaw 雷达
-gui: true                    # Gazebo 三维窗口；无显示器用 --no-gui
-gate: false                  # 可选实体限高门架
-duck: false                  # 仅大 Yaw 车，保持低头姿态
+# 可用正式赛场（--world）：rmul_2026 / rmuc_2026 / rmuc2027_official
+backend: gazebosim            # gazebosim / mujoco（运动学导航，仅 rmul_2026）
+vehicle: lidar_chassis_robot  # 或 lidar_bigyaw_robot，大 Yaw 雷达
+gui: true                     # Gazebo 三维窗口；无显示器用 --no-gui
+gate: false                   # 可选实体限高门架
+duck: false                   # 仅大 Yaw 车，保持低头姿态
 world: rmul_2026
 seed: 27
 blue_count: 3
@@ -23,3 +24,31 @@ fields:
     outpost: [2.55, 0.54, 1.70, 0, 0, -1.57]
     rune: [-1.76, 2.54, 2.30, 0, 0, -1.16]
     wide: [0.50, -3.85, 6.3, 0, 0.976, 1.57079633]
+  rmuc_2026:
+    grid: maps/rmuc_2026.yaml
+    mesh: models/rmuc_2026/meshes/rmuc_2026.stl
+    clearance_m: 0.64
+    spawn: [9.5, 0.0, 0.50, 0, 0, 3.14159265]
+    goal: [3.0, 0.0]
+    patrols:
+      - [6.0, -2.5, 0.65, 1.25]
+      - [5.5, 1.5, 0.55, 1.10]
+      - [-5.5, -1.5, 0.65, 1.20]
+    # outpost / rune 留空时由 prepareGuganavSimulation 自动注入红蓝双方旋转前哨站与双面旋转能量机关
+    outpost: null
+    rune: null
+    wide: [0.0, -10.5, 12.5, 0, 0.82, 1.57079633]
+  rmuc2027_official:
+    grid: null
+    mesh: null
+    clearance_m: 0.64
+    spawn: [-6.0, -3.89, 0.25, 0, 0, 0.0]
+    goal: [-3.0, -1.5]
+    patrols:
+      - [6.0, 3.89, 0.65, 1.25]
+      - [4.0, -2.5, 0.55, 1.10]
+      - [-4.0, 2.5, 0.55, 1.10]
+    # 自动移除官方静态前哨站与静态能量机关，并替换为红蓝双方旋转前哨站与双面旋转能量机关
+    outpost: null
+    rune: null
+    wide: [0.0, -10.5, 12.5, 0, 0.82, 1.57079633]

@@ -107,6 +107,11 @@ if(TARGET pure_nav_simulation AND TARGET pure_nav_controller AND TARGET pure_nav
                 $<TARGET_FILE:pure_nav_sim_navigation> "${PROJECT_SOURCE_DIR}/config/simulation.yaml")
             set_tests_properties(gazebosim_web_navigation PROPERTIES TIMEOUT 40 RUN_SERIAL TRUE)
             if(TARGET pure_nav_sim_autoaim)
+                add_test(NAME gazebosim_arena_rotors COMMAND ${Python3_EXECUTABLE}
+                    "${PROJECT_SOURCE_DIR}/src/simulation/test/test_arena_rotors.py"
+                    $<TARGET_FILE:pure_nav_sim_navigation>)
+                set_tests_properties(gazebosim_arena_rotors PROPERTIES TIMEOUT 200 RUN_SERIAL TRUE
+                    ENVIRONMENT "GZ_PARTITION=pure_nav_arena_rotors_test")
                 add_test(NAME gazebosim_web_navigation_autoaim COMMAND ${Python3_EXECUTABLE}
                     "${PROJECT_SOURCE_DIR}/src/simulation/test/test_navigation.py"
                     $<TARGET_FILE:pure_nav_sim_navigation> "${PROJECT_SOURCE_DIR}/config/simulation.yaml" --autoaim)

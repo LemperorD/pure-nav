@@ -28,7 +28,8 @@ while (( $# )); do
     -h|--help)
       cat <<'EOF'
 用法：bash scripts/runSimulation.sh [选项] [导航参数]
-  --world NAME         场地（默认 rmul_2026）
+  --world NAME         场地（rmul_2026 / rmuc_2026 / rmuc2027_official，默认 rmul_2026）
+  --rune-mode MODE     能量机关模式 small（匀速）或 large（变速）
   --robot NAME         整车模型（默认 lidar_chassis_robot）
   --team red|blue      出生方（默认 red）
   --target-distance M 自瞄目标车距离（默认 1.2 m）
@@ -48,7 +49,7 @@ EOF
     --rviz) SIM_RVIZ=1; shift ;;
     --no-rviz) SIM_RVIZ=0; shift ;;
     --virtual-camera) SIM_VIRTUAL_CAMERA=1; shift ;;
-    --world|--robot|--team|--target-distance)
+    --world|--robot|--team|--target-distance|--rune-mode|--rune-direction|--outpost-direction)
       [[ $# -ge 2 ]] || { echo "$1 缺少参数" >&2; exit 1; }
       if [[ "$1" == "--world" ]]; then SIM_WORLD="$2"; fi
       SIM_SELECTION+=("$1" "$2"); shift 2 ;;
