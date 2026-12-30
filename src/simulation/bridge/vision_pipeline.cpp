@@ -80,6 +80,7 @@ namespace pure::simulation {
     VisionOptions options;
     bool initialized{false};
     std::unique_ptr<core::IAutoAimProduct> detector;
+    std::unique_ptr<core::IAutoAimProduct> single_tracker;
     std::unique_ptr<autoaim::ParallelPredictors> predictors;
     core::AutoAimMode mode{core::AutoAimMode::kVehicle};
 
@@ -91,6 +92,7 @@ namespace pure::simulation {
     void init() {
       initialized = false;
       detector.reset();
+      single_tracker.reset();
       predictors.reset();
       mode = modeValue(options.mode);
       const bool rune = isRune(mode);
@@ -99,16 +101,25 @@ namespace pure::simulation {
                        detectorAlgorithm(options.detector))
                        ->createTypedProduct();
         detector->init();
+        // 车辆/前哨站模式仅初始化对应跟踪器，避免每帧额外空跑能量机关 ONNX
+        // 大模型。
+        const std::string tracker_name = mode == core::AutoAimMode::kOutpost
+                                           ? "outpost"
+                                           : options.vehicle_tracker;
+        single_tracker =
+            autoaim::makeTrackerFactoryFor(tracker_name)->createTypedProduct();
+        single_tracker->init();
+      } else {
+        predictors = std::make_unique<autoaim::ParallelPredictors>(
+            options.vehicle_tracker, options.rune_detector);
+        predictors->init();
       }
-      predictors = std::make_unique<autoaim::ParallelPredictors>(
-          options.vehicle_tracker, options.rune_detector);
-      predictors->init();
       initialized = true;
     }
 
     VisionResult process(const core::AutoAimInput& input,
                          core::Timestamp control_stamp_ns) {
-      if (!initialized || !predictors) {
+      if (!initialized || (!single_tracker && !predictors)) {
         throw std::logic_error("vision pipeline is not initialized");
       }
       VisionResult result;
@@ -142,22 +153,27 @@ namespace pure::simulation {
                              }),
               items.end());
         }
-      } else if (isRune(mode)) {
-        // Rune modes use the independent five-keypoint rune detector inside
-        // ParallelPredictors; armor detections stay a valid empty frame.
-        armor.detections.clear();
+        auto* tracker = dynamic_cast<core::ITracker*>(single_tracker.get());
+        if (!tracker) {
+          throw std::logic_error("vision tracker product type mismatch");
+        }
+        result.detections = armor;
+        result.target = tracker->track(input, armor);
+        const core::TargetPredictionRequest request{control_stamp_ns, 10000000,
+                                                    1};
+        result.prediction = tracker->predict(request);
+        return result;
       }
 
+      // 能量机关模式走 ParallelPredictors 内的独立五关键点符模型。
+      armor.detections.clear();
       const auto targets = predictors->process(input, armor);
-      result.detections = armor;
+      result.detections = targets.rune_detections;
       result.rune_detections = targets.rune_detections;
       result.rune_valid = targets.rune_detections.status
                        == core::DataStatus::kValid;
       if (!result.rune_valid && result.last_error.empty()) {
         result.last_error = "rune detector failed";
-      }
-      if (isRune(mode)) {
-        result.detections = targets.rune_detections;
       }
       const auto selected = static_cast<std::size_t>(mode);
       result.target = targets.targets[selected];

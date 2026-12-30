@@ -32,7 +32,7 @@ namespace pure::app {
     std::string capture_label{"capture"};
     std::string ego_pattern{"none"};
     std::string dynamic_config_path;
-    std::string dynamic_mode{"cluster_tracker"};
+    std::string dynamic_mode{"hybrid"};
     std::string localization_mode{"truth"};
     std::string mcu_profile{"si_contract"};
     std::string mount_log_path;

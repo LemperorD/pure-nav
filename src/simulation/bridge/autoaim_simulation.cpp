@@ -362,6 +362,7 @@ namespace pure::simulation {
     std::optional<double> camera_world_yaw;
     double camera_pitch{0};
     std::size_t low_brightness_streak{0};
+    std::size_t log_lines_since_flush{0};
     bool low_brightness_warned{false};
     bool startup_timeout_logged{false};
     std::chrono::steady_clock::time_point startup_clock{
@@ -769,7 +770,10 @@ namespace pure::simulation {
       }
       out << "]}\n";
       log << out.str();
-      log.flush();
+      if (++log_lines_since_flush >= 25) {
+        log.flush();
+        log_lines_since_flush = 0;
+      }
     }
 
     void publish(double processing_ms, double detection_ms) {
@@ -1063,7 +1067,7 @@ namespace pure::simulation {
     }
     p.truth_info.angular_error_rad = p.error;
     p.writeLogLine(header, truth, feedback, duplicate, camera_available);
-    if (p.last_publish < 0 || t - p.last_publish >= .05 - 1e-9) {
+    if (p.last_publish < 0 || t - p.last_publish >= .10 - 1e-9) {
       p.last_publish = t;
       const auto finished = std::chrono::steady_clock::now();
       p.publish(
@@ -1082,6 +1086,9 @@ namespace pure::simulation {
     p.prediction = {};
     p.solution = {};
     p.publish(0, 0);
+    if (p.log.is_open()) {
+      p.log.flush();
+    }
     const auto f = p.sim.controlState();
     p.sim.setGimbal(f.gimbal_yaw_rad, f.gimbal_pitch_rad);
   }

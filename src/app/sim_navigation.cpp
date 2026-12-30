@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <csignal>
 #include <filesystem>
 #include <fstream>
@@ -10,6 +11,8 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <string>
@@ -53,6 +56,82 @@ namespace {
   }
 
   int runSimulationNavigation(pure::app::SimNavigationOptions options);
+
+  /** @brief 单槽最新帧后台快照写入器，避免 JSON 序列化与落盘阻塞仿真主循环。 */
+  class AsyncSnapshotWriter {
+  public:
+    struct Payload {
+      std::filesystem::path path;
+      pure::core::NavigationState state;
+      pure::core::PointCloudMap map;
+      pure::core::Trajectory global;
+      pure::core::Trajectory local;
+      pure::ui::SnapshotExtras extras;
+    };
+
+    AsyncSnapshotWriter() : worker_([this] { run(); }) {
+    }
+    ~AsyncSnapshotWriter() {
+      stop();
+    }
+    AsyncSnapshotWriter(const AsyncSnapshotWriter&) = delete;
+    AsyncSnapshotWriter& operator=(const AsyncSnapshotWriter&) = delete;
+
+    void submit(Payload payload) {
+      {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (stopped_) {
+          return;
+        }
+        pending_ = std::move(payload);
+      }
+      cv_.notify_one();
+    }
+
+    void stop() {
+      {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (stopped_) {
+          return;
+        }
+        stopped_ = true;
+      }
+      cv_.notify_one();
+      if (worker_.joinable()) {
+        worker_.join();
+      }
+    }
+
+  private:
+    void run() {
+      while (true) {
+        std::optional<Payload> job;
+        {
+          std::unique_lock<std::mutex> lock(mutex_);
+          cv_.wait(lock, [&] { return stopped_ || pending_.has_value(); });
+          if (pending_.has_value()) {
+            job = std::move(pending_);
+            pending_.reset();
+          } else if (stopped_) {
+            break;
+          }
+        }
+        if (job) {
+          try {
+            pure::ui::writeDebugSnapshot(job->path, job->state, job->map,
+                                         job->global, job->local, job->extras);
+          } catch (const std::exception&) {
+          }
+        }
+      }
+    }
+
+    std::mutex mutex_;
+    std::condition_variable cv_;
+    std::optional<Payload> pending_;
+    bool stopped_{false};
+    std::thread worker_;
+  };
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -784,6 +863,7 @@ namespace {
     goal.position_tolerance_m = .12;
     goal.heading_tolerance_rad = .12;
     app::GoalMailbox mailbox;
+    AsyncSnapshotWriter snapshot_writer;
     perception::RogMap occupancy_mapper;
     std::shared_ptr<const core::GridMap3D> occupancy;
     auto debugFrames = [&]() {
@@ -1761,32 +1841,38 @@ namespace {
           recorder->recordEvent(now, "arrived", "", false);
         }
       }
-      if (tick % 2 == 0) {
-        if (trace_poses) {
-          const auto& rotation = truth.pose.orientation;
-          std::cerr << "sample " << tick * .02 << ' '
-                    << truth.pose.position.transpose() << ' ' << rotation.w()
-                    << ' ' << rotation.vec().transpose() << ' ' << arrived
-                    << '\n';
-        }
+      if (tick % 2 == 0 && trace_poses) {
+        const auto& rotation = truth.pose.orientation;
+        std::cerr << "sample " << tick * .02 << ' '
+                  << truth.pose.position.transpose() << ' ' << rotation.w()
+                  << ' ' << rotation.vec().transpose() << ' ' << arrived
+                  << '\n';
+      }
+      if (tick % 5 == 0) {
         timed(profile, profile_stages, "debug_snapshot", [&] {
-          ui::SnapshotExtras extras;
-          extras.occupancy = occupancy;
-          extras.goal = goal;
-          extras.accepts_goals = !fast;
-          extras.goal_status = goal_status;
-          extras.surface = surface;
-          extras.esdf = esdf;
-          extras.frames = debugFrames();
-          extras.scan = cloud;
-          extras.dynamic_obstacles = terrain.dynamic_obstacles;
-          extras.m_detector_points = dynamic_pipeline.lastMovingPoints();
-          extras.dynamic_source = dynamic_mode;
-          extras.robot_length_m = robot.length_m;
-          extras.robot_width_m = robot.width_m;
-          extras.robot_height_m = robot.height_m;
-          extras.events = recentDebugEvents();
-          ui::writeDebugSnapshot(snapshot, state, cloud, global, local, extras);
+          AsyncSnapshotWriter::Payload payload;
+          payload.path = snapshot;
+          payload.state = state;
+          payload.map = cloud;
+          payload.global = global;
+          payload.local = local;
+          payload.extras.occupancy = occupancy;
+          payload.extras.goal = goal;
+          payload.extras.accepts_goals = !fast;
+          payload.extras.goal_status = goal_status;
+          payload.extras.surface = surface;
+          payload.extras.esdf = esdf;
+          payload.extras.frames = debugFrames();
+          payload.extras.scan = cloud;
+          payload.extras.dynamic_obstacles = terrain.dynamic_obstacles;
+          payload.extras.m_detector_points =
+              dynamic_pipeline.lastMovingPoints();
+          payload.extras.dynamic_source = dynamic_mode;
+          payload.extras.robot_length_m = robot.length_m;
+          payload.extras.robot_width_m = robot.width_m;
+          payload.extras.robot_height_m = robot.height_m;
+          payload.extras.events = recentDebugEvents();
+          snapshot_writer.submit(std::move(payload));
         });
       }
       timed(profile, profile_stages, "physics", [&] {
@@ -1820,6 +1906,7 @@ namespace {
     }
     const std::size_t captured_frames = capture.frame_index;
     capture.close();
+    snapshot_writer.stop();
     // Publish a terminal non-tracking frame so a closed simulation cannot
     // accept further goals during the HTTP service's stale-data grace period.
     state.header.stamp_ns =
