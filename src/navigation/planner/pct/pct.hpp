@@ -4,7 +4,7 @@
 
 namespace pure::planner::detail {
   /**
-   * @brief 从同分辨率、水平对齐的体素和地表构建稀疏断层图。
+   * @brief 从同一坐标系下的体素和地表构建稀疏断层图。
    * @pre 工厂已验证状态、地表布局、车辆能力及目标位姿。
    * @param[in] input 地图系或里程计系规划快照，位置单位 m。
    * @param[in] max_age 允许的观测年龄，ns。

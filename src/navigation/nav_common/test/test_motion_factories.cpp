@@ -100,6 +100,16 @@ void checkPct() {
   CHECK(planner.globalPlan(in).status == PlanStatus::kUnsafe);
   volume->header = g.header;
 
+  // 半格偏移时端点跨两个体素，两列都必须有证据。
+  volume->origin.x() = .05;
+  CHECK(planner.globalPlan(in).status == PlanStatus::kReady);
+  volume->cells[plane + 10 * g.width + 9] = Occupancy::kUnknown;
+  CHECK(planner.globalPlan(in).status == PlanStatus::kUnsafe);
+  volume->cells[plane + 10 * g.width + 9] = Occupancy::kFree;
+  volume->origin.x() = 0;
+  volume->resolution_m = .05;
+  CHECK(planner.globalPlan(in).status == PlanStatus::kUnsafe);
+  volume->resolution_m = g.resolution_m;
   // 地表仍显示平地，体素中的低梁与未知列都必须阻断直行。
   for (const auto evidence : {Occupancy::kOccupied, Occupancy::kUnknown}) {
     for (std::size_t y = 0; y < g.height; ++y) {

@@ -19,16 +19,48 @@ namespace pure::planner::detail {
       std::optional<bool> passable{};
     };
 
-    bool aligned(const GridMap2D& g, const GridMap3D& v, Timestamp now,
-                 Timestamp age) {
-      return v.width == g.width && v.height == g.height && v.depth > 0
-          && v.depth <= SIZE_MAX / g.cells.size()
-          && v.cells.size() == v.depth * g.cells.size()
+    bool volumeValid(const GridMap2D& g, const GridMap3D& v, Timestamp now,
+                     Timestamp age) {
+      return v.width && v.height && v.depth && v.width <= SIZE_MAX / v.height
+          && v.depth <= SIZE_MAX / (v.width * v.height)
+          && v.cells.size() == v.depth * v.width * v.height
           && v.header.frame == g.header.frame
           && v.header.session == g.header.session && v.header.stamp_ns <= now
           && v.header.stamp_ns >= now - age && v.origin.allFinite()
-          && v.resolution_m == g.resolution_m && v.origin.x() == g.origin.x
-          && v.origin.y() == g.origin.y;
+          && std::isfinite(v.resolution_m) && v.resolution_m > 0;
+    }
+
+    // 滚动体素图与地表不一定对齐。计算半开区间覆盖的所有体素，
+    // 只消除坐标换算在整数边界的舍入误差，越界区域视为未知。
+    struct Range {
+      std::size_t begin = 0, end = 0;
+    };
+
+    Range covered(double origin, double step, int cell, double base,
+                  double voxel, std::size_t count) {
+      constexpr double kIndexTolerance = 1e-9;
+      const double low = std::floor(((origin - base) + cell * step) / voxel
+                                    + kIndexTolerance);
+      const double high = std::ceil(
+          ((origin - base) + (cell + 1.) * step) / voxel - kIndexTolerance);
+      if (!(low >= 0 && low < high && high <= count)) {
+        return {};
+      }
+      return {static_cast<std::size_t>(low), static_cast<std::size_t>(high)};
+    }
+
+    Occupancy slice(const GridMap3D& v, Range xs, Range ys, std::size_t z) {
+      const auto offset = z * v.width * v.height;
+      const auto first = v.cells[offset + ys.begin * v.width + xs.begin];
+      for (auto y = ys.begin; y < ys.end; ++y) {
+        for (auto x = xs.begin; x < xs.end; ++x) {
+          // 混合区域既不能作为完整支撑面，也不能计入净空。
+          if (v.cells[offset + y * v.width + x] != first) {
+            return Occupancy::kUnknown;
+          }
+        }
+      }
+      return first;
     }
 
     class Tomogram {
@@ -56,7 +88,14 @@ namespace pure::planner::detail {
             continue;
           }
           const auto& cell = grid.cells[i];
-          auto at = [&](std::size_t z) { return v.cells[z * plane + i]; };
+          const auto xs = covered(grid.origin.x, resolution, x, v.origin.x(),
+                                  v.resolution_m, v.width);
+          const auto ys = covered(grid.origin.y, resolution, y, v.origin.y(),
+                                  v.resolution_m, v.height);
+          if (!xs.end || !ys.end) {
+            continue;
+          }
+          auto at = [&](std::size_t z) { return slice(v, xs, ys, z); };
           for (std::size_t z = 0; z < v.depth;) {
             if (at(z) != Occupancy::kFree) {
               ++z;
@@ -69,16 +108,20 @@ namespace pure::planner::detail {
             if (!first || at(first - 1) != Occupancy::kOccupied) {
               continue;
             }
-            double floor = v.origin.z() + first * resolution;
-            double ceiling = v.origin.z() + z * resolution;
+            double floor = v.origin.z() + first * v.resolution_m;
+            double ceiling = v.origin.z() + z * v.resolution_m;
             // 真值体素化允许地面落在首个空闲体素内部。保留亚栅格高程。
             if (cell.ground_z >= floor - kEpsilon
-                && cell.ground_z < floor + resolution - kEpsilon) {
+                && cell.ground_z < floor + v.resolution_m - kEpsilon) {
               floor = cell.ground_z;
               ceiling = std::min(ceiling, floor + cell.clearance_m);
             }
             if (ceiling - floor + kEpsilon >= height) {
-              layers.push_back({x, y, floor, ceiling, cell.traversal_cost});
+              // 余量小于一个车高时线性增加代价，优先通过宽松层。
+              const double penalty = std::clamp(
+                  1 - (ceiling - floor - height) / height, 0., 1.);
+              layers.push_back(
+                  {x, y, floor, ceiling, cell.traversal_cost + penalty});
             }
           }
         }
@@ -243,7 +286,9 @@ namespace pure::planner::detail {
                      std::vector<Vec3d>& points) {
     points.clear();
     const auto& v = in.terrain.volume;
-    if (!v || !aligned(in.terrain.surface, *v, in.state.header.stamp_ns, age)) {
+    if (!v
+        || !volumeValid(in.terrain.surface, *v, in.state.header.stamp_ns,
+                        age)) {
       return PlanStatus::kUnsafe;
     }
     Tomogram graph(in, age);
