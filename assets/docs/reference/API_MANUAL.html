@@ -1761,7 +1761,7 @@ sim-&gt;stop();
 <code>PURE_NAV_WITH_GAZEBO_CLASSIC=ON</code>。默认配置使用原 RMUL 2026 世界。
 <code>scripts/runSimulation.sh</code> 直接组织仿真、Web 和可选 GUI，支持 world/robot/team/gui 等资源选择。
 <code>--gui</code> 同时启用渲染传感器，需要 Ogre2 和可用图形环境。</p>
-<pre><code class="language-bash">bash scripts/runSimulation.sh --world rmuc_2025 --robot pb2025_sentry_robot --team blue --gui
+<pre><code class="language-bash">bash scripts/runSimulation.sh --single --world rmuc_2026 --robot lidar_chassis_robot --team blue --gui
 bin/tools/pure_nav_simulation_cli --config config/simulation.yaml --steps 100 --fast
 bin/tools/pure_nav_sim_robot --vx 0.1 --gimbal-yaw 0.5 --duration 5 --output /tmp/robot.csv
 bin/pure_nav_sim_navigation --duration 10 --fast --snapshot /tmp/pure-nav-sim-check.json

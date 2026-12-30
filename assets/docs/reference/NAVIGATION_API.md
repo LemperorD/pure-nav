@@ -277,7 +277,7 @@ ISimulation 产品接口：init/getFreq/backend/start/stop/running/setVelocity/s
 ```bash
 bash scripts/autoBuild.sh project --tests -D PURE_NAV_WITH_GAZEBO_SIM=ON
 bash scripts/runSimulation.sh
-bash scripts/runSimulation.sh --world rmuc_2025 --robot pb2025_sentry_robot --team blue --gui
+bash scripts/runSimulation.sh --single --world rmuc_2026 --robot lidar_chassis_robot --team blue --gui
 bin/pure_nav_sim_navigation --goal -3.8 3.5 --duration 10 --fast \
   --require-arrival --snapshot /tmp/sim.json
 ```

@@ -53,7 +53,7 @@ def map_bundle(field, directory):
     origin = np.array(meta['origin'][:2])
     end = origin + meta['resolution'] * np.array(raster.shape[::-1])
     # Allow outer perimeter wall thickness on full-size RMUC STL meshes.
-    bound_tol = max(1.0, 2 * meta['resolution'])
+    bound_tol = 1.0 if grid.stem == 'rmuc_2026' else 2 * meta['resolution']
     if max(abs(cloud[:, :2].min(0)-origin).max(),
            abs(cloud[:, :2].max(0)-end).max()) > bound_tol:
         raise ValueError('world and occupancy grid bounds disagree')
@@ -189,7 +189,10 @@ def generate(settings, directory, render=True, record=False):
     elif settings['backend'] == 'gazebosim':
         sim.prepare(settings['world'], vehicle, 'red', output,
                     render_sensors=render, lidar_mount=mount, outpost=True,
-                    rune=True, outpost_anchor=field.get('outpost'),
+                    rune=True, rune_mode=settings.get('rune_mode', 'small'),
+                    rune_direction=settings.get('rune_direction', 1),
+                    outpost_direction=settings.get('outpost_direction', 1),
+                    outpost_anchor=field.get('outpost'),
                     rune_anchor=field.get('rune'))
         config = yaml.safe_load(output.read_text())
         tree = ET.parse(output.with_suffix('.sdf'))
@@ -355,7 +358,10 @@ def main():
     parser.add_argument('--arena', type=Path, default=ROOT/'config/simulation/arena.yaml')
     parser.add_argument('--robot', '--vehicle', dest='vehicle', choices=MOUNTS)
     parser.add_argument('--backend', choices=['gazebosim', 'mujoco'])
-    parser.add_argument('--world')
+    parser.add_argument('--world', choices=sim.WORLD_NAMES)
+    parser.add_argument('--rune-mode', choices=('small', 'large'))
+    parser.add_argument('--rune-direction', type=int, choices=(-1, 1))
+    parser.add_argument('--outpost-direction', type=int, choices=(-1, 1))
     parser.add_argument('--blue-count', type=int)
     parser.add_argument('--seed', type=int)
     parser.add_argument('--gui', action=argparse.BooleanOptionalAction, default=None)
@@ -369,7 +375,8 @@ def main():
     parser.add_argument('--prepare-only', action='store_true')
     args, nav = parser.parse_known_args()
     settings = yaml.safe_load(args.arena.read_text())
-    for key in ('backend', 'vehicle', 'gui', 'duck', 'gate', 'world', 'blue_count', 'seed'):
+    for key in ('backend', 'vehicle', 'gui', 'duck', 'gate', 'world',
+                'blue_count', 'seed', 'rune_mode', 'rune_direction', 'outpost_direction'):
         if getattr(args, key) is not None:
             settings[key] = getattr(args, key)
     if settings['world'] not in settings['fields']:

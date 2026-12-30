@@ -3,46 +3,12 @@
   "commit": "4efd9182307130172eac85ebf367ea7eb639b4e3",
   "files": [
     {
-      "path": "models/rmuc_2024/meshes/rmuc_2024.stl",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmuc_2024/meshes/rmuc_2024.stl",
-      "sha256": "e5c0dd8ec6599eec10cf6c6ac8ecce784635294d295d98292c14c29b4a75f9ab",
-      "size": 852784
-    },
-    {
-      "path": "models/rmuc_2024/model.config",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmuc_2024/model.config",
-      "sha256": "b32f4d56873b3e4d6a39714936518633fc1e1d02fb7f3ceb89679efc6fc7a89c",
-      "size": 238
-    },
-    {
-      "path": "models/rmuc_2024/model.sdf",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmuc_2024/model.sdf",
-      "sha256": "ce49e2ccccf48e1e14f8e108428e69e37d4d37fadd3fd7407f7dc30e65c14a2b",
-      "size": 2219
-    },
-    {
-      "path": "models/rmuc_2025/meshes/rmuc_2025.stl",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmuc_2025/meshes/rmuc_2025.stl",
-      "sha256": "cb73b46fe01de83308f05430e895d6d963215a78fbfc5b7e320218f064514556",
-      "size": 5711784
-    },
-    {
-      "path": "models/rmuc_2025/model.config",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmuc_2025/model.config",
-      "sha256": "17bfe1a3be6c6b5b1e72f8c28d663eb72994441c6403228b1065f311482cd2fc",
-      "size": 269
-    },
-    {
-      "path": "models/rmuc_2025/model.sdf",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmuc_2025/model.sdf",
-      "sha256": "f1f8a6c34912b16a1da315f4b66d955d5e841e3b6aaefba540bfb7c540fc1ec7",
-      "size": 898
-    },
-    {
       "path": "models/rmuc_2026/meshes/rmuc_2026.stl",
       "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmuc_2026/meshes/rmuc_2026.stl",
-      "sha256": "5652a54926ced2c9849bfd01508f8c688e53c8d2fc31755fe015b745fd438acf",
-      "size": 6305134
+      "sha256": "73241ca61924b6aa12dc5796b67b7cb2851c751d9ea90c3fba670bf0b62b39dd",
+      "size": 4835284,
+      "source_sha256": "5652a54926ced2c9849bfd01508f8c688e53c8d2fc31755fe015b745fd438acf",
+      "source_size": 6305134
     },
     {
       "path": "models/rmuc_2026/model.config",
@@ -55,48 +21,6 @@
       "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmuc_2026/model.sdf",
       "sha256": "4e6bc2fc0e4af83054991594c52b8d80faf591cc16beecd0a2e400aeb9e63997",
       "size": 900
-    },
-    {
-      "path": "models/rmul_2024/meshes/rmul_2024.stl",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2024/meshes/rmul_2024.stl",
-      "sha256": "3a7e4dfd2c91bdd01f867355ef3e0f62ca20cfef5fdbcbbcc51ebf26e58f1b53",
-      "size": 22184184
-    },
-    {
-      "path": "models/rmul_2024/model.config",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2024/model.config",
-      "sha256": "6df9d7065012bc5e1556b9496e9e2fddce4c3f36a431a36ae5066a3800eaa642",
-      "size": 238
-    },
-    {
-      "path": "models/rmul_2024/model.sdf",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2024/model.sdf",
-      "sha256": "657c8abf2f3f17aac3509fd708f10c5eec60b1681268f68d8ee3c9bb3f492fcc",
-      "size": 2258
-    },
-    {
-      "path": "models/rmul_2025/meshes/rmul_2025.dae",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2025/meshes/rmul_2025.dae",
-      "sha256": "fa55f208d689f620361b70474db7a0a88e6735874a4d4ada24cd268dcf507bb0",
-      "size": 3168425
-    },
-    {
-      "path": "models/rmul_2025/meshes/rmul_2025.jpg",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2025/meshes/rmul_2025.jpg",
-      "sha256": "d622fa99ad73f50270cb13ca716a1792508d57b366b40786ef2dfda677161f34",
-      "size": 200182
-    },
-    {
-      "path": "models/rmul_2025/model.config",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2025/model.config",
-      "sha256": "af890cf18f12c11b6f6a46e680dec34518ffb386bcaf86a4c174380e44e176ae",
-      "size": 269
-    },
-    {
-      "path": "models/rmul_2025/model.sdf",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2025/model.sdf",
-      "sha256": "b0cb9c3155e612f109d22a5c8ad6a3a045e33e4dfe6d9bdac33ed1652b4aaf7b",
-      "size": 722
     },
     {
       "path": "models/rmul_2026/meshes/rmul_2026.stl",
@@ -115,42 +39,6 @@
       "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2026/model.sdf",
       "sha256": "b9c436c5e4f320da218e9e3a9e5797d65818c55ee8599e132a94cc58c3a2b931",
       "size": 898
-    },
-    {
-      "path": "models/rmul_2027/meshes/rmul_2027.stl",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2027/meshes/rmul_2027.stl",
-      "sha256": "8c1014db0daeed8dca0a0537cfecb925360884278c0a7a76db169936d4b4d5c6",
-      "size": 256984
-    },
-    {
-      "path": "models/rmul_2027/model.config",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2027/model.config",
-      "sha256": "90a10cc28876e895daf808bf09e7a37580be2ec61769d608b7495a37cd5c03ff",
-      "size": 269
-    },
-    {
-      "path": "models/rmul_2027/model.sdf",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/rmul_2027/model.sdf",
-      "sha256": "60c4ca1fc12445efc61bac9290884637adf124bd76fc0ffa669fd6c0840af354",
-      "size": 901
-    },
-    {
-      "path": "models/room_207/meshes/room_207.stl",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/room_207/meshes/room_207.stl",
-      "sha256": "56dca478f054b3b6b7bcff7352e5e82298b389a1f80765b17aa4365509828d8f",
-      "size": 12684
-    },
-    {
-      "path": "models/room_207/model.config",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/room_207/model.config",
-      "sha256": "79912726652289b7006e303d341e9120756e44bd3f57beab9435e36b84ad1e7d",
-      "size": 268
-    },
-    {
-      "path": "models/room_207/model.sdf",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/models/room_207/model.sdf",
-      "sha256": "08846f80ea186908d4d9a015f9dd6709ad124530a3725ceab75b976bcf65e0a6",
-      "size": 896
     },
     {
       "path": "models/rm21_armor_module/materials/textures/large_base.png",
@@ -807,28 +695,10 @@
     {
       "path": "robots/lidar_chassis_robot.sdf.xmacro",
       "source": "src/guga_description/resource/xmacro/buaa2026_sentry_robot.sdf.xmacro",
-      "sha256": "6add5fb5e93551df035c820aa7ca4d5c6d6ae46abdfdc53e29d55f79558517f0",
-      "size": 4527,
+      "sha256": "383318961a91c7a659ed9d5ecc999ed0c8d3c14545bfffa57b6c8b7c15d4bc89",
+      "size": 4525,
       "source_sha256": "14cf3ad5f4b4ebe0956143e0f8fb1b0efa73bd5e855aabda170c9b9b016295c1",
       "source_size": 4528
-    },
-    {
-      "path": "worlds/empty_world.sdf",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/worlds/empty_world.sdf",
-      "sha256": "291f0c230e7011c56edfab0e479eeef25d14c13ec8e73e7d54e8d0de7bc7f75f",
-      "size": 2739
-    },
-    {
-      "path": "worlds/rmuc_2024_world.sdf",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/worlds/rmuc_2024_world.sdf",
-      "sha256": "e048746769286a97bcc88563c25408a491a2b0c5a4aae4bd40f50da7c5db1a0a",
-      "size": 2346
-    },
-    {
-      "path": "worlds/rmuc_2025_world.sdf",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/worlds/rmuc_2025_world.sdf",
-      "sha256": "b9cf6b84ad65adc8ac4089d5a318f02654ebb89fe247a42c4836ff8e9961d681",
-      "size": 1703
     },
     {
       "path": "worlds/rmuc_2026_world.sdf",
@@ -837,76 +707,16 @@
       "size": 1703
     },
     {
-      "path": "worlds/rmul_2024_world.sdf",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/worlds/rmul_2024_world.sdf",
-      "sha256": "44ba94a0608b13a3b80b0df8feb80af50e8ec2f0f6392190abb952c6a31cd8c7",
-      "size": 4316
-    },
-    {
-      "path": "worlds/rmul_2025_world.sdf",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/worlds/rmul_2025_world.sdf",
-      "sha256": "44186d3f6ea7b65cfe1a199ccce4e8f921993e55292a54b97d38a57ae27cd090",
-      "size": 1702
-    },
-    {
       "path": "worlds/rmul_2026_world.sdf",
       "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/worlds/rmul_2026_world.sdf",
       "sha256": "c456136b70a61bdb612e8803d190daf1ce5018bd8937ef6073fccf7b50f8882b",
       "size": 1703
     },
     {
-      "path": "worlds/rmul_2027_world.sdf",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/worlds/rmul_2027_world.sdf",
-      "sha256": "bfd8064b023cfb257f17b22c2d1428087690f927f77503d2578ce7ab6fccd805",
-      "size": 1703
-    },
-    {
-      "path": "worlds/room_207_world.sdf",
-      "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/worlds/room_207_world.sdf",
-      "sha256": "c8030bdbefcde783dfada3926b2d6ce2dc4af13b5fa8cc0c7ae5802c9a1b5449",
-      "size": 1696
-    },
-    {
       "path": "gui/fortress.config",
       "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/resource/ign/gui.config",
       "sha256": "1d69b5a7a1bb5b216054335c522502f0da517a9308da11d59c6b6ec507ef2255",
       "size": 72688
-    },
-    {
-      "path": "maps/floor2.pgm",
-      "source": "src/guga_bringup/map/simulation/floor2.pgm",
-      "sha256": "d29a7d5aa19a0f2d85b9cb3f8dcb35ae8bb262e371a1a15fe5b1bed06e125d36",
-      "size": 167137
-    },
-    {
-      "path": "maps/floor2.yaml",
-      "source": "src/guga_bringup/map/simulation/floor2.yaml",
-      "sha256": "7170e804a6723e676a264d1931f19adc38eff27347a6d4c7c087c58b6be3188e",
-      "size": 124
-    },
-    {
-      "path": "maps/rmuc_2024.pgm",
-      "source": "src/guga_bringup/map/simulation/rmuc_2024.pgm",
-      "sha256": "f0a74724e80bca206fafa11418a6154ef9d6697a86e06e8e247afe2773056d1c",
-      "size": 173692
-    },
-    {
-      "path": "maps/rmuc_2024.yaml",
-      "source": "src/guga_bringup/map/simulation/rmuc_2024.yaml",
-      "sha256": "f40b5f5a15dbaf69aaadd96a2e8d47859a787893a820d017e16d2563b5ad4c21",
-      "size": 230
-    },
-    {
-      "path": "maps/rmuc_2025.pgm",
-      "source": "src/guga_bringup/map/simulation/rmuc_2025.pgm",
-      "sha256": "8574dc0f1309dcc4eda06ad22d7ae3b44e6af2f346768b28fb8642cc5f7f0be2",
-      "size": 188953
-    },
-    {
-      "path": "maps/rmuc_2025.yaml",
-      "source": "src/guga_bringup/map/simulation/rmuc_2025.yaml",
-      "sha256": "3b571b7c40cc9b8b4727d80d68e10503e234844ee27124b1603083399603c444",
-      "size": 230
     },
     {
       "path": "maps/rmuc_2026.pgm",
@@ -921,30 +731,6 @@
       "size": 205
     },
     {
-      "path": "maps/rmul_2024.pgm",
-      "source": "src/guga_bringup/map/simulation/rmul_2024.pgm",
-      "sha256": "33c4ffc85622b562d5504fb57e9d8795c61f8d124f680e47751510ff2c494937",
-      "size": 57135
-    },
-    {
-      "path": "maps/rmul_2024.yaml",
-      "source": "src/guga_bringup/map/simulation/rmul_2024.yaml",
-      "sha256": "4d5cc64a4a9bddac4ac0f2b6c2e3048df54aa581f5ca1b648fca350d7cb808f4",
-      "size": 231
-    },
-    {
-      "path": "maps/rmul_2025.pgm",
-      "source": "src/guga_bringup/map/simulation/rmul_2025.pgm",
-      "sha256": "34e78e055515574655f978e5ed8bc26e6b84a88cf4a247f87dea2ecb9b540757",
-      "size": 39265
-    },
-    {
-      "path": "maps/rmul_2025.yaml",
-      "source": "src/guga_bringup/map/simulation/rmul_2025.yaml",
-      "sha256": "1146c54bca34bc1b80417c1e9baf98094cc6aca845de8f281781e15ee3b5e76a",
-      "size": 232
-    },
-    {
       "path": "maps/rmul_2026.pgm",
       "source": "src/guga_bringup/map/simulation/rmul_2026.pgm",
       "sha256": "acac1d2e81f18045c827911a39d43e44df45f7d1037272727d2cff61e17788c0",
@@ -957,39 +743,6 @@
       "size": 231
     },
     {
-      "path": "maps/rmul_2027.pgm",
-      "source": "src/guga_bringup/map/simulation/rmul_2027.pgm",
-      "sha256": "0b3e84e4171172245c70880432d4f6274576a3d3aaee1e98bf2caf154e2be711",
-      "size": 43784
-    },
-    {
-      "path": "maps/rmul_2027.yaml",
-      "source": "src/guga_bringup/map/simulation/rmul_2027.yaml",
-      "sha256": "d6650a435e95e0de7e64e63e5a3b4b1389aba541b4f05594d25cad8b5f14c25e",
-      "size": 230
-    },
-    {
-      "path": "maps/room_207.pgm",
-      "source": "src/guga_bringup/map/simulation/room_207.pgm",
-      "sha256": "9dbc705f7ee90792be6a9ac9cdb67d14ab389af265f1d37dcd1a80682b3891b7",
-      "size": 41775
-    },
-    {
-      "path": "maps/room_207.yaml",
-      "source": "src/guga_bringup/map/simulation/room_207.yaml",
-      "sha256": "963f56c42d8e813c7aef5762731c42de37408d5bcb98420df98cf6b26036d9a6",
-      "size": 229
-    },
-    {
-      "path": "pointclouds/rmuc_2025.pcd",
-      "source": "src/guga_bringup/pcd/simulation/rmuc_2025.pcd",
-      "sha256": "5e1bda92eacc6bc338b278a7032dfa49cc1a8eb1d1fee83d09d1d726750d717d",
-      "size": 121206237,
-      "storage": "git-lfs-source",
-      "archive": "pointclouds/rmuc_2025.pcd.gz",
-      "archive_sha256": "a3a11ee43898ba7113f3df018f9ec8ec299e890e95a34b6d8dd6e43527cca749"
-    },
-    {
       "path": "pointclouds/rmuc_2026.pcd",
       "source": "src/guga_bringup/pcd/simulation/rmuc_2026.pcd",
       "sha256": "210d0939e56d2ac847e84817dc7bc99902b0d3d9dfdee540d9b7da71d5953e10",
@@ -997,15 +750,6 @@
       "storage": "git-lfs-source",
       "archive": "pointclouds/rmuc_2026.pcd.gz",
       "archive_sha256": "e606bd5a755ea7a0d270ade31187b75b6df9b0f82a91e4d64e2167d47e733d58"
-    },
-    {
-      "path": "pointclouds/rmul_2025.pcd",
-      "source": "src/guga_bringup/pcd/simulation/rmul_2025.pcd",
-      "sha256": "eb0be44330349c855f7647e6a2016340115e8b7d43dd03831cce14cb09d46e1e",
-      "size": 6519867,
-      "storage": "git-lfs-source",
-      "archive": "pointclouds/rmul_2025.pcd.gz",
-      "archive_sha256": "c1316f7659be44c7bded87fb049cf4b712b892f1ee14d248fd51d0be02202314"
     },
     {
       "path": "pointclouds/rmul_2026.pcd",
@@ -1017,19 +761,12 @@
       "archive_sha256": "3df987d76e054f433491421005c54157f3327f64d09107f00e1b36afc5a3f13d"
     },
     {
-      "path": "pointclouds/rmul_2027.pcd",
-      "source": "src/guga_bringup/pcd/simulation/rmul_2027.pcd",
-      "sha256": "afe30b13dc10ef249e13c199fbd96b98dc89ce2c7151b580d9b963463df972a3",
-      "size": 64634493,
-      "storage": "git-lfs-source",
-      "archive": "pointclouds/rmul_2027.pcd.gz",
-      "archive_sha256": "2e0ac1656480751639a10762a50d03dd5f8e074dbfb7066504a530a57f0d7866"
-    },
-    {
       "path": "reference/spawn_poses.yaml",
       "source": "src/guga_sim/rmu_gazebo_simulator/rmu_gazebo_simulator/config/gz_world.yaml",
-      "sha256": "d260c1743806d0813abb02f0c951c3435ea2a6cc92b2a5be428a527295b85c78",
-      "size": 2408
+      "sha256": "016414d0c2d94b67189061d6a495e963ab1adb22d6a6d6e1ce7e35537df1693b",
+      "size": 725,
+      "source_sha256": "d260c1743806d0813abb02f0c951c3435ea2a6cc92b2a5be428a527295b85c78",
+      "source_size": 2408
     },
     {
       "path": "reference/robot_description.yaml",

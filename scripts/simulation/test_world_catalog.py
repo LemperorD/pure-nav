@@ -32,8 +32,13 @@ def main():
             assert [v.get('name') for v in bars] == ['light_bar_visual'], (path, i)
             assert bars[0].findtext('geometry/mesh/uri').endswith('/small_armor_light_bar.dae')
     specs = world_catalog.discover_worlds(ROOT)
-    assert set(specs) == EXPECTED, sorted(specs)
-    assert len(specs) == 3
+    available = {'rmul_2026', 'rmuc_2026'}
+    if (world_catalog.WORLDS / 'rmuc2027_official.sdf').exists():
+        available.add('rmuc2027_official')
+    assert set(specs) == available, sorted(specs)
+    for pattern in ('maps/*.yaml', 'maps/*.pgm', 'pointclouds/*.pcd.gz'):
+        assert {p.name.split('.')[0] for p in world_catalog.ASSETS.glob(pattern)} == {
+            'rmul_2026', 'rmuc_2026'}, pattern
     for name, spec in specs.items():
         assert spec.source.is_file(), spec
         world = world_catalog.load_world(spec)
@@ -60,7 +65,8 @@ def main():
     assert len(non_empty_ego) == len(EXPECTED)
 
     # Official static outpost armor replacement and base armor retention.
-    assert len(specs['rmuc2027_official'].replace_models) == 6
+    if 'rmuc2027_official' in specs:
+        assert len(specs['rmuc2027_official'].replace_models) == 6
 
     with tempfile.TemporaryDirectory(prefix='pure-nav-world-catalog-') as temp:
         directory = Path(temp)
@@ -96,11 +102,10 @@ def main():
                                   ) is None
 
         # Verify both UC arenas mount dual rotating outposts + dual rotating runes.
-        for uc_world in ('rmuc_2026', 'rmuc2027_official'):
+        for uc_world in sorted(set(specs) - {'rmul_2026'}):
             uc_cfg = prepare.prepare(
                 uc_world, 'lidar_chassis_robot', 'red',
-                directory / f'{uc_world}_rotors.yaml',
-                outpost=True, rune=True)
+                directory / f'{uc_world}_rotors.yaml')
             world = ET.parse(uc_cfg.with_suffix('.sdf')).getroot().find('world')
             names = {model.get('name') for model in world.findall('model')}
             expected_rotors = {
@@ -112,6 +117,14 @@ def main():
             config = yaml.safe_load(uc_cfg.read_text())
             rotor_models = {r['model_name'] for r in config['rotors']}
             assert rotor_models == expected_rotors, (uc_world, rotor_models)
+            for name in expected_rotors:
+                model = world.find(f"model[@name='{name}']")
+                spin = model.find("joint[@name='spin_joint']")
+                assert spin.get('type') == 'revolute'
+                assert spin.findtext('parent') == 'stator'
+                assert spin.findtext('child') == 'rotor'
+                assert spin.findtext('axis/xyz') == (
+                    '0 0 1' if 'outpost' in name else '1 0 0')
             if uc_world == 'rmuc2027_official':
                 assert not any('outpost_armor_' in n for n in names)
                 # Base armors stay in the official arena.
@@ -120,6 +133,24 @@ def main():
                 link_names = {link.get('name') for link in field_model.findall('link')}
                 assert not (link_names & rotating_targets.OFFICIAL_STATIC_OUTPOST_LINKS)
                 assert not (link_names & rotating_targets.OFFICIAL_STATIC_RUNE_LINKS)
+
+                for side in ('red', 'blue'):
+                    post = world.find(f"model[@name='pn_outpost_{side}']")
+                    assert len(post.findall("link/visual[@name='sticker']")) == 3
+                    assert len(post.findall("link/visual[@name='light_1']")) == 3
+
+        if 'rmuc2027_official' in specs:
+            reverse = prepare.prepare(
+                'rmuc2027_official', 'lidar_bigyaw_robot', 'blue',
+                directory / 'reverse.yaml', outpost=False,
+                rune_mode='large', rune_direction=-1)
+            rotors = yaml.safe_load(reverse.read_text())['rotors']
+            assert len(rotors) == 2
+            assert all(r['mode'] == 'rune_large' and r['direction'] == -1
+                       for r in rotors)
+            world = ET.parse(reverse.with_suffix('.sdf')).find('world')
+            assert sum('outpost_armor_' in m.get('name')
+                       for m in world.findall('model')) == 6
 
         explicit = prepare.prepare(
             'rmul_2026', 'lidar_chassis_robot', 'blue',

@@ -20,10 +20,9 @@ from armor_materials import (apply_calibration_plate, apply_team,
 from prepareGuganavVisuals import visual_uri
 from rotating_targets import (extract_official_outposts, inject_outpost,
                               inject_rune, inject_static_pillar,
-                              outpost_height_offsets,
                               strip_official_static_targets,
-                              OUTPOST_RADIUS_M, OUTPOST_SPEED_RADPS,
-                              RUNE_SMALL_SPEED_RADPS, write_model_files)
+                              OUTPOST_SPEED_RADPS,
+                              RUNE_SMALL_SPEED_RADPS)
 import world_catalog
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -479,7 +478,7 @@ def _load_anchors():
 def _spawn_for(world_name, team):
     poses_path = ASSETS / 'reference/spawn_poses.yaml'
     poses = yaml.safe_load(poses_path.read_text())
-    if world_name == 'empty':
+    if world_name is None:
         return dict(name=f'{team}_standard_robot1', x_pose=0.0, y_pose=0.0,
                     z_pose=.2, yaw=0.0)
     if world_name in poses.get('robots', {}):
@@ -513,14 +512,14 @@ def _make_rotor_config(mode, model_name, *, initial_angle=0.0,
 
 def prepare(world_name, robot_name, team, output, render_sensors=False,
             target_robot=False, target_distance=1.2, *,
-            calibration_plate=False, outpost=False, rune=False,
+            calibration_plate=False, outpost=None, rune=None,
             outpost_height_mode='tiered', outpost_team=None,
             outpost_direction=1, rune_mode='small', rune_team=None,
             rune_direction=1, rune_amplitude=0.9, rune_frequency=1.9,
             rune_phase=0.0, rune_blade_states=None,
             target_model=None, outpost_anchor=None, rune_anchor=None,
             lidar_mount=None):
-    '''Generate a normalized world/config pair. Returns output YAML path.'''
+    '''Generate a normalized world/config pair. Use None for a flat test fixture.'''
     if team not in ('red', 'blue'):
         raise ValueError('team must be red or blue')
     if lidar_mount is None:
@@ -528,23 +527,19 @@ def prepare(world_name, robot_name, team, output, render_sensors=False,
     if lidar_mount not in ('chassis', 'gimbal'):
         raise ValueError('lidar_mount must be chassis or gimbal')
     opponent = 'blue' if team == 'red' else 'red'
-    if world_name not in WORLD_SPECS:
-        raise ValueError(f'unknown world: {world_name}')
     if robot_name not in ROBOT_NAMES:
         raise ValueError(f'unknown robot: {robot_name}')
-    spec = WORLD_SPECS[world_name]
-    world = world_catalog.normalize_world(world_catalog.load_world(spec),
-                                          spec)
-    # The legacy default/ignition worlds embed a placeholder box named robot;
-    # the checked-in expanded rmul_2026.sdf entry also embeds a generated robot.
-    if spec.adapter == 'legacy':
-        for placeholder in list(world.findall("model[@name='robot']")):
-            world.remove(placeholder)
-    for previous in list(world.findall('model')):
-        if previous.get('name') in ('red_standard_robot1',
-                                    'blue_standard_robot1',
-                                    'autoaim_target_robot'):
-            world.remove(previous)
+    if world_name is None:
+        # 受控实验只需要原点附近的平地，不把测试夹具注册成可选地图。
+        from scenario import load_world_template
+        _, world = load_world_template('pure_nav_fixture', fixtures=())
+    else:
+        if world_name not in WORLD_SPECS:
+            if world_name == 'rmuc2027_official':
+                raise FileNotFoundError('缺少本地 RMUC 2027 资源，见 assets/docs/guides/SIMULATION_ASSETS.md')
+            raise ValueError(f'unknown world: {world_name}')
+        spec = WORLD_SPECS[world_name]
+        world = world_catalog.normalize_world(world_catalog.load_world(spec), spec)
 
     robot = copy.deepcopy(
         ET.parse(ROBOTS / f'{robot_name}.sdf').getroot().find('model'))
@@ -604,95 +599,73 @@ def prepare(world_name, robot_name, team, output, render_sensors=False,
             apply_calibration_plate(target, opponent)
         world.append(target)
 
-    outpost_team_value = outpost_team or opponent
+    uc = world_name in ('rmuc2027_official', 'rmuc_2026')
+    official = world_name == 'rmuc2027_official'
+    if outpost is None:
+        outpost = uc
+    if rune is None:
+        rune = uc
+
     if outpost:
-        if world_name == 'rmuc2027_official' and spec.adapter == 'official' \
-                and outpost_anchor is None:
-            extracted = extract_official_outposts(world)
-            strip_official_static_targets(world, strip_outpost=True)
-            for fit_team, fit in extracted.items():
-                name = f'pn_outpost_{fit_team}'
-                cx, cy, cz = fit['center']
-                # Clean static pedestal from floor (0.34 m) up to 1.12 m,
-                # keeping >= 17 cm vertical clearance under rotating armors.
-                inject_static_pillar(
-                    world, f'{name}_pedestal', cx, cy, 0.34, 1.12, radius=0.20)
-                inject_outpost(
-                    world, name, (cx, cy, cz, 0, 0, 0), team=fit_team,
-                    height_offsets=fit['heights'], radius=fit['radius'],
-                    initial_phase_rad=fit['phase0'])
-                rotors.append(_make_rotor_config(
-                    'outpost', name, constant_speed=OUTPOST_SPEED_RADPS,
-                    direction=outpost_direction))
-        elif world_name == 'rmuc_2026' and outpost_anchor is None:
-            # Both red and blue outposts on the carved RMUC 2026 arena rotate
-            # above their intact static pedestals (carved above z=1.63 m).
-            uc_outposts = (
-                ('red', (3.063, 3.876, 1.88, 0.0, 0.0, 0.0)),
-                ('blue', (-3.063, -3.850, 1.88, 0.0, 0.0, 0.0)),
-            )
-            for fit_team, pose in uc_outposts:
-                name = f'pn_outpost_{fit_team}'
-                inject_outpost(world, name, pose, team=fit_team,
-                               height_mode=outpost_height_mode)
+        if uc and outpost_anchor is None:
+            # 2026 的场地网格保留底座，2027 的静态 CAD 包含整座前哨站。
+            if official:
+                extracted = extract_official_outposts(world)
+                strip_official_static_targets(world, strip_outpost=True)
+            for side in ('red', 'blue'):
+                name = f'pn_outpost_{side}'
+                if official:
+                    fit = extracted[side]
+                    cx, cy, cz = fit['center']
+                    inject_static_pillar(world, f'{name}_pedestal', cx, cy,
+                                         0.34, 1.12, radius=0.20)
+                    inject_outpost(world, name, (cx, cy, cz, 0, 0, 0), team=side,
+                                   radius=fit['radius'], official_armors=fit['armors'])
+                else:
+                    inject_outpost(world, name, _anchor(world_name, side, 'outpost'),
+                                   team=side, height_mode=outpost_height_mode)
                 rotors.append(_make_rotor_config(
                     'outpost', name, constant_speed=OUTPOST_SPEED_RADPS,
                     direction=outpost_direction))
         else:
-            pose = list(outpost_anchor) if outpost_anchor is not None else \
-                _anchor(world_name, team, 'outpost')
-            name = 'pn_outpost'
-            inject_outpost(world, name, pose, team=outpost_team_value,
+            pose = outpost_anchor if outpost_anchor is not None else _anchor(
+                world_name, team, 'outpost')
+            inject_outpost(world, 'pn_outpost', pose, team=outpost_team or opponent,
                            height_mode=outpost_height_mode)
             rotors.append(_make_rotor_config(
-                'outpost', name, constant_speed=OUTPOST_SPEED_RADPS,
+                'outpost', 'pn_outpost', constant_speed=OUTPOST_SPEED_RADPS,
                 direction=outpost_direction))
 
-    rune_team_value = rune_team or opponent
     if rune:
-        def _append_rune_rotor(model_name):
+        if uc and rune_anchor is None:
+            if official:
+                strip_official_static_targets(world, strip_rune=True)
+            targets = [(f'pn_rune_{side}', side, _anchor(world_name, side, 'rune'))
+                       for side in ('red', 'blue')]
+            # 两面共用固定立柱，各自绕朝外的局部 X 轴旋转。
+            hub_height = targets[0][2][2]
+            inject_static_pillar(world, 'pn_rune_pylon', 0.0, 0.0,
+                                 0.20 if official else 0.40,
+                                 hub_height + 0.05, radius=0.11)
+        else:
+            pose = rune_anchor if rune_anchor is not None else _anchor(
+                world_name, team, 'rune')
+            targets = [('pn_rune', rune_team or opponent, pose)]
+        for name, side, pose in targets:
+            inject_rune(world, name, pose, team=side,
+                        blade_states=rune_blade_states,
+                        shared_pylon=uc and rune_anchor is None)
             if rune_mode == 'small':
                 rotors.append(_make_rotor_config(
-                    'rune_small', model_name,
-                    constant_speed=RUNE_SMALL_SPEED_RADPS,
+                    'rune_small', name, constant_speed=RUNE_SMALL_SPEED_RADPS,
                     direction=rune_direction))
             elif rune_mode == 'large':
                 rotors.append(_make_rotor_config(
-                    'rune_large', model_name, direction=rune_direction,
+                    'rune_large', name, direction=rune_direction,
                     amplitude=rune_amplitude, frequency=rune_frequency,
                     phase=rune_phase))
             else:
                 raise ValueError('rune_mode must be small or large')
-
-        if world_name in ('rmuc2027_official', 'rmuc_2026') \
-                and rune_anchor is None:
-            if world_name == 'rmuc2027_official':
-                strip_official_static_targets(world, strip_rune=True)
-                inject_static_pillar(
-                    world, 'pn_rune_pylon', 0.0, 0.0, 0.20, 2.70, radius=0.11)
-                uc_runes = (
-                    ('red', (-0.25, 0.25, 2.60, 0.0, 0.0, 2.3561945)),
-                    ('blue', (0.25, -0.25, 2.60, 0.0, 0.0, -0.7853982)),
-                )
-            else:
-                inject_static_pillar(
-                    world, 'pn_rune_pylon', 0.0, 0.0, 0.40, 3.05, radius=0.11)
-                uc_runes = (
-                    ('red', (0.25, -0.25, 3.00, 0.0, 0.0, -0.7853982)),
-                    ('blue', (-0.25, 0.25, 3.00, 0.0, 0.0, 2.3561945)),
-                )
-            for r_team, pose in uc_runes:
-                name = f'pn_rune_{r_team}'
-                inject_rune(world, name, pose, team=r_team,
-                            blade_states=rune_blade_states)
-                _append_rune_rotor(name)
-        else:
-            pose = list(rune_anchor) if rune_anchor is not None else \
-                _anchor(world_name, team, 'rune')
-            name = 'pn_rune'
-            inject_rune(world, name, pose, team=rune_team_value,
-                        blade_states=rune_blade_states)
-            _append_rune_rotor(name)
 
     world_path = output.with_suffix('.sdf')
     root = ET.Element('sdf', version='1.7')
@@ -730,9 +703,9 @@ def main():
     parser.add_argument('--target-distance', type=float, default=1.2)
     parser.add_argument('--calibration-plate', action='store_true',
                         help='attach legacy solid-color calibration plate')
-    parser.add_argument('--outpost', action='store_true',
+    parser.add_argument('--outpost', action=argparse.BooleanOptionalAction,
                         help='inject/replace rotating pn_outpost')
-    parser.add_argument('--rune', action='store_true',
+    parser.add_argument('--rune', action=argparse.BooleanOptionalAction,
                         help='inject rotating pn_rune')
     parser.add_argument('--outpost-height-mode',
                         choices=('equal', 'tiered'), default='tiered')

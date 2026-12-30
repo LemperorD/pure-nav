@@ -7,12 +7,11 @@ per team so red and blue instances may coexist in one world.
 """
 from __future__ import annotations
 
-import copy
 import math
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-from armor_materials import TEAM_MATERIALS, DARK_ARMOR_MATERIAL, _set_material
+from armor_materials import TEAM_MATERIALS, DARK_ARMOR_MATERIAL
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / 'assets/simulation'
@@ -162,7 +161,8 @@ def build_outpost_model(team: str = 'blue', name: str = 'pn_outpost',
                         radius: float = OUTPOST_RADIUS_M,
                         height_offsets=(0.0, 0.0, 0.0),
                         initial_phase_rad: float = 0.0,
-                        joint_name: str = 'spin_joint') -> ET.Element:
+                        joint_name: str = 'spin_joint',
+                        official_armors=None) -> ET.Element:
     """Create a rotating three-armor outpost with equal/tiered heights."""
     team = str(team).lower()
     if team not in TEAM_MATERIALS:
@@ -222,6 +222,11 @@ def build_outpost_model(team: str = 'blue', name: str = 'pn_outpost',
         height = float(height_offsets[i])
         x = radius * math.cos(angle)
         y = radius * math.sin(angle)
+        if official_armors is not None:
+            # 官方装甲坐标系在板中心，保留各板的俯仰和横滚。
+            local_pose, source = official_armors[i]
+            x, y, height = local_pose[:3]
+            angle = math.atan2(y, x)
         # Connect the three tiers to the rotating hub, including the vertical
         # offset of each target. A bare fixed joint has no rendered geometry.
         span = math.hypot(radius, height)
@@ -231,14 +236,32 @@ def build_outpost_model(team: str = 'blue', name: str = 'pn_outpost',
                     (span, 0.038, 0.035), dark)
         joint = ET.SubElement(model, 'joint',
                               name=f'armor_{i}_joint', type='fixed')
-        _pose(joint, (x, y, height - 0.0625, 0, 0, angle),
-              relative_to='rotor')
+        joint_pose = (x, y, height - 0.0625, 0, 0, angle)
+        link_z = 0.0
+        if official_armors is not None:
+            # 评分器按装甲下边缘向上 62.5 mm 计算中心，偏移沿板的局部 Z。
+            joint_pose = local_pose
+            link_z = -0.0625
+        _pose(joint, joint_pose, relative_to='rotor')
         _child(joint, 'parent', 'rotor')
         _child(joint, 'child', f'armor_{i}')
         armor = ET.SubElement(model, 'link', name=f'armor_{i}')
-        _pose(armor, (0, 0, 0, 0, 0, 0), relative_to=f'armor_{i}_joint')
+        _pose(armor, (0, 0, link_z, 0, 0, 0), relative_to=f'armor_{i}_joint')
         _inertial(armor, 0.1, 0.0003065, 0.0001422, 0.0001670,
                   pose=(0, 0, 0.0625, 0, 0, 0))
+        if official_armors is not None:
+            # 原 CAD 的背板与支架是同一网格。重建背板，原灯条和贴纸随关节运动。
+            backing = (-0.0065, 0, 0.0625, 0, 0, 0)
+            size = (0.013, 0.1408, 0.125)
+            _box_visual(armor, 'backing', backing, size, dark)
+            _box_collision(armor, 'collision', backing, size)
+            for visual in source.findall('visual'):
+                pose = visual.find('pose')
+                values = [float(v) for v in pose.text.split()]
+                values[2] -= link_z
+                pose.text = ' '.join(map(str, values))
+                armor.append(visual)
+            continue
         for visual_name, uri in (
                 ('visual', 'model://rm21_armor_module/meshes/small_armor.dae'),
                 ('target_visual',
@@ -513,38 +536,37 @@ def write_model_files(assets: Path = ASSETS) -> None:
 def inject_outpost(world: ET.Element, name: str, pose, team: str = 'blue',
                    height_mode: str = 'tiered',
                    height_offsets=None, radius: float = OUTPOST_RADIUS_M,
-                   initial_phase_rad: float = 0.0) -> ET.Element:
+                   initial_phase_rad: float = 0.0,
+                   official_armors=None) -> ET.Element:
     if height_offsets is None:
         height_offsets = outpost_height_offsets(height_mode)
     model = build_outpost_model(
         team=team, name=name, radius=radius,
         height_offsets=height_offsets,
-        initial_phase_rad=initial_phase_rad).find('model')
-    wrap = ET.Element('model', name=name)
-    # Replace the model node with one carrying an explicit world pose.
-    model.set('name', name)
-    existing_pose = model.find('pose')
-    if existing_pose is not None:
-        model.remove(existing_pose)
-    pose_el = ET.Element('pose')
-    pose_el.text = ' '.join(f'{float(v):.9g}' for v in pose)
-    model.insert(1, pose_el)
-    wrap.append(copy.deepcopy(model))
+        initial_phase_rad=initial_phase_rad,
+        official_armors=official_armors).find('model')
+    model.find('pose').text = ' '.join(f'{float(v):.9g}' for v in pose)
     world.append(model)
     return model
 
 
 def inject_rune(world: ET.Element, name: str, pose, team: str = 'blue',
-                blade_states=None) -> ET.Element:
+                blade_states=None, shared_pylon=False) -> ET.Element:
     model = build_rune_model(team=team, name=name,
                              blade_states=blade_states).find('model')
-    model.set('name', name)
-    existing_pose = model.find('pose')
-    if existing_pose is not None:
-        model.remove(existing_pose)
-    pose_el = ET.Element('pose')
-    pose_el.text = ' '.join(f'{float(v):.9g}' for v in pose)
-    model.insert(1, pose_el)
+    model.find('pose').text = ' '.join(f'{float(v):.9g}' for v in pose)
+    if shared_pylon:
+        # 两面安装在同一根立柱上，用水平轴连接轮毂，避免出现悬空的独立支架。
+        stator = model.find("link[@name='stator']")
+        length = math.hypot(pose[0], pose[1])
+        for tag in ('visual', 'collision'):
+            support = stator.find(f"{tag}[@name='support_{tag}']")
+            support.find('pose').text = f'{-length/2} 0 0 0 {math.pi/2} 0'
+            support.find('geometry/cylinder/length').text = str(length)
+        for i in range(5):
+            blade = model.find(f"link[@name='blade_{i}']")
+            _cylinder_collision(blade, 'backing_collision',
+                                (0, 0, 0, 0, math.pi / 2, 0), 0.175, 0.020)
     world.append(model)
     return model
 
@@ -577,51 +599,29 @@ def extract_official_outposts(world: ET.Element):
     Returns a dict team -> fitted geometry; removes the six models from
     *world* while leaving base-armor models untouched.
     """
-    found = {'red': [], 'blue': []}
-    removed = 0
-    for model in list(world.findall('model')):
-        model_name = model.get('name', '')
-        match = None
-        for team in ('red', 'blue'):
-            prefix = f'{team}_outpost_armor_'
-            if model_name.startswith(prefix) and \
-                    model_name.endswith('_model'):
-                match = team
-                break
-        if match is None:
-            continue
-        link = model.find('link')
-        pose = link.findtext('pose') if link is not None else None
-        if not pose:
-            raise ValueError(f'missing pose in {model_name}')
-        values = [float(v) for v in pose.split()]
-        found[match].append(values)
-        world.remove(model)
-        removed += 1
-    if removed not in (0, 6):
-        raise ValueError(f'expected 0 or 6 official outpost armors, got {removed}')
     result = {}
-    for team, values in found.items():
-        if len(values) != 3:
-            continue
-        points = [(v[0], v[1]) for v in values]
-        cx, cy, radius = _fit_circle(points)
-        mean_z = sum(v[2] for v in values) / 3.0
-        # Determine phase of armor 0 and per-armor height offsets.
-        phases = [math.atan2(v[1] - cy, v[0] - cx) for v in values]
-        # Normalize phase of armor 0 to principal [-pi, pi).
-        phase0 = math.remainder(phases[0], 2 * math.pi)
-        ordered = sorted(range(3), key=lambda i: math.remainder(
-            phases[i] - phase0, 2 * math.pi))
-        heights = [values[i][2] - mean_z for i in range(3)]
-        result[team] = {
-            'center': (cx, cy, mean_z),
-            'radius': radius,
-            'phase0': phase0,
-            'heights': heights,
-            'phase_order': ordered,
-            'source_points': values,
-        }
+    remove = []
+    for team in ('red', 'blue'):
+        plates = []
+        for index in range(3):
+            name = f'{team}_outpost_armor_{index}_model'
+            model = world.find(f"model[@name='{name}']")
+            if model is None or not model.findtext('link/pose'):
+                raise ValueError(f'missing official outpost armor pose: {name}')
+            link = model.find('link')
+            pose = [float(v) for v in link.findtext('pose').split()]
+            plates.append((pose, link))
+            remove.append(model)
+        cx, cy, radius = _fit_circle([pose[:2] for pose, _ in plates])
+        cz = sum(pose[2] for pose, _ in plates) / len(plates)
+        # 零相位转子坐标轴与世界系平行，平移到各自的转轴即可。
+        for pose, _ in plates:
+            pose[0] -= cx
+            pose[1] -= cy
+            pose[2] -= cz
+        result[team] = dict(center=(cx, cy, cz), radius=radius, armors=plates)
+    for model in remove:
+        world.remove(model)
     return result
 
 
@@ -649,6 +649,8 @@ def strip_official_static_targets(world: ET.Element, *,
             if name in targets:
                 model.remove(link)
                 removed.append(name)
+    if set(removed) != targets:
+        raise ValueError(f'missing official target links: {sorted(targets - set(removed))}')
     return removed
 
 

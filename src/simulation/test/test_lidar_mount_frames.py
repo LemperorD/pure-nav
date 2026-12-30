@@ -25,7 +25,7 @@ def main():
         for robot in ('lidar_chassis_robot', 'lidar_bigyaw_robot'):
             for mount in ('chassis', 'gimbal'):
                 config_path = prepare.prepare(
-                    'empty', robot, 'red',
+                    'rmul_2026', robot, 'red',
                     directory / f'{robot}_{mount}.yaml', lidar_mount=mount)
                 config = yaml.safe_load(config_path.read_text())
                 assert config['lidar_mount'] == mount

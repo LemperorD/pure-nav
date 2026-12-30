@@ -18,7 +18,6 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / 'assets' / 'simulation'
 ROBOTS = ASSETS / 'robots'
-WORLDS = ASSETS / 'worlds'
 
 EGO_MODEL = 'red_sentry'
 TARGET_MODEL = 'dynamic_infantry'
@@ -174,7 +173,7 @@ def add_fixture(world, name, kind, center, dimensions, color):
             child(item, 'visibility_flags', '1')
 
 
-def load_world_template(world_name):
+def load_world_template(world_name, *, fixtures=FIXTURES):
     root = ET.Element('sdf', version='1.7')
     world = ET.SubElement(root, 'world', name=world_name)
     child(world, 'gravity', '0 0 -9.81')
@@ -215,7 +214,7 @@ def load_world_template(world_name):
             name=f'gz::sim::systems::{system}')
         if system == 'Sensors':
             child(plugin, 'render_engine', 'ogre2')
-    for fixture in FIXTURES:
+    for fixture in fixtures:
         add_fixture(world, *fixture)
     return root, world
 
