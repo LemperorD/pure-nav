@@ -57,11 +57,10 @@ def map_bundle(field, directory):
     if max(abs(cloud[:, :2].min(0)-origin).max(),
            abs(cloud[:, :2].max(0)-end).max()) > bound_tol:
         raise ValueError('world and occupancy grid bounds disagree')
-    for key in ('spawn', 'goal'):
-        x, y = np.floor((field[key][:2] - origin)/meta['resolution']).astype(int)
-        if not (0 <= x < raster.shape[1] and 0 <= y < raster.shape[0]
-                and raster[-1-y, x] > 255*(1-meta['free_thresh'])):
-            raise ValueError(f'{key} outside free space')
+    x, y = np.floor((field['spawn'][:2] - origin)/meta['resolution']).astype(int)
+    if not (0 <= x < raster.shape[1] and 0 <= y < raster.shape[0]
+            and raster[-1-y, x] > 255*(1-meta['free_thresh'])):
+        raise ValueError('spawn outside free space')
     path = directory / (grid.stem + '_world.pcd')
     with path.open('wb') as f:
         f.write(('VERSION 0.7\nFIELDS x y z\nSIZE 4 4 4\nTYPE F F F\nCOUNT 1 1 1\n'
@@ -374,6 +373,8 @@ def main():
     parser.add_argument('--no-web', action='store_true')
     parser.add_argument('--video-dir', type=Path)
     parser.add_argument('--prepare-only', action='store_true')
+    parser.add_argument('--goal', nargs=2, type=float, metavar=('X', 'Y'),
+                        help='指定测试目标（世界系，米），默认等待手动选点')
     args, nav = parser.parse_known_args()
     settings = yaml.safe_load(args.arena.read_text())
     for key in ('backend', 'vehicle', 'gui', 'duck', 'gate', 'world',
@@ -402,8 +403,10 @@ def main():
     field = settings['fields'][settings['world']]
     cmd = [str(ROOT/'bin/pure_nav_sim_navigation'), '--config', str(output),
            '--snapshot', str(directory/'navigation.json')]
-    if '--goal' not in nav:
-        cmd += ['--goal', *map(str, field['goal'])]
+    if args.goal is not None:
+        cmd += ['--goal', *map(str, args.goal)]
+    else:
+        print('红车等待手动导航点。自动测试可用 --goal X Y 指定目标。', flush=True)
     if settings['duck']:
         cmd += ['--gimbal-mode', 'duck']
     web = ['python3', str(ROOT/'src/ui/web/server.py'), '--snapshot',

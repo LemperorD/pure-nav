@@ -463,7 +463,6 @@ namespace {
     const bool has_goal = options.has_goal;
     const bool profile = options.profile;
     std::map<std::string, std::vector<double>> profile_stages;
-    auto target = options.target;
     auto sim_config = std::move(options.sim_config);
     PN_LOG_DEBUG("sim_navigation", "config=", config.string(),
                  " planner=", planner_name, " controller=", controller_name,
@@ -857,7 +856,7 @@ namespace {
     goal.task_id = 1;
     goal.task = has_goal ? core::NavigationTask::kGoTo
                          : core::NavigationTask::kHold;
-    goal.target.position = target;
+    goal.target.position = options.target;
     goal.target.position.z() =
         navigation_frames.basePose(simulation.state()).position.z();
     goal.position_tolerance_m = .12;
@@ -1350,6 +1349,7 @@ namespace {
               local = {};
               controller->init();
               previous_tracking_speed = 0.;
+              arrival_tick = 0;
               PN_LOG_INFO(
                   "decision",
                   web_goal->task == core::NavigationTask::kHold
@@ -1940,7 +1940,11 @@ namespace {
     final_extras.events = recentDebugEvents();
     ui::writeDebugSnapshot(snapshot, state, cloud, {}, {}, final_extras);
     path_length += (final.pose.position - previous_position).head<2>().norm();
-    const double distance = (final.pose.position - target).head<2>().norm();
+    // 手动选点可在运行中替换任务，待命时没有目标距离。
+    const double distance =
+        goal.task == core::NavigationTask::kHold
+            ? 0.0
+            : (final.pose.position - goal.target.position).head<2>().norm();
     PN_LOG_INFO("sim", "finished (steps=", tick * 20, ", path=", path_length,
                 "m, goal_err=", distance, "m, valid_cmd=", valid_commands, ")");
     std::sort(local_times.begin(), local_times.end());

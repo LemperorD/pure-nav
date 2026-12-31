@@ -15,7 +15,6 @@ fields:
     mesh: models/rmul_2026/meshes/rmul_2026.stl
     clearance_m: 0.64        # 对照实验净高，不代表正式赛场尺寸
     spawn: [0.48, -3.15, 0.59, 0, 0, 1.57079633]
-    goal: [0.48, -0.85]
     # 巡逻中心 x、y，半径，速度上限
     patrols:
       - [0.48, 1.32, 0.65, 1.25]
@@ -29,7 +28,6 @@ fields:
     mesh: models/rmuc_2026/meshes/rmuc_2026.stl
     clearance_m: 0.64
     spawn: [9.5, 0.0, 0.50, 0, 0, 3.14159265]
-    goal: [3.0, 0.0]
     patrols:
       - [6.0, -2.5, 0.65, 1.25]
       - [5.5, 1.5, 0.55, 1.10]
@@ -43,7 +41,6 @@ fields:
     mesh: null
     clearance_m: 0.64
     spawn: [-6.0, -3.89, 0.25, 0, 0, 0.0]
-    goal: [-3.0, -1.5]
     patrols:
       - [6.0, 3.89, 0.65, 1.25]
       - [4.0, -2.5, 0.55, 1.10]
@@ -57,7 +54,6 @@ fields:
     mesh: null
     clearance_m: 0.64
     spawn: [-6.0, -3.89, 0.25, 0, 0, 0.0]
-    goal: [-3.0, -1.5]
     patrols:
       - [6.0, 3.89, 0.65, 1.25]
       - [4.0, -2.5, 0.55, 1.10]

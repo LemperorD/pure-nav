@@ -52,6 +52,8 @@ with tempfile.TemporaryDirectory(prefix='pure-nav-web-sim-') as directory:
         return value if value.get('accepts_goals') else None
     try:
         first = until(ready)
+        assert first['goal']['task'] == 0
+        assert not first['global_route']['points'] and not first['trajectory']['points']
         if aim_args:
             def aim_ready():
                 data = web.load_snapshot(aim_snapshot, 'autoaim')
