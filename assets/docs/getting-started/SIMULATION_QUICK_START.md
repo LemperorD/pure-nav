@@ -94,6 +94,8 @@ bin/pure_nav_sim_navigation --check-config
 
 [赛场配置](../../../config/simulation/arena.yaml) 默认使用 Gazebo、RMUL 2026、一台红车和三台随机巡逻的蓝色底盘雷达车。蓝车的活动范围和速度受各自巡逻区限制。用 `--seed` 更换轨迹，用 `--blue-count 0` 至 `3` 调整数量。命令行覆盖配置文件。
 
+红车启动后待命，全局路径和局部轨迹为空。打开[导航工作台](http://127.0.0.1:8080)，按 G 选点，拖动设置航向，默认松开即发送。使用“取消并停车”结束当前任务。手动操作请保留 Web 服务并关闭 `--fast`。自动测试可显式传入 `--goal X Y`，坐标以世界系米为单位。
+
 | 红车 | 雷达父坐标系 | 限高门实验 |
 | --- | --- | --- |
 | `lidar_chassis_robot`（默认） | 底盘 | 常态禁止穿越，拒绝低头指令 |
@@ -103,18 +105,20 @@ bin/pure_nav_sim_navigation --check-config
 bash scripts/runSimulation.sh
 # 已安装本地 RMUC 2027 资源时，红蓝前哨站和双面能量机关自动旋转
 bash scripts/runSimulation.sh --world rmuc2027_official
+# 新赛场单车手动选点
+bash scripts/runSimulation.sh --world rmuc2027_mjarena --blue-count 0
 bash scripts/runSimulation.sh --vehicle lidar_bigyaw_robot --no-gui
 # 在新目录内录制同一场景的车载相机和第三人称俯视相机
-bash scripts/runSimulation.sh --no-gui --no-web --duration 11 --fast --video-dir run/demo
+bash scripts/runSimulation.sh --no-gui --no-web --duration 11 --fast --goal 0.48 -0.85 --video-dir run/demo
 # 单车限高对照，去掉 --duck 可测常态
-bash scripts/runSimulation.sh --vehicle lidar_bigyaw_robot --gate --duck --blue-count 0 --no-autoaim --duration 10 --no-web --no-gui --fast
+bash scripts/runSimulation.sh --vehicle lidar_bigyaw_robot --gate --duck --blue-count 0 --no-autoaim --duration 10 --no-web --no-gui --fast --goal 0.48 -0.85
 ```
 
 三维窗口默认开启，无显示器时自动跳过。关闭窗口渲染选项后，视觉和录像仍需 Ogre2/EGL。打开[导航工作台](http://127.0.0.1:8080)和[自瞄工作台](http://127.0.0.1:8081)查看状态。可用 `--goal X Y` 指定目标、`--no-autoaim` 关闭自瞄、`--no-web` 关闭工作台。按 Ctrl+C 退出。蓝方单车用 `bash scripts/runSimulation.sh --single --world rmuc_2026 --team blue`。单车入口的 `--virtual-camera` 用于理想相机对照。
 
 RMUC 2027 可加 `--rune-mode large` 启用变速模式。该赛场不加载二维先验地图，模型来源和转向选项见[仿真资源指南](../guides/SIMULATION_ASSETS.md)。
 
-RMUL 2026 默认导航使用真值位姿与地形，起点 (0.48, -3.15)，目标 (0.48, -0.85)。`--prepare-only` 只生成场景和配置。默认目录 `run/match/` 内的 `arena.yaml` 记录世界文件、世界系静态点云和二维栅格路径。生成时检查点云与栅格边界以及起终点自由空间。栅格用于工作台底图，点云供后续定位实验，均不含动态车辆。限高门是可选的世界碰撞体。
+RMUL 2026 默认导航使用真值位姿与地形，起点 (0.48, -3.15)，上述自动测试目标为 (0.48, -0.85)。`--prepare-only` 只生成场景和配置。默认目录 `run/match/` 内的 `arena.yaml` 记录世界文件、世界系静态点云和二维栅格路径。生成时检查点云与栅格边界以及出生点自由空间。栅格用于工作台底图，点云供后续定位实验，均不含动态车辆。限高门是可选的世界碰撞体。
 
 生成器需要系统 Python 的 NumPy、PyYAML、Pillow。录像另需 gz.transport13、gz.msgs10 和 ffmpeg。录像目录内含 `first_person.mp4`、`third_person.mp4`、`poses.csv`、`navigation.log` 及开启视觉时的 `vision.jsonl`。两路视频按共同仿真时间戳采样，包含物理稳定阶段。复跑请换新目录。
 
@@ -126,7 +130,7 @@ RMUL 2026 默认导航使用真值位姿与地形，起点 (0.48, -3.15)，目�
 python3 -m pip download --only-binary=:all: --no-deps mujoco==3.6.0 -d run/arena/sdk
 python3 scripts/simulation/installMujocoWheel.py run/arena/sdk/mujoco-3.6.0-*.whl
 bash scripts/autoBuild.sh project -D PURE_NAV_WITH_MUJOCO=ON
-bash scripts/runSimulation.sh --backend mujoco --vehicle lidar_bigyaw_robot --no-web --fast --duration 11
+bash scripts/runSimulation.sh --backend mujoco --vehicle lidar_bigyaw_robot --no-web --fast --duration 11 --goal 0.48 -0.85
 ```
 
 ## 第五步：如需 Fortress，单独构建同步后端
