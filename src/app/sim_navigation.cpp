@@ -933,6 +933,7 @@ namespace {
     std::string goal_status = "idle";
     const auto total_ticks = static_cast<std::size_t>(duration / .02);
     while (!stopping && (duration == 0 || tick < total_ticks)) {
+      const auto tick_steady_ns = nowNs();
       const auto truth = simulation.state();
       const double elapsed_s = truth.time_s - run_start_time_s;
       path_length += (truth.pose.position - previous_position).head<2>().norm();
@@ -1856,6 +1857,11 @@ namespace {
           payload.map = cloud;
           payload.global = global;
           payload.local = local;
+          // 仿真时钟可能慢于主机。保留定位在本帧的实际滞后和异步写入
+          // 延迟，避免把启动以来累计的仿真耗时计入快照年龄。
+          payload.extras.state_steady_ns = tick_steady_ns
+                                         - std::max<core::Timestamp>(
+                                               0, now - state.header.stamp_ns);
           payload.extras.occupancy = occupancy;
           payload.extras.goal = goal;
           payload.extras.accepts_goals = !fast;

@@ -1,6 +1,7 @@
 #include <unistd.h>
 #include <yaml-cpp/yaml.h>
 
+#include <chrono>
 #include <filesystem>
 #include <iostream>
 #include <limits>
@@ -100,6 +101,20 @@ int main() {
                      pure::core::Occupancy::kFree,
                      pure::core::Occupancy::kOccupied};
     pure::ui::SnapshotExtras extras;
+    // 模拟仿真时钟从零开始，状态滞后 250 ms。快照时间戳应保持原值。
+    state.header.stamp_ns = 123;
+    extras.state_steady_ns =
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch())
+            .count()
+        - 250000000;
+    pure::ui::writeDebugSnapshot(path, state, {}, {}, {}, extras);
+    data = YAML::LoadFile(path.string());
+    const double age_ms = data["state_age_ms"].as<double>();
+    if (age_ms < 249 || age_ms > 3000
+        || data["state"]["stamp_ns"].as<int>() != 123) {
+      throw std::runtime_error("simulation snapshot clock mismatch");
+    }
     extras.scan.header = {30, 7, 1, pure::core::Frame::kMap};
     extras.scan.points.emplace_back();
     extras.scan.points.back().position = {2, 3, 4};

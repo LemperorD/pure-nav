@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <string>
 
 #include "data/nav_ds.hpp"
@@ -37,6 +38,11 @@ namespace pure::ui {
     double robot_width_m{0.62};                     ///< 车体包络宽度，m。
     double robot_height_m{0.48};                    ///< 车体包络高度，m。
     std::vector<DebugEvent> events{};               ///< 近期模块运行结果事件。
+    /**
+     * @brief 仿真状态采样时刻映射到主机单调时钟的时间，单位 ns。
+     * 未设置时按实车约定直接使用 state.header.stamp_ns。
+     */
+    std::optional<core::Timestamp> state_steady_ns{};
   };
   /**
    * @brief 原子发布版本 1 JSON 调试快照；失败抛异常且保留旧文件。

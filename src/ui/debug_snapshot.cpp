@@ -117,9 +117,10 @@ namespace pure::ui {
         std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now().time_since_epoch())
             .count();
+    const auto sampled_ns = extras.state_steady_ns.value_or(
+        state.header.stamp_ns);
     const double state_age_ms = std::max(
-        0.0, (static_cast<double>(steady_ns)
-              - static_cast<double>(state.header.stamp_ns))
+        0.0, (static_cast<double>(steady_ns) - static_cast<double>(sampled_ns))
                  / 1e6);
     std::ostringstream out;
     out.imbue(std::locale::classic());
