@@ -13,6 +13,7 @@ cache/
 /models/rmuc2027_energy_unit/
 /models/rm_field/
 /mujoco/rmuc2027_mjarena/
+/mujoco/simmaster_*/
 /reference/rmuc2027_official/
 /worlds/rmuc2027_official.sdf
 /worlds/rmuc2027_mjarena.sdf

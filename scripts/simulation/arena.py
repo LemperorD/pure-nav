@@ -75,6 +75,36 @@ def pose(values):
     return ' '.join(map(str, values))
 
 
+def add_mujoco_chassis(worldbody, field, vehicle, mount):
+    """Inject the kinematic chassis rigid body and return the vehicle SDF model."""
+    model = ET.parse(sim.ROBOTS / (vehicle + '.sdf')).find('model')
+    sim._configure_lidar_mount(model, mount)
+    resolve = sim._model_frames(model)
+    transform = sim._matmul(sim._rigid_inverse(resolve('chassis')),
+                            resolve('front_mid360'))
+    body = worldbody.find("body[@name='chassis']")
+    if body is None:
+        body = ET.SubElement(worldbody, 'body', name='chassis')
+        ET.SubElement(body, 'inertial', pos='0 0 0.055', mass='15',
+                      diaginertia='0.093125 0.183125 0.234')
+        ET.SubElement(body, 'freejoint', name='chassis_free')
+    body.set('pos', pose(field['spawn'][:3]))
+    body.set('quat', pose([math.cos(field['spawn'][5]/2), 0, 0,
+                           math.sin(field['spawn'][5]/2)]))
+    site = body.find("site[@name='lidar']")
+    if site is None:
+        site = ET.SubElement(body, 'site', name='lidar')
+    site.set('pos', pose(sim._pose_yaml(transform)['position_m']))
+    for geom in body.findall('geom'):
+        body.remove(geom)
+    for box in model.findall("link[@name='chassis']/collision"):
+        size = np.fromstring(box.findtext('geometry/box/size'), sep=' ')
+        ET.SubElement(body, 'geom', type='box', size=pose(size/2),
+                      pos=pose(box.findtext('pose').split()[:3]),
+                      contype='0', conaffinity='0')
+    return model
+
+
 def add_gate(world, ego, clearance):
     """Test fixture for the two head envelopes, with a level 0.5 m floor."""
     from rotating_targets import _box_collision, _box_visual
@@ -159,28 +189,37 @@ def generate(settings, directory, render=True, record=False):
     maps = map_bundle(field, directory)
     output = directory / 'simulation.yaml'
     if settings['backend'] == 'mujoco':
-        if settings['world'] != 'rmul_2026' or settings['duck'] or record or settings.get('gate'):
-            raise ValueError('MuJoCo 仅支持 RMUL 2026 运动学导航，录像和低头请用 Gazebo')
-        base = ASSETS / 'mujoco/rmul_2026.xml'
-        xml = ET.parse(base)
-        xml.find('asset/mesh').set('file', str(ASSETS / field['mesh']))
-        body = xml.find("worldbody/body[@name='chassis']")
-        body.set('pos', pose(field['spawn'][:3]))
-        body.set('quat', pose([math.cos(field['spawn'][5]/2), 0, 0,
-                               math.sin(field['spawn'][5]/2)]))
-        model = ET.parse(sim.ROBOTS / (vehicle + '.sdf')).find('model')
-        sim._configure_lidar_mount(model, mount)
-        resolve = sim._model_frames(model)
-        transform = sim._matmul(sim._rigid_inverse(resolve('chassis')),
-                                resolve('front_mid360'))
-        body.find('site').set('pos', pose(sim._pose_yaml(transform)['position_m']))
-        for geom in body.findall('geom'):
-            body.remove(geom)
-        for box in model.findall("link[@name='chassis']/collision"):
-            size = np.fromstring(box.findtext('geometry/box/size'), sep=' ')
-            ET.SubElement(body, 'geom', type='box', size=pose(size/2),
-                          pos=pose(box.findtext('pose').split()[:3]),
-                          contype='0', conaffinity='0')
+        world = settings['world']
+        if world != 'rmul_2026' and not world.startswith('simmaster_'):
+            raise ValueError(
+                'MuJoCo 仅支持 RMUL 2026 或 simmaster_* 运动学导航场景')
+        if settings['duck'] or record or settings.get('gate'):
+            raise ValueError('MuJoCo 不支持低头、录像或限高门架，请用 Gazebo')
+        if world == 'rmul_2026':
+            base = ASSETS / 'mujoco/rmul_2026.xml'
+            xml = ET.parse(base)
+            xml.find('asset/mesh').set('file', str(ASSETS / field['mesh']))
+            worldbody = xml.find('worldbody')
+        else:
+            base = ASSETS / 'mujoco' / world / 'model.xml'
+            if not base.is_file():
+                raise FileNotFoundError(f'缺少 {world} MuJoCo 场景: {base}')
+            xml = ET.parse(base)
+            worldbody = xml.find('worldbody')
+            if worldbody is None:
+                raise ValueError(f'{world} model.xml 缺少 worldbody')
+            # simulation.xml is generated in run/match/; resolve includes such
+            # as props.xml to absolute paths inside the imported arena directory.
+            for include in xml.getroot().iter('include'):
+                filename = (include.get('file') or '').strip()
+                if not filename:
+                    raise ValueError(f'{world} model.xml 含空 include')
+                resolved = (base.parent / filename).resolve()
+                if not resolved.is_file():
+                    raise FileNotFoundError(
+                        f'{world} include 未找到: {base.parent / filename}')
+                include.set('file', str(resolved))
+        model = add_mujoco_chassis(worldbody, field, vehicle, mount)
         xml.write(output.with_suffix('.xml'))
         config = yaml.safe_load((ROOT/'config/simulation/mujoco.yaml').read_text())
         config.update(world='simulation.xml', lidar_mount=mount,
@@ -358,7 +397,7 @@ def main():
     parser.add_argument('--arena', type=Path, default=ROOT/'config/simulation/arena.yaml')
     parser.add_argument('--robot', '--vehicle', dest='vehicle', choices=MOUNTS)
     parser.add_argument('--backend', choices=['gazebosim', 'mujoco'])
-    parser.add_argument('--world', choices=sim.WORLD_NAMES)
+    parser.add_argument('--world')
     parser.add_argument('--rune-mode', choices=('small', 'large'))
     parser.add_argument('--rune-direction', type=int, choices=(-1, 1))
     parser.add_argument('--outpost-direction', type=int, choices=(-1, 1))
