@@ -1,6 +1,7 @@
 # bash scripts/runSimulation.sh；命令行可覆盖此处的默认值。
 # 可用正式赛场（--world）：rmul_2026 / rmuc_2026 / rmuc2027_mjarena / rmuc2027_official
-backend: gazebosim            # gazebosim / mujoco（运动学导航，仅 rmul_2026）
+# 以及 MuJoCo SimMaster 赛场：simmaster_rmuc2027_7v7 / simmaster_rmul2027_3v3 / simmaster_rmul2027_1v1 / simmaster_lab_flat
+backend: gazebosim            # gazebosim / mujoco（运动学导航，支持 rmul_2026 与 simmaster_*）
 vehicle: lidar_chassis_robot  # 或 lidar_bigyaw_robot，大 Yaw 雷达
 gui: true                     # Gazebo 三维窗口；无显示器用 --no-gui
 gate: false                   # 可选实体限高门架
@@ -66,3 +67,55 @@ fields:
     outpost: null
     rune: null
     wide: [0.0, -10.5, 12.5, 0, 0.82, 1.57079633]
+  simmaster_rmuc2027_7v7:
+    grid: null
+    mesh: null
+    clearance_m: 0.64
+    spawn: [9.75, 0.0, 0.078, 0, 0, 3.14159265]
+    goal: [6.0, 2.0]
+    patrols:
+      - [-6.0, 2.0, 0.65, 1.25]
+      - [-6.0, -2.0, 0.55, 1.10]
+      - [-9.6, -2.0, 0.65, 1.20]
+    outpost: null
+    rune: null
+    wide: [0.0, -18.0, 18.0, 0, 0.78, 1.57079633]
+  simmaster_rmul2027_3v3:
+    grid: null
+    mesh: null
+    clearance_m: 0.64
+    spawn: [4.75, -1.5, 0.079, 0, 0, 1.57079633]
+    goal: [4.75, 1.5]
+    patrols:
+      - [-4.75, 1.5, 0.60, 1.25]
+      - [-4.75, 0.5, 0.55, 1.10]
+      - [-4.75, -0.5, 0.55, 1.00]
+    outpost: null
+    rune: null
+    wide: [0.0, -9.5, 10.5, 0, 0.82, 1.57079633]
+  simmaster_rmul2027_1v1:
+    grid: null
+    mesh: null
+    clearance_m: 0.64
+    spawn: [1.55, -1.55, 0.079, 0, 0, 3.14159265]
+    goal: [0.0, -1.55]
+    patrols:
+      - [-1.55, 1.55, 0.45, 1.10]
+      - [-1.55, 1.0, 0.40, 0.95]
+      - [-0.55, 1.55, 0.40, 0.90]
+    outpost: null
+    rune: null
+    wide: [0.0, -6.0, 6.5, 0, 0.82, 1.57079633]
+  simmaster_lab_flat:
+    grid: null
+    mesh: null
+    clearance_m: 0.64
+    spawn: [0.0, 0.0, 0.079, 0, 0, 0.0]
+    goal: [1.5, 0.0]
+    patrols:
+      - [-1.5, 1.0, 0.60, 1.20]
+      - [1.5, -1.0, 0.60, 1.10]
+      - [-1.0, -1.5, 0.50, 1.00]
+    outpost: null
+    rune: null
+    wide: [0.0, -9.0, 9.0, 0, 0.82, 1.57079633]

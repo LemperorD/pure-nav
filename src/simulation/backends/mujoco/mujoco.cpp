@@ -2,10 +2,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
+#include <vector>
 
 #include "simulation/common/mid360_scan_pattern.hpp"
 #include "simulation/common/volume_truth.hpp"
@@ -46,6 +49,30 @@ namespace pure::simulation {
     mjData* d{nullptr};
     int chassis{-1};   //< 受控底盘 body id。
     int free_dof{-1};  //< 底盘自由关节在 qvel 中的首个自由度索引。
+
+    // 复用 mj_multiRay 批量射线缓存，避免每帧重复分配内存。
+    mutable std::vector<mjtNum> ray_vecs;
+    mutable std::vector<mjtNum> ray_dist;
+    mutable std::vector<int> ray_geom;
+    mutable std::vector<std::uint64_t> ray_offsets;
+
+    // 静态赛场地形真值缓存：静态网格在 init() 之后不变，首次并行采样后复用。
+    struct TerrainSample {
+      bool hit{false};
+      double z{0.0};
+      core::Vec3d normal{core::Vec3d::Zero()};
+      double slope_rad{0.0};
+    };
+    mutable std::mutex terrain_mutex;
+    mutable bool terrain_samples_ready{false};
+    mutable double terrain_origin_x{0.0};
+    mutable double terrain_origin_y{0.0};
+    mutable std::size_t terrain_width{0};
+    mutable std::size_t terrain_height{0};
+    mutable std::vector<TerrainSample> terrain_samples;
+    mutable bool terrain_map_ready{false};
+    mutable double cached_ground_z{std::numeric_limits<double>::quiet_NaN()};
+    mutable core::TerrainMap cached_terrain;
 #endif
     ~Impl() {
 #ifdef PURE_NAV_HAS_MUJOCO
@@ -84,6 +111,13 @@ namespace pure::simulation {
     stop();
     impl_->initialized = false;
 #ifdef PURE_NAV_HAS_MUJOCO
+    {
+      std::lock_guard<std::mutex> lock(impl_->terrain_mutex);
+      impl_->terrain_samples_ready = false;
+      impl_->terrain_map_ready = false;
+      impl_->terrain_samples.clear();
+      impl_->cached_ground_z = std::numeric_limits<double>::quiet_NaN();
+    }
     if (impl_->d) {
       mj_deleteData(impl_->d);
       impl_->d = nullptr;
@@ -251,78 +285,87 @@ namespace pure::simulation {
     const core::Quaterniond q(quat[0], quat[1], quat[2], quat[3]);
     const core::Vec3d base{pos[0], pos[1], pos[2]};
     const core::Vec3d origin = base + q * impl_->lidar_local;
+    const mjtNum pnt[3] = {origin.x(), origin.y(), origin.z()};
+
+    std::size_t nray = 0;
+    double min_range = 0.0;
+    double max_range = 0.0;
+    bool has_offsets = false;
+
     if (impl_->config.lidar_scan_pattern == "non_repetitive") {
-      constexpr double min_range = 0.1;
-      constexpr double max_range = 40.0;
+      min_range = 0.1;
+      max_range = 40.0;
+      has_offsets = true;
       Mid360ScanConfig pattern_cfg;
       pattern_cfg.samples_per_frame = 5760;
-      scan.points.reserve(pattern_cfg.samples_per_frame);
-      for (std::size_t i = 0; i < pattern_cfg.samples_per_frame; ++i) {
+      nray = pattern_cfg.samples_per_frame;
+      impl_->ray_vecs.resize(nray * 3);
+      impl_->ray_offsets.resize(nray);
+      for (std::size_t i = 0; i < nray; ++i) {
         const Mid360Ray ray = sampleMid360Ray(truth.time_s, i, pattern_cfg);
-        const core::Vec3d dir = q * mid360RayDirection(ray);
-        const core::Vec3d vec = dir * max_range;
-        const double pnt[3] = {origin.x(), origin.y(), origin.z()};
-        const double v[3] = {vec.x(), vec.y(), vec.z()};
-        int geom = -1;
-        const double x = castRay(impl_->m, impl_->d, pnt, v, impl_->chassis,
-                                 nullptr, &geom);
-        if (x < 0) {
-          continue;
-        }
-        const double distance = x * max_range;
-        if (distance < min_range || distance >= max_range) {
-          continue;
-        }
-        const core::Vec3d point = origin + x * vec;
-        core::LidarPoint p;
-        p.position = {static_cast<float>(point.x()),
-                      static_cast<float>(point.y()),
-                      static_cast<float>(point.z())};
-        p.intensity = 1.f;
-        p.offset_ns = ray.offset_ns;
-        scan.points.push_back(p);
-        if (nonstatic_returns && geom >= 0
-            && impl_->m->body_weldid[impl_->m->geom_bodyid[geom]] != 0) {
-          nonstatic_returns->points.push_back(p);
+        const core::Vec3d dir = (q * mid360RayDirection(ray)).normalized();
+        impl_->ray_vecs[i * 3] = dir.x();
+        impl_->ray_vecs[i * 3 + 1] = dir.y();
+        impl_->ray_vecs[i * 3 + 2] = dir.z();
+        impl_->ray_offsets[i] = ray.offset_ns;
+      }
+    } else {
+      min_range = 0.4;
+      max_range = 20.0;
+      nray = 16 * 360;
+      impl_->ray_vecs.resize(nray * 3);
+      const double pi = std::acos(-1.);
+      std::size_t idx = 0;
+      for (int row = 0; row < 16; ++row) {
+        const double elevation = (-30. + row * 3.) * pi / 180.;
+        const double cos_el = std::cos(elevation);
+        const double sin_el = std::sin(elevation);
+        for (int col = 0; col < 360; ++col) {
+          const double azimuth = col * pi / 180.;
+          const core::Vec3d dir = (q
+                                   * core::Vec3d(cos_el * std::cos(azimuth),
+                                                 cos_el * std::sin(azimuth),
+                                                 sin_el))
+                                      .normalized();
+          impl_->ray_vecs[idx * 3] = dir.x();
+          impl_->ray_vecs[idx * 3 + 1] = dir.y();
+          impl_->ray_vecs[idx * 3 + 2] = dir.z();
+          ++idx;
         }
       }
-      return scan;
     }
-    constexpr double range = 20.;
-    const double pi = std::acos(-1.);
-    for (int row = 0; row < 16; ++row) {
-      const double elevation = (-30. + row * 3.) * pi / 180.;
-      for (int col = 0; col < 360; ++col) {
-        const double azimuth = col * pi / 180.;
-        const core::Vec3d dir = q
-                              * core::Vec3d(
-                                    std::cos(elevation) * std::cos(azimuth),
-                                    std::cos(elevation) * std::sin(azimuth),
-                                    std::sin(elevation));
-        const core::Vec3d vec = dir * range;
-        const double pnt[3] = {origin.x(), origin.y(), origin.z()};
-        const double v[3] = {vec.x(), vec.y(), vec.z()};
-        int geom = -1;
-        const double x = castRay(impl_->m, impl_->d, pnt, v, impl_->chassis,
-                                 nullptr, &geom);
-        if (x < 0) {
-          continue;
-        }
-        const double distance = x * range;
-        if (distance < .4 || distance >= range) {
-          continue;
-        }
-        const core::Vec3d point = origin + x * vec;
-        core::LidarPoint p;
-        p.position = {static_cast<float>(point.x()),
-                      static_cast<float>(point.y()),
-                      static_cast<float>(point.z())};
-        p.intensity = 1;
-        scan.points.push_back(p);
-        if (nonstatic_returns && geom >= 0
-            && impl_->m->body_weldid[impl_->m->geom_bodyid[geom]] != 0) {
-          nonstatic_returns->points.push_back(p);
-        }
+
+    // 使用 MuJoCo 原生 mj_multiRay 同原点批量投射，先做一次几何包围球裁剪，
+    // 显著降低复杂网格赛场上的单帧射线查询耗时。
+    impl_->ray_dist.assign(nray, -1.0);
+    impl_->ray_geom.assign(nray, -1);
+    mj_multiRay(impl_->m, impl_->d, pnt, impl_->ray_vecs.data(),
+                /*geomgroup=*/nullptr, /*flg_static=*/1, impl_->chassis,
+                impl_->ray_geom.data(), impl_->ray_dist.data(),
+                /*normal=*/nullptr, static_cast<int>(nray), max_range);
+
+    scan.points.reserve(nray);
+    for (std::size_t i = 0; i < nray; ++i) {
+      const int geom = impl_->ray_geom[i];
+      const double distance = impl_->ray_dist[i];
+      if (geom < 0 || distance < min_range || distance >= max_range) {
+        continue;
+      }
+      const core::Vec3d dir{impl_->ray_vecs[i * 3], impl_->ray_vecs[i * 3 + 1],
+                            impl_->ray_vecs[i * 3 + 2]};
+      const core::Vec3d point = origin + distance * dir;
+      core::LidarPoint p;
+      p.position = {static_cast<float>(point.x()),
+                    static_cast<float>(point.y()),
+                    static_cast<float>(point.z())};
+      p.intensity = 1.f;
+      if (has_offsets) {
+        p.offset_ns = impl_->ray_offsets[i];
+      }
+      scan.points.push_back(p);
+      if (nonstatic_returns && geom >= 0
+          && impl_->m->body_weldid[impl_->m->geom_bodyid[geom]] != 0) {
+        nonstatic_returns->points.push_back(p);
       }
     }
 #endif
@@ -335,53 +378,109 @@ namespace pure::simulation {
     if (header.frame != core::Frame::kMap) {
       throw std::invalid_argument("simulation terrain requires Map");
     }
-    core::TerrainMap terrain;
-    auto& g = terrain.surface;
-    g.header = header;
-    g.resolution_m = .2;
-    g.valid_until_ns = header.stamp_ns + 500000000;
 #ifdef PURE_NAV_HAS_MUJOCO
-    const auto* center = impl_->m->stat.center;
-    const double radius = impl_->m->stat.extent / 2.;
-    double minx = center[0] - radius, maxx = center[0] + radius;
-    double miny = center[1] - radius, maxy = center[1] + radius;
-    double minz = center[2] - radius, maxz = center[2] + radius;
-    if (!std::isfinite(minx) || !std::isfinite(maxx) || !std::isfinite(miny)
-        || !std::isfinite(maxy) || !std::isfinite(minz) || !std::isfinite(maxz)
-        || maxx <= minx || maxy <= miny || maxz <= minz) {
-      minx = miny = -8;
-      maxx = maxy = 8;
-      minz = -2;
-      maxz = 8;
+    std::lock_guard<std::mutex> lock(impl_->terrain_mutex);
+
+    if (!impl_->terrain_samples_ready) {
+      const auto* center = impl_->m->stat.center;
+      const double radius = impl_->m->stat.extent / 2.;
+      double minx = center[0] - radius, maxx = center[0] + radius;
+      double miny = center[1] - radius, maxy = center[1] + radius;
+      double minz = center[2] - radius, maxz = center[2] + radius;
+      if (!std::isfinite(minx) || !std::isfinite(maxx) || !std::isfinite(miny)
+          || !std::isfinite(maxy) || !std::isfinite(minz)
+          || !std::isfinite(maxz) || maxx <= minx || maxy <= miny
+          || maxz <= minz) {
+        minx = miny = -8;
+        maxx = maxy = 8;
+        minz = -2;
+        maxz = 8;
+      }
+      const double origin_x = std::floor(minx / .2) * .2;
+      const double origin_y = std::floor(miny / .2) * .2;
+      const std::size_t width = static_cast<std::size_t>(
+          std::ceil((maxx - origin_x) / .2));
+      const std::size_t height = static_cast<std::size_t>(
+          std::ceil((maxy - origin_y) / .2));
+      if (!width || !height || width > 1024 || height > 1024) {
+        throw std::runtime_error(
+            "static scene exceeds terrain sampling bounds");
+      }
+
+      impl_->terrain_origin_x = origin_x;
+      impl_->terrain_origin_y = origin_y;
+      impl_->terrain_width = width;
+      impl_->terrain_height = height;
+      impl_->terrain_samples.assign(width * height, Impl::TerrainSample{});
+
+      const double top_z = maxz + 1.;
+      const double length = maxz - minz + 2.;
+      const std::size_t hw_threads = std::max<std::size_t>(
+          1, std::thread::hardware_concurrency());
+      const std::size_t worker_count = std::min<std::size_t>(
+          {hw_threads, 16, height});
+
+      // mj_ray 对只读 mjModel/mjData 线程安全；按行分片并行完成一次性静态采样。
+      auto sample_rows = [&](std::size_t y_begin, std::size_t y_end) {
+        for (std::size_t y = y_begin; y < y_end; ++y) {
+          const double wy = origin_y + (y + .5) * .2;
+          for (std::size_t x = 0; x < width; ++x) {
+            const double wx = origin_x + (x + .5) * .2;
+            const double pnt[3] = {wx, wy, top_z};
+            const double vec[3] = {0, 0, -length};
+            core::Vec3d normal = core::Vec3d::Zero();
+            const double hit = castRay(impl_->m, impl_->d, pnt, vec,
+                                       impl_->chassis, normal.data());
+            if (hit < 0) {
+              continue;
+            }
+            auto& sample = impl_->terrain_samples[y * width + x];
+            sample.hit = true;
+            sample.z = top_z - hit * length;
+            sample.normal = normal.normalized();
+            sample.slope_rad = std::acos(
+                std::clamp(sample.normal.z(), -1., 1.));
+          }
+        }
+      };
+
+      if (worker_count <= 1) {
+        sample_rows(0, height);
+      } else {
+        std::vector<std::thread> workers;
+        workers.reserve(worker_count);
+        for (std::size_t w = 0; w < worker_count; ++w) {
+          const std::size_t y_begin = (height * w) / worker_count;
+          const std::size_t y_end = (height * (w + 1)) / worker_count;
+          workers.emplace_back(sample_rows, y_begin, y_end);
+        }
+        for (auto& worker : workers) {
+          worker.join();
+        }
+      }
+      impl_->terrain_samples_ready = true;
     }
-    g.origin = {std::floor(minx / .2) * .2, std::floor(miny / .2) * .2};
-    g.width = static_cast<std::size_t>(std::ceil((maxx - g.origin.x) / .2));
-    g.height = static_cast<std::size_t>(std::ceil((maxy - g.origin.y) / .2));
-    if (!g.width || !g.height || g.width > 1024 || g.height > 1024) {
-      throw std::runtime_error("static scene exceeds terrain sampling bounds");
-    }
-    g.cells.resize(g.width * g.height);
+
     const double ground = truth.pose.position.z() - impl_->config.base_height_m;
-    const double top_z = maxz + 1.;
-    const double length = maxz - minz + 2.;
-    for (std::size_t y = 0; y < g.height; ++y) {
-      for (std::size_t x = 0; x < g.width; ++x) {
-        auto& cell = g.cells[y * g.width + x];
-        const double wx = g.origin.x + (x + .5) * .2;
-        const double wy = g.origin.y + (y + .5) * .2;
-        const double pnt[3] = {wx, wy, top_z};
-        const double vec[3] = {0, 0, -length};
-        core::Vec3d normal = core::Vec3d::Zero();
-        const double hit = castRay(impl_->m, impl_->d, pnt, vec, impl_->chassis,
-                                   normal.data());
-        if (hit < 0) {
+    if (!impl_->terrain_map_ready
+        || std::abs(ground - impl_->cached_ground_z) > 1e-6) {
+      core::TerrainMap rebuilt;
+      auto& g = rebuilt.surface;
+      g.resolution_m = .2;
+      g.origin = {impl_->terrain_origin_x, impl_->terrain_origin_y};
+      g.width = impl_->terrain_width;
+      g.height = impl_->terrain_height;
+      g.cells.resize(g.width * g.height);
+
+      for (std::size_t i = 0; i < impl_->terrain_samples.size(); ++i) {
+        const auto& sample = impl_->terrain_samples[i];
+        if (!sample.hit) {
           continue;
         }
-        const double z = top_z - hit * length;
-        cell.observed_ns = header.stamp_ns;
-        cell.ground_z = z;
-        cell.normal = normal.normalized();
-        cell.slope_rad = std::acos(std::clamp(cell.normal.z(), -1., 1.));
+        auto& cell = g.cells[i];
+        cell.ground_z = sample.z;
+        cell.normal = sample.normal;
+        cell.slope_rad = sample.slope_rad;
         cell.roughness_m = 0;
         cell.step_up_m = 0;
         cell.drop_down_m = 0;
@@ -389,16 +488,35 @@ namespace pure::simulation {
         cell.confidence = 1;
         cell.traversal_cost = 0;
         cell.support = core::GroundSupport::kSupported;
-        const bool flat = std::abs(z - ground) <= .08 && cell.slope_rad <= .15;
+        const bool flat = std::abs(sample.z - ground) <= .08
+                       && sample.slope_rad <= .15;
         cell.type = flat ? core::TerrainType::kFlat
                          : core::TerrainType::kObstacle;
         cell.traversal = flat ? core::Traversability::kTraversable
                               : core::Traversability::kBlocked;
       }
+      rebuilt.status = core::DataStatus::kValid;
+      impl_->cached_terrain = std::move(rebuilt);
+      impl_->cached_ground_z = ground;
+      impl_->terrain_map_ready = true;
     }
-    terrain.volume = volumeTruth(g, ground);
-    terrain.status = core::DataStatus::kValid;
-#endif
+
+    core::TerrainMap terrain = impl_->cached_terrain;
+    terrain.surface.header = header;
+    terrain.surface.valid_until_ns = header.stamp_ns + 500000000;
+    for (auto& cell : terrain.surface.cells) {
+      if (std::isfinite(cell.ground_z)) {
+        cell.observed_ns = header.stamp_ns;
+      }
+    }
+    terrain.volume = volumeTruth(terrain.surface, ground);
     return terrain;
+#else
+    core::TerrainMap terrain;
+    terrain.surface.header = header;
+    terrain.surface.resolution_m = .2;
+    terrain.surface.valid_until_ns = header.stamp_ns + 500000000;
+    return terrain;
+#endif
   }
 }  // namespace pure::simulation
